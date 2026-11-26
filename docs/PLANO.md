@@ -28,9 +28,9 @@ O ACP (Agent Client Protocol) é um protocolo aberto criado pelo Zed. O Facet é
 | Codex | adaptador `codex-acp` | login com `codex login` |
 | Claude Code | `claude` em modo headless com saída `stream-json`, ou o adaptador `claude-agent-acp` do Zed | o adaptador usa o Claude Agent SDK, que os termos de fevereiro citam. Na dúvida, usar o `claude` headless, que é o próprio Claude Code rodando |
 
-Em Rust: crate `agent-client-protocol` (versão 2.0 em 2026), com `agent-client-protocol-tokio` para iniciar os processos dos agentes. A referência mais próxima é o painel de agentes do Zed, um cliente ACP em Rust de código aberto. Confira a licença antes de copiar qualquer trecho.
+Em Rust: crate `agent-client-protocol` (5.6 em novembro de 2026), com a feature `process` para iniciar os processos dos agentes. A referência mais próxima é o painel de agentes do Zed, um cliente ACP em Rust de código aberto. Confira a licença antes de copiar qualquer trecho.
 
-Não verificado ainda: os flags exatos de cada CLI para entrar em modo ACP ou headless. Confira na documentação de cada uma antes de implementar.
+Verificado em 2026-11-26: `gemini --acp` (o `--experimental-acp` está obsoleto); os adaptadores mudaram para o npm `@agentclientprotocol/*`; o `claude -p` aceita `--input-format stream-json` com o processo vivo entre turnos.
 
 ## Stack
 
@@ -60,7 +60,7 @@ A interface nunca espera o agente: o cliente ACP roda numa task `tokio` no Rust 
 ## Fases
 
 0. **Feito:** shell da interface com o visual do prism: fonte Inter, sidebar com "Nova conversa", conversas e "Aparência" (seletor de paleta), tela inicial com saudação e aura, campo de mensagem flutuante com seletor de agente. Envio e anexo desligados.
-1. **Chat básico com o Gemini:** iniciar o `gemini` em modo ACP, criar sessão, enviar o prompt, mostrar a resposta em streaming com markdown e blocos de código.
+1. **Feito:** chat com streaming, markdown e blocos de código. Saiu junto com as fases 2 e 3: Claude headless (agente principal), Gemini por `gemini --acp` e Codex por `codex-acp`, ambos pelo crate `agent-client-protocol` 5.6. Falta testar o Gemini e o Codex com login.
 2. **Claude:** pelo `claude` headless ou pelo adaptador, depois de confirmar os termos.
 3. **Codex:** pelo `codex-acp`. O agente é escolhido por conversa.
 4. **Ações dos agentes:** pedidos de permissão para ferramentas, visualização de diffs, anexo de arquivos.

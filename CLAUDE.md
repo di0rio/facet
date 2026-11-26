@@ -30,12 +30,25 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
 - Fase 0 concluída, já em Tauri: `ui/index.html`, `ui/style.css`, `ui/app.js`. Fonte Inter em `ui/fonts/`. Sidebar com "Nova conversa", "Conversas" e "Aparência" (menu de vidro com as 4 paletas); tela inicial com saudação, aura radial que "respira" e campo de mensagem de vidro com a borda prismática do prism e o seletor de agente em pílula com mola. Paleta, agente e estado da sidebar ficam no `localStorage` (só preferência de tela). Enviar, anexar e buscar ficam desligados, com tooltip dizendo a fase. O `src/main.rs` só abre a janela.
 - Os valores visuais vêm do `style.css` do prism e das capturas em `assets/screenshots/` do repo dele: paletas, `blur(16px) saturate(140%)`, sombras dos menus, gradiente da borda prismática (135°, azul/roxo/vermelho) e as curvas `cubic-bezier(.22,1,.36,1)` e `cubic-bezier(.34,1.4,.64,1)`.
 - O prism foi estudado a fundo (workbench rodando, estilos medidos, código lido). O resultado está em [docs/ANALISE-PRISM.md](docs/ANALISE-PRISM.md): medidas exatas, animações, motor de mola, ripple, mascotes, e a tabela do que falta no Facet com a ordem sugerida.
-- **Próximo passo:** seguir a "Ordem sugerida" da análise:
-  1. alinhar as medidas e as curvas de transição (itens 1 e 2, só CSS);
-  2. escrever o motor de mola (item 3);
-  3. fazer o primeiro mascote (item 7).
-
-  Depois vem a fase 1 do plano (chat com o Gemini via ACP): o cliente ACP roda numa task `tokio` e manda cada pedaço da resposta para o JS por evento do Tauri. Antes de implementar, confira na documentação atual o flag do Gemini CLI para o modo ACP e a API do crate `agent-client-protocol`.
+- Itens 1 e 2 da análise feitos: medidas do campo de mensagem, botão de enviar em pílula clara (invertido nas paletas claras), seletor com texto 11.5px e as curvas de hover e clique do prism.
+- **Fase 1 feita** (2026-11-26). O Claude é o agente principal do usuário.
+  - `src/chat.rs`: uma conversa por vez. Os comandos Tauri `send`, `cancel` e `reset` existem, e a resposta volta ao JS pelo evento `chat` (`delta`, `done`, `error`). Trocar de agente ou abrir uma nova conversa derruba a sessão e mata o processo.
+  - `src/claude.rs`: roda `claude -p` em modo headless com stream-json, e o processo fica vivo entre os turnos. Parar envia o `control_request` de interrupt, que mantém o texto parcial no contexto. Se o processo morrer, o próximo prompt usa `--resume`. O processo roda num grupo próprio, e o `Drop` mata o grupo inteiro (hooks e servidores MCP do `claude`).
+  - `src/acp.rs`: Gemini (`gemini --acp`) e Codex (`codex-acp`) pelo crate `agent-client-protocol` 5.6 (API v1). Os pedidos de permissão são negados até a fase 4.
+  - Interface: markdown com `ui/vendor/marked.js` (18.2.0) e `ui/vendor/purify.js` (DOMPurify 3.4.17), sempre sanitizado. O agente fica fixo por conversa. Mensagens enviadas durante a resposta vão para uma fila, e ↑ com o campo vazio puxa a fila para editar.
+  - Visual: mascote do Claude em `ui/mascot.js`, em pixel art própria, com piscar, "lendo" durante a resposta, dormir depois de 60s e arrastar e soltar com gravidade. A borda do campo de mensagem tem uma linha colorida e uma luz que segue o mouse.
+- Seletor de modelo e uso do plano no campo de mensagem.
+  - Claude: aliases do `--model` (Padrão, Opus, Sonnet, Haiku). Trocar de modelo reinicia o processo com `--resume`. O nome real ("Sonnet 5.5") vem do evento `init`.
+  - Gemini e Codex: a lista vem dos `config_options` (categoria `Model`) da sessão ACP e só aparece depois da primeira mensagem.
+  - A escolha fica no `localStorage` (`facet.model.<agente>`).
+  - A vial mostra as janelas de 5h e 7d do `rate_limit_event` do Claude, e "—" até a primeira resposta. O Gemini e o Codex ainda mostram "—".
+- Cada evento `chat` leva o `conv` da conversa, e a interface ignora eventos de conversas antigas. O markdown do agente passa pelo DOMPurify, que bloqueia form, input, img, id, class e style, e a CSP tem `form-action 'none'`.
+- CLIs instaladas com `npm i -g`: `@google/gemini-cli`, `@openai/codex`, `@agentclientprotocol/codex-acp` e `@agentclientprotocol/claude-agent-acp` (este não é usado; o Claude roda headless). O Gemini e o Codex ainda não têm login nesta máquina.
+- **Próximo passo:**
+  1. fazer login no Gemini e no Codex e testar os dois;
+  2. criar os mascotes do Codex e do Gemini;
+  3. escrever o motor de mola (item 3 da análise);
+  4. fase 4 (permissões das ferramentas) ou fase 5 (lista de conversas no SQLite).
 
 ## Armadilhas conhecidas
 
@@ -43,10 +56,11 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
 - A CSP do `tauri.conf.json` é `default-src 'self'`: nada de `<style>` ou atributo `style="..."` no HTML, nem script inline. Estilo dinâmico só via `element.style` no JS.
 - O `seg-thumb` só ganha transição depois da primeira posição (`.seg.ready`); sem isso ele desliza a partir de 0 ao abrir o app. A posição é medida depois de `document.fonts.ready`, senão a largura sai com a fonte de fallback.
 - Para conferir o visual, capture a janela real no XWayland: `GDK_BACKEND=x11 env -u WAYLAND_DISPLAY target/release/facet`, depois `xwininfo -name Facet` e `import -window <id>`. Compare com as capturas do prism.
-- **Antes de ligar o JS ao Rust (fase 1):** hoje não há ponte nenhuma. Vai ser preciso (confirme na documentação do Tauri 2):
-  - `app.withGlobalTauri: true`, porque sem bundler o JS usa `window.__TAURI__`;
-  - uma pasta `capabilities/` com as permissões de evento (`core:event:default`);
-  - liberar o IPC na CSP (`connect-src ipc: http://ipc.localhost`).
+- A ponte JS↔Rust usa `app.withGlobalTauri: true` (`window.__TAURI__.core.invoke` e `window.__TAURI__.event.listen`), `capabilities/default.json` com `core:default` e `connect-src ipc: http://ipc.localhost` na CSP.
+- Teste sem abrir janela na tela do usuário: rode o app num `Xvfb :99` (`DISPLAY=:99`) e capture com `import -display :99 -window root`. Use sempre `timeout` no `import`, porque ele trava se a janela sumir.
+- Teste ponta a ponta sem mouse (não há `xdotool`): acrescente temporariamente no fim do `ui/app.js` um `document.fonts.ready.then(...)` que preencha `draft.value` e chame `send()`, gere o build release, restaure o arquivo e capture a janela. Rode com `XDG_DATA_HOME` numa pasta temporária para começar com o `localStorage` limpo. Se o app fechar com código 0, alguém fechou a janela: não é crash.
+- Os agentes rodam na pasta `<app_data_dir>/chat`, e não onde o app foi aberto. Assim a conversa não pega arquivos nem instruções de projeto nenhum.
+- A saída do `claude -p` stream-json também traz `rate_limit_event`, com o uso de 5h e de 7 dias. Use isso na fase 6 (vial) antes de ir atrás do endpoint de OAuth.
 - O app não tem build para Windows: o `tauri-build` pede `icons/icon.ico`, que não existe. Gere os ícones antes de tentar.
 - O primeiro `cargo build` do Tauri leva alguns minutos. Depois disso, mudanças só em `ui/` recompilam rápido, porque os arquivos são embutidos no binário.
 
