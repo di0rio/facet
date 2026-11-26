@@ -27,7 +27,7 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
 
 ## Estado atual
 
-- Fase 0 concluída: shell da interface com sidebar (conversas e seletor de paleta), estado vazio e campo de mensagem com seletor de agente. O botão de enviar fica desligado.
+- Fase 0 concluída: shell da interface com o visual do prism (comparado com as capturas do repo do prism em `assets/screenshots/`). Fonte Inter embutida; sidebar com "Nova conversa", "Conversas" e "Aparência" (abre o seletor de paleta); tela inicial com saudação, aura radial (`look::paint_aura`) e campo de mensagem flutuante com seletor de agente em pílula. Ícones desenhados no painter em `src/icons.rs`. Enviar e anexar ficam desligados, com tooltip dizendo a fase.
 - **Próximo passo: fase 1.** Chat básico com o Gemini:
   1. iniciar o `gemini` em modo ACP;
   2. criar uma sessão e enviar o prompt;
@@ -45,6 +45,9 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
   Quando a API não bater com o que você espera, leia o código-fonte em `~/.cargo/registry/src/`.
 - `RichText::strong()` pega a cor do estado `widgets.active`, não de `override_text_color`. O `look.rs` já fixa essa cor no foreground da paleta.
 - Nas paletas escuras do prism, `muted` é igual a `card`. Para trilhos e fundos dentro de um card, use o foreground com alpha baixo.
+- egui não tem eixo de peso de fonte: cada peso da Inter é uma família separada (`look::medium()`, `look::semibold()`). A feature `default_fonts` continua ligada só como fallback para glifos que a Inter não tem.
+- eframe limpa a janela com cinza-escuro por padrão. O `clear_color` do app usa o fundo da paleta; sem isso, bordas translúcidas entre painéis viram linhas pretas nas paletas claras.
+- Para conferir o visual, capture a janela real (XWayland: `env -u WAYLAND_DISPLAY` + `xwininfo`/`import`) e compare com as capturas do prism.
 - egui não tem blur de fundo (`backdrop-filter`). Os menus de vidro do prism vão precisar de shader.
 
 ## Convenções

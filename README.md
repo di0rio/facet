@@ -10,7 +10,7 @@ Projeto pessoal e privado.
 
 ## Estado
 
-Fase 0 (as fases vão de 0 a 7): shell da interface. Tem a sidebar com a lista de conversas e o seletor das 4 paletas do prism (Obsidian, Warm, Crystal, Alabaster), o estado vazio e o campo de mensagem com o seletor de agente. O envio ainda está desligado; a conexão com os agentes chega na fase 1.
+Fase 0 (as fases vão de 0 a 7): shell da interface. Tem a sidebar com "Nova conversa", a lista de conversas e o botão "Aparência", que abre o seletor das 4 paletas do prism (Obsidian, Warm, Crystal, Alabaster). A tela inicial tem saudação, brilho radial ao fundo e o campo de mensagem com o seletor de agente. O envio ainda está desligado; a conexão com os agentes chega na fase 1.
 
 O plano completo, a restrição dos termos de uso, as fases e a pesquisa sobre uso dos planos estão em [docs/PLANO.md](docs/PLANO.md).
 
@@ -28,6 +28,9 @@ Antes de commitar:
 cargo fmt && cargo clippy --all-targets -- -D warnings && cargo build
 ```
 
-## Licença do visual
+## Licenças
+
+A fonte Inter em `assets/fonts/` é OFL 1.1 e vai embutida no binário. Se o binário for distribuído, o arquivo `Inter-LICENSE.txt` precisa ir junto.
+
 
 As cores e os raios em `src/look.rs` vêm do `style.css` do obsidian-prism, que é GPL-3.0. Só os valores foram reaproveitados, sem copiar código. Se este repo um dia for publicado com código do prism (JS, CSS, shaders, sprites), ele inteiro precisa ser GPL-3.0.

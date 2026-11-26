@@ -2,11 +2,106 @@
 //! `--sidebar`, `--card`, `--border`, `--muted`, `--foreground` and `--primary` of each
 //! palette), so the app reads as the same family without copying any of its code.
 
-use eframe::egui::{self, Color32, CornerRadius, Stroke};
+use std::sync::Arc;
 
-/// Prism uses 13px on floating surfaces (menus, toasts) and 8px on nav buttons.
+use eframe::egui::{
+    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Mesh, Pos2, Stroke,
+    TextStyle, vec2,
+};
+
+/// Prism uses 13px on floating surfaces (menus, toasts) and 8px on nav buttons; the home
+/// composer is rounder.
 pub const RADIUS_SURFACE: u8 = 13;
 pub const RADIUS_CONTROL: u8 = 8;
+pub const RADIUS_COMPOSER: u8 = 18;
+
+const MEDIUM: &str = "inter-medium";
+const SEMIBOLD: &str = "inter-semibold";
+
+pub fn medium() -> FontFamily {
+    FontFamily::Name(MEDIUM.into())
+}
+
+pub fn semibold() -> FontFamily {
+    FontFamily::Name(SEMIBOLD.into())
+}
+
+/// Same color at lower opacity. Prism builds hover and selected fills this way, so they
+/// work on every palette without extra tokens.
+pub fn alpha(c: Color32, a: f32) -> Color32 {
+    c.gamma_multiply(a)
+}
+
+/// Inter is the first font in prism's stack that is free to ship (Google Sans is not).
+/// Each weight is a separate family because egui has no font-weight axis.
+pub fn install_fonts(ctx: &egui::Context) {
+    let mut fonts = FontDefinitions::default();
+    let faces: [(&str, &'static [u8]); 3] = [
+        ("inter", include_bytes!("../assets/fonts/Inter-Regular.ttf")),
+        (MEDIUM, include_bytes!("../assets/fonts/Inter-Medium.ttf")),
+        (
+            SEMIBOLD,
+            include_bytes!("../assets/fonts/Inter-SemiBold.ttf"),
+        ),
+    ];
+    for (name, bytes) in faces {
+        fonts
+            .font_data
+            .insert(name.into(), Arc::new(FontData::from_static(bytes)));
+    }
+    // Keep egui's defaults as fallback for glyphs Inter lacks (emoji, symbols).
+    let fallback = fonts
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    fonts.families.insert(
+        FontFamily::Proportional,
+        [vec!["inter".into()], fallback.clone()].concat(),
+    );
+    for name in [MEDIUM, SEMIBOLD] {
+        fonts.families.insert(
+            FontFamily::Name(name.into()),
+            [vec![name.into()], fallback.clone()].concat(),
+        );
+    }
+    ctx.set_fonts(fonts);
+}
+
+/// Soft radial glow behind the home composer, like prism's dark aura. Concentric rings
+/// with falling alpha approximate a smooth falloff without a shader.
+pub fn paint_aura(painter: &egui::Painter, center: Pos2, radius: f32, t: &Tokens) {
+    const SEGMENTS: usize = 96;
+    // (radius fraction, opacity) from the center out; the last ring must be fully clear.
+    let stops = [
+        (0.0, 1.0),
+        (0.3, 0.75),
+        (0.6, 0.32),
+        (0.82, 0.1),
+        (1.0, 0.0),
+    ];
+    let strength = if t.dark { 0.36 } else { 0.18 };
+    let mut mesh = Mesh::default();
+    for (fraction, opacity) in stops {
+        let color = alpha(t.primary, strength * opacity);
+        for i in 0..SEGMENTS {
+            let angle = i as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
+            // Squash vertically: prism's glow is wider than it is tall.
+            let offset = vec2(angle.cos(), angle.sin() * 0.62) * radius * fraction;
+            mesh.colored_vertex(center + offset, color);
+        }
+    }
+    for ring in 0..stops.len() as u32 - 1 {
+        let inner = ring * SEGMENTS as u32;
+        let outer = inner + SEGMENTS as u32;
+        for i in 0..SEGMENTS as u32 {
+            let next = (i + 1) % SEGMENTS as u32;
+            mesh.add_triangle(inner + i, outer + i, outer + next);
+            mesh.add_triangle(inner + i, outer + next, inner + next);
+        }
+    }
+    painter.add(egui::Shape::mesh(mesh));
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Palette {
@@ -131,5 +226,19 @@ pub fn apply(ctx: &egui::Context, palette: Palette) {
     // pure black/white; pin it to the palette foreground.
     w.active.fg_stroke = Stroke::new(1.0, t.foreground);
 
-    ctx.all_styles_mut(|style| style.visuals = v.clone());
+    ctx.all_styles_mut(|style| {
+        style.visuals = v.clone();
+        style.text_styles = [
+            (TextStyle::Body, FontId::proportional(14.0)),
+            (TextStyle::Button, FontId::proportional(14.0)),
+            (TextStyle::Small, FontId::proportional(12.0)),
+            (TextStyle::Heading, FontId::new(15.0, medium())),
+            (TextStyle::Monospace, FontId::monospace(13.0)),
+        ]
+        .into();
+        let s = &mut style.spacing;
+        s.item_spacing = vec2(8.0, 6.0);
+        s.button_padding = vec2(10.0, 5.0);
+        s.interact_size.y = 28.0;
+    });
 }

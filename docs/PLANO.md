@@ -42,9 +42,11 @@ Não verificado ainda: os flags exatos de cada CLI para entrar em modo ACP ou he
 ## Arquitetura alvo
 
 ```
+assets/fonts/      Inter Regular, Medium e SemiBold (OFL 1.1) e a licença
 src/
   main.rs
-  look.rs          tokens do prism: 4 paletas, raios, bordas
+  look.rs          tokens do prism (4 paletas, raios, bordas), fontes Inter, aura e helpers alpha/weak
+  icons.rs         ícones desenhados no painter, sem fonte de ícones
   agents.rs        agentes disponíveis e como iniciar cada um
   acp/             cliente ACP: processo filho, sessão, streaming, permissões
   ui/              sidebar, conversa, campo de mensagem, diffs, painel de uso
@@ -56,7 +58,7 @@ A UI nunca espera o agente: o cliente ACP roda numa task `tokio` e manda eventos
 
 ## Fases
 
-0. **Feito:** shell da interface: sidebar com conversas e seletor de paleta, estado vazio e campo de mensagem com seletor de agente. Envio desligado.
+0. **Feito:** shell da interface com o visual do prism: fonte Inter, sidebar com "Nova conversa", conversas e "Aparência" (seletor de paleta), tela inicial com saudação e aura, campo de mensagem flutuante com seletor de agente. Envio e anexo desligados.
 1. **Chat básico com o Gemini:** iniciar o `gemini` em modo ACP, criar sessão, enviar o prompt, mostrar a resposta em streaming com markdown e blocos de código.
 2. **Claude:** pelo `claude` headless ou pelo adaptador, depois de confirmar os termos.
 3. **Codex:** pelo `codex-acp`. O agente é escolhido por conversa.
