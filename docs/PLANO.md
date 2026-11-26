@@ -1,6 +1,6 @@
 # Plano
 
-Facet é um cliente desktop nativo em Rust para conversar com agentes de IA (Claude, Codex e Gemini) numa interface só, com o visual do obsidian-prism. Ele substitui o Claude desktop no uso do dia a dia. O uso de cada plano aparece como um painel secundário.
+Facet é um cliente desktop em Rust (Tauri) para conversar com agentes de IA (Claude, Codex e Gemini) numa interface só, com o visual do obsidian-prism. Ele substitui o Claude desktop no uso do dia a dia. O uso de cada plano aparece como um painel secundário.
 
 ## Objetivo
 
@@ -34,27 +34,28 @@ Não verificado ainda: os flags exatos de cada CLI para entrar em modo ACP ou he
 
 ## Stack
 
-- UI: `eframe`/`egui` com backend `glow` (OpenGL).
-- Markdown: avaliar `egui_commonmark` na fase 1. Chat é quase tudo texto (seleção, markdown, código, acentuação, IME). O egui faz tudo isso com menos acabamento que uma interface web, então testar cedo.
+- App: Tauri 2. Backend em Rust; interface em HTML, CSS e JS puros em `ui/`, sem bundler. O projeto começou em egui, mas trocou para Tauri porque o egui não reproduz os efeitos do prism (vidro, gradientes, sombras, animações).
+- Markdown e destaque de código (fase 1): escolher uma biblioteca pequena e copiar o arquivo para `ui/vendor/`, sem npm.
 - Backend (a partir da fase 1): `tokio` e `agent-client-protocol`. Depois: `serde`, `rusqlite` para o histórico, `directories`.
 - Qualidade: `rustfmt` e `clippy`.
 
 ## Arquitetura alvo
 
 ```
-assets/fonts/      Inter Regular, Medium e SemiBold (OFL 1.1) e a licença
+ui/
+  index.html       estrutura e ícones SVG
+  style.css        paletas e efeitos do prism
+  app.js           comportamento da interface
+  fonts/           Inter Regular, Medium e SemiBold (OFL 1.1) e a licença
 src/
-  main.rs
-  look.rs          tokens do prism (4 paletas, raios, bordas), fontes Inter, aura e helpers alpha/weak
-  icons.rs         ícones desenhados no painter, sem fonte de ícones
+  main.rs          abre a janela; depois registra os comandos Tauri
   agents.rs        agentes disponíveis e como iniciar cada um
   acp/             cliente ACP: processo filho, sessão, streaming, permissões
-  ui/              sidebar, conversa, campo de mensagem, diffs, painel de uso
   store.rs         SQLite: conversas e mensagens
   usage/           coletores de uso por plano (fase 6)
 ```
 
-A UI nunca espera o agente: o cliente ACP roda numa task `tokio` e manda eventos para a UI por um canal. A cada evento a UI pede um repaint.
+A interface nunca espera o agente: o cliente ACP roda numa task `tokio` no Rust e manda cada pedaço da resposta para o JS como evento do Tauri (`emit`). O JS chama o Rust por comandos (`invoke`).
 
 ## Fases
 
@@ -63,7 +64,7 @@ A UI nunca espera o agente: o cliente ACP roda numa task `tokio` e manda eventos
 2. **Claude:** pelo `claude` headless ou pelo adaptador, depois de confirmar os termos.
 3. **Codex:** pelo `codex-acp`. O agente é escolhido por conversa.
 4. **Ações dos agentes:** pedidos de permissão para ferramentas, visualização de diffs, anexo de arquivos.
-5. **Sessões:** lista de conversas, histórico salvo no SQLite, seletor de modelo.
+5. **Sessões:** lista de conversas com busca, histórico salvo no SQLite, seletor de modelo.
 6. **Uso dos planos:** vial no campo de mensagem e painel com os limites de cada plano (pesquisa abaixo).
 7. **Acabamento visual:** animação de mola (portar a lógica de `motion-engine.js`), shader da vial, mascotes.
 
@@ -88,13 +89,12 @@ Segurança: tokens e cookies valem tanto quanto a senha. Guardar no keyring do s
 ## Riscos
 
 - **Termos de uso:** se a Anthropic restringir também o uso do Claude Code dentro de outra interface, a fase 2 muda. Releia os termos antes dela.
-- **Texto no egui:** seleção de texto, markdown longo e IME podem ficar abaixo do Claude desktop. Medir na fase 1.
-- **Blur:** egui não tem `backdrop-filter`. Os menus de vidro do prism (`blur(16px) saturate(140%)`) precisam de shader com várias passadas.
-- **APIs que mudam:** egui, ACP e os adaptadores mudam de versão com frequência. Fixar versões no `Cargo.toml` e ler o código-fonte quando algo não bater.
+- **WebKitGTK no Linux:** blur e animações podem pesar mais que no Chromium. Medir quando a conversa tiver muitas mensagens.
+- **APIs que mudam:** Tauri, ACP e os adaptadores mudam de versão com frequência. Fixar versões no `Cargo.toml` e ler o código-fonte quando algo não bater.
 
 ## Referências
 
 - Termos da Anthropic sobre planos em apps de terceiros: [The Register](https://www.theregister.com/2026/02/20/anthropic_clarifies_ban_third_party_claude_access), [WinBuzzer](https://winbuzzer.com/2026/02/19/anthropic-bans-claude-subscription-oauth-in-third-party-apps-xcxwbn/), [VentureBeat (reabertura com condições)](https://venturebeat.com/ai/anthropic-reinstates-openclaw-and-third-party-agent-usage-on-claude-subscriptions-with-a-catch/).
 - ACP: [lista de agentes](https://agentclientprotocol.com/overview/agents), [claude-agent-acp](https://github.com/zed-industries/claude-agent-acp), [codex-acp](https://github.com/agentclientprotocol/codex-acp), [crate agent-client-protocol](https://docs.rs/crate/agent-client-protocol/2.0.0/source/README.md).
 - Uso dos planos: [CodexBar](https://www.mintlify.com/steipete/codexbar) e as docs de cada provedor ([Claude](https://www.mintlify.com/steipete/codexbar/providers/claude), [Copilot](https://www.mintlify.com/steipete/codexbar/providers/copilot), [Antigravity](https://raw.githubusercontent.com/steipete/CodexBar/main/docs/antigravity.md), [Codex](https://raw.githubusercontent.com/steipete/CodexBar/main/docs/codex.md)); [claude-code#44328](https://github.com/anthropics/claude-code/issues/44328); [codex-cli-usage](https://pypi.org/project/codex-cli-usage/); [AntigravityQuota](https://github.com/Henrik-3/AntigravityQuota); [fórum do Cursor](https://forum.cursor.com/t/usage-api-cli-command/160967); [GitHub Docs: Copilot requests](https://docs.github.com/en/copilot/reference/copilot-billing/request-based-billing-legacy/copilot-requests). Crates Rust com coletores prontos: [burnrate](https://docs.rs/crate/burnrate/0.1.8/source/src/providers/claude.rs), [cship](https://docs.rs/crate/cship/1.7.1/source/src/usage_limits.rs), [codexusage](https://docs.rs/crate/codexusage/0.4.0/source/src/app/codex_limits.rs).
-- Visual: [obsidian-prism](https://github.com/RMvdesi/obsidian-prism) (GPL-3.0). Padrão de tema em egui estudado no [deskline](https://github.com/luannzin/deskline), que não tem licença: serve só de referência, sem copiar código.
+- Visual: [obsidian-prism](https://github.com/RMvdesi/obsidian-prism) (GPL-3.0). 

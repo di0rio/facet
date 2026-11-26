@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="pt-BR" data-palette="obsidian">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Facet</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <!-- Icon set: drawn here once, referenced with <use>. Stroke icons follow currentColor. -->
+  <svg class="defs" aria-hidden="true">
+    <defs>
+      <linearGradient id="spark-fill" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#4285F4"/>
+        <stop offset=".45" stop-color="#9B72CB"/>
+        <stop offset=".8" stop-color="#D96570"/>
+        <stop offset="1" stop-color="#F9AB00"/>
+      </linearGradient>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+      <symbol id="i-compose" viewBox="0 0 24 24"><path d="M12 4.5H7a2.5 2.5 0 0 0-2.5 2.5v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-5"/><path d="M17.8 3.7a1.9 1.9 0 0 1 2.7 2.7L12.6 14.3 9 15l.7-3.6z"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+      <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12z"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar">
+      <header class="sb-head">
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 19.5 12 12 21.5 4.5 12z" fill="url(#spark-fill)"/><path d="M12 2.5 19.5 12H12z" fill="#fff" fill-opacity=".35"/></svg>
+          <span>Facet</span>
+        </div>
+        <div class="sb-tools">
+          <button class="icon-btn" type="button" aria-disabled="true" aria-label="Buscar" data-tip="A busca chega com a lista de conversas (fase 5)."><svg><use href="#i-search"/></svg></button>
+          <button class="icon-btn" type="button" id="collapse" aria-label="Recolher barra lateral" data-tip="Recolher barra lateral"><svg><use href="#i-sidebar"/></svg></button>
+        </div>
+      </header>
+
+      <button class="nav-row" type="button" id="new-chat">
+        <svg><use href="#i-compose"/></svg><span>Nova conversa</span>
+      </button>
+
+      <div class="sb-scroll">
+        <div class="section-label">Conversas</div>
+        <div class="empty-row">
+          <svg><use href="#i-chat"/></svg>
+          <span>Nenhuma conversa ainda</span>
+        </div>
+      </div>
+
+      <footer class="sb-foot">
+        <div class="menu glass" id="appearance-menu" hidden>
+          <div class="menu-label">Paleta</div>
+          <button class="menu-item" aria-pressed="false" data-palette="obsidian"><span class="swatch"></span>Obsidian<svg class="tick"><use href="#i-check"/></svg></button>
+          <button class="menu-item" aria-pressed="false" data-palette="warm"><span class="swatch"></span>Warm<svg class="tick"><use href="#i-check"/></svg></button>
+          <button class="menu-item" aria-pressed="false" data-palette="crystal"><span class="swatch"></span>Crystal<svg class="tick"><use href="#i-check"/></svg></button>
+          <button class="menu-item" aria-pressed="false" data-palette="alabaster"><span class="swatch"></span>Alabaster<svg class="tick"><use href="#i-check"/></svg></button>
+        </div>
+        <button class="nav-row" type="button" id="appearance" aria-controls="appearance-menu" aria-expanded="false">
+          <svg><use href="#i-settings"/></svg><span>Aparência</span>
+        </button>
+      </footer>
+    </aside>
+
+    <main class="main">
+      <div class="aura" aria-hidden="true"><span></span></div>
+      <header class="topbar">
+        <button class="icon-btn" type="button" id="expand" aria-label="Abrir barra lateral" data-tip="Abrir barra lateral"><svg><use href="#i-sidebar"/></svg></button>
+        <span class="topbar-title">Nova conversa</span>
+      </header>
+
+      <section class="home">
+        <div class="greet">
+          <svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c.6 5.6 4.9 9.9 10.5 10.5-5.6.6-9.9 4.9-10.5 10.5C11.4 16.9 7.1 12.6 1.5 12 7.1 11.4 11.4 7.1 12 1.5z" fill="url(#spark-fill)"/></svg>
+          <span>Olá</span>
+        </div>
+        <h1 class="hero">Como posso ajudar?</h1>
+
+        <div class="composer" id="composer">
+          <textarea id="draft" rows="1" placeholder="Pergunte qualquer coisa…" aria-label="Mensagem"></textarea>
+          <div class="composer-bar">
+            <button class="icon-btn round" type="button" aria-disabled="true" aria-label="Anexar" data-tip="Anexos chegam na fase 4."><svg><use href="#i-plus"/></svg></button>
+            <div class="seg" role="radiogroup" aria-label="Agente" id="agents">
+              <span class="seg-thumb" aria-hidden="true"></span>
+              <button role="radio" type="button" aria-checked="true" data-agent="claude">Claude</button>
+              <button role="radio" type="button" aria-checked="false" data-agent="codex">Codex</button>
+              <button role="radio" type="button" aria-checked="false" data-agent="gemini">Gemini</button>
+            </div>
+            <span class="grow"></span>
+            <button class="send" type="button" id="send" aria-disabled="true" aria-label="Enviar" data-tip="O envio chega com a conexão ACP: Gemini na fase 1, Claude na 2, Codex na 3."><svg><use href="#i-arrow-up"/></svg></button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
