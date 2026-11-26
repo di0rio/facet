@@ -8,7 +8,7 @@ use eframe::egui::{self, Color32, CornerRadius, Stroke};
 pub const RADIUS_SURFACE: u8 = 13;
 pub const RADIUS_CONTROL: u8 = 8;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Palette {
     Obsidian,
     Warm,

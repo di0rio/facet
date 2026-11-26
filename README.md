@@ -1,14 +1,18 @@
-# usage-vial
+# Facet
 
-App desktop nativo em Rust (egui) para ver, numa tela só, o uso e os limites das assinaturas de IA: Claude, ChatGPT/Codex, Google AI/Antigravity, GitHub Copilot e Cursor. O visual segue o [obsidian-prism](https://github.com/RMvdesi/obsidian-prism).
+Cliente desktop nativo em Rust (egui) para conversar com Claude, Codex e Gemini numa interface só, no lugar do Claude desktop. O visual segue o [obsidian-prism](https://github.com/RMvdesi/obsidian-prism).
+
+O Facet não chama as APIs dos modelos. Ele roda as CLIs oficiais (`claude`, `codex`, `gemini`) e conversa com elas pelo ACP (Agent Client Protocol). Assim cada agente usa o plano pago do próprio usuário, do jeito que os termos de cada empresa permitem. O motivo está em [docs/PLANO.md](docs/PLANO.md).
 
 Projeto pessoal e privado.
 
+![As 4 paletas: Obsidian e Warm em cima, Crystal e Alabaster embaixo](docs/preview.png)
+
 ## Estado
 
-Fase 1 de 7: janela com sidebar, um card por serviço e vials ainda vazias, nas 4 paletas do prism (Obsidian, Warm, Crystal, Alabaster). Nenhum coletor busca dados ainda.
+Fase 0 (as fases vão de 0 a 7): shell da interface. Tem a sidebar com a lista de conversas e o seletor das 4 paletas do prism (Obsidian, Warm, Crystal, Alabaster), o estado vazio e o campo de mensagem com o seletor de agente. O envio ainda está desligado; a conexão com os agentes chega na fase 1.
 
-O plano completo, a pesquisa sobre as fontes de dados e os riscos estão em [docs/PLANO.md](docs/PLANO.md).
+O plano completo, a restrição dos termos de uso, as fases e a pesquisa sobre uso dos planos estão em [docs/PLANO.md](docs/PLANO.md).
 
 ## Rodar
 

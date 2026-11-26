@@ -1,43 +1,51 @@
-# usage-vial
+# Facet
 
 Contexto para continuar o projeto em qualquer máquina sem precisar explicar tudo de novo.
 
 ## O que é e o que o usuário quer
 
-Projeto pessoal e privado: app desktop **nativo em Rust** que junta numa tela só o uso das assinaturas de IA pagas pelo usuário (Claude Pro/Max/Code, ChatGPT/Codex, Google AI/Antigravity, GitHub Copilot, Cursor).
+Projeto pessoal e privado. Um **cliente desktop nativo em Rust que substitui o Claude desktop** no uso do dia a dia. Na mesma interface, o usuário conversa com Claude, Codex e Gemini, e cada agente usa o plano pago dele.
 
-Para cada serviço, o app deve mostrar:
-- uso em relação ao limite, com horário de reset;
-- custo e data da fatura;
-- histórico de uso.
+A ideia principal é o **chat**, não métricas. O uso e o limite de cada plano são um painel secundário (fase 6).
 
-O visual deve ser **o mais próximo possível do [obsidian-prism](https://github.com/RMvdesi/obsidian-prism)**: as paletas, os raios, as bordas finas e as vials (barras de uso).
+O visual deve ser **o mais próximo possível do [obsidian-prism](https://github.com/RMvdesi/obsidian-prism)**: as 4 paletas, bordas finas, raios e a vial (barra de uso) no campo de mensagem.
 
-O login deve ser simples, do tipo "loga e pronto": o usuário faz login uma vez nas CLIs oficiais e o app reaproveita esse login.
-
-O plano completo, a pesquisa sobre de onde vem cada dado e as fontes estão em [docs/PLANO.md](docs/PLANO.md). Leia esse arquivo antes de implementar qualquer coletor.
+O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](docs/PLANO.md). Leia esse arquivo antes de implementar qualquer fase.
 
 ## Decisões já tomadas (não reabrir sem motivo novo)
 
+- **O Facet nunca chama as APIs dos modelos com o token do plano.** Desde fevereiro de 2026, os termos da Anthropic limitam o login dos planos Free/Pro/Max ao Claude Code e ao Claude.ai. Por isso o app roda as **CLIs oficiais** como processos filhos e conversa com elas pelo **ACP** (Agent Client Protocol, crate `agent-client-protocol`).
+  - Gemini: ACP nativo.
+  - Codex: adaptador `codex-acp`.
+  - Claude: `claude` headless com `stream-json`, ou o adaptador `claude-agent-acp`. Na dúvida sobre os termos, usar o `claude` headless.
+- Consequência aceita: o app usa o Claude Code, não o claude.ai. Projects, Artifacts, conectores, memória na nuvem e voz ficam de fora.
 - **Rust nativo com egui/eframe (backend glow).** Tauri, Dioxus e qualquer UI em webview foram descartados porque o usuário quer nativo. Por isso também ficaram de fora Vite, Tailwind, Base UI e Biome.
 - O tema segue o padrão do [deskline](https://github.com/luannzin/deskline): tokens como constantes num `look.rs`, `Visuals` aplicados globalmente, widgets próprios desenhados com o painter. O deskline não tem licença: estude o padrão, não copie código.
 - As cores vêm do `style.css` do obsidian-prism (GPL-3.0). Só os valores foram reaproveitados. Se algum dia entrar código do prism (JS, CSS, shaders, sprites), o repo inteiro passa a ser GPL-3.0.
-- **Login:** reaproveitar as credenciais das CLIs oficiais (`~/.claude/.credentials.json`, `~/.codex/auth.json`). Nunca usar o client OAuth da Anthropic ou do Antigravity num login próprio do app, porque isso pode suspender a conta. O Copilot usa o device flow oficial do GitHub.
-- **Fatura:** não existe API para assinatura pessoal. Preço e data de renovação são cadastrados manualmente.
-- **Nunca exibir dado inventado.** Sem coletor, a vial aparece vazia ("—").
-- Os tokens das contas valem tanto quanto senha: guardar no keyring do sistema, nunca escrever em log, enviar cada um só para o host do próprio serviço. O app só lê; nunca altera nada nas contas.
+- **Nunca exibir dado inventado.** Sem agente conectado, a tela mostra o estado vazio; sem coletor, a vial mostra "—".
+- O nome do app e do repo é **facet** (faceta de cristal, combinando com o prism; um app com várias faces).
 
 ## Estado atual
 
-- Fase 1 concluída: janela com sidebar (lista de serviços e seletor das 4 paletas) e um card por serviço com as vials vazias.
-- **Próximo passo: fase 2.** Implementar o coletor do Claude: ler `~/.claude/.credentials.json` e chamar `GET https://api.anthropic.com/api/oauth/usage` com o header `anthropic-beta: oauth-2025-04-20`. Os campos `five_hour` e `seven_day` vêm em 0–100. Mostrar no card do Claude.
-- Fases seguintes em [docs/PLANO.md](docs/PLANO.md).
+- Fase 0 concluída: shell da interface com sidebar (conversas e seletor de paleta), estado vazio e campo de mensagem com seletor de agente. O botão de enviar fica desligado.
+- **Próximo passo: fase 1.** Chat básico com o Gemini:
+  1. iniciar o `gemini` em modo ACP;
+  2. criar uma sessão e enviar o prompt;
+  3. mostrar a resposta em streaming, com markdown e blocos de código.
+
+  O cliente ACP roda numa task `tokio` e manda eventos para a UI por um canal, sempre com `request_repaint`. Antes de implementar, confira na documentação atual o flag do Gemini CLI para o modo ACP e a API do crate `agent-client-protocol`.
 
 ## Armadilhas conhecidas
 
-- No **egui 0.37** a API mudou: a trait é `eframe::App::ui(&mut self, ui: &mut egui::Ui, frame)`, não `update`; o painel lateral é `egui::Panel::left(id).exact_size(..)`, não `SidePanel`; e os painéis recebem `.show(ui, ..)`. Quando a API não bater com o que você espera, confira o código-fonte em `~/.cargo/registry/src/`.
-- egui não tem blur de fundo (`backdrop-filter`). Os menus de vidro do prism vão precisar de shader quando chegar a vez deles.
-- Os endpoints de uso são internos e quebram sem aviso. Cada coletor fica isolado. Erro de parse vira um estado no card, nunca um crash.
+- No **egui 0.37** a API mudou:
+  - a trait é `eframe::App::ui(&mut self, ui: &mut egui::Ui, frame)`, não `update`;
+  - os painéis são `egui::Panel::left/bottom(id)` com `.exact_size(..)`, não `SidePanel`/`TopBottomPanel`;
+  - os painéis recebem `.show(ui, ..)`.
+
+  Quando a API não bater com o que você espera, leia o código-fonte em `~/.cargo/registry/src/`.
+- `RichText::strong()` pega a cor do estado `widgets.active`, não de `override_text_color`. O `look.rs` já fixa essa cor no foreground da paleta.
+- Nas paletas escuras do prism, `muted` é igual a `card`. Para trilhos e fundos dentro de um card, use o foreground com alpha baixo.
+- egui não tem blur de fundo (`backdrop-filter`). Os menus de vidro do prism vão precisar de shader.
 
 ## Convenções
 

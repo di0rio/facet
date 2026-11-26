@@ -1,8 +1,8 @@
 [package]
-name = "usage-vial"
+name = "facet"
 version = "0.1.0"
 edition = "2024"
-description = "Native dashboard for AI subscription usage and limits, styled after obsidian-prism."
+description = "Native desktop client for Claude, Codex and Gemini over ACP, styled after obsidian-prism."
 publish = false
 
 [dependencies]

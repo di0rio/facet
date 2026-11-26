@@ -1,39 +1,42 @@
 # Plano
 
-App desktop nativo em Rust que junta, numa tela só, o uso das assinaturas de IA pagas: quanto já foi gasto de cada limite, quando reseta, o histórico e quanto custa cada plano. O visual segue o obsidian-prism.
+Facet é um cliente desktop nativo em Rust para conversar com agentes de IA (Claude, Codex e Gemini) numa interface só, com o visual do obsidian-prism. Ele substitui o Claude desktop no uso do dia a dia. O uso de cada plano aparece como um painel secundário.
 
 ## Objetivo
 
-- Uma janela com um card por serviço. Cada card mostra o plano e uma "vial" (barra de uso) por janela de limite, com o horário de reset.
-- Histórico de uso guardado localmente, com gráfico.
-- Cadastro manual de preço e data de renovação de cada plano, com aviso antes da cobrança.
-- Login simples: você entra uma vez na CLI oficial de cada serviço e o app reaproveita esse login. As exceções são o Copilot, que usa o fluxo oficial do GitHub (device flow), e o Cursor, que precisa do cookie de sessão do site.
+- Uma janela de chat no lugar do Claude desktop: lista de conversas, área de mensagens, campo de mensagem e seletor de agente.
+- Claude, Codex e Gemini na mesma interface, cada um usando o plano pago do próprio usuário.
+- Respostas em streaming, markdown, blocos de código com destaque, pedidos de permissão para ferramentas, diffs e anexos.
+- Visual o mais próximo possível do obsidian-prism: as 4 paletas, bordas finas, raios e a vial (barra de uso).
+- Depois: uso e limite de cada plano, na vial do campo de mensagem e num painel.
 
-## Serviços e fontes de dados
+## Restrição que define a arquitetura
 
-Quase tudo abaixo é endpoint interno, sem documentação oficial. Funciona hoje e pode quebrar sem aviso. Cada coletor deve ficar isolado para que a falha de um não afete os outros.
+Desde fevereiro de 2026, os termos da Anthropic dizem que o login dos planos Free/Pro/Max só pode ser usado no Claude Code e no Claude.ai. O bloqueio técnico começou em janeiro de 2026. Um app próprio **não pode** pegar o token do plano e chamar a API direto. Há uma notícia posterior sobre uma reabertura "com condições", que ainda não foi lida em detalhe: confira a página de termos atual antes de mudar esta decisão.
 
-| Serviço | Login | Uso vs limite | Histórico |
-|---|---|---|---|
-| Claude Pro/Max/Code | `claude login` uma vez; o app lê `~/.claude/.credentials.json` | `GET https://api.anthropic.com/api/oauth/usage` com `Authorization: Bearer` e `anthropic-beta: oauth-2025-04-20`. Campos `five_hour` e `seven_day`, com utilização em 0–100 e horário de reset. Planos enterprise vêm sem dados. | tokens nos `.jsonl` em `~/.claude/projects/` |
-| ChatGPT / Codex | `codex login`; o app lê `~/.codex/auth.json` (ou `$CODEX_HOME/auth.json`) | `GET https://chatgpt.com/backend-api/wham/usage` com `Authorization: Bearer` e `ChatGPT-Account-Id`. `primary_window` (5h) e `secondary_window` (semanal), com `reset_at` em Unix. `primary_window` pode vir `null` em alguns planos. O token de acesso expira em cerca de 1h. | logs de sessão locais do Codex |
-| Google AI / Antigravity | nenhum; o app conversa com o language server local enquanto o Antigravity está aberto | descobre o processo, extrai `--csrf_token` da linha de comando e testa as portas locais. Chama `RetrieveUserQuotaSummary`, com `GetUserStatus` como fallback. Retorna `remainingFraction` e `resetTime` por grupo de modelos, nas janelas de 5h e semanal. Alternativa mais estável: `agy -p /usage --output-format json` (versão 1.1.11 ou mais nova). | só o que o app gravar |
-| GitHub Copilot | OAuth device flow do GitHub (oficial) | API interna `copilot_internal/user`: `quotaSnapshots.premiumInteractions`, `quotaSnapshots.chat` e plano. Reseta no dia 1 de cada mês, 00:00 UTC. | só o que o app gravar |
-| Cursor | cookie `WorkosCursorSessionToken` (colado manualmente ou capturado numa janela de login) | `https://cursor.com/api/usage-summary` (não oficial) | exportação CSV de eventos de uso |
+Por isso o Facet **nunca chama as APIs dos modelos**. Ele roda as CLIs oficiais como processos filhos e só desenha a interface. Quem usa o plano é sempre a ferramenta oficial, com o login que o próprio usuário fez nela.
 
-Custo e fatura: não achei API de fatura para assinatura pessoal em nenhum dos cinco serviços. O preço e a data de renovação são cadastrados manualmente no app.
+Consequência: o Facet usa o Claude Code, não o claude.ai. Ficam de fora Projects, Artifacts, conectores, memória e histórico na nuvem, voz e Claude in Chrome. Em troca, Claude, Codex e Gemini ficam na mesma interface, com ferramentas, MCP e acesso a arquivos.
 
-## Riscos
+## Como conversar com as CLIs: ACP
 
-- **Segurança:** tokens e cookies valem tanto quanto a senha da conta. Guardar no keyring do sistema, nunca escrever em log, enviar cada um só para o host do próprio serviço. O app só lê; nunca altera nada nas contas.
-- **Termos de uso:** não usar o client OAuth do Antigravity nem o da Anthropic num login próprio do app. Há relato de que isso pode suspender a conta. Por isso o plano reaproveita o login das CLIs oficiais.
-- **Fragilidade:** os endpoints internos mudam sem aviso. Tratar erro de parse como estado do card ("fonte mudou"), não como crash.
-- **Visual:** egui não tem blur de fundo como o `backdrop-filter` do CSS. Os menus de vidro do prism usam `blur(16px) saturate(140%)`; para reproduzir, seria preciso um shader com várias passadas.
+O ACP (Agent Client Protocol) é um protocolo aberto criado pelo Zed. O Facet é o cliente, e cada CLI roda como um "agente" num processo separado, falando JSON-RPC por stdin/stdout. A interface é a mesma para todos os agentes.
+
+| Agente | Como conectar | Observação |
+|---|---|---|
+| Gemini CLI | ACP nativo | o mais simples: começar por ele |
+| Codex | adaptador `codex-acp` | login com `codex login` |
+| Claude Code | `claude` em modo headless com saída `stream-json`, ou o adaptador `claude-agent-acp` do Zed | o adaptador usa o Claude Agent SDK, que os termos de fevereiro citam. Na dúvida, usar o `claude` headless, que é o próprio Claude Code rodando |
+
+Em Rust: crate `agent-client-protocol` (versão 2.0 em 2026), com `agent-client-protocol-tokio` para iniciar os processos dos agentes. A referência mais próxima é o painel de agentes do Zed, um cliente ACP em Rust de código aberto. Confira a licença antes de copiar qualquer trecho.
+
+Não verificado ainda: os flags exatos de cada CLI para entrar em modo ACP ou headless. Confira na documentação de cada uma antes de implementar.
 
 ## Stack
 
-- UI: `eframe`/`egui` com backend `glow` (OpenGL). Depois: `egui_plot` para os gráficos e `tray-icon` para a bandeja.
-- Backend (a partir da fase 2): `tokio`, `reqwest` com `rustls`, `serde`, `rusqlite`, `keyring` e `directories`.
+- UI: `eframe`/`egui` com backend `glow` (OpenGL).
+- Markdown: avaliar `egui_commonmark` na fase 1. Chat é quase tudo texto (seleção, markdown, código, acentuação, IME). O egui faz tudo isso com menos acabamento que uma interface web, então testar cedo.
+- Backend (a partir da fase 1): `tokio` e `agent-client-protocol`. Depois: `serde`, `rusqlite` para o histórico, `directories`.
 - Qualidade: `rustfmt` e `clippy`.
 
 ## Arquitetura alvo
@@ -42,33 +45,54 @@ Custo e fatura: não achei API de fatura para assinatura pessoal em nenhum dos c
 src/
   main.rs
   look.rs          tokens do prism: 4 paletas, raios, bordas
-  ui/              cards, vial, gráficos, configurações
-  providers/
-    mod.rs         trait Provider { async fn fetch(&self) -> Result<Snapshot> }
-    claude.rs  codex.rs  antigravity.rs  copilot.rs  cursor.rs
-  store.rs         SQLite com os snapshots ao longo do tempo
-  billing.rs       planos e renovações cadastrados manualmente
+  agents.rs        agentes disponíveis e como iniciar cada um
+  acp/             cliente ACP: processo filho, sessão, streaming, permissões
+  ui/              sidebar, conversa, campo de mensagem, diffs, painel de uso
+  store.rs         SQLite: conversas e mensagens
+  usage/           coletores de uso por plano (fase 6)
 ```
 
-`Snapshot` guarda o plano e uma lista de janelas `{ label, usado_pct, reset_em }`. Um agendador consulta cada serviço a cada cerca de 5 minutos.
+A UI nunca espera o agente: o cliente ACP roda numa task `tokio` e manda eventos para a UI por um canal. A cada evento a UI pede um repaint.
 
 ## Fases
 
-1. **Feito:** esqueleto egui, `look.rs` com as 4 paletas do prism, sidebar e cards com vials vazias.
-2. Coletor do Claude e card com dados reais.
-3. Coletor do Codex.
-4. SQLite e gráfico de histórico.
-5. Coletores do Antigravity, Copilot e Cursor.
-6. Cadastro de planos e renovações, com alertas.
-7. Acabamento: animação de mola (portar a lógica de `motion-engine.js`), shader da vial, bandeja e mascotes.
+0. **Feito:** shell da interface: sidebar com conversas e seletor de paleta, estado vazio e campo de mensagem com seletor de agente. Envio desligado.
+1. **Chat básico com o Gemini:** iniciar o `gemini` em modo ACP, criar sessão, enviar o prompt, mostrar a resposta em streaming com markdown e blocos de código.
+2. **Claude:** pelo `claude` headless ou pelo adaptador, depois de confirmar os termos.
+3. **Codex:** pelo `codex-acp`. O agente é escolhido por conversa.
+4. **Ações dos agentes:** pedidos de permissão para ferramentas, visualização de diffs, anexo de arquivos.
+5. **Sessões:** lista de conversas, histórico salvo no SQLite, seletor de modelo.
+6. **Uso dos planos:** vial no campo de mensagem e painel com os limites de cada plano (pesquisa abaixo).
+7. **Acabamento visual:** animação de mola (portar a lógica de `motion-engine.js`), shader da vial, mascotes.
+
+## Fase 6: de onde vem o uso de cada plano
+
+Quase tudo é endpoint interno, sem documentação oficial. Funciona hoje e pode quebrar sem aviso. Cada coletor fica isolado, e erro de leitura vira um estado na tela, nunca um crash. Os coletores só **leem** credenciais das CLIs para consultar o próprio uso; nunca usam essas credenciais para conversar com o modelo.
+
+| Serviço | Credencial | Uso vs limite |
+|---|---|---|
+| Claude | `~/.claude/.credentials.json` (após `claude login`) | `GET https://api.anthropic.com/api/oauth/usage` com `anthropic-beta: oauth-2025-04-20`. Campos `five_hour` e `seven_day` em 0–100, com horário de reset. Planos enterprise vêm sem dados. |
+| ChatGPT / Codex | `~/.codex/auth.json` | `GET https://chatgpt.com/backend-api/wham/usage` com `ChatGPT-Account-Id`. `primary_window` (5h) e `secondary_window` (semanal), com `reset_at`. |
+| Gemini / Antigravity | language server local do Antigravity, ou `agy -p /usage --output-format json` | `RetrieveUserQuotaSummary`, com fallback em `GetUserStatus`: `remainingFraction` e `resetTime` por grupo de modelos. |
+| Copilot (opcional) | OAuth device flow do GitHub | `copilot_internal/user`: `quotaSnapshots.premiumInteractions` e `chat`. Reseta no dia 1, 00:00 UTC. |
+| Cursor (opcional) | cookie `WorkosCursorSessionToken` | `https://cursor.com/api/usage-summary` (não oficial). |
+
+Copilot e Cursor não são agentes do Facet. Eles só entram aqui porque o usuário também paga esses planos e pode querer ver o uso deles no mesmo painel. Se não quiser, corte as duas linhas.
+
+Fatura: nenhum serviço tem API de cobrança para assinatura pessoal. Preço e data de renovação seriam cadastrados manualmente.
+
+Segurança: tokens e cookies valem tanto quanto a senha. Guardar no keyring do sistema, nunca escrever em log, enviar cada um só para o host do próprio serviço. Não usar o client OAuth da Anthropic nem o do Antigravity num login próprio do app.
+
+## Riscos
+
+- **Termos de uso:** se a Anthropic restringir também o uso do Claude Code dentro de outra interface, a fase 2 muda. Releia os termos antes dela.
+- **Texto no egui:** seleção de texto, markdown longo e IME podem ficar abaixo do Claude desktop. Medir na fase 1.
+- **Blur:** egui não tem `backdrop-filter`. Os menus de vidro do prism (`blur(16px) saturate(140%)`) precisam de shader com várias passadas.
+- **APIs que mudam:** egui, ACP e os adaptadores mudam de versão com frequência. Fixar versões no `Cargo.toml` e ler o código-fonte quando algo não bater.
 
 ## Referências
 
-- [CodexBar](https://www.mintlify.com/steipete/codexbar): faz quase isso em Swift para macOS. As docs dele explicam como consultar cada serviço: [Claude](https://www.mintlify.com/steipete/codexbar/providers/claude), [Copilot](https://www.mintlify.com/steipete/codexbar/providers/copilot), [Antigravity](https://raw.githubusercontent.com/steipete/CodexBar/main/docs/antigravity.md), [Codex](https://raw.githubusercontent.com/steipete/CodexBar/main/docs/codex.md), [privacidade](https://www.mintlify.com/steipete/codexbar/features/privacy).
-- Crates Rust com coletores prontos: [burnrate](https://docs.rs/crate/burnrate/0.1.8/source/src/providers/claude.rs), [cship](https://docs.rs/crate/cship/1.7.1/source/src/usage_limits.rs), [codexusage](https://docs.rs/crate/codexusage/0.4.0/source/src/app/codex_limits.rs). Conferir a licença antes de copiar código.
-- Claude: [claude-code#44328](https://github.com/anthropics/claude-code/issues/44328), [claude-code#34348](https://github.com/anthropics/claude-code/issues/34348).
-- Codex: [codex-cli-usage](https://pypi.org/project/codex-cli-usage/), [openai/codex#10869](https://github.com/openai/codex/issues/10869), [engenharia reversa do Codex](https://apoorva87.github.io/RevEng101/UsageDashboard/Codex/docs/codex_reverse_engineering.html).
-- Antigravity: [AntigravityQuota](https://github.com/Henrik-3/AntigravityQuota), [pedido de API oficial de cota](https://discuss.ai.google.dev/t/feature-request-official-read-only-quota-api-for-third-party-apps/188769).
-- Cursor: [fórum sobre Usage API](https://forum.cursor.com/t/usage-api-cli-command/160967), [UsageButtons](https://pkg.go.dev/github.com/anthonybaldwin/UsageButtons/internal/providers/cursor), [cursor-usage](https://pypi.org/project/cursor-usage/).
-- Copilot: [tokn-provider-copilot](https://docs.rs/tokn-provider-copilot), [GitHub Docs: requests](https://docs.github.com/en/copilot/reference/copilot-billing/request-based-billing-legacy/copilot-requests), [GitHub Docs: monitorar premium requests](https://docs.github.com/en/copilot/how-tos/manage-and-track-spending/monitor-premium-requests).
+- Termos da Anthropic sobre planos em apps de terceiros: [The Register](https://www.theregister.com/2026/02/20/anthropic_clarifies_ban_third_party_claude_access), [WinBuzzer](https://winbuzzer.com/2026/02/19/anthropic-bans-claude-subscription-oauth-in-third-party-apps-xcxwbn/), [VentureBeat (reabertura com condições)](https://venturebeat.com/ai/anthropic-reinstates-openclaw-and-third-party-agent-usage-on-claude-subscriptions-with-a-catch/).
+- ACP: [lista de agentes](https://agentclientprotocol.com/overview/agents), [claude-agent-acp](https://github.com/zed-industries/claude-agent-acp), [codex-acp](https://github.com/agentclientprotocol/codex-acp), [crate agent-client-protocol](https://docs.rs/crate/agent-client-protocol/2.0.0/source/README.md).
+- Uso dos planos: [CodexBar](https://www.mintlify.com/steipete/codexbar) e as docs de cada provedor ([Claude](https://www.mintlify.com/steipete/codexbar/providers/claude), [Copilot](https://www.mintlify.com/steipete/codexbar/providers/copilot), [Antigravity](https://raw.githubusercontent.com/steipete/CodexBar/main/docs/antigravity.md), [Codex](https://raw.githubusercontent.com/steipete/CodexBar/main/docs/codex.md)); [claude-code#44328](https://github.com/anthropics/claude-code/issues/44328); [codex-cli-usage](https://pypi.org/project/codex-cli-usage/); [AntigravityQuota](https://github.com/Henrik-3/AntigravityQuota); [fórum do Cursor](https://forum.cursor.com/t/usage-api-cli-command/160967); [GitHub Docs: Copilot requests](https://docs.github.com/en/copilot/reference/copilot-billing/request-based-billing-legacy/copilot-requests). Crates Rust com coletores prontos: [burnrate](https://docs.rs/crate/burnrate/0.1.8/source/src/providers/claude.rs), [cship](https://docs.rs/crate/cship/1.7.1/source/src/usage_limits.rs), [codexusage](https://docs.rs/crate/codexusage/0.4.0/source/src/app/codex_limits.rs).
 - Visual: [obsidian-prism](https://github.com/RMvdesi/obsidian-prism) (GPL-3.0). Padrão de tema em egui estudado no [deskline](https://github.com/luannzin/deskline), que não tem licença: serve só de referência, sem copiar código.

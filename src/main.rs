@@ -1,45 +1,53 @@
+mod agents;
 mod look;
-mod providers;
 
+use agents::Agent;
 use eframe::egui::{self, CornerRadius, Margin, RichText, Stroke};
 use look::{Palette, Tokens};
-use providers::Provider;
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Usage Vial")
-            .with_inner_size([980.0, 660.0])
-            .with_min_inner_size([640.0, 420.0]),
+            .with_title("Facet")
+            .with_inner_size([1100.0, 720.0])
+            .with_min_inner_size([720.0, 480.0]),
         ..Default::default()
     };
-    eframe::run_native(
-        "Usage Vial",
-        options,
-        Box::new(|cc| Ok(Box::new(App::new(cc)))),
-    )
+    eframe::run_native("Facet", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
 }
 
 struct App {
     palette: Palette,
+    agent: Agent,
+    draft: String,
 }
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let palette = Palette::Obsidian;
         look::apply(&cc.egui_ctx, palette);
-        Self { palette }
+        Self {
+            palette,
+            agent: Agent::Claude,
+            draft: String::new(),
+        }
     }
 }
 
 impl eframe::App for App {
+    // eframe clears to dark gray by default; translucent prism borders that fall between
+    // panels blend over it and show as near-black lines in the light palettes.
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        visuals.panel_fill.to_normalized_gamma_f32()
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let t = self.palette.tokens();
         let ctx = ui.ctx().clone();
 
         egui::Panel::left("sidebar")
             .resizable(false)
-            .exact_size(220.0)
+            .exact_size(240.0)
             .frame(
                 egui::Frame::new()
                     .fill(t.sidebar)
@@ -47,11 +55,11 @@ impl eframe::App for App {
                     .inner_margin(Margin::same(16)),
             )
             .show(ui, |ui| {
-                ui.label(RichText::new("Usage Vial").size(17.0).strong());
-                ui.add_space(16.0);
-                for p in &providers::ALL {
-                    ui.label(p.name);
-                }
+                ui.label(RichText::new("Facet").size(17.0).strong());
+                ui.add_space(20.0);
+                ui.label(RichText::new("Conversas").color(look::weak(&t)));
+                ui.add_space(4.0);
+                ui.label(RichText::new("Nenhuma conversa ainda").color(look::weak(&t)));
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     let mut picked = self.palette;
                     for palette in Palette::ALL.iter().rev() {
@@ -68,62 +76,66 @@ impl eframe::App for App {
                 });
             });
 
-        egui::CentralPanel::default()
+        egui::Panel::bottom("composer")
+            .resizable(false)
             .frame(
                 egui::Frame::new()
                     .fill(t.background)
-                    .inner_margin(Margin::same(24)),
+                    .inner_margin(Margin::symmetric(24, 16)),
             )
+            .show(ui, |ui| composer(ui, &mut self.agent, &mut self.draft, &t));
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(t.background))
             .show(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    for p in &providers::ALL {
-                        card(ui, p, &t);
-                        ui.add_space(12.0);
-                    }
+                ui.vertical_centered(|ui| {
+                    ui.add_space(ui.available_height() * 0.38);
+                    ui.label(RichText::new("Comece uma conversa").size(20.0).strong());
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new("Claude, Codex e Gemini pelas CLIs oficiais.")
+                            .color(look::weak(&t)),
+                    );
                 });
             });
     }
 }
 
-fn card(ui: &mut egui::Ui, p: &Provider, t: &Tokens) {
+fn composer(ui: &mut egui::Ui, agent: &mut Agent, draft: &mut String, t: &Tokens) {
     egui::Frame::new()
         .fill(t.card)
         .stroke(Stroke::new(1.0, t.border))
         .corner_radius(CornerRadius::same(look::RADIUS_SURFACE))
-        .inner_margin(Margin::same(16))
+        .inner_margin(Margin::same(12))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(p.name).size(15.0).strong());
-            ui.label(
-                RichText::new(format!("Login: {} · coletor na fase {}", p.login, p.phase))
-                    .color(look::weak(t)),
-            );
-            ui.add_space(10.0);
-            for window in p.windows {
-                // No collector yet, so every window renders empty instead of with made-up numbers.
-                vial(ui, window, None, t);
-                ui.add_space(8.0);
-            }
+            // Cap the height so a long or pasted draft scrolls instead of pushing the
+            // conversation and the send row off screen.
+            egui::ScrollArea::vertical()
+                .max_height(200.0)
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(draft)
+                            .hint_text(format!("Mensagem para {}", agent.label()))
+                            .desired_rows(3)
+                            .desired_width(f32::INFINITY)
+                            .frame(egui::Frame::NONE),
+                    );
+                });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("agent")
+                    .selected_text(agent.label())
+                    .show_ui(ui, |ui| {
+                        for a in Agent::ALL {
+                            ui.selectable_value(agent, a, a.label());
+                        }
+                    });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // Disabled until phase 1 wires the ACP client; a working-looking button
+                    // that drops the message would be worse.
+                    ui.add_enabled(false, egui::Button::new("Enviar"))
+                        .on_disabled_hover_text("O envio chega na fase 1 (conexão ACP).");
+                });
+            });
         });
-}
-
-/// Horizontal usage bar. `used` is a 0.0-1.0 fraction; `None` means no data yet.
-fn vial(ui: &mut egui::Ui, label: &str, used: Option<f32>, t: &Tokens) {
-    ui.horizontal(|ui| {
-        ui.label(label);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let value = used.map_or("—".to_owned(), |u| format!("{:.0}%", u * 100.0));
-            ui.label(RichText::new(value).color(look::weak(t)));
-        });
-    });
-    let (rect, _) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), 8.0), egui::Sense::hover());
-    let radius = CornerRadius::same(4);
-    let painter = ui.painter();
-    painter.rect_filled(rect, radius, t.muted);
-    if let Some(u) = used.filter(|u| u.is_finite()) {
-        let mut fill = rect;
-        fill.set_width(rect.width() * u.clamp(0.0, 1.0));
-        painter.rect_filled(fill, radius, t.primary);
-    }
 }
