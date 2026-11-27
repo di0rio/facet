@@ -88,13 +88,13 @@ Ordenado do mais barato e visível para o mais caro. "Precisa de dado" quer dize
 
 | # | O que falta | Como fazer no Facet (Tauri, HTML/CSS/JS) | Custo | Precisa de dado |
 |---|---|---|---|---|
-| 1 | Alinhar as medidas da tabela acima: raio 24, vidro `blur(20px) saturate(1.35)`, sombra, padding, texto 14px, cor do cursor, botão de enviar em pílula clara, seletor com texto 11.5px | só CSS em `ui/style.css` | baixo | não |
-| 2 | Hover e clique com as curvas do prism (`cubic-bezier(.2,0,0,1)` 160ms; clique com `cubic-bezier(.34,1.24,.64,1)`) | só CSS | baixo | não |
+| 1 | **Feito.** Alinhar as medidas da tabela acima: raio 24, vidro `blur(20px) saturate(1.35)`, sombra, padding, texto 14px, cor do cursor, botão de enviar em pílula clara, seletor com texto 11.5px | só CSS em `ui/style.css` | baixo | não |
+| 2 | **Feito.** Hover e clique com as curvas do prism (`cubic-bezier(.2,0,0,1)` 160ms; clique com `cubic-bezier(.34,1.24,.64,1)`) | só CSS | baixo | não |
 | 3 | Motor de mola: função `springLinear` própria (resolver a mola e gerar `linear(...)`), níveis de movimento, cascata de entrada | `ui/motion.js`, ~80 linhas, escritas do zero a partir da física (não copiar o arquivo) | médio | não |
 | 4 | Modo Code/Chat na sidebar (pílula no topo), com saudação e texto diferentes em cada modo | HTML + JS. Decidir o que o "Code" significa no Facet (sugestão: conversa com acesso a uma pasta de projeto) | médio | não |
-| 5 | Borda prismática que segue o mouse | canvas 2D atrás do campo de mensagem, redesenhado só enquanto o mouse se mexe | médio | não |
+| 5 | **Feito em CSS** (luz segue o mouse por `--rim-x/--rim-y`, sem canvas). Borda prismática que segue o mouse | canvas 2D atrás do campo de mensagem, redesenhado só enquanto o mouse se mexe | médio | não |
 | 6 | Fundo com ripple de água | WebGL2 com fallback 2D; 0fps quando ocioso. Testar WebGL2 no WebKitGTK antes | alto | não |
-| 7 | **Mascotes** | ver a seção abaixo | alto | parcial (as poses "lendo" e "dormindo" dependem do estado do agente) |
+| 7 | **Começado:** mascote do Claude em `ui/mascot.js`. **Mascotes** | ver a seção abaixo | alto | parcial (as poses "lendo" e "dormindo" dependem do estado do agente) |
 | 8 | Lista de conversas com item ativo (gradiente + respiração de 3,6s), grupos por data e spinner de sessão rodando | HTML/CSS + dados do SQLite | médio | sim (fase 5) |
 | 9 | Chip do modelo com glifo e esforço, e o slider de cristal | HTML/CSS + canvas | médio | sim (fase 5) |
 | 10 | Vial de contexto, anel de %, tokens/s, cache | canvas + dados do ACP | médio | sim (fases 1 e 6) |
