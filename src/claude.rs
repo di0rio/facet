@@ -17,6 +17,10 @@ use tokio::sync::mpsc;
 
 use crate::chat::{ChatEvent, Command, Out, UsageWindow};
 
+/// Keeps a console window from flashing up when a GUI app starts a console program.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 const STDERR_LINES: usize = 5;
 
 struct Proc {
@@ -28,8 +32,9 @@ struct Proc {
     stderr: Arc<Mutex<VecDeque<String>>>,
 }
 
-// `claude` starts hooks and MCP servers of its own. It runs in its own process group, so
-// killing the group takes them along instead of leaving orphans behind.
+// `claude` starts hooks and MCP servers of its own. On Unix it runs in its own process
+// group, so killing the group takes them along instead of leaving orphans behind.
+#[cfg(unix)]
 impl Drop for Proc {
     fn drop(&mut self) {
         if let Some(pid) = self
@@ -38,6 +43,20 @@ impl Drop for Proc {
             .and_then(|id| rustix::process::Pid::from_raw(id.cast_signed()))
         {
             let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
+        }
+    }
+}
+
+// Windows has no process groups to signal; `taskkill /T` walks the process tree instead.
+#[cfg(windows)]
+impl Drop for Proc {
+    fn drop(&mut self) {
+        use std::os::windows::process::CommandExt;
+        if let Some(pid) = self.child.id() {
+            let _ = std::process::Command::new("taskkill")
+                .args(["/T", "/F", "/PID", &pid.to_string()])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
         }
     }
 }
@@ -76,14 +95,17 @@ fn spawn(cwd: &Path, resume: Option<&str>, model: Option<&str>) -> Result<Proc, 
     if let Some(m) = model {
         cmd.args(["--model", m]);
     }
+    // Own group: terminal and job-control signals aimed at Facet's group don't reach the
+    // agent, and the agent's don't reach Facet.
+    #[cfg(unix)]
+    cmd.process_group(0);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
     let mut child = cmd
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        // Own group: terminal and job-control signals aimed at Facet's group don't reach the
-        // agent, and the agent's don't reach Facet.
-        .process_group(0)
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| {

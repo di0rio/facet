@@ -124,6 +124,7 @@ fn start(app: &AppHandle, agent: &str, conv: u64) -> Result<Session, String> {
         "claude" => tauri::async_runtime::spawn(claude::run(out, cwd, rx)),
         "gemini" => tauri::async_runtime::spawn(acp::run(out, cwd, acp::GEMINI, rx)),
         "codex" => tauri::async_runtime::spawn(acp::run(out, cwd, acp::CODEX, rx)),
+        "grok" => tauri::async_runtime::spawn(acp::run(out, cwd, acp::GROK, rx)),
         other => return Err(format!("agente desconhecido: {other}")),
     };
     Ok(Session {
