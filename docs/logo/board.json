@@ -1,0 +1,31 @@
+{
+  "brand": "Facet",
+  "tagline": "Claude, ChatGPT, Gemini e Grok numa interface só",
+  "brief": "Cliente desktop pessoal que conversa com quatro agentes de IA usando o plano de cada um. Visual de cristal escuro, inspirado no obsidian-prism; a cor muda conforme o agente.",
+  "adjectives": ["cristalino", "preciso", "moderno", "multi-agente"],
+  "criteria": "Único no meio de estrelas e nós de rede; legível a 16 px; funciona em uma cor; vira ícone de app sem adaptação.",
+  "industry": "dev-tool",
+  "nav": ["Conversas", "Agentes", "Uso"],
+  "brand_color": "#D97757",
+  "greyscale": false,
+  "symbol_on_tile": "final/facet-mark.svg",
+  "lockup_on_dark": "final/facet-horizontal.svg",
+  "tile_color": "#0B0B0E",
+  "designer": "Facet",
+  "round": 2,
+  "concepts": [
+    {
+      "name": "Quatro faces",
+      "symbol": "final/facet-mark.svg",
+      "lockup": "final/facet-horizontal-on-light.svg",
+      "idea": "Um cristal visto de cima: quatro faces, uma por agente, que se encontram num ápice fora do centro.",
+      "rationale": [
+        "Faceta é o nome do app; cada face é um agente na mesma interface",
+        "O ápice fora do centro dá profundidade e direção de luz sem gradiente",
+        "Quadrado arredondado: já é o ícone do app, de 16 a 512 px"
+      ]
+    }
+  ],
+  "recommendation": "Quatro faces: a forma mais forte em tamanho pequeno, e as cores das faces repetem o tema de cada agente.",
+  "next_steps": ["Conferir o ícone no app e na barra de tarefas", "Testar a versão de uma cor na sidebar", "Commit"]
+}
