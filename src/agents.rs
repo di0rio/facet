@@ -1,0 +1,331 @@
+//! Agent setup: is each CLI installed, does it have a login, and the official login flows.
+//! Facet never reads or stores credentials. It only checks that each CLI's own credential
+//! file exists (without opening it) and runs the CLI's login so the CLI writes it itself.
+
+use std::path::PathBuf;
+use std::process::Stdio;
+
+use agent_client_protocol::schema::ProtocolVersion;
+use agent_client_protocol::v1::ConnectionTo;
+use agent_client_protocol::v1::schema::{AuthMethod, AuthenticateRequest, InitializeRequest};
+use agent_client_protocol::{Agent, Client};
+use serde::Serialize;
+use tauri::async_runtime::JoinHandle;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
+use tokio::process::Command;
+use tokio::sync::{Mutex, mpsc};
+
+use crate::acp;
+
+/// Last output lines kept to explain a failed login.
+const TAIL_LINES: usize = 5;
+
+#[derive(Serialize)]
+pub struct Status {
+    pub installed: bool,
+    pub logged_in: bool,
+    pub install_cmd: String,
+    pub login_hint: String,
+}
+
+/// Finds a CLI like a shell would: PATH first, then the folders their installers use. The
+/// fallback matters because an app started before the install (or from a terminal opened
+/// before it) never sees the PATH entry the installer added.
+pub fn resolve(name: &str) -> Option<PathBuf> {
+    // Windows runs `foo` as foo.exe, foo.cmd (npm shims)...: PATHEXT lists what counts.
+    let exts: Vec<String> = if cfg!(windows) {
+        std::env::var("PATHEXT")
+            .unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into())
+            .split(';')
+            .filter(|e| !e.is_empty())
+            .map(str::to_lowercase)
+            .collect()
+    } else {
+        vec![String::new()]
+    };
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+    if let Some(h) = home() {
+        dirs.extend([".grok/bin", ".bun/bin", ".local/bin"].map(|d| h.join(d)));
+    }
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        dirs.push(PathBuf::from(appdata).join("npm"));
+    }
+    dirs.iter().find_map(|dir| {
+        exts.iter()
+            .map(|ext| dir.join(format!("{name}{ext}")))
+            .find(|p| p.is_file())
+    })
+}
+
+fn home() -> Option<PathBuf> {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
+}
+
+fn status(agent: &str) -> Result<Status, String> {
+    let (bins, cred, install_cmd, login_hint): (&[&str], &str, &str, &str) = match agent {
+        "claude" => (
+            &["claude"],
+            ".claude/.credentials.json",
+            if cfg!(windows) {
+                "irm https://claude.ai/install.ps1 | iex"
+            } else {
+                "curl -fsSL https://claude.ai/install.sh | bash"
+            },
+            "claude",
+        ),
+        "gemini" => (
+            &["gemini"],
+            ".gemini/oauth_creds.json",
+            "npm i -g @google/gemini-cli",
+            "gemini",
+        ),
+        // `codex` runs the login; `codex-acp` is what the chat talks to.
+        "codex" => (
+            &["codex", "codex-acp"],
+            ".codex/auth.json",
+            "npm i -g @openai/codex @agentclientprotocol/codex-acp",
+            "codex login",
+        ),
+        "grok" => (
+            &["grok"],
+            ".grok/auth.json",
+            if cfg!(windows) {
+                "irm https://x.ai/cli/install.ps1 | iex"
+            } else {
+                "curl -fsSL https://x.ai/cli/install.sh | bash"
+            },
+            "grok login",
+        ),
+        other => return Err(format!("agente desconhecido: {other}")),
+    };
+    let installed = bins.iter().all(|b| resolve(b).is_some());
+    // macOS keeps Claude's login in the Keychain, so there is no file to look for; `claude`
+    // handles its own login there, so installed is as much as can be said.
+    let logged_in = installed
+        && if agent == "claude" && cfg!(target_os = "macos") {
+            true
+        } else {
+            home().is_some_and(|h| h.join(cred).exists())
+        };
+    Ok(Status {
+        installed,
+        logged_in,
+        install_cmd: install_cmd.into(),
+        login_hint: login_hint.into(),
+    })
+}
+
+#[tauri::command]
+pub fn agent_status(agent: String) -> Result<Status, String> {
+    status(&agent)
+}
+
+#[derive(Clone, Serialize)]
+struct LoginEvent<'a> {
+    agent: &'a str,
+    /// "started" | "output" | "done" | "error"
+    state: &'a str,
+    text: Option<String>,
+}
+
+fn emit(app: &AppHandle, agent: &str, state: &str, text: Option<String>) {
+    // Only fails if the window is gone, and then nobody is left to show it to.
+    let _ = app.emit("login", LoginEvent { agent, state, text });
+}
+
+/// The one login in flight, if any.
+#[derive(Default)]
+pub struct Login(Mutex<Option<JoinHandle<()>>>);
+
+#[tauri::command]
+pub async fn agent_login(
+    app: AppHandle,
+    login: State<'_, Login>,
+    agent: String,
+    device: Option<bool>,
+) -> Result<(), String> {
+    if !matches!(agent.as_str(), "gemini" | "codex" | "grok") {
+        return Err("esse agente faz o login no próprio terminal".into());
+    }
+    let mut slot = login.0.lock().await;
+    if slot.is_some() {
+        return Err("já existe um login em andamento".into());
+    }
+    let device = device.unwrap_or(false);
+    let handle = tauri::async_runtime::spawn(async move {
+        emit(&app, &agent, "started", None);
+        let result = match agent.as_str() {
+            "codex" => cli_login(&app, &agent, &["codex", "login"]).await,
+            "grok" if device => cli_login(&app, &agent, &["grok", "login", "--device-auth"]).await,
+            "grok" => cli_login(&app, &agent, &["grok", "login"]).await,
+            _ => gemini_login(&app, &agent).await,
+        };
+        match result {
+            Ok(()) if status(&agent).is_ok_and(|s| s.logged_in) => emit(&app, &agent, "done", None),
+            Ok(()) => emit(
+                &app,
+                &agent,
+                "error",
+                Some("o login terminou, mas não encontrei a credencial".into()),
+            ),
+            Err(e) => emit(&app, &agent, "error", Some(e)),
+        }
+        // Free the slot; a cancel that got here first already took it.
+        app.state::<Login>().0.lock().await.take();
+    });
+    *slot = Some(handle);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn agent_login_cancel(login: State<'_, Login>) -> Result<(), ()> {
+    // Aborting drops the task, and with it the guard that kills the CLI's process tree.
+    if let Some(task) = login.0.lock().await.take() {
+        task.abort();
+    }
+    Ok(())
+}
+
+/// Kills the login CLI and whatever it started (the npm shim's node, the browser helper)
+/// when the task ends or is cancelled.
+struct KillTree(Option<u32>);
+
+impl Drop for KillTree {
+    fn drop(&mut self) {
+        let Some(pid) = self.0 else { return };
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let _ = std::process::Command::new("taskkill")
+                .args(["/T", "/F", "/PID", &pid.to_string()])
+                .creation_flags(crate::claude::CREATE_NO_WINDOW)
+                .output();
+        }
+        #[cfg(unix)]
+        if let Some(pid) = rustix::process::Pid::from_raw(pid.cast_signed()) {
+            let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
+        }
+    }
+}
+
+/// Runs `args` as a login CLI and streams its output lines to the UI; they carry the URL
+/// and code to type when the browser does not open by itself.
+async fn cli_login(app: &AppHandle, agent: &str, args: &[&str]) -> Result<(), String> {
+    let mut cmd = {
+        let argv = acp::argv(args);
+        let mut c = Command::new(&argv[0]);
+        c.args(&argv[1..]);
+        c
+    };
+    #[cfg(windows)]
+    cmd.creation_flags(crate::claude::CREATE_NO_WINDOW);
+    #[cfg(unix)]
+    cmd.process_group(0);
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("não consegui iniciar `{}`: {e}", args.join(" ")))?;
+    let _guard = KillTree(child.id());
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    pump(child.stdout.take().expect("stdout is piped"), tx.clone());
+    pump(child.stderr.take().expect("stderr is piped"), tx);
+    let mut tail: Vec<String> = Vec::new();
+    // Ends when both pipes close, i.e. when the CLI exits.
+    while let Some(line) = rx.recv().await {
+        emit(app, agent, "output", Some(line.clone()));
+        tail.push(line);
+        if tail.len() > TAIL_LINES {
+            tail.remove(0);
+        }
+    }
+    let exit = child.wait().await.map_err(|e| e.to_string())?;
+    if exit.success() {
+        Ok(())
+    } else {
+        Err(tail.join(
+            "
+",
+        ))
+    }
+}
+
+/// Forwards the non-empty lines of a pipe until it closes.
+fn pump<R: AsyncRead + Unpin + Send + 'static>(pipe: R, tx: mpsc::UnboundedSender<String>) {
+    tauri::async_runtime::spawn(async move {
+        let mut lines = BufReader::new(pipe).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let line = line.trim();
+            if !line.is_empty() && tx.send(line.to_owned()).is_err() {
+                break;
+            }
+        }
+    });
+}
+
+/// Gemini has no login subcommand: its ACP server advertises auth methods, and calling
+/// `authenticate` with the Google one opens the browser and writes the credential.
+async fn gemini_login(app: &AppHandle, agent: &str) -> Result<(), String> {
+    let acp_agent = acp::launch(&["gemini", "--acp"]).map_err(|e| e.to_string())?;
+    let app = app.clone();
+    let name = agent.to_owned();
+    Client
+        .v1()
+        .connect_with(acp_agent, async move |cx: ConnectionTo<Agent>| {
+            let init = cx
+                .send_request(InitializeRequest::new(ProtocolVersion::V1))
+                .block_task()
+                .await?;
+            let methods: Vec<(String, String)> = init
+                .auth_methods
+                .iter()
+                .filter_map(|m| match m {
+                    AuthMethod::Agent(a) => Some((a.id.0.to_string(), a.name.clone())),
+                    _ => None,
+                })
+                .collect();
+            // Logged so a wrong guess below can be fixed from what the CLI really offers.
+            let list = methods
+                .iter()
+                .map(|(id, n)| format!("{id} ({n})"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            emit(
+                &app,
+                &name,
+                "output",
+                Some(format!("Métodos de login: {list}")),
+            );
+            let Some(id) = methods
+                .iter()
+                .find(|(id, n)| id == "oauth-personal" || n.to_lowercase().contains("google"))
+                .map(|(id, _)| id.clone())
+            else {
+                return Ok(Err("o Gemini não ofereceu login com o Google".to_owned()));
+            };
+            cx.send_request(AuthenticateRequest::new(id))
+                .block_task()
+                .await?;
+            Ok(Ok(()))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_agent_has_a_status() {
+        for a in ["claude", "gemini", "codex", "grok"] {
+            assert!(status(a).is_ok());
+        }
+        assert!(status("nope").is_err());
+    }
+}

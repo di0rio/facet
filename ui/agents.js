@@ -1,0 +1,338 @@
+// Agent setup UI: install/login status, the official login flows and the settings view.
+// src/agents.rs does the work; this file never sees a credential, only "installed",
+// "logged in" and the CLI's own output lines (a URL, a code). Uses globals from app.js.
+"use strict";
+
+const AGENT_IDS = ["claude", "codex", "gemini", "grok"];
+const agentStatus = {}; // agent -> { installed, logged_in, install_cmd, login_hint }
+// The single login in flight, or the last one's outcome until it is replaced or fades.
+let loginRun = null; // { agent, running, failed, msg, lines }
+let authFlagged = null; // agent whose chat just failed on auth: needs a login even if a file exists
+
+const activeAgent = () => convAgent ?? currentAgent();
+const loggingIn = () => loginRun?.running === true;
+
+function el(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function button(label, onClick, { cls = "", tip = "", disabled = false } = {}) {
+  const b = el("button", `btn ${cls}`.trim(), label);
+  b.type = "button";
+  if (tip) b.dataset.tip = tip;
+  if (disabled) b.setAttribute("aria-disabled", "true");
+  b.addEventListener("click", () => {
+    if (!disabled) onClick(b);
+  });
+  return b;
+}
+
+// Confirmation is the button's own label for a moment; renderAll puts the real one back.
+async function copyText(text, btn) {
+  try {
+    await navigator.clipboard.writeText(text);
+    btn.textContent = "Copiado";
+  } catch {
+    btn.textContent = "Não consegui copiar";
+  }
+  setTimeout(renderAll, 1500);
+}
+
+// ---------- Status
+async function refreshStatus() {
+  const before = JSON.stringify(agentStatus);
+  await Promise.all(AGENT_IDS.map(async (a) => {
+    try {
+      agentStatus[a] = await invoke("agent_status", { agent: a });
+    } catch { /* keep the last known status */ }
+  }));
+  // Rebuilding the controls would drop keyboard focus; only do it when something changed.
+  if (JSON.stringify(agentStatus) !== before) renderAll();
+}
+
+function stateOf(agent) {
+  const s = agentStatus[agent];
+  if (!s) return "wait";
+  if (!s.installed) return "missing";
+  return !s.logged_in || authFlagged === agent ? "login" : "ok";
+}
+
+// ---------- Login
+async function startLogin(agent, device = false) {
+  if (loggingIn()) return;
+  loginRun = {
+    agent,
+    running: true,
+    failed: false,
+    msg: device ? "Gerando o código…" : "Abrindo o navegador…",
+    lines: [],
+  };
+  renderAll();
+  try {
+    await invoke("agent_login", { agent, device });
+  } catch (e) {
+    loginRun = { agent, running: false, failed: true, msg: String(e), lines: [] };
+    renderAll();
+  }
+}
+
+function cancelLogin() {
+  invoke("agent_login_cancel");
+  loginRun = null;
+  renderAll();
+}
+
+listen("login", ({ payload: { agent, state, text } }) => {
+  if (loginRun?.agent !== agent || !loginRun.running) return; // late event of a cancelled login
+  if (state === "output") {
+    loginRun.lines = [...loginRun.lines, text].slice(-6);
+    loginRun.msg = "Siga as instruções abaixo.";
+    renderLogin();
+  } else if (state === "done") {
+    if (authFlagged === agent) authFlagged = null;
+    const run = { agent, running: false, failed: false, msg: "Conectado.", lines: [] };
+    loginRun = run;
+    refreshStatus().then(renderAll);
+    setTimeout(() => {
+      if (loginRun === run) {
+        loginRun = null;
+        renderAll();
+      }
+    }, 3000);
+  } else if (state === "error") {
+    loginRun = { agent, running: false, failed: true, msg: text || "O login não terminou.", lines: [] };
+    renderAll();
+  }
+});
+
+// ---------- Rendering
+function makeLoginBox() {
+  const box = el("div", "login-box");
+  const msg = el("p", "login-msg");
+  const code = el("div", "login-code");
+  const pre = el("pre");
+  const copy = button("Copiar", () => copyText(loginRun.lines.join("\n"), copy), { cls: "sm" });
+  code.append(pre, copy);
+  box.append(msg, code);
+  box.update = (agent) => {
+    const run = loginRun?.agent === agent ? loginRun : null;
+    box.hidden = !run;
+    if (!run) return;
+    box.classList.toggle("failed", run.failed);
+    msg.textContent = run.msg;
+    pre.textContent = run.lines.join("\n");
+    code.hidden = run.lines.length === 0;
+  };
+  return box;
+}
+
+const rows = {};
+for (const a of AGENT_IDS) {
+  const row = el("div", "agent-row");
+  const head = el("div", "agent-head");
+  const logo = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  logo.setAttribute("class", "glyph logo");
+  logo.innerHTML = `<use href="#g-${a}"/>`;
+  const pill = el("span", "pill");
+  const actions = el("div", "agent-actions");
+  head.append(logo, el("span", "agent-name", AGENT_NAMES[a]), pill, el("span", "grow"), actions);
+  const hint = el("p", "agent-hint");
+  const box = makeLoginBox();
+  row.append(head, hint, box);
+  $("#agent-rows").append(row);
+  rows[a] = { pill, actions, hint, box };
+}
+
+const PILLS = {
+  ok: ["Conectado", "ok"],
+  login: ["Falta login", "warn"],
+  missing: ["Não instalado", "off"],
+  wait: ["Verificando…", "wait"],
+};
+
+// Claude logs in from its own terminal UI (`/login`); the others have a command Facet can run.
+function actionsFor(agent) {
+  const s = agentStatus[agent];
+  if (!s) return [];
+  if (loginRun?.agent === agent && loginRun.running) return [button("Cancelar", cancelLogin)];
+  const out = [];
+  const busy = loggingIn();
+  const state = stateOf(agent);
+  if (state === "missing") {
+    out.push(button("Copiar comando", (b) => copyText(s.install_cmd, b), { tip: s.install_cmd }));
+  } else if (state === "login") {
+    if (agent === "claude") {
+      out.push(button("Copiar comando", (b) => copyText(s.login_hint, b), { tip: "Rode no terminal e use /login." }));
+    } else {
+      out.push(button("Entrar", () => startLogin(agent), { cls: "primary", disabled: busy }));
+      if (agent === "grok") {
+        out.push(button("Usar código no lugar do navegador", () => startLogin(agent, true), { cls: "link", disabled: busy }));
+      }
+    }
+  }
+  out.push(button("Verificar de novo", refreshStatus, { cls: "link" }));
+  return out;
+}
+
+function hintFor(agent) {
+  const s = agentStatus[agent];
+  const state = stateOf(agent);
+  if (state === "missing") return ["Instale com: ", s.install_cmd];
+  if (state === "login" && agent === "claude") return ["Rode ", s.login_hint, " no terminal e use /login."];
+  return null;
+}
+
+function renderRows() {
+  for (const a of AGENT_IDS) {
+    const r = rows[a];
+    const [label, cls] = PILLS[stateOf(a)];
+    r.pill.textContent = label;
+    r.pill.className = `pill ${cls}`;
+    r.actions.replaceChildren(...actionsFor(a));
+    const hint = hintFor(a);
+    r.hint.hidden = !hint;
+    r.hint.replaceChildren();
+    if (hint) {
+      const [pre, code, post] = hint;
+      r.hint.append(pre, el("code", "", code), post ?? "");
+    }
+    r.box.update(a);
+  }
+}
+
+// Dots on the agent selector: nothing when connected.
+function renderDots() {
+  for (const b of seg.querySelectorAll("button")) {
+    const state = stateOf(b.dataset.agent);
+    b.dataset.status = state === "login" || state === "missing" ? state : "";
+  }
+}
+
+const setup = $("#setup");
+const setupMain = $("#setup-main");
+const setupBox = makeLoginBox();
+setup.append(setupBox);
+
+setupMain.addEventListener("click", () => {
+  const agent = activeAgent();
+  const s = agentStatus[agent];
+  if (!s) return;
+  const act = setupMain.dataset.act;
+  if (act === "cancel") cancelLogin();
+  else if (act === "install") copyText(s.install_cmd, setupMain);
+  else if (act === "command") copyText(s.login_hint, setupMain);
+  else if (act === "login" && !loggingIn()) startLogin(agent);
+});
+
+function renderSetup() {
+  const agent = activeAgent();
+  const state = stateOf(agent);
+  const show = state === "login" || state === "missing";
+  const s = agentStatus[agent];
+  if (show) {
+    const name = AGENT_NAMES[agent];
+    $("#setup-text").textContent = state === "missing"
+      ? `${name} não está instalado`
+      : s.logged_in ? `${name} pediu login de novo` : `${name} não está conectado`;
+    const running = loginRun?.agent === agent && loginRun.running;
+    const [act, label, tip] = running
+      ? ["cancel", "Cancelar", ""]
+      : state === "missing"
+        ? ["install", "Instalar", s.install_cmd]
+        : agent === "claude"
+          ? ["command", "Copiar comando", "Rode no terminal e use /login."]
+          : ["login", "Entrar", ""];
+    setupMain.dataset.act = act;
+    setupMain.textContent = label;
+    if (tip) setupMain.dataset.tip = tip;
+    else delete setupMain.dataset.tip;
+    setupMain.setAttribute("aria-disabled", String(act === "login" && loggingIn()));
+    setupBox.update(agent);
+  }
+  if (setup.hidden === !show) return;
+  // The composer moves when the card appears or goes away: animate it like the queue does.
+  withFlip(() => {
+    setup.hidden = !show;
+  });
+}
+
+function renderLogin() {
+  for (const a of AGENT_IDS) rows[a].box.update(a);
+  setupBox.update(activeAgent());
+}
+
+function renderAll() {
+  renderRows();
+  renderDots();
+  renderSetup();
+}
+
+$("#setup-open").addEventListener("click", openSettings);
+
+// ---------- Settings view
+const settings = $("#settings");
+const openBtn = $("#open-settings");
+const tbTitle = $(".tb-title");
+const tbDefault = tbTitle.textContent;
+const settingsOpen = () => main.classList.contains("settings");
+
+function openSettings() {
+  if (settingsOpen()) return;
+  setModelMenu(false);
+  main.classList.add("settings");
+  settings.hidden = false;
+  openBtn.setAttribute("aria-expanded", "true");
+  tbTitle.textContent = "Configurações";
+  $("#settings-close").focus({ preventScroll: true });
+  refreshStatus();
+}
+
+function closeSettings() {
+  if (!settingsOpen()) return;
+  main.classList.remove("settings");
+  settings.hidden = true;
+  openBtn.setAttribute("aria-expanded", "false");
+  tbTitle.textContent = tbDefault;
+  openBtn.focus({ preventScroll: true });
+}
+
+openBtn.addEventListener("click", () => (settingsOpen() ? closeSettings() : openSettings()));
+$("#settings-close").addEventListener("click", closeSettings);
+$("#new-chat").addEventListener("click", closeSettings);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && settingsOpen()) closeSettings();
+});
+
+function bindSwitch(sel, key, apply) {
+  const sw = $(sel);
+  const on = () => store.get(`facet.${key}`) !== "off";
+  const sync = () => {
+    sw.setAttribute("aria-checked", String(on()));
+    apply(on() ? "on" : "off");
+  };
+  sw.addEventListener("click", () => {
+    store.set(`facet.${key}`, on() ? "off" : "on");
+    sync();
+  });
+  sync();
+}
+bindSwitch("#sw-glyphs", "glyphs", (v) => (root.dataset.glyphs = v));
+bindSwitch("#sw-mascot", "mascot", (v) => (root.dataset.mascot = v));
+
+window.__TAURI__.app.getVersion().then((v) => {
+  $("#app-version").textContent = `v${v}`;
+}).catch(() => {});
+
+// ---------- Wiring
+document.addEventListener("facet:agent", renderAll);
+document.addEventListener("facet:auth", (e) => {
+  authFlagged = e.detail;
+  refreshStatus(); // the install state may be what failed, not the login
+  renderAll();
+});
+// The login happens outside the app (browser, terminal): look again when the user comes back.
+addEventListener("focus", refreshStatus);
+refreshStatus();

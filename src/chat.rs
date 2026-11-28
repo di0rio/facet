@@ -20,8 +20,11 @@ pub enum ChatEvent {
         text: String,
     },
     Done,
+    /// `auth` tells the UI to offer the login card next to the message (`kind` is already
+    /// taken by the event tag).
     Error {
         message: String,
+        auth: bool,
     },
     /// The model the agent is really using. `options` is empty when the UI already knows
     /// the choices (Claude's `--model` aliases).
@@ -34,6 +37,25 @@ pub enum ChatEvent {
     Usage {
         windows: Vec<UsageWindow>,
     },
+}
+
+impl ChatEvent {
+    /// `auth` is guessed from the text, for agents that only report failures as prose.
+    pub fn error(message: impl Into<String>) -> Self {
+        let message = message.into();
+        let low = message.to_lowercase();
+        let auth = ["auth", "login", "log in", "401", "403"]
+            .iter()
+            .any(|k| low.contains(k));
+        Self::Error { message, auth }
+    }
+
+    pub fn auth_error(message: impl Into<String>) -> Self {
+        Self::Error {
+            message: message.into(),
+            auth: true,
+        }
+    }
 }
 
 #[derive(Clone, Serialize)]

@@ -164,6 +164,7 @@ function setAgent(name) {
   store.set("facet.agent", name);
   renderModel();
   renderUsage();
+  document.dispatchEvent(new Event("facet:agent")); // agents.js: the setup card follows the agent
 }
 
 seg.addEventListener("click", (e) => {
@@ -544,6 +545,7 @@ listen("chat", ({ payload }) => {
     default:
       finish(payload.kind === "error" ? payload.message : null);
       if (payload.kind !== "error") pulseRim();
+      else if (payload.auth) document.dispatchEvent(new CustomEvent("facet:auth", { detail: agent }));
   }
 });
 

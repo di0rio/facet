@@ -67,10 +67,43 @@
         </div>
       </div>
 
+      <button class="nav-row" type="button" id="open-settings" aria-expanded="false">
+        <svg><use href="#i-settings"/></svg><span>Configurações</span>
+      </button>
     </aside>
 
     <main class="main">
       <canvas id="glyphs" class="aura" aria-hidden="true"></canvas>
+      <section class="settings" id="settings" hidden aria-labelledby="settings-title">
+        <div class="settings-inner">
+          <div class="settings-head">
+            <h2 id="settings-title">Configurações</h2>
+            <button class="icon-btn" type="button" id="settings-close" aria-label="Fechar configurações" data-tip="Fechar (Esc)"><svg><use href="#w-close"/></svg></button>
+          </div>
+
+          <h3 class="s-label">Agentes</h3>
+          <div class="s-card glass" id="agent-rows"></div>
+
+          <h3 class="s-label">Interface</h3>
+          <div class="s-card glass">
+            <div class="s-row">
+              <div><div class="s-name">Fundo animado</div><div class="s-sub">Campo de caracteres atrás da tela inicial.</div></div>
+              <button class="switch" type="button" role="switch" id="sw-glyphs" aria-checked="true" aria-label="Fundo animado"></button>
+            </div>
+            <div class="s-row">
+              <div><div class="s-name">Mascote</div><div class="s-sub">O bichinho em cima do campo de mensagem.</div></div>
+              <button class="switch" type="button" role="switch" id="sw-mascot" aria-checked="true" aria-label="Mascote"></button>
+            </div>
+          </div>
+
+          <h3 class="s-label">Sobre</h3>
+          <div class="s-card glass">
+            <div class="s-row">
+              <div><div class="s-name">Facet <span id="app-version"></span></div><div class="s-sub">Credenciais ficam nos arquivos de cada CLI; o Facet não lê nem guarda tokens.</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
       <section class="thread" id="thread" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversa"></section>
 
       <section class="home">
@@ -79,6 +112,14 @@
         </div>
         <h1 class="hero">Como posso ajudar?</h1>
 
+        <div class="setup glass" id="setup" hidden role="status">
+          <div class="setup-row">
+            <span class="setup-text" id="setup-text"></span>
+            <span class="grow"></span>
+            <button class="btn primary" type="button" id="setup-main"></button>
+            <button class="btn" type="button" id="setup-open">Abrir configurações</button>
+          </div>
+        </div>
         <div class="queue" id="queue" hidden aria-label="Mensagens na fila"></div>
         <div class="composer" id="composer">
           <textarea id="draft" rows="1" placeholder="Pergunte qualquer coisa…" aria-label="Mensagem"></textarea>
@@ -86,10 +127,10 @@
             <button class="icon-btn round" type="button" aria-disabled="true" aria-label="Anexar" data-tip="Anexos chegam na fase 4."><svg><use href="#i-plus"/></svg></button>
             <div class="seg" role="radiogroup" aria-label="Agente" id="agents">
               <span class="seg-thumb" aria-hidden="true"></span>
-              <button role="radio" type="button" aria-checked="true" data-agent="claude"><svg class="glyph"><use href="#g-claude"/></svg>Claude</button>
-              <button role="radio" type="button" aria-checked="false" data-agent="codex"><svg class="glyph"><use href="#g-codex"/></svg>Codex</button>
-              <button role="radio" type="button" aria-checked="false" data-agent="gemini"><svg class="glyph"><use href="#g-gemini"/></svg>Gemini</button>
-              <button role="radio" type="button" aria-checked="false" data-agent="grok"><svg class="glyph"><use href="#g-grok"/></svg>Grok</button>
+              <button role="radio" type="button" aria-checked="true" data-agent="claude"><svg class="glyph"><use href="#g-claude"/></svg>Claude<i class="dot" aria-hidden="true"></i></button>
+              <button role="radio" type="button" aria-checked="false" data-agent="codex"><svg class="glyph"><use href="#g-codex"/></svg>Codex<i class="dot" aria-hidden="true"></i></button>
+              <button role="radio" type="button" aria-checked="false" data-agent="gemini"><svg class="glyph"><use href="#g-gemini"/></svg>Gemini<i class="dot" aria-hidden="true"></i></button>
+              <button role="radio" type="button" aria-checked="false" data-agent="grok"><svg class="glyph"><use href="#g-grok"/></svg>Grok<i class="dot" aria-hidden="true"></i></button>
             </div>
             <span class="grow"></span>
             <div class="usage" id="usage" tabindex="0" role="img" aria-label="Uso do plano: sem dados"><svg class="ring" viewBox="0 0 20 20"><circle class="ring-track" cx="10" cy="10" r="7"/><circle class="ring-fill" cx="10" cy="10" r="7" pathLength="100"/></svg><span class="usage-text">—</span></div>
@@ -110,5 +151,6 @@
   <script src="glyphs.js"></script>
   <script src="mascot.js"></script>
   <script src="app.js"></script>
+  <script src="agents.js"></script>
 </body>
 </html>

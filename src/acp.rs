@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
-    CancelNotification, ContentBlock, InitializeRequest, NewSessionRequest, PromptRequest,
-    RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse, SessionConfigId,
-    SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
+    CancelNotification, ContentBlock, ErrorCode, InitializeRequest, NewSessionRequest,
+    PromptRequest, RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse,
+    SessionConfigId, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
     SessionConfigSelectOptions, SessionNotification, SessionUpdate, SetSessionConfigOptionRequest,
     TextContent,
 };
@@ -79,22 +79,42 @@ fn model_pick(out: &Out, options: &[SessionConfigOption]) -> Option<ModelPick> {
     })
 }
 
+/// The command line that starts `args` (program first). The program is resolved to an
+/// absolute path, so a CLI that is not on this process's PATH still starts. Only npm's
+/// `.cmd`/`.bat` shims need `cmd /C` on Windows, since CreateProcess won't run them directly;
+/// an unresolved name goes through `cmd /C` too, so the shell's own error says what is missing.
+pub fn argv(args: &[&str]) -> Vec<String> {
+    let found = crate::agents::resolve(args[0]);
+    let via_cmd = cfg!(windows)
+        && found.as_ref().is_none_or(|p| {
+            p.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
+        });
+    let program = found.map_or_else(|| args[0].to_owned(), |p| p.to_string_lossy().into_owned());
+    let mut v: Vec<String> = if via_cmd {
+        vec!["cmd".into(), "/C".into()]
+    } else {
+        vec![]
+    };
+    v.push(program);
+    v.extend(args[1..].iter().map(|a| (*a).to_owned()));
+    v
+}
+
+/// Starts an agent CLI as an ACP peer.
+pub fn launch(args: &[&str]) -> Result<AcpAgent, agent_client_protocol::Error> {
+    AcpAgent::from_args(argv(args))
+}
+
 pub async fn run(out: Out, cwd: PathBuf, spec: Spec, mut rx: mpsc::UnboundedReceiver<Command>) {
     // Nothing is sent until the first prompt, so wait for it before spawning: a failure to
     // start then shows up as the reply to that prompt.
     let Some(first) = rx.recv().await else {
         return;
     };
-    // npm installs CLIs on Windows as `.cmd` shims, which CreateProcess does not resolve
-    // from a bare name; `cmd /C` does.
-    let shell: &[&str] = if cfg!(windows) { &["cmd", "/C"] } else { &[] };
-    let agent = match AcpAgent::from_args(shell.iter().chain(spec.args).copied()) {
+    let agent = match launch(spec.args) {
         Ok(a) => a,
-        Err(e) => {
-            return out.emit(ChatEvent::Error {
-                message: e.to_string(),
-            });
-        }
+        Err(e) => return out.emit(ChatEvent::error(e.to_string())),
     };
 
     let on_update = out.clone();
@@ -179,9 +199,10 @@ pub async fn run(out: Out, cwd: PathBuf, spec: Spec, mut rx: mpsc::UnboundedRece
                 };
                 match done {
                     Ok(_) => out.emit(ChatEvent::Done),
-                    Err(e) => out.emit(ChatEvent::Error {
-                        message: e.to_string(),
-                    }),
+                    Err(e) if e.code == ErrorCode::AuthRequired => {
+                        out.emit(ChatEvent::auth_error(e.to_string()));
+                    }
+                    Err(e) => out.emit(ChatEvent::error(e.to_string())),
                 }
             }
             Ok(())
@@ -190,11 +211,11 @@ pub async fn run(out: Out, cwd: PathBuf, spec: Spec, mut rx: mpsc::UnboundedRece
 
     if let Err(e) = result {
         let name = spec.args[0];
-        out.emit(ChatEvent::Error {
-            message: format!(
-                "o `{name}` não respondeu: {e}\n\nSe ainda não fez login, rode `{}` no terminal e envie de novo.",
-                spec.login
-            ),
-        });
+        out.emit(ChatEvent::error(format!(
+            "o `{name}` não respondeu: {e}
+
+Se ainda não fez login, rode `{}` no terminal e envie de novo.",
+            spec.login
+        )));
     }
 }
