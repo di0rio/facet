@@ -4,7 +4,7 @@ Contexto para continuar o projeto em qualquer máquina sem precisar explicar tud
 
 ## O que é e o que o usuário quer
 
-Projeto pessoal e privado. Um **cliente desktop em Rust (Tauri) que substitui o Claude desktop** no uso do dia a dia. Na mesma interface, o usuário conversa com Claude, Codex e Gemini, e cada agente usa o plano pago dele.
+Projeto pessoal e privado. Um **cliente desktop em Rust (Tauri) que substitui o Claude desktop** no uso do dia a dia. Na mesma interface, o usuário conversa com Claude, Codex, Gemini e Grok, e cada agente usa o plano pago dele.
 
 A ideia principal é o **chat**, não métricas. O uso e o limite de cada plano são um painel secundário (fase 6).
 
@@ -27,7 +27,7 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
 
 ## Estado atual
 
-- Fase 0 concluída, já em Tauri: `ui/index.html`, `ui/style.css`, `ui/app.js`. Fonte Inter em `ui/fonts/`. Sidebar com "Nova conversa", "Conversas" e "Aparência" (menu de vidro com as 4 paletas); tela inicial com saudação, aura radial que "respira" e campo de mensagem de vidro com a borda prismática do prism e o seletor de agente em pílula com mola. Paleta, agente e estado da sidebar ficam no `localStorage` (só preferência de tela). Enviar, anexar e buscar ficam desligados, com tooltip dizendo a fase. O `src/main.rs` só abre a janela.
+- Fase 0 concluída, já em Tauri: `ui/index.html`, `ui/style.css`, `ui/app.js`. Fonte Inter em `ui/fonts/`. Sidebar com o logo "CD" do portfólio, "Nova conversa" e "Conversas" (o seletor de paletas foi removido); tela inicial com saudação, aura radial que "respira" e campo de mensagem de vidro com a borda prismática do prism e o seletor de agente em pílula com mola. Agente e estado da sidebar ficam no `localStorage` (só preferência de tela). Enviar, anexar e buscar ficam desligados, com tooltip dizendo a fase. O `src/main.rs` só abre a janela.
 - Os valores visuais vêm do `style.css` do prism e das capturas em `assets/screenshots/` do repo dele: paletas, `blur(16px) saturate(140%)`, sombras dos menus, gradiente da borda prismática (135°, azul/roxo/vermelho) e as curvas `cubic-bezier(.22,1,.36,1)` e `cubic-bezier(.34,1.4,.64,1)`.
 - O prism foi estudado a fundo (workbench rodando, estilos medidos, código lido). O resultado está em [docs/ANALISE-PRISM.md](docs/ANALISE-PRISM.md): medidas exatas, animações, motor de mola, ripple, mascotes, e a tabela do que falta no Facet com a ordem sugerida.
 - Itens 1 e 2 da análise feitos: medidas do campo de mensagem, botão de enviar em pílula clara (invertido nas paletas claras), seletor com texto 11.5px e as curvas de hover e clique do prism.
@@ -37,6 +37,9 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
   - `src/acp.rs`: Gemini (`gemini --acp`) e Codex (`codex-acp`) pelo crate `agent-client-protocol` 5.6 (API v1). Os pedidos de permissão são negados até a fase 4.
   - Interface: markdown com `ui/vendor/marked.js` (18.2.0) e `ui/vendor/purify.js` (DOMPurify 3.4.17), sempre sanitizado. O agente fica fixo por conversa. Mensagens enviadas durante a resposta vão para uma fila, e ↑ com o campo vazio puxa a fila para editar.
   - Visual: mascote do Claude em `ui/mascot.js`, em pixel art própria, com piscar, "lendo" durante a resposta, dormir depois de 60s e arrastar e soltar com gravidade. A borda do campo de mensagem tem uma linha colorida e uma luz que segue o mouse.
+- **Tema por agente**: `data-agent="claude|gemini|codex|grok"` no `<html>` tinge fundo, sidebar, card, aura, cor primária e a borda do campo (variáveis `--bg`, `--primary`, `--rim-*`...). Todos escuros. As cores são `@property` registradas, então a troca faz fade de 400ms. `ui/theme.js` aplica o agente salvo antes do primeiro paint.
+- **Grok** é o 4º agente: `grok agent stdio` pelo mesmo `acp.rs` (login: `grok login`). No Windows, `acp.rs` inicia as CLIs via `cmd /C` (shims `.cmd` do npm); o `claude.rs` mata a árvore com `taskkill /T` no lugar do process group do Unix.
+- Ícones gerados do SVG do logo CD (`icons/icon.ico`, `icon.icns`, PNGs); o build para Windows funciona. Se o caminho do repo for longo, use `CARGO_TARGET_DIR` curto (o link.exe falha acima de 260 caracteres).
 - Seletor de modelo e uso do plano no campo de mensagem.
   - Claude: aliases do `--model` (Padrão, Opus, Sonnet, Haiku). Trocar de modelo reinicia o processo com `--resume`. O nome real ("Sonnet 5.5") vem do evento `init`.
   - Gemini e Codex: a lista vem dos `config_options` (categoria `Model`) da sessão ACP e só aparece depois da primeira mensagem.
@@ -44,11 +47,15 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
   - A vial mostra as janelas de 5h e 7d do `rate_limit_event` do Claude, e "—" até a primeira resposta. O Gemini e o Codex ainda mostram "—".
 - Cada evento `chat` leva o `conv` da conversa, e a interface ignora eventos de conversas antigas. O markdown do agente passa pelo DOMPurify, que bloqueia form, input, img, id, class e style, e a CSP tem `form-action 'none'`.
 - CLIs instaladas com `npm i -g`: `@google/gemini-cli`, `@openai/codex`, `@agentclientprotocol/codex-acp` e `@agentclientprotocol/claude-agent-acp` (este não é usado; o Claude roda headless). O Gemini e o Codex ainda não têm login nesta máquina.
+- Refatoração visual (2026-11-28), a partir de [docs/AUDITORIA-VISUAL.md](docs/AUDITORIA-VISUAL.md):
+  - `ui/glyphs.js`: campo de caracteres no fundo, no lugar da aura. Escrito do zero; o do prism é GPL. Fica só dentro do `.main` (a sidebar fica limpa) e na tela inicial: com `.main.chatting` ele some com fade de 400ms e para de desenhar. Ondas ao clicar no fundo; pausa sem foco; estático em reduced-motion.
+  - `ui/mascot.js`: um mascote próprio por agente (Claude, Gemini, Codex, Grok), física baseada no tempo, inércia ao soltar, achatamento ao pousar e fade na troca.
+  - Saudação serifada, sem a estrela (era o logo do Gemini). Menus com saída, vidro mais transparente, FLIP do campo de mensagem ao enviar a primeira mensagem, streaming sem refazer todo o HTML, acessibilidade (`role="log"`, setas no seletor de agente).
 - **Próximo passo:**
-  1. fazer login no Gemini e no Codex e testar os dois;
-  2. criar os mascotes do Codex e do Gemini;
+  1. fazer login no Gemini, no Codex e no Grok e testar os três;
+  2. conferir o visual no app de verdade (WebView2 e WebKitGTK);
   3. escrever o motor de mola (item 3 da análise);
-  4. fase 4 (permissões das ferramentas) ou fase 5 (lista de conversas no SQLite).
+  4. fase 4 (permissões das ferramentas) ou fase 5 (lista de conversas no SQLite, que libera o mapa de calor).
 
 ## Armadilhas conhecidas
 
@@ -61,7 +68,6 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
 - Teste ponta a ponta sem mouse (não há `xdotool`): acrescente temporariamente no fim do `ui/app.js` um `document.fonts.ready.then(...)` que preencha `draft.value` e chame `send()`, gere o build release, restaure o arquivo e capture a janela. Rode com `XDG_DATA_HOME` numa pasta temporária para começar com o `localStorage` limpo. Se o app fechar com código 0, alguém fechou a janela: não é crash.
 - Os agentes rodam na pasta `<app_data_dir>/chat`, e não onde o app foi aberto. Assim a conversa não pega arquivos nem instruções de projeto nenhum.
 - A saída do `claude -p` stream-json também traz `rate_limit_event`, com o uso de 5h e de 7 dias. Use isso na fase 6 (vial) antes de ir atrás do endpoint de OAuth.
-- O app não tem build para Windows: o `tauri-build` pede `icons/icon.ico`, que não existe. Gere os ícones antes de tentar.
 - O primeiro `cargo build` do Tauri leva alguns minutos. Depois disso, mudanças só em `ui/` recompilam rápido, porque os arquivos são embutidos no binário.
 
 ## Convenções
