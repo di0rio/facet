@@ -1,29 +1,32 @@
-/* Facet UI. Palette values, glass, rim gradient, easing curves and shadows come from
+/* Facet UI. Theme values, glass, rim gradient, easing curves and shadows come from
    obsidian-prism's style.css (GPL-3.0); the markup and rules here are Facet's own. */
 
 @font-face { font-family: "Inter"; font-weight: 400; src: url("fonts/Inter-Regular.ttf") format("truetype"); }
 @font-face { font-family: "Inter"; font-weight: 500; src: url("fonts/Inter-Medium.ttf") format("truetype"); }
 @font-face { font-family: "Inter"; font-weight: 600; src: url("fonts/Inter-SemiBold.ttf") format("truetype"); }
 
-/* ---------- Palettes (prism --background/--sidebar/--card/--border/--foreground/--primary) */
+/* ---------- Agent themes: the whole UI is tinted by the selected agent (html[data-agent]).
+   The colors are registered so a switch cross-fades instead of snapping. Plain [data-agent]
+   (not :root-scoped) so glyphs.js's color probe resolves too; the mascot canvas uses data-pet. */
+@property --bg { syntax: "<color>"; inherits: true; initial-value: #141413; }
+@property --sidebar { syntax: "<color>"; inherits: true; initial-value: #10100F; }
+@property --card { syntax: "<color>"; inherits: true; initial-value: #1B1A18; }
+@property --border { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --fg { syntax: "<color>"; inherits: true; initial-value: #F2EFE9; }
+@property --primary { syntax: "<color>"; inherits: true; initial-value: #D97757; }
+@property --menu-bg { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --menu-bd { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --rim-1 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --rim-2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --rim-3 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --rim-4 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --rim-spot { syntax: "<color>"; inherits: true; initial-value: transparent; }
+/* The pointer light on the composer rim; registered so it eases back instead of jumping when the pointer leaves. */
+@property --rim-x { syntax: "<length-percentage>"; inherits: true; initial-value: 18%; }
+@property --rim-y { syntax: "<length-percentage>"; inherits: true; initial-value: 0%; }
+
 :root,
-[data-palette="obsidian"] {
-  color-scheme: dark;
-  --bg: #0B0B0E;
-  --sidebar: #09090B;
-  --card: #141418;
-  --border: rgba(218, 228, 255, .052);
-  --fg: #F2F2F5;
-  --primary: #669DF6;
-  --menu-bg: rgba(14, 16, 22, .94);
-  --menu-bd: rgba(255, 255, 255, .08);
-  --lift: 0 24px 60px -18px rgba(0, 0, 0, .72), 0 2px 6px rgba(0, 0, 0, .35);
-  --menu-shadow: inset 0 1px 0 rgba(235, 243, 255, .115), 0 20px 46px -14px rgba(0, 0, 0, .70);
-  --aura-a: rgba(38, 118, 196, .42);
-  --aura-b: rgba(34, 211, 238, .14);
-  --raise: 3.5%;
-}
-[data-palette="warm"] {
+[data-agent="claude"] {
   color-scheme: dark;
   --bg: #141413;
   --sidebar: #10100F;
@@ -31,86 +34,113 @@
   --border: rgba(245, 240, 230, .056);
   --fg: #F2EFE9;
   --primary: #D97757;
-  --menu-bg: rgba(24, 22, 19, .94);
+  --menu-bg: rgba(24, 22, 19, .76);
   --menu-bd: rgba(255, 245, 230, .08);
   --lift: 0 24px 60px -18px rgba(0, 0, 0, .72), 0 2px 6px rgba(0, 0, 0, .35);
   --menu-shadow: inset 0 1px 0 rgba(255, 240, 225, .10), 0 20px 46px -14px rgba(0, 0, 0, .70);
-  --aura-a: rgba(217, 119, 87, .22);
-  --aura-b: rgba(249, 171, 0, .07);
+  --rim-1: rgba(217, 119, 87, .8);
+  --rim-2: rgba(232, 162, 124, .6);
+  --rim-3: rgba(181, 96, 63, .45);
+  --rim-4: rgba(249, 171, 0, .22);
+  --rim-spot: rgba(217, 119, 87, .85);
   --raise: 3.5%;
 }
-[data-palette="crystal"] {
-  color-scheme: light;
-  --bg: #F4F7FB;
-  --sidebar: #E8EEF6;
-  --card: #FFFFFF;
-  --border: rgba(15, 23, 42, .11);
-  --fg: #0F172A;
-  --primary: #2563EB;
-  --menu-bg: rgba(252, 253, 255, .95);
-  --menu-bd: rgba(15, 23, 42, .10);
-  --lift: inset 0 1px 0 rgba(255, 255, 255, .96), 0 0 0 1px rgba(15, 23, 42, .06), 0 18px 38px -12px rgba(15, 23, 42, .14);
-  --menu-shadow: var(--lift);
-  --aura-a: rgba(96, 165, 250, .26);
-  --aura-b: rgba(167, 139, 250, .16);
-  --raise: 0%;
+[data-agent="gemini"] {
+  --bg: #0A0D16;
+  --sidebar: #070A12;
+  --card: #111522;
+  --border: rgba(190, 210, 255, .06);
+  --fg: #EEF1FA;
+  --primary: #4285F4;
+  --menu-bg: rgba(13, 17, 29, .76);
+  --menu-bd: rgba(200, 215, 255, .09);
+  --menu-shadow: inset 0 1px 0 rgba(210, 225, 255, .11), 0 20px 46px -14px rgba(0, 0, 0, .70);
+  --rim-1: rgba(66, 133, 244, .75);
+  --rim-2: rgba(155, 114, 203, .6);
+  --rim-3: rgba(217, 101, 112, .45);
+  --rim-4: rgba(249, 171, 0, .25);
+  --rim-spot: rgba(155, 114, 203, .85);
 }
-[data-palette="alabaster"] {
-  color-scheme: light;
-  --bg: #F6F4EE;
-  --sidebar: #EBE6DC;
-  --card: #FFFFFF;
-  --border: rgba(42, 32, 20, .115);
-  --fg: #1C1814;
-  --primary: #C25934;
-  --menu-bg: rgba(255, 253, 249, .95);
-  --menu-bd: rgba(42, 32, 20, .10);
-  --lift: inset 0 1px 0 rgba(255, 255, 255, .96), 0 0 0 1px rgba(42, 32, 20, .06), 0 18px 38px -12px rgba(42, 32, 20, .16);
-  --menu-shadow: var(--lift);
-  --aura-a: rgba(234, 140, 100, .20);
-  --aura-b: rgba(249, 171, 0, .10);
-  --raise: 0%;
+[data-agent="codex"] {
+  --bg: #0C0C0D;
+  --sidebar: #09090A;
+  --card: #151516;
+  --border: rgba(255, 255, 255, .06);
+  --fg: #F1F1F2;
+  --primary: #D4D4D8;
+  --menu-bg: rgba(18, 18, 19, .76);
+  --menu-bd: rgba(255, 255, 255, .08);
+  --menu-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), 0 20px 46px -14px rgba(0, 0, 0, .70);
+  --rim-1: rgba(235, 235, 238, .7);
+  --rim-2: rgba(16, 163, 127, .5);
+  --rim-3: rgba(200, 200, 205, .3);
+  --rim-4: rgba(16, 163, 127, .14);
+  --rim-spot: rgba(235, 235, 238, .6);
+}
+[data-agent="grok"] {
+  --bg: #000000;
+  --sidebar: #000000;
+  --card: #0D0D0E;
+  --border: rgba(255, 255, 255, .075);
+  --fg: #FFFFFF;
+  --primary: #FFFFFF;
+  --menu-bg: rgba(10, 10, 11, .76);
+  --menu-bd: rgba(255, 255, 255, .09);
+  --menu-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 20px 46px -14px rgba(0, 0, 0, .85);
+  --rim-1: rgba(255, 255, 255, .7);
+  --rim-2: rgba(200, 205, 215, .5);
+  --rim-3: rgba(150, 155, 165, .3);
+  --rim-4: rgba(255, 255, 255, .12);
+  --rim-spot: rgba(255, 255, 255, .6);
+}
+/* Theme cross-fade. */
+:root {
+  transition:
+    --bg var(--t-theme) var(--ease), --sidebar var(--t-theme) var(--ease), --card var(--t-theme) var(--ease),
+    --border var(--t-theme) var(--ease), --fg var(--t-theme) var(--ease), --primary var(--t-theme) var(--ease),
+    --menu-bg var(--t-theme) var(--ease), --menu-bd var(--t-theme) var(--ease),
+    --rim-1 var(--t-theme) var(--ease), --rim-2 var(--t-theme) var(--ease), --rim-3 var(--t-theme) var(--ease),
+    --rim-4 var(--t-theme) var(--ease), --rim-spot var(--t-theme) var(--ease);
 }
 
 /* Derived tones: one foreground at different strengths, like prism's hover/selected fills. */
 :root {
   --fg-2: color-mix(in srgb, var(--fg) 78%, transparent);
   --fg-3: color-mix(in srgb, var(--fg) 55%, transparent);
-  --fg-4: color-mix(in srgb, var(--fg) 36%, transparent);
+  --fg-4: color-mix(in srgb, var(--fg) 50%, transparent);
   --hover: color-mix(in srgb, var(--fg) 5.5%, transparent);
   --active: color-mix(in srgb, var(--fg) 9%, transparent);
   --ease: cubic-bezier(.22, 1, .36, 1);        /* prism's default */
-  --spring: cubic-bezier(.34, 1.4, .64, 1);    /* prism's overshoot */
+  --spring: cubic-bezier(.34, 1.2, .64, 1);    /* prism's overshoot, tamed */
   --hover-ease: cubic-bezier(.2, 0, 0, 1);     /* prism's hover */
   --press: cubic-bezier(.34, 1.24, .64, 1);    /* prism's click: sinks and springs back */
   --t-fast: 160ms;
+  --t-press: 140ms;
+  --t-menu-in: 220ms;
+  --t-menu-out: 120ms;
+  --t-theme: 400ms;
+  --t-enter: 240ms;
+  --warn: #F5A623;
+  --danger: #E5484D;
+  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
   /* Composer lift and lit send button, measured on prism's dark home. */
   --composer-shadow: inset 0 1px 0 rgba(255, 255, 255, .075), 0 14px 40px rgba(0, 0, 0, .34), 0 2px 10px rgba(0, 0, 0, .2);
   --send-bg: #E3E3E3;
   --send-fg: #131314;
-}
-/* Light palettes: a light pill would vanish on the white card, so the send button inverts,
-   and the composer keeps the palette's own lift. */
-:root[data-palette="crystal"],
-:root[data-palette="alabaster"] {
-  --composer-shadow: var(--lift);
-  --send-bg: var(--fg);
-  --send-fg: var(--card);
 }
 
 /* ---------- Base */
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body {
+  display: flex; flex-direction: column;
   background: var(--bg);
   color: var(--fg);
-  font: 400 14px/1.45 "Inter", system-ui, sans-serif;
+  font: 400 .875rem/1.45 "Inter", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   user-select: none;
 }
-/* Only after the first frame, so the saved palette doesn't fade in on every launch. */
-body.ready { transition: background-color 240ms var(--ease), color 240ms var(--ease); }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .defs { position: absolute; width: 0; height: 0; }
 svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -120,36 +150,59 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 /* ---------- Shell */
 .app {
   display: grid;
-  grid-template-columns: 264px 1fr;
-  height: 100%;
-  transition: grid-template-columns 320ms var(--ease);
+  --sb-w: 264px; /* set from app.js when the user drags the sidebar edge */
+  grid-template-columns: var(--sb-w) 1fr;
+  flex: 1; min-height: 0;
 }
+.app.resizing, .app.resizing * { cursor: col-resize !important; user-select: none; }
+
+/* ---------- Title bar: replaces the native one (decorations are off). Empty areas drag the window. */
+.titlebar {
+  display: flex; align-items: center; flex: none; height: 40px;
+  padding-left: 8px;
+  background: color-mix(in srgb, var(--sidebar) 50%, var(--bg));
+  border-bottom: 1px solid var(--border);
+}
+.tb-tools { display: flex; gap: 2px; }
+.tb-title { flex: 1; min-width: 0; margin-left: 10px; font-size: 12.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.win-ctl { display: flex; align-self: stretch; }
+/* Windows 11 caption buttons: 46px wide, full bar height, 10px hairline glyphs. */
+.win-btn { display: grid; place-items: center; width: 46px; height: 100%; color: var(--fg-2); }
+.win-btn svg { width: 10px; height: 10px; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
+.win-btn .ic-restore, .win-btn.maximized .ic-max { display: none; }
+.win-btn.maximized .ic-restore { display: block; }
+.win-btn:focus-visible { outline-offset: -2px; }
+/* The grid switches at once (animating columns reflows the window every frame); the sidebar
+   overflows its 0-width column and slides, so only a transform animates. */
 .app.collapsed { grid-template-columns: 0 1fr; }
 
 /* ---------- Sidebar */
 .sidebar {
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  width: var(--sb-w);
   overflow: hidden;
   background: var(--sidebar);
   border-right: 1px solid var(--border);
-  padding: 12px 10px 10px;
-  transition: background-color 240ms var(--ease);
+  padding: 10px;
+  /* Above .main, which it overlaps while sliding in or out of the 0-width column. */
+  position: relative; z-index: 2;
+  transition: translate 320ms var(--ease), opacity 320ms var(--ease), visibility 0s;
 }
-.app.collapsed .sidebar { padding-inline: 0; border-right-width: 0; }
-.sb-head { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 2px 0 8px; margin-bottom: 10px; }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14.5px; letter-spacing: -.01em; white-space: nowrap; }
-.brand-mark { width: 18px; height: 18px; stroke: none; }
-.sb-tools { display: flex; gap: 2px; }
+/* Drag handle on the sidebar's right edge; the line lights up on hover and while dragging. */
+.sb-resize { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 1; }
+.sb-resize::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 2px; background: var(--primary); opacity: 0; transition: opacity 160ms var(--ease); }
+.sb-resize:hover::after, .app.resizing .sb-resize::after { opacity: .55; }
+.app.collapsed .sidebar { translate: -100% 0; opacity: 0; visibility: hidden; transition: translate 320ms var(--ease), opacity 320ms var(--ease), visibility 0s 320ms; }
 
 .icon-btn {
   display: grid; place-items: center;
-  width: 28px; height: 28px; border-radius: 8px;
+  width: 32px; height: 32px; border-radius: 8px;
   color: var(--fg-3);
-  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease), transform 140ms var(--press);
+  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease), transform var(--t-press) var(--press);
 }
-.icon-btn:hover:not([aria-disabled="true"]) { background: var(--hover); color: var(--fg); }
+/* The sidebar clips overflow, so an outer focus ring would be cut off. */
+.icon-btn:focus-visible, .nav-row:focus-visible { outline-offset: -2px; }
 .icon-btn[aria-disabled="true"] { color: var(--fg-4); }
 .icon-btn:active:not([aria-disabled="true"]) { transform: scale(.92); }
 .icon-btn.round { border-radius: 999px; width: 30px; height: 30px; }
@@ -160,9 +213,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   border-radius: 9px;
   color: var(--fg-2);
   white-space: nowrap;
-  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease), transform 140ms var(--press);
+  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease), transform var(--t-press) var(--press);
 }
-.nav-row:hover { background: var(--hover); color: var(--fg); }
 .nav-row:active { transform: scale(.985); }
 .nav-row[aria-expanded="true"] { background: var(--active); color: var(--fg); }
 
@@ -171,13 +223,12 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .empty-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; color: var(--fg-4); font-size: 13px; white-space: nowrap; }
 .empty-row svg { width: 15px; height: 15px; }
 
-.sb-foot { position: relative; border-top: 1px solid var(--border); padding-top: 8px; }
 
 /* ---------- Glass menu (prism: blur 16 / saturate 140 / radius 13 / inset rim + drop) */
 .glass {
   background: var(--menu-bg);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
   border: 1px solid var(--menu-bd);
   border-radius: 13px;
   box-shadow: var(--menu-shadow);
@@ -185,27 +236,34 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .menu {
   position: absolute; left: 0; right: 0; bottom: calc(100% + 8px);
   padding: 6px;
+  /* More opaque than other glass: it opens over the composer's own glass, and materializes
+     from a light blur to the full one. */
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  -webkit-backdrop-filter: blur(6px) saturate(180%);
+  backdrop-filter: blur(6px) saturate(180%);
   transform-origin: 20% 100%;
-  animation: menu-in 220ms var(--ease);
+  /* Always laid out, so it can fade out too: `hidden` would cut the exit. Closed = invisible
+     and inert (visibility), open = [data-open]. JS sets transform-origin from the trigger. */
+  opacity: 0; scale: .96; visibility: hidden; pointer-events: none;
+  transition: opacity var(--t-menu-out) var(--ease), scale var(--t-menu-out) var(--ease), backdrop-filter var(--t-menu-out) var(--ease), visibility 0s var(--t-menu-out);
 }
-@keyframes menu-in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
+.menu[data-open] {
+  opacity: 1; scale: 1; visibility: visible; pointer-events: auto;
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  transition: opacity var(--t-menu-in) var(--ease), scale var(--t-menu-in) var(--ease), backdrop-filter var(--t-menu-in) var(--ease), visibility 0s;
+}
 .menu-label { font-size: 11.5px; font-weight: 500; letter-spacing: .02em; color: var(--fg-4); padding: 6px 8px 4px; }
 .menu-item {
   display: flex; align-items: center; gap: 10px;
   width: 100%; height: 32px; padding: 0 8px; border-radius: 8px;
   color: var(--fg-2);
-  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease), transform 140ms var(--press);
+  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease), transform var(--t-press) var(--press);
 }
-.menu-item:hover { background: var(--hover); color: var(--fg); }
 .menu-item:active { transform: scale(.985); }
-.menu-item .tick { margin-left: auto; opacity: 0; color: var(--primary); transition: opacity 160ms ease; }
+.menu-item .tick { margin-left: auto; opacity: 0; color: var(--primary); transition: opacity var(--t-fast) var(--ease); }
 .menu-item[aria-pressed="true"] { color: var(--fg); }
 .menu-item[aria-pressed="true"] .tick { opacity: 1; }
-.swatch { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .35); }
-.menu-item[data-palette="obsidian"] .swatch { background: linear-gradient(135deg, #0B0B0E 50%, #669DF6 50%); }
-.menu-item[data-palette="warm"] .swatch { background: linear-gradient(135deg, #141413 50%, #D97757 50%); }
-.menu-item[data-palette="crystal"] .swatch { background: linear-gradient(135deg, #F4F7FB 50%, #2563EB 50%); }
-.menu-item[data-palette="alabaster"] .swatch { background: linear-gradient(135deg, #F6F4EE 50%, #C25934 50%); }
 
 /* ---------- Main */
 .main {
@@ -213,27 +271,11 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   /* Faint light from above, the "stage" prism's home sits on. */
   background: radial-gradient(120% 70% at 50% -12%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 60%);
 }
-.topbar { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 14px; }
-.topbar-title { font-size: 13px; color: var(--fg-3); }
-#expand { display: none; }
-.app.collapsed #expand { display: grid; }
 
-/* Ambient glow behind the composer: prism's dark aura, breathing slowly. */
-.aura { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.aura span {
-  position: absolute; left: 50%; top: 58%;
-  width: min(1500px, 140%); aspect-ratio: 1.55;
-  translate: -50% -50%;
-  background:
-    radial-gradient(closest-side, var(--aura-a), transparent 72%),
-    radial-gradient(closest-side at 46% 58%, var(--aura-b), transparent 70%);
-  filter: blur(18px);
-  animation: breathe 9s ease-in-out infinite;
-}
-@keyframes breathe {
-  0%, 100% { opacity: .82; scale: 1; }
-  50% { opacity: 1; scale: 1.06; }
-}
+/* Glyph field (glyphs.js): home-only canvas under the UI, confined to .main and faded out in
+   chat; pointer events are read on document. */
+.aura { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; transition: opacity var(--t-theme) var(--ease); }
+.main.chatting .aura { opacity: 0; }
 
 .home {
   position: relative; z-index: 1;
@@ -241,16 +283,19 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   padding: 0 32px 9vh;
 }
-.greet { display: flex; align-items: center; gap: 8px; color: var(--fg-3); font-size: 16px; animation: rise 520ms var(--ease) both; }
-.spark { width: 20px; height: 20px; stroke: none; }
+.greet { display: flex; align-items: center; gap: 8px; color: var(--fg-3); font: 400 18px/1.3 var(--serif); animation: rise 520ms var(--ease) both; }
 .hero {
   margin: 6px 0 30px;
-  font-size: 38px; font-weight: 500; letter-spacing: -.025em; line-height: 1.15;
+  font-family: var(--serif); font-optical-sizing: auto; text-wrap: balance; font-size: 40px; font-weight: 400; letter-spacing: -.02em; line-height: 1.15;
   background: linear-gradient(180deg, var(--fg) 30%, color-mix(in srgb, var(--fg) 72%, transparent));
   -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: rise 560ms 60ms var(--ease) both;
 }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes rise-fade { from { opacity: 0; } }
+@supports not ((background-clip: text) or (-webkit-background-clip: text)) {
+  .hero { background: none; color: var(--fg); }
+}
 
 /* ---------- Composer */
 .composer {
@@ -259,25 +304,25 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   /* Controls sit close to the rim, like prism's; the text gets its own inset below. */
   padding: 10px 6px 6px;
   border-radius: 24px;
-  /* Dark palettes: a touch lighter than the card so it reads as raised over the aura,
-     like prism's. Light palettes keep the white card. */
+  /* A touch lighter than the card so it reads as raised over the aura, like prism's. */
   background: color-mix(in srgb, color-mix(in srgb, var(--card), var(--fg) var(--raise)) 88%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(1.35);
-  backdrop-filter: blur(20px) saturate(1.35);
+  -webkit-backdrop-filter: blur(24px) saturate(1.35);
+  backdrop-filter: blur(24px) saturate(1.35);
   border: 1px solid var(--border);
   box-shadow: var(--composer-shadow);
   cursor: text;
   animation: rise 600ms 120ms var(--ease) both;
-  transition: box-shadow 260ms var(--ease), border-color 260ms var(--ease);
+  transition: box-shadow 260ms var(--ease), border-color 260ms var(--ease), --rim-x 180ms var(--ease), --rim-y 180ms var(--ease);
 }
 /* Prism rim: a refractive light on the border. A colored streak runs along the top edge
    from the left, and a soft spot follows the pointer (--rim-x/--rim-y, set in app.js). */
 .composer::before {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px;
   background:
-    radial-gradient(220px 140px at var(--rim-x, 18%) var(--rim-y, 0%), rgba(155, 114, 203, .85), transparent 70%),
-    linear-gradient(90deg, rgba(66, 133, 244, .75), rgba(155, 114, 203, .6) 18%, rgba(217, 101, 112, .45) 32%, rgba(249, 171, 0, .25) 42%, transparent 58%) top / 100% 40% no-repeat,
-    linear-gradient(90deg, rgba(66, 133, 244, .4), rgba(217, 101, 112, .25) 25%, transparent 45%) bottom / 100% 40% no-repeat;
+    radial-gradient(220px 140px at var(--rim-x, 18%) var(--rim-y, 0%), var(--rim-spot), transparent 70%),
+    /* One full-box diagonal sweep: the old top/bottom strips (40% tall each) left a gap
+       and a hard cut on the left edge. */
+    linear-gradient(100deg, var(--rim-1), var(--rim-2) 14%, var(--rim-3) 26%, var(--rim-4) 36%, transparent 54%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
@@ -286,14 +331,17 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   transition: opacity 260ms var(--ease);
 }
 .composer:focus-within::before { opacity: 1; }
+/* Reply finished: the rim flares once (app.js toggles .pulse). */
+.composer.pulse::before { animation: rim-pulse 600ms var(--ease); }
+@keyframes rim-pulse { 35% { opacity: 1; } }
 
 textarea {
   display: block; width: 100%;
   min-height: 46px; max-height: 200px;
   resize: none; border: 0; outline: 0; padding: 0 8px;
   background: transparent; color: var(--fg);
-  caret-color: rgb(91, 137, 214);
-  font: 400 14px/22.4px "Inter", system-ui, sans-serif;
+  caret-color: var(--primary);
+  font: 400 .875rem/1.6 "Inter", system-ui, sans-serif;
   user-select: text;
 }
 textarea::placeholder { color: var(--fg-4); }
@@ -312,11 +360,10 @@ textarea:focus-visible { outline: none; }
 .seg button {
   position: relative; z-index: 1;
   display: inline-flex; align-items: center; gap: 6px;
-  height: 24px; padding: 0 11px; border-radius: 999px;
+  height: 28px; padding: 0 11px; border-radius: 999px;
   font-size: 11.5px; font-weight: 500; color: var(--fg-3);
   transition: color 180ms var(--ease);
 }
-.seg button:hover { color: var(--fg-2); }
 .seg button[aria-checked="true"] { color: var(--fg); }
 .seg-thumb {
   position: absolute; top: 3px; bottom: 3px; left: 0; width: 0;
@@ -331,8 +378,9 @@ textarea:focus-visible { outline: none; }
   width: 34px; height: 34px; border-radius: 999px;
   background: color-mix(in srgb, var(--fg) 10%, transparent);
   color: var(--fg-4);
-  transition: background-color 200ms var(--ease), color 200ms var(--ease), box-shadow 200ms var(--ease);
+  transition: background-color 200ms var(--ease), color 200ms var(--ease), box-shadow 200ms var(--ease), transform var(--t-press) var(--press);
 }
+.send:active:not([aria-disabled="true"]) { transform: scale(.95); }
 .send svg { width: 17px; height: 17px; stroke-width: 2; }
 /* Text present: the button lights up like prism's, but stays disabled until phase 1. */
 .composer.has-text .send,
@@ -348,6 +396,7 @@ textarea:focus-visible { outline: none; }
   display: block; position: relative; z-index: 1;
   flex: 1; overflow-y: auto;
   padding: 8px 32px 24px;
+  animation: rise var(--t-enter) 120ms var(--ease) both;
 }
 .main.chatting .greet,
 .main.chatting .hero { display: none; }
@@ -373,11 +422,12 @@ textarea:focus-visible { outline: none; }
   animation: breathe-dot 1.2s ease-in-out infinite;
 }
 @keyframes breathe-dot { 50% { opacity: .3; scale: .7; } }
+@keyframes breathe-dot-fade { 50% { opacity: .3; } }
 .msg-error {
   margin-top: 8px; padding: 9px 13px; border-radius: 12px;
   color: var(--fg-2); white-space: pre-wrap;
-  background: color-mix(in srgb, #E5484D 12%, transparent);
-  border: 1px solid color-mix(in srgb, #E5484D 30%, transparent);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
 }
 
 /* Markdown from the agent. */
@@ -386,12 +436,12 @@ textarea:focus-visible { outline: none; }
 .msg ul, .msg ol { padding-left: 22px; }
 .msg li + li { margin-top: 4px; }
 .msg h1, .msg h2, .msg h3, .msg h4 { margin: 20px 0 8px; font-weight: 600; line-height: 1.35; }
-.msg h1 { font-size: 18px; }
-.msg h2 { font-size: 16px; }
+.msg h1 { font-size: 18px; letter-spacing: -.015em; line-height: 1.25; }
+.msg h2 { font-size: 16px; letter-spacing: -.01em; }
 .msg h3, .msg h4 { font-size: 14.5px; }
 .msg > :first-child { margin-top: 0; }
 .msg code {
-  font: 13px/1.55 ui-monospace, "JetBrains Mono", "SF Mono", monospace;
+  font: 13px/1.55 ui-monospace, "JetBrains Mono", "SF Mono", "Cascadia Mono", Consolas, monospace;
   padding: 1px 5px; border-radius: 5px;
   background: color-mix(in srgb, var(--fg) 7%, transparent);
 }
@@ -402,11 +452,23 @@ textarea:focus-visible { outline: none; }
 }
 .msg pre code { padding: 0; background: none; }
 .msg a { color: var(--primary); text-decoration: none; }
-.msg a:hover { text-decoration: underline; }
 .msg blockquote { padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--fg) 15%, transparent); color: var(--fg-2); }
 .msg table { border-collapse: collapse; }
 .msg th, .msg td { padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); text-align: left; }
 .msg hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
+
+/* ---------- Hover: only where a real pointer exists, or touch leaves hover stuck on tap. */
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn:hover:not([aria-disabled="true"]) { background: var(--hover); color: var(--fg); }
+  .win-btn:hover { background: var(--hover); color: var(--fg); }
+  .win-close:hover { background: #C42B1C; color: #fff; }
+  .nav-row:hover { background: var(--hover); color: var(--fg); }
+  .menu-item:hover { background: var(--hover); color: var(--fg); }
+  .model-chip:hover:not([aria-disabled="true"]) { background: var(--hover); color: var(--fg); }
+  .seg button:hover { color: var(--fg-2); }
+  .seg button:hover .glyph { opacity: 1; }
+  .msg a:hover { text-decoration: underline; }
+}
 
 /* ---------- Tooltip */
 .tip {
@@ -414,22 +476,50 @@ textarea:focus-visible { outline: none; }
   padding: 6px 9px; border-radius: 8px;
   font-size: 12px; color: var(--fg);
   background: var(--menu-bg);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
   border: 1px solid var(--menu-bd);
   box-shadow: var(--menu-shadow);
   pointer-events: none;
   white-space: pre-line;
   animation: tip-in 140ms var(--ease);
 }
-@keyframes tip-in { from { opacity: 0; transform: translateY(3px); } }
+.tip[data-side="above"] { transform-origin: 50% 100%; }
+.tip[data-side="below"] { transform-origin: 50% 0; }
+/* A second tooltip right after the first appears at once, like a native toolbar. */
+.tip.instant { animation: none; }
+@keyframes tip-in { from { opacity: 0; scale: .96; } }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fg) 12%, transparent); border-radius: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
+/* Reduced motion keeps color, background and opacity changes; only movement goes. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .greet, .hero, .composer, .thread, .msg, .queued-item { animation: rise-fade 200ms linear both !important; }
+  .tip { animation: none !important; }
+  .msg.streaming::after { animation-name: breathe-dot-fade; }
+  .sidebar, .seg.ready .seg-thumb { transition: none !important; }
+  .icon-btn, .nav-row, .menu-item, .send, .model-chip { transition-property: background-color, color, opacity, box-shadow !important; }
+  .menu, .menu[data-open] { scale: 1; }
+  .menu { transition: opacity var(--t-menu-out) linear, visibility 0s var(--t-menu-out); }
+  .menu[data-open] { transition: opacity var(--t-menu-out) linear, visibility 0s; }
+}
+
+/* Users who ask for it get opaque surfaces and firmer borders. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .menu, .menu[data-open], .tip, .composer { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--card); }
+}
+@media (prefers-contrast: more) {
+  html[data-agent] {
+    --border: color-mix(in srgb, var(--fg) 22%, transparent);
+    --menu-bd: color-mix(in srgb, var(--fg) 22%, transparent);
+    --fg-3: color-mix(in srgb, var(--fg) 78%, transparent);
+    --fg-4: color-mix(in srgb, var(--fg) 68%, transparent);
+    --menu-bg: var(--card);
+  }
+  .menu { background: var(--card); }
+  .composer::before { opacity: 1; }
 }
 
 /* ---------- Mascot: sits on the composer's top edge; dragged, it falls back with a bounce. */
@@ -437,9 +527,20 @@ textarea:focus-visible { outline: none; }
   position: absolute; right: 72px; bottom: calc(100% - 1px); z-index: 2;
   cursor: grab; touch-action: none;
   image-rendering: pixelated;
+  transform-origin: 50% 100%; /* landing squash and swap pop flatten against the composer */
   filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .35));
 }
 .mascot.held { cursor: grabbing; }
+/* Swap sparks: moved and faded by mascot.js (Web Animations); only the look lives here. */
+.mascot-spark {
+  position: absolute; z-index: 2; width: 3px; height: 3px;
+  background: var(--primary); pointer-events: none;
+}
+/* Grok is dark on a black theme: a 1px white rim keeps it readable. */
+.mascot[data-pet="grok"] {
+  filter: drop-shadow(1px 0 0 #f2f2f2) drop-shadow(-1px 0 0 #f2f2f2)
+          drop-shadow(0 1px 0 #f2f2f2) drop-shadow(0 -1px 0 #f2f2f2);
+}
 
 /* ---------- Queue: messages typed while the agent answers. */
 .queue {
@@ -450,35 +551,35 @@ textarea:focus-visible { outline: none; }
   max-width: 80%; padding: 7px 13px; border-radius: 16px;
   font-size: 13.5px; color: var(--fg-3); white-space: pre-wrap;
   border: 1px dashed color-mix(in srgb, var(--fg) 18%, transparent);
+  animation: rise var(--t-enter) var(--ease) both;
 }
-.queue::after { content: "Pressione ↑ para editar a fila"; font-size: 11.5px; color: var(--fg-4); }
+.queue-hint { font-size: 11.5px; color: var(--fg-4); }
 .queue[hidden] { display: none; }
 
 /* ---------- Agent glyphs, model chip and plan usage */
 .glyph { width: 13px; height: 13px; stroke-width: 1.8; }
 .seg button:not([aria-checked="true"]) .glyph { opacity: .55; transition: opacity 180ms var(--ease); }
-.seg button:hover .glyph { opacity: 1; }
 
 .model-wrap { position: relative; }
 .model-chip {
   display: inline-flex; align-items: center; gap: 6px;
   height: 30px; padding: 0 8px 0 10px; border-radius: 999px;
   font-size: 12px; font-weight: 500; color: var(--fg-2);
-  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease);
+  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease), transform var(--t-press) var(--press);
 }
-.model-chip:hover:not([aria-disabled="true"]),
+.model-chip:active:not([aria-disabled="true"]) { transform: scale(.97); }
 .model-chip[aria-expanded="true"] { background: var(--hover); color: var(--fg); }
 .model-chip[aria-disabled="true"] { color: var(--fg-4); }
 .model-chip .chev { width: 12px; height: 12px; color: var(--fg-4); }
 .model-menu {
   left: auto; right: 0; bottom: calc(100% + 10px);
-  min-width: 190px; transform-origin: 80% 100%; z-index: 3;
+  min-width: 190px; z-index: 3;
 }
 
 .usage {
   display: inline-flex; align-items: center; gap: 6px;
   height: 30px; padding: 0 8px; border-radius: 999px;
-  font: 500 11.5px/1 ui-monospace, "JetBrains Mono", monospace; color: var(--fg-3);
+  font: 500 11.5px/1 ui-monospace, "JetBrains Mono", "Cascadia Mono", Consolas, monospace; color: var(--fg-3);
   cursor: default; font-variant-numeric: tabular-nums;
 }
 .ring { width: 16px; height: 16px; rotate: -90deg; }
@@ -489,6 +590,6 @@ textarea:focus-visible { outline: none; }
   stroke-dasharray: 100; stroke-dashoffset: 100;
   transition: stroke-dashoffset 600ms var(--ease), stroke 300ms var(--ease);
 }
-.usage.warn .ring-fill { stroke: #F5A623; }
-.usage.high .ring-fill { stroke: #E5484D; }
+.usage.warn .ring-fill { stroke: var(--warn); }
+.usage.high .ring-fill { stroke: var(--danger); }
 .usage.high { color: var(--fg-2); }

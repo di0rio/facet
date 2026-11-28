@@ -1,4 +1,4 @@
-//! Agents that speak ACP over stdio: Gemini natively, Codex through `codex-acp`.
+//! Agents that speak ACP over stdio: Gemini and Grok natively, Codex through `codex-acp`.
 //! One connection and one session per conversation; prompts arrive over `rx`.
 
 use std::path::PathBuf;
@@ -30,6 +30,10 @@ pub const GEMINI: Spec = Spec {
 pub const CODEX: Spec = Spec {
     args: &["codex-acp"],
     login: "codex login",
+};
+pub const GROK: Spec = Spec {
+    args: &["grok", "agent", "stdio"],
+    login: "grok login",
 };
 
 /// The session's model selector, when the agent offers one.
@@ -81,7 +85,10 @@ pub async fn run(out: Out, cwd: PathBuf, spec: Spec, mut rx: mpsc::UnboundedRece
     let Some(first) = rx.recv().await else {
         return;
     };
-    let agent = match AcpAgent::from_args(spec.args.iter().copied()) {
+    // npm installs CLIs on Windows as `.cmd` shims, which CreateProcess does not resolve
+    // from a bare name; `cmd /C` does.
+    let shell: &[&str] = if cfg!(windows) { &["cmd", "/C"] } else { &[] };
+    let agent = match AcpAgent::from_args(shell.iter().chain(spec.args).copied()) {
         Ok(a) => a,
         Err(e) => {
             return out.emit(ChatEvent::Error {

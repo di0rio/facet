@@ -15,42 +15,13 @@ const store = {
   },
 };
 
-// ---------- Palette
-const PALETTES = ["obsidian", "warm", "crystal", "alabaster"];
-const menu = $("#appearance-menu");
-const appearanceBtn = $("#appearance");
-
-function setPalette(name) {
-  if (!PALETTES.includes(name)) name = "obsidian";
-  root.dataset.palette = name;
-  for (const item of menu.querySelectorAll(".menu-item")) {
-    item.setAttribute("aria-pressed", String(item.dataset.palette === name));
-  }
-  store.set("facet.palette", name);
-}
-
-function setMenu(open, { returnFocus = false } = {}) {
-  menu.hidden = !open;
-  appearanceBtn.setAttribute("aria-expanded", String(open));
-  if (returnFocus) appearanceBtn.focus();
-}
-
-appearanceBtn.addEventListener("click", (e) => {
-  e.stopPropagation();
-  setMenu(menu.hidden);
-});
-menu.addEventListener("click", (e) => {
-  const item = e.target.closest(".menu-item");
-  if (item) setPalette(item.dataset.palette);
-});
-document.addEventListener("click", (e) => {
-  if (!menu.hidden && !menu.contains(e.target)) setMenu(false);
-});
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   hideTip();
-  if (!menu.hidden) setMenu(false, { returnFocus: true });
-  if (!modelMenu.hidden) setModelMenu(false);
+  if (menuOpen()) {
+    setModelMenu(false);
+    modelChip.focus();
+  }
 });
 
 // ---------- Sidebar
@@ -59,9 +30,70 @@ function setCollapsed(collapsed) {
   // Hidden sidebar must not keep keyboard focus targets.
   $("#sidebar").inert = collapsed;
   store.set("facet.sidebar", collapsed ? "closed" : "open");
+  const toggle = $("#sidebar-toggle");
+  const label = collapsed ? "Abrir barra lateral" : "Recolher barra lateral";
+  toggle.setAttribute("aria-label", label);
+  toggle.dataset.tip = label;
 }
-$("#collapse").addEventListener("click", () => setCollapsed(true));
-$("#expand").addEventListener("click", () => setCollapsed(false));
+$("#sidebar-toggle").addEventListener("click", () => setCollapsed(!app.classList.contains("collapsed")));
+
+// ---------- Sidebar width: drag the right edge (or arrow keys on the handle), remembered.
+const SB_MIN = 200, SB_MAX = 420;
+function setSidebarWidth(px) {
+  const w = Math.round(Math.min(SB_MAX, Math.max(SB_MIN, px)));
+  app.style.setProperty("--sb-w", `${w}px`);
+  return w;
+}
+{
+  const saved = Number(store.get("facet.sidebarWidth"));
+  if (saved) setSidebarWidth(saved);
+  const handle = $("#sb-resize");
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    app.classList.add("resizing");
+    const left = app.getBoundingClientRect().left;
+    let raf = 0, x = e.clientX;
+    const move = (ev) => {
+      x = ev.clientX;
+      // One write per frame: each width change reflows the thread.
+      raf ||= requestAnimationFrame(() => { raf = 0; setSidebarWidth(x - left); });
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      app.classList.remove("resizing");
+      store.set("facet.sidebarWidth", String(setSidebarWidth(x - left)));
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up, { once: true });
+    handle.addEventListener("pointercancel", up, { once: true });
+  });
+  // Double-click restores the default width.
+  handle.addEventListener("dblclick", () => { app.style.removeProperty("--sb-w"); store.set("facet.sidebarWidth", ""); });
+  handle.addEventListener("keydown", (e) => {
+    const step = e.shiftKey ? 40 : 16;
+    const cur = $("#sidebar").offsetWidth;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      store.set("facet.sidebarWidth", String(setSidebarWidth(cur + (e.key === "ArrowRight" ? step : -step))));
+    }
+  });
+}
+
+// ---------- Window controls (native frame is off; see tauri.conf.json)
+const appWindow = window.__TAURI__.window.getCurrentWindow();
+const maxBtn = $("#win-max");
+async function syncMaximized() {
+  const maxed = await appWindow.isMaximized();
+  maxBtn.classList.toggle("maximized", maxed);
+  maxBtn.setAttribute("aria-label", maxed ? "Restaurar" : "Maximizar");
+}
+$("#win-min").addEventListener("click", () => appWindow.minimize());
+maxBtn.addEventListener("click", () => appWindow.toggleMaximize());
+$("#win-close").addEventListener("click", () => appWindow.close());
+appWindow.onResized(syncMaximized);
+syncMaximized();
 
 // ---------- Composer
 const composer = $("#composer");
@@ -79,13 +111,22 @@ mascot.mount(composer);
 
 // The rim's light follows the pointer, like prism's rim canvas, but in CSS: only a custom
 // property changes, so nothing repaints while the pointer is elsewhere.
+let rimFrame = 0;
 composer.addEventListener("pointermove", (e) => {
-  const r = composer.getBoundingClientRect();
-  composer.style.setProperty("--rim-x", `${e.clientX - r.left}px`);
-  composer.style.setProperty("--rim-y", `${e.clientY - r.top}px`);
   mascot.activity();
+  if (rimFrame) return;
+  // Pointer events can outrun frames; apply only the latest position once per frame.
+  const { clientX, clientY } = e;
+  rimFrame = requestAnimationFrame(() => {
+    rimFrame = 0;
+    const r = composer.getBoundingClientRect();
+    composer.style.setProperty("--rim-x", `${clientX - r.left}px`);
+    composer.style.setProperty("--rim-y", `${clientY - r.top}px`);
+  });
 });
 composer.addEventListener("pointerleave", () => {
+  cancelAnimationFrame(rimFrame);
+  rimFrame = 0;
   composer.style.removeProperty("--rim-x");
   composer.style.removeProperty("--rim-y");
 });
@@ -103,7 +144,7 @@ composer.addEventListener("mousedown", (e) => {
 // ---------- Agent switch
 const seg = $("#agents");
 const thumb = seg.querySelector(".seg-thumb");
-const AGENT_NAMES = { claude: "Claude", codex: "Codex", gemini: "Gemini" };
+const AGENT_NAMES = { claude: "Claude", codex: "Codex", gemini: "Gemini", grok: "Grok" };
 
 function placeThumb() {
   const active = seg.querySelector('[aria-checked="true"]');
@@ -114,8 +155,10 @@ function placeThumb() {
 function setAgent(name) {
   for (const b of seg.querySelectorAll("button")) {
     b.setAttribute("aria-checked", String(b.dataset.agent === name));
+    b.tabIndex = b.dataset.agent === name ? 0 : -1; // roving: arrows move inside the group
   }
   draft.placeholder = name === "claude" ? "Pergunte qualquer coisa…" : `Pergunte ao ${AGENT_NAMES[name]}…`;
+  root.dataset.agent = name;
   placeThumb();
   mascot.setAgent(name);
   store.set("facet.agent", name);
@@ -126,6 +169,17 @@ function setAgent(name) {
 seg.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (b && !chatting()) setAgent(b.dataset.agent);
+});
+
+// Radio-group keys: arrows move and select, wrapping around.
+seg.addEventListener("keydown", (e) => {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (!step || chatting()) return;
+  e.preventDefault();
+  const radios = [...seg.querySelectorAll("button")];
+  const next = radios[(radios.indexOf(document.activeElement) + step + radios.length) % radios.length];
+  setAgent(next.dataset.agent);
+  next.focus();
 });
 
 const currentAgent = () => seg.querySelector('[aria-checked="true"]').dataset.agent;
@@ -145,6 +199,7 @@ const models = {
   },
   codex: { name: null, options: [] },
   gemini: { name: null, options: [] },
+  grok: { name: null, options: [] },
 };
 const modelChip = $("#model-chip");
 const modelMenu = $("#model-menu");
@@ -162,8 +217,25 @@ function renderModel() {
   modelChip.setAttribute("aria-disabled", String(empty));
   if (empty) modelChip.dataset.tip = `A lista de modelos do ${AGENT_NAMES[agent]} aparece depois da primeira mensagem.`;
   else delete modelChip.dataset.tip;
+  // Rebuilding items while the menu fades out would visibly change them mid-exit: only the
+  // pressed mark updates in place, and a new list waits for the close transition.
+  const sig = agent + JSON.stringify(m.options);
+  if (sig !== menuSig) {
+    menuSig = sig;
+    if (getComputedStyle(modelMenu).visibility === "visible") menuStale = true;
+    else buildMenuItems();
+  }
+  for (const item of modelMenu.querySelectorAll(".menu-item")) item.setAttribute("aria-pressed", String(item.dataset.value === picked));
+}
+
+let menuSig = "";
+let menuStale = false;
+function buildMenuItems() {
+  menuStale = false;
+  const agent = currentAgent();
+  const picked = pickedModel(agent);
   for (const old of modelMenu.querySelectorAll(".menu-item")) old.remove();
-  modelMenu.append(...m.options.map((o) => {
+  modelMenu.append(...models[agent].options.map((o) => {
     const item = document.createElement("button");
     item.type = "button";
     item.className = "menu-item";
@@ -174,15 +246,26 @@ function renderModel() {
     return item;
   }));
 }
+modelMenu.addEventListener("transitionend", (e) => {
+  if (e.target === modelMenu && e.propertyName === "visibility" && menuStale && !menuOpen()) buildMenuItems();
+});
+
+const menuOpen = () => modelMenu.hasAttribute("data-open");
 
 function setModelMenu(open) {
-  modelMenu.hidden = !open;
+  if (open) {
+    if (menuStale) buildMenuItems();
+    // Grow from the chip, not from a fixed corner. offset* ignore the menu's closed scale (.96),
+    // which would skew getBoundingClientRect; both share .model-wrap as offsetParent.
+    modelMenu.style.transformOrigin = `${modelChip.offsetLeft + modelChip.offsetWidth / 2 - modelMenu.offsetLeft}px 100%`;
+  }
+  modelMenu.toggleAttribute("data-open", open);
   modelChip.setAttribute("aria-expanded", String(open));
 }
 
 modelChip.addEventListener("click", (e) => {
   e.stopPropagation();
-  if (modelChip.getAttribute("aria-disabled") !== "true") setModelMenu(modelMenu.hidden);
+  if (modelChip.getAttribute("aria-disabled") !== "true") setModelMenu(!menuOpen());
 });
 modelMenu.addEventListener("click", (e) => {
   const item = e.target.closest(".menu-item");
@@ -195,7 +278,7 @@ modelMenu.addEventListener("click", (e) => {
   renderModel();
 });
 document.addEventListener("click", (e) => {
-  if (!modelMenu.hidden && !modelMenu.contains(e.target)) setModelMenu(false);
+  if (menuOpen() && !modelMenu.contains(e.target)) setModelMenu(false);
 });
 
 // ---------- Plan usage (only what the agent reports; "—" until then)
@@ -211,6 +294,7 @@ function renderUsage() {
     usageEl.querySelector(".usage-text").textContent = "—";
     ring.style.strokeDashoffset = "100";
     usageEl.className = "usage";
+    usageEl.setAttribute("aria-label", "Uso do plano: sem dados");
     usageEl.dataset.tip = agent === "claude"
       ? "O uso do plano aparece depois da primeira resposta do Claude."
       : `O ${AGENT_NAMES[agent]} ainda não informa o uso do plano ao Facet.`;
@@ -220,6 +304,7 @@ function renderUsage() {
   const pct = (w) => `${Math.round(w.used * 100)}%`;
   usageEl.querySelector(".usage-text").textContent = windows.map((w) => `${w.name} ${pct(w)}`).join(" · ");
   ring.style.strokeDashoffset = String(100 - Math.min(100, top.used * 100));
+  usageEl.setAttribute("aria-label", `Uso do plano: ${windows.map((w) => `${w.name} ${pct(w)}`).join(", ")}`);
   usageEl.className = `usage${top.used >= 0.9 ? " high" : top.used >= 0.7 ? " warn" : ""}`;
   usageEl.dataset.tip = windows
     .map((w) => `Janela de ${w.name}: ${pct(w)} usado${w.resetsAt ? `, renova ${fmtReset(w.resetsAt)}` : ""}`)
@@ -254,6 +339,20 @@ const PURIFY = {
 };
 const render = (md) => DOMPurify.sanitize(marked.parse(md, { breaks: true }), PURIFY);
 
+// Re-render into `el` by block: unchanged top-level nodes stay put (so a text selection in
+// earlier paragraphs survives the stream) and only the changed or new ones are swapped in.
+function patch(el, md) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = render(md);
+  const next = [...tpl.content.childNodes];
+  next.forEach((node, i) => {
+    const old = el.childNodes[i];
+    if (!old) el.append(node);
+    else if (!old.isEqualNode(node)) old.replaceWith(node);
+  });
+  while (el.childNodes.length > next.length) el.lastChild.remove();
+}
+
 function updateSend() {
   const empty = draft.value.trim() === "";
   const stop = busy && empty;
@@ -270,10 +369,48 @@ function setBusy(on) {
   updateSend();
 }
 
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// FLIP: the composer jumps between the middle of the home and the bottom of the chat (or moves
+// when the queue appears); play that jump backwards from where it was. `translate` leaves the
+// entrance's `transform` alone. `change` runs between the measures. The previous flip is
+// cancelled after `first` is read, so an interrupted one restarts from where it visibly was.
+let flipAnim = null;
+function withFlip(change) {
+  const first = composer.getBoundingClientRect();
+  flipAnim?.cancel();
+  flipAnim = null;
+  change();
+  if (reduceMotion()) return;
+  const last = composer.getBoundingClientRect();
+  const dx = first.left - last.left;
+  const dy = first.top - last.top;
+  if (!dx && !dy) return;
+  flipAnim = composer.animate(
+    { translate: [`${dx}px ${dy}px`, "0 0"] },
+    { duration: 420, easing: "cubic-bezier(.22, 1, .36, 1)" },
+  );
+}
+
+// Reply done: the rim flares once.
+function pulseRim() {
+  if (reduceMotion()) return;
+  composer.classList.remove("pulse");
+  void composer.offsetWidth; // restart the animation if one is still running
+  composer.classList.add("pulse");
+}
+composer.addEventListener("animationend", (e) => {
+  if (e.animationName === "rim-pulse") composer.classList.remove("pulse");
+});
+
 // The agent is fixed per conversation: switching mid-chat would talk to a new session
-// that never saw the earlier messages.
-function setChatting(on) {
-  main.classList.toggle("chatting", on);
+// that never saw the earlier messages. `also` is layout work (clearing the draft) that must
+// land in the same FLIP, or the measured jump includes the textarea shrinking.
+function setChatting(on, also) {
+  withFlip(() => {
+    also?.();
+    main.classList.toggle("chatting", on);
+  });
   seg.setAttribute("aria-disabled", String(on));
   if (on) seg.dataset.tip = "O agente fica fixo na conversa. Abra uma nova conversa para trocar.";
   else delete seg.dataset.tip;
@@ -303,19 +440,29 @@ function queueRender() {
     renderQueued = false;
     if (!reply) return;
     const stick = nearBottom();
-    reply.el.innerHTML = render(reply.text);
+    patch(reply.el, reply.text);
     if (stick) thread.scrollTop = thread.scrollHeight;
   });
 }
 
+const queueHint = document.createElement("div");
+queueHint.className = "queue-hint";
+queueHint.textContent = "Pressione ↑ para editar a fila";
+
+// The queue only grows or empties, so only new items are added (and only they animate in).
 function renderQueue() {
-  queueEl.replaceChildren(...queue.map((text) => {
-    const item = document.createElement("div");
-    item.className = "queued-item";
-    item.textContent = text;
-    return item;
-  }));
-  queueEl.hidden = queue.length === 0;
+  withFlip(() => {
+    const shown = queueEl.querySelectorAll(".queued-item").length;
+    if (queue.length < shown) queueEl.replaceChildren();
+    for (const text of queue.slice(queue.length < shown ? 0 : shown)) {
+      const item = document.createElement("div");
+      item.className = "queued-item";
+      item.textContent = text;
+      queueEl.append(item);
+    }
+    if (queue.length) queueEl.append(queueHint);
+    queueEl.hidden = queue.length === 0;
+  });
 }
 
 // The queue goes back in front of whatever is already in the draft, never over it.
@@ -330,12 +477,14 @@ function finish(error) {
   if (!reply) return;
   const { el, text } = reply;
   reply = null;
+  thread.setAttribute("aria-busy", "false");
   el.classList.remove("streaming");
-  if (text) el.innerHTML = render(text);
+  if (text) patch(el, text);
   else if (!error) el.remove(); // stopped before any text came
   if (error) {
     const note = document.createElement("div");
     note.className = "msg-error";
+    note.setAttribute("role", "alert");
     note.textContent = error;
     el.append(note);
   }
@@ -359,14 +508,15 @@ async function send(queued) {
   }
   const agent = convAgent ?? currentAgent();
   convAgent = agent;
-  setChatting(true);
+  setChatting(true, queued === undefined ? () => {
+    draft.value = "";
+    autosize();
+  } : undefined);
   addMessage("user", text);
   reply = { el: addMessage("assistant", ""), text: "" };
   reply.el.classList.add("streaming");
-  if (queued === undefined) {
-    draft.value = "";
-    autosize();
-  }
+  // The thread is a live region: while streaming, announce once when done, not every frame.
+  thread.setAttribute("aria-busy", "true");
   setBusy(true);
   const model = pickedModel(agent) || null;
   sending = invoke("send", { conv, agent, text, model }).catch((e) => finish(String(e)));
@@ -393,6 +543,7 @@ listen("chat", ({ payload }) => {
       break;
     default:
       finish(payload.kind === "error" ? payload.message : null);
+      if (payload.kind !== "error") pulseRim();
   }
 });
 
@@ -424,40 +575,48 @@ $("#new-chat").addEventListener("click", () => {
   convAgent = null;
   invoke("reset");
   reply = null;
+  thread.setAttribute("aria-busy", "false");
   stopping = false;
   queue.length = 0;
   renderQueue();
   thread.replaceChildren();
   setBusy(false);
-  setChatting(false);
-  draft.value = "";
-  autosize();
+  setChatting(false, () => {
+    draft.value = "";
+    autosize();
+  });
   draft.focus();
 });
 
 // ---------- Tooltips (mouse and keyboard; aria-disabled controls explain their phase here)
 const tip = $("#tip");
 let tipTimer = 0;
+let tipHiddenAt = 0;
 
 function hideTip() {
   clearTimeout(tipTimer);
+  if (!tip.hidden) tipHiddenAt = performance.now();
   tip.hidden = true;
 }
 
 function showTip(el, delay) {
   clearTimeout(tipTimer);
+  // Moving from one tooltip to the next: no wait and no entrance, like a native toolbar.
+  const warm = !tip.hidden || performance.now() - tipHiddenAt < 300;
   tipTimer = setTimeout(() => {
+    tip.classList.toggle("instant", warm);
     tip.textContent = el.dataset.tip;
     // Measure from the left edge so a long tip isn't wrapped by its previous position.
     tip.style.left = "0px";
     tip.hidden = false;
     const r = el.getBoundingClientRect();
-    const t = tip.getBoundingClientRect();
-    const left = Math.max(8, Math.min(r.left + r.width / 2 - t.width / 2, innerWidth - t.width - 8));
-    const above = r.top - t.height - 8;
+    // offset* because the entrance animation scales the tip (.96) and would skew its rect.
+    const left = Math.max(8, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 8));
+    const above = r.top - tip.offsetHeight - 8;
     tip.style.left = `${left}px`;
     tip.style.top = `${above > 8 ? above : r.bottom + 8}px`;
-  }, delay);
+    tip.dataset.side = above > 8 ? "above" : "below";
+  }, warm ? 0 : delay);
 }
 
 document.addEventListener("mouseover", (e) => {
@@ -473,16 +632,25 @@ document.addEventListener("mouseleave", hideTip);
 document.addEventListener("mousedown", hideTip);
 
 // ---------- Start
-setPalette(store.get("facet.palette") ?? "obsidian");
 setCollapsed(store.get("facet.sidebar") === "closed");
 const savedAgent = store.get("facet.agent");
 // Place the thumb once Inter has loaded, or its width is measured with the fallback font.
 document.fonts.ready.then(() => {
-  setAgent(["claude", "codex", "gemini"].includes(savedAgent) ? savedAgent : "claude");
+  setAgent(["claude", "codex", "gemini", "grok"].includes(savedAgent) ? savedAgent : "claude");
   // Enable the slide only after the first placement, so it doesn't animate in from 0.
   requestAnimationFrame(() => {
     seg.classList.add("ready");
     document.body.classList.add("ready");
   });
 });
-addEventListener("resize", placeThumb);
+// The thumb's spring must not chase a window being resized: place it without the slide, and
+// turn the slide back on once the new position has painted (two frames).
+let readyGen = 0;
+addEventListener("resize", () => {
+  const gen = ++readyGen;
+  seg.classList.remove("ready");
+  placeThumb();
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (gen === readyGen) seg.classList.add("ready");
+  }));
+});
