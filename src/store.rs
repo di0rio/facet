@@ -47,6 +47,7 @@ pub struct ConvSummary {
 
 #[derive(Serialize, Debug)]
 pub struct Message {
+    pub id: i64,
     pub role: String,
     pub content: String,
     pub created_at: i64,
@@ -262,17 +263,35 @@ impl Store {
         };
         let messages = db
             .prepare(
-                "SELECT role, content, created_at FROM messages WHERE conv_id = ?1 ORDER BY id",
+                "SELECT id, role, content, created_at FROM messages WHERE conv_id = ?1 ORDER BY id",
             )?
             .query_map([id], |r| {
                 Ok(Message {
-                    role: r.get(0)?,
-                    content: r.get(1)?,
-                    created_at: r.get(2)?,
+                    id: r.get(0)?,
+                    role: r.get(1)?,
+                    content: r.get(2)?,
+                    created_at: r.get(3)?,
                 })
             })?
             .collect::<Result<_, _>>()?;
         Ok(Some(ConvDetail { conv, messages }))
+    }
+
+    /// Drops the message `from_id` and everything after it (regenerate and edit redo a turn).
+    /// The agent's own session still holds the dropped turns, so its id is forgotten too: the
+    /// next prompt starts a fresh session instead of resuming one that disagrees with the history.
+    pub fn truncate(&self, conv_id: &str, from_id: i64) -> rusqlite::Result<()> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        tx.execute(
+            "DELETE FROM messages WHERE conv_id = ?1 AND id >= ?2",
+            params![conv_id, from_id],
+        )?;
+        tx.execute(
+            "UPDATE conversations SET agent_session = NULL WHERE id = ?1",
+            [conv_id],
+        )?;
+        tx.commit()
     }
 
     pub fn rename(&self, id: &str, title: &str) -> rusqlite::Result<()> {
@@ -334,6 +353,65 @@ pub fn conv_delete(app: AppHandle, store: State<'_, Store>, id: String) -> Resul
     store.delete(&id).map_err(|e| e.to_string())?;
     changed(&app);
     Ok(())
+}
+
+fn export_markdown(d: &ConvDetail) -> String {
+    let mut out = format!("# {}\n", d.conv.title);
+    for m in &d.messages {
+        let who = match m.role.as_str() {
+            "user" => "Você",
+            "agent" => "Assistente",
+            _ => "Erro",
+        };
+        out.push_str(&format!("\n## {who}\n\n{}\n", m.content.trim_end()));
+    }
+    out
+}
+
+/// A file name Windows accepts: no reserved characters, no trailing dots or spaces.
+fn safe_name(title: &str) -> String {
+    let name: String = title
+        .chars()
+        .map(|c| {
+            if "\\/:*?\"<>|".contains(c) || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let name = name.trim().trim_end_matches('.').trim();
+    if name.is_empty() {
+        "conversa".into()
+    } else {
+        name.chars().take(80).collect()
+    }
+}
+
+/// Writes `<title>.md` to the user's Downloads folder and returns the path. Done here rather
+/// than with a browser download, whose behaviour differs between WebView2 and WebKitGTK.
+#[tauri::command]
+pub fn conv_export(store: State<'_, Store>, id: String) -> Result<String, String> {
+    let detail = store
+        .get(&id)
+        .map_err(|e| e.to_string())?
+        .ok_or("conversa não encontrada")?;
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .ok_or("pasta de Downloads não encontrada")?;
+    let dir = std::path::Path::new(&home).join("Downloads");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let base = safe_name(&detail.conv.title);
+    // Never overwrite an earlier export.
+    let mut path = dir.join(format!("{base}.md"));
+    for n in 2.. {
+        if !path.exists() {
+            break;
+        }
+        path = dir.join(format!("{base} ({n}).md"));
+    }
+    std::fs::write(&path, export_markdown(&detail)).map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
 }
 
 #[cfg(test)]
@@ -398,6 +476,36 @@ mod tests {
     }
 
     #[test]
+    fn truncate_drops_from_message_and_forgets_session() {
+        let s = mem();
+        let a = s.create_conv("claude", None, "t").unwrap();
+        let b = s.create_conv("claude", None, "u").unwrap();
+        for (c, role) in [
+            (&a, "user"),
+            (&a, "agent"),
+            (&a, "user"),
+            (&a, "agent"),
+            (&b, "user"),
+        ] {
+            s.add_message(c, role, "x").unwrap();
+        }
+        s.set_agent_session(&a, "sess").unwrap();
+        let ids: Vec<i64> = s
+            .get(&a)
+            .unwrap()
+            .unwrap()
+            .messages
+            .iter()
+            .map(|m| m.id)
+            .collect();
+        s.truncate(&a, ids[2]).unwrap();
+        assert_eq!(s.get(&a).unwrap().unwrap().messages.len(), 2);
+        assert_eq!(s.agent_session(&a), None);
+        // Other conversations are untouched, even with higher ids.
+        assert_eq!(s.get(&b).unwrap().unwrap().messages.len(), 1);
+    }
+
+    #[test]
     fn titles_cut_on_word_boundary() {
         assert_eq!(make_title("  oi \n  mundo "), "oi mundo");
         let long = "palavra ".repeat(20);
@@ -407,6 +515,18 @@ mod tests {
         // One huge word has no boundary to use.
         let t = make_title(&"x".repeat(100));
         assert_eq!(t.chars().count(), TITLE_MAX);
+    }
+
+    #[test]
+    fn export_and_file_names() {
+        assert_eq!(safe_name(" a/b:c? . "), "a_b_c_");
+        assert_eq!(safe_name("..."), "conversa");
+        let s = mem();
+        let a = s.create_conv("claude", None, "Oi").unwrap();
+        s.add_message(&a, "user", "ola").unwrap();
+        s.add_message(&a, "agent", "mundo\n").unwrap();
+        let md = export_markdown(&s.get(&a).unwrap().unwrap());
+        assert_eq!(md, "# Oi\n\n## Você\n\nola\n\n## Assistente\n\nmundo\n");
     }
 
     #[test]

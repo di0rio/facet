@@ -9,6 +9,7 @@ use tauri::Manager;
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -22,10 +23,12 @@ fn main() {
             chat::cancel,
             chat::reset,
             chat::conv_open,
+            chat::conv_truncate,
             store::conv_list,
             store::conv_get,
             store::conv_rename,
             store::conv_delete,
+            store::conv_export,
             agents::agent_status,
             agents::agent_login,
             agents::agent_login_cancel

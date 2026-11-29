@@ -192,6 +192,8 @@ struct Inner {
     session: Option<Session>,
     /// The open conversation's row in the history; `None` until its first message.
     history: Option<String>,
+    /// Set by `conv_truncate`: the next fresh session gets the surviving messages as context.
+    seed: bool,
 }
 
 #[derive(Default)]
@@ -282,15 +284,22 @@ pub async fn send(
         .session
         .as_ref()
         .is_none_or(|s| s.agent != agent || s.conv != conv || s.tx.is_closed());
+    let mut prompt = text;
     if stale {
         if let Some(old) = chat.session.take() {
             old.shutdown().await;
         }
+        if std::mem::take(&mut chat.seed) {
+            prompt = seeded(&store, &db, prompt);
+        }
         chat.session = Some(start(&app, &agent, conv, &db)?);
     }
     let s = chat.session.as_ref().expect("session was just set");
-    s.tx.send(Command::Prompt { text, model })
-        .map_err(|_| "o agente encerrou; envie de novo".to_owned())?;
+    s.tx.send(Command::Prompt {
+        text: prompt,
+        model,
+    })
+    .map_err(|_| "o agente encerrou; envie de novo".to_owned())?;
     // The UI learns the conversation's id here, since it is created on the first message.
     Ok(db)
 }
@@ -310,6 +319,7 @@ pub async fn reset(chat: State<'_, Chat>) -> Result<(), ()> {
         old.shutdown().await;
     }
     chat.history = None;
+    chat.seed = false;
     Ok(())
 }
 
@@ -329,5 +339,94 @@ pub async fn conv_open(
         old.shutdown().await;
     }
     chat.history = Some(id);
+    chat.seed = false;
     Ok(())
+}
+
+/// Regenerate and edit redo a turn, but neither `claude --resume` nor ACP `session/load` can
+/// rewind a session to the middle (claude 2.1 has `--fork-session`, which copies the whole
+/// thing, and no resume-at option). So the truncated conversation starts a fresh agent session
+/// and the surviving messages go in as a transcript with the first prompt. Tool state and
+/// reasoning from the older turns are lost; the visible dialogue is kept.
+fn seeded(store: &Store, db: &str, text: String) -> String {
+    let Ok(Some(detail)) = store.get(db) else {
+        return text;
+    };
+    // The last row is the message being sent, which is already saved.
+    let n = detail.messages.len().saturating_sub(1);
+    let prior: Vec<_> = detail.messages[..n]
+        .iter()
+        .filter(|m| m.role != "error")
+        .map(|m| (m.role == "user", m.content.as_str()))
+        .collect();
+    with_transcript(&prior, text)
+}
+
+fn with_transcript(prior: &[(bool, &str)], text: String) -> String {
+    if prior.is_empty() {
+        return text;
+    }
+    let mut out = String::from(
+        "Esta conversa continua de um ponto anterior. Transcrição até aqui (use como contexto,          não responda a ela):
+
+",
+    );
+    for (user, content) in prior {
+        out.push_str(if *user { "Usuário: " } else { "Assistente: " });
+        out.push_str(content);
+        out.push_str(
+            "
+
+",
+        );
+    }
+    out.push_str(
+        "---
+Mensagem atual do usuário:
+",
+    );
+    out.push_str(&text);
+    out
+}
+
+/// Deletes the message `from` and all after it so the UI can send the turn again. A live
+/// session is closed: see `seeded` for how the agent catches up.
+#[tauri::command]
+pub async fn conv_truncate(
+    app: AppHandle,
+    chat: State<'_, Chat>,
+    store: State<'_, Store>,
+    id: String,
+    from: i64,
+) -> Result<(), String> {
+    let mut chat = chat.0.lock().await;
+    if let Some(old) = chat.session.take() {
+        old.shutdown().await;
+    }
+    store.truncate(&id, from).map_err(|e| e.to_string())?;
+    chat.seed = true;
+    store::changed(&app);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transcript_prefixes_only_when_there_is_history() {
+        assert_eq!(with_transcript(&[], "oi".into()), "oi");
+        let t = with_transcript(&[(true, "a"), (false, "b")], "c".into());
+        assert!(t.contains(
+            "Usuário: a
+
+Assistente: b
+
+"
+        ));
+        assert!(t.ends_with(
+            "Mensagem atual do usuário:
+c"
+        ));
+    }
 }
