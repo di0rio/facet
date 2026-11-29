@@ -11,10 +11,12 @@ use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
     BlobResourceContents, CancelNotification, CloseSessionRequest, ContentBlock, EmbeddedResource,
     EmbeddedResourceResource, ErrorCode, ImageContent, InitializeRequest, LoadSessionRequest,
-    NewSessionRequest, PromptRequest, RequestPermissionOutcome, RequestPermissionRequest,
-    RequestPermissionResponse, SessionConfigId, SessionConfigKind, SessionConfigOption,
+    NewSessionRequest, PermissionOption, PermissionOptionKind, PromptRequest,
+    RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse,
+    SelectedPermissionOutcome, SessionConfigId, SessionConfigKind, SessionConfigOption,
     SessionConfigOptionCategory, SessionConfigSelectOptions, SessionId, SessionNotification,
-    SessionUpdate, SetSessionConfigOptionRequest, TextContent,
+    SessionUpdate, SetSessionConfigOptionRequest, TextContent, ToolCallContent, ToolCallStatus,
+    ToolKind,
 };
 use agent_client_protocol::{Agent, ByteStreams, Client};
 use tokio::process::{ChildStdin, ChildStdout};
@@ -23,10 +25,14 @@ use tokio_util::compat::{Compat, TokioAsyncReadCompatExt, TokioAsyncWriteCompatE
 
 use crate::attach::{Attachment, Part, parts};
 use crate::chat::{ChatEvent, Command, ModelOption, Out};
+use crate::code::{DiffView, PermOption, Prompt};
 use crate::tree::Tree;
 
 pub struct Spec {
     pub args: &'static [&'static str],
+    /// Extra flags that keep the user's extensions and MCP servers out of a plain chat.
+    /// Código mode leaves them off: there the agent runs with the user's own setup.
+    pub lean: &'static [&'static str],
     /// Environment for the agent process, on top of the inherited one. Used to keep the
     /// user's own tool setup out of a plain chat.
     pub env: fn() -> Vec<(&'static str, String)>,
@@ -42,9 +48,8 @@ fn no_env() -> Vec<(&'static str, String)> {
 // (an empty name makes the CLI refuse to start), so it gets a name no server has: only servers
 // on that list are used, which leaves the user's MCP servers out.
 pub const GEMINI: Spec = Spec {
-    args: &[
-        "gemini",
-        "--acp",
+    args: &["gemini", "--acp"],
+    lean: &[
         "--extensions",
         "none",
         "--allowed-mcp-server-names",
@@ -55,11 +60,13 @@ pub const GEMINI: Spec = Spec {
 };
 pub const CODEX: Spec = Spec {
     args: &["codex-acp"],
+    lean: &[],
     env: codex_env,
     login: "codex login",
 };
 pub const GROK: Spec = Spec {
     args: &["grok", "agent", "stdio"],
+    lean: &[],
     env: no_env,
     login: "grok login",
 };
@@ -183,6 +190,126 @@ pub fn launch(args: &[&str], env: &[(&str, String)]) -> Result<(Streams, Tree), 
     ))
 }
 
+fn kind_name(k: ToolKind) -> &'static str {
+    match k {
+        ToolKind::Read => "read",
+        ToolKind::Edit => "edit",
+        ToolKind::Delete => "delete",
+        ToolKind::Move => "move",
+        ToolKind::Search => "search",
+        ToolKind::Execute => "execute",
+        ToolKind::Think => "think",
+        ToolKind::Fetch => "fetch",
+        _ => "other",
+    }
+}
+
+fn status_name(s: ToolCallStatus) -> &'static str {
+    match s {
+        ToolCallStatus::Pending | ToolCallStatus::InProgress => "running",
+        ToolCallStatus::Completed => "done",
+        _ => "failed",
+    }
+}
+
+fn option_kind(k: PermissionOptionKind) -> &'static str {
+    match k {
+        PermissionOptionKind::AllowOnce => "allow_once",
+        PermissionOptionKind::AllowAlways => "allow_always",
+        PermissionOptionKind::RejectOnce => "reject_once",
+        _ => "reject_always",
+    }
+}
+
+/// A command can arrive as a string or as an argv array.
+fn command_of(raw: &serde_json::Value) -> Option<String> {
+    match &raw["command"] {
+        serde_json::Value::String(s) => Some(s.clone()),
+        serde_json::Value::Array(a) => Some(
+            a.iter()
+                .filter_map(|v| v.as_str())
+                .collect::<Vec<_>>()
+                .join(" "),
+        ),
+        _ => None,
+    }
+    .filter(|c| !c.trim().is_empty())
+}
+
+/// What the permission card shows, from the tool call the agent wants to run.
+fn permission_prompt(req: &RequestPermissionRequest) -> Prompt {
+    let f = &req.tool_call.fields;
+    let diff = f.content.iter().flatten().find_map(|c| match c {
+        ToolCallContent::Diff(d) => Some(DiffView {
+            path: d.path.display().to_string(),
+            old: d.old_text.clone(),
+            new: d.new_text.clone(),
+        }),
+        _ => None,
+    });
+    Prompt {
+        title: f.title.clone().unwrap_or_else(|| "Permissão".to_owned()),
+        tool: kind_name(f.kind.unwrap_or_default()).to_owned(),
+        detail: f.raw_input.as_ref().and_then(command_of),
+        diff,
+        options: req
+            .options
+            .iter()
+            .map(|o| PermOption {
+                id: o.option_id.0.to_string(),
+                name: o.name.clone(),
+                kind: option_kind(o.kind).to_owned(),
+            })
+            .collect(),
+    }
+}
+
+/// The user's pick, or a refusal. An id the agent did not offer counts as no answer.
+fn permission_outcome(
+    choice: Option<&str>,
+    options: &[PermissionOption],
+) -> RequestPermissionOutcome {
+    match choice.and_then(|id| options.iter().find(|o| &*o.option_id.0 == id)) {
+        Some(o) => {
+            RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(o.option_id.clone()))
+        }
+        None => RequestPermissionOutcome::Cancelled,
+    }
+}
+
+/// Text a tool produced: its text content, else a string or the usual output fields of its
+/// raw output. Capped, because a build log can be huge.
+fn tool_output(
+    content: Option<&[ToolCallContent]>,
+    raw: Option<&serde_json::Value>,
+) -> Option<String> {
+    let text: String = content
+        .into_iter()
+        .flatten()
+        .filter_map(|c| match c {
+            ToolCallContent::Content(c) => match &c.content {
+                ContentBlock::Text(t) => Some(t.text.as_str()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let text = if text.trim().is_empty() {
+        let raw = raw?;
+        match raw {
+            serde_json::Value::String(s) => s.clone(),
+            _ => ["formatted_output", "aggregated_output", "stdout", "output"]
+                .iter()
+                .find_map(|k| raw[*k].as_str().filter(|s| !s.trim().is_empty()))?
+                .to_owned(),
+        }
+    } else {
+        text
+    };
+    Some(crate::chat::clip(&text))
+}
+
 /// Tells the agent it can release the session (Codex keeps it locked while its process
 /// lives). Best effort and short: the process is killed right after either way.
 async fn close_session(cx: &ConnectionTo<Agent>, session: &SessionId, supported: bool) {
@@ -235,6 +362,7 @@ pub async fn run(
     cwd: PathBuf,
     spec: Spec,
     resume: Option<String>,
+    code: bool,
     mut rx: mpsc::UnboundedReceiver<Command>,
 ) {
     // Nothing is sent until the first prompt, so wait for it before spawning: a failure to
@@ -243,15 +371,24 @@ pub async fn run(
         return;
     };
     // Looking up the MCP names runs a process, so it is kept off the async worker.
-    let env = tokio::task::spawn_blocking(spec.env)
-        .await
-        .unwrap_or_default();
-    let (agent, _tree) = match launch(spec.args, &env) {
+    let env = if code {
+        Vec::new()
+    } else {
+        tokio::task::spawn_blocking(spec.env)
+            .await
+            .unwrap_or_default()
+    };
+    let mut args = spec.args.to_vec();
+    if !code {
+        args.extend(spec.lean);
+    }
+    let (agent, _tree) = match launch(&args, &env) {
         Ok(a) => a,
         Err(e) => return out.emit(ChatEvent::error(e)),
     };
 
     let on_update = out.clone();
+    let on_permission = out.clone();
     let session_out = out.clone();
     // `session/load` makes the agent replay the whole conversation as updates. The UI
     // already shows it from the history, so those are dropped until the load returns.
@@ -262,23 +399,56 @@ pub async fn run(
         .v1()
         .on_receive_notification(
             async move |n: SessionNotification, _cx| {
-                if on_update_live.load(Ordering::Acquire)
-                    && let SessionUpdate::AgentMessageChunk(chunk) = n.update
-                    && let ContentBlock::Text(t) = chunk.content
-                {
-                    on_update.emit(ChatEvent::Delta { text: t.text });
+                if !on_update_live.load(Ordering::Acquire) {
+                    return Ok(());
+                }
+                match n.update {
+                    SessionUpdate::AgentMessageChunk(chunk) => {
+                        if let ContentBlock::Text(t) = chunk.content {
+                            on_update.emit(ChatEvent::Delta { text: t.text });
+                        }
+                    }
+                    SessionUpdate::ToolCall(t) if code => on_update.emit(ChatEvent::Tool {
+                        id: t.tool_call_id.0.to_string(),
+                        title: Some(t.title),
+                        tool: Some(kind_name(t.kind).to_owned()),
+                        status: Some(status_name(t.status).to_owned()),
+                        output: tool_output(Some(&t.content), t.raw_output.as_ref()),
+                    }),
+                    SessionUpdate::ToolCallUpdate(u) if code => {
+                        let f = u.fields;
+                        on_update.emit(ChatEvent::Tool {
+                            id: u.tool_call_id.0.to_string(),
+                            title: f.title,
+                            tool: f.kind.map(|k| kind_name(k).to_owned()),
+                            status: f.status.map(|s| status_name(s).to_owned()),
+                            output: tool_output(f.content.as_deref(), f.raw_output.as_ref()),
+                        });
+                    }
+                    _ => {}
                 }
                 Ok(())
             },
             agent_client_protocol::on_receive_notification!(),
         )
         .on_receive_request(
-            // Tool permissions arrive in phase 4. Until there is a UI to ask the user,
-            // the safe answer is no.
-            async move |_req: RequestPermissionRequest, responder, _cx| {
-                responder.respond(RequestPermissionResponse::new(
-                    RequestPermissionOutcome::Cancelled,
-                ))
+            // Chat mode has no tools to approve, so the answer is no. In Código mode the user
+            // decides. The wait is spawned: a handler that blocks holds the whole connection.
+            async move |req: RequestPermissionRequest, responder, cx| {
+                if !code {
+                    return responder.respond(RequestPermissionResponse::new(
+                        RequestPermissionOutcome::Cancelled,
+                    ));
+                }
+                let out = on_permission.clone();
+                cx.spawn(async move {
+                    let choice = out.ask(permission_prompt(&req)).await;
+                    responder.respond(RequestPermissionResponse::new(permission_outcome(
+                        choice.as_deref(),
+                        &req.options,
+                    )))
+                })?;
+                Ok(())
             },
             agent_client_protocol::on_receive_request!(),
         )
@@ -410,6 +580,47 @@ Se ainda não fez login, rode `{}` no terminal e envie de novo.",
 
 #[cfg(test)]
 mod tests {
+    use agent_client_protocol::v1::schema::{
+        PermissionOption, PermissionOptionKind, RequestPermissionOutcome,
+    };
+
+    fn options() -> Vec<PermissionOption> {
+        vec![
+            PermissionOption::new("once", "Allow", PermissionOptionKind::AllowOnce),
+            PermissionOption::new("no", "Reject", PermissionOptionKind::RejectOnce),
+        ]
+    }
+
+    #[test]
+    fn permission_choice_maps_to_an_offered_option() {
+        let RequestPermissionOutcome::Selected(sel) =
+            super::permission_outcome(Some("once"), &options())
+        else {
+            panic!("expected a selection");
+        };
+        assert_eq!(&*sel.option_id.0, "once");
+    }
+
+    #[test]
+    fn unknown_or_missing_choice_is_cancelled() {
+        // The UI can only send ids it was given, but the answer crosses a trust boundary.
+        for choice in [None, Some("made-up")] {
+            assert!(matches!(
+                super::permission_outcome(choice, &options()),
+                RequestPermissionOutcome::Cancelled
+            ));
+        }
+    }
+
+    #[test]
+    fn command_comes_from_string_or_argv() {
+        let s = serde_json::json!({ "command": "cargo test" });
+        assert_eq!(super::command_of(&s).as_deref(), Some("cargo test"));
+        let a = serde_json::json!({ "command": ["git", "status"] });
+        assert_eq!(super::command_of(&a).as_deref(), Some("git status"));
+        assert_eq!(super::command_of(&serde_json::json!({})), None);
+    }
+
     #[test]
     fn mcp_names_skip_sub_tables() {
         let toml = "[mcp_servers.context7]\nurl = \"x\"\n[mcp_servers.context7.http_headers]\n\

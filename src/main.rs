@@ -3,6 +3,7 @@ mod agents;
 mod attach;
 mod chat;
 mod claude;
+mod code;
 mod store;
 mod tree;
 mod usage;
@@ -32,7 +33,9 @@ fn main() {
         })
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(chat::Chat::default())
+        .manage(code::Permissions::default())
         .manage(agents::Login::default())
         .invoke_handler(tauri::generate_handler![
             chat::send,
@@ -40,6 +43,10 @@ fn main() {
             chat::reset,
             chat::conv_open,
             chat::conv_truncate,
+            code::permission_answer,
+            code::project_info,
+            code::project_pick,
+            code::worktree_remove,
             store::conv_list,
             store::conv_get,
             store::conv_rename,

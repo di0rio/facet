@@ -644,6 +644,7 @@ function setChatting(on, also, instant) {
     });
   }
   seg.setAttribute("aria-disabled", String(on));
+  codeLock(on);
   if (on) seg.dataset.tip = "O agente fica fixo na conversa. Abra uma nova conversa para trocar.";
   else delete seg.dataset.tip;
 }
@@ -918,6 +919,7 @@ function finish(error, usage) {
     raw.set(el, text);
     addActions(el, "assistant");
   }
+  expirePermissions();
   setBusy(false);
   refreshUsage(currentAgent()); // the turn just wrote fresh limits to the CLI's own log
   // After a stop or a failure the user decides what happens to the queue; otherwise it goes.
@@ -939,6 +941,7 @@ async function send(queued) {
     autosize();
     return;
   }
+  if (!codeReady()) return;
   const agent = convAgent ?? currentAgent();
   convAgent = agent;
   setChatting(true, queued === undefined ? () => {
@@ -957,7 +960,7 @@ async function send(queued) {
   const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const mine = conv;
-  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, attachments } })
+  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, attachments, code: codeArgs() } })
     .then((id) => {
       if (conv !== mine) return; // the user moved on to another conversation meanwhile
       openId = id;
@@ -992,6 +995,10 @@ listen("chat", ({ payload }) => {
       break;
     case "notice":
       addNotice(payload.text);
+      break;
+    case "tool":
+    case "permission":
+      codeEvent(payload);
       break;
     default: {
       const text = reply?.text ?? "";
@@ -1083,6 +1090,7 @@ function resetThread() {
   renderChips();
   renderQueue();
   thread.replaceChildren();
+  resetCode();
   setBusy(false);
   setTitle(null);
   setTotals(null);
@@ -1169,6 +1177,7 @@ function groupOf(ms) {
 function convRow(c, enter) {
   const row = make("div", enter ? "conv enter" : "conv");
   row.dataset.id = c.id;
+  if (c.worktree) row.dataset.worktree = "1";
   const agent = AGENT_NAMES[c.agent] ? c.agent : "claude";
   const main = make("button", "conv-main");
   main.type = "button";
@@ -1310,6 +1319,7 @@ async function openConv(id) {
   store.set(`facet.model.${c.agent}`, c.model ?? "");
   models[c.agent].name = null;
   setAgent(c.agent);
+  restoreCode(c);
   setTitle(c.title);
   thread.setAttribute("aria-busy", "true"); // one announcement for the whole history, not per message
   renderHistory(messages);
@@ -1384,6 +1394,7 @@ function setConvMenu(open, row, x, y) {
   }
   menuRow = row;
   row.classList.add("menu-open");
+  convMenu.querySelector('[data-act="worktree"]').hidden = !row.dataset.worktree;
   const w = convMenu.offsetWidth, h = convMenu.offsetHeight;
   convMenu.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`;
   convMenu.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`;
@@ -1402,10 +1413,11 @@ convMenu.addEventListener("click", (e) => {
   setConvMenu(false);
   if (act === "rename") startRename(row);
   else if (act === "export") exportConv(row.dataset.id);
+  else if (act === "worktree") removeWorktree(row.dataset.id);
   else startConfirm(row);
 });
 convMenu.addEventListener("keydown", (e) => {
-  const items = [...convMenu.querySelectorAll(".menu-item")];
+  const items = [...convMenu.querySelectorAll(".menu-item:not([hidden])")];
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
   if (step) {
     e.preventDefault();
