@@ -4,7 +4,7 @@ Cliente desktop em Rust (Tauri) para conversar com Claude, Codex, Gemini e Grok 
 
 O Facet não chama as APIs dos modelos. Ele roda as CLIs oficiais (`claude`, `codex`, `gemini`, `grok`) e conversa com elas pelo ACP (Agent Client Protocol). Assim cada agente usa o plano pago do próprio usuário, do jeito que os termos de cada empresa permitem. O motivo está em [docs/PLANO.md](docs/PLANO.md).
 
-Projeto pessoal e privado.
+Projeto pessoal e de código aberto (licença MIT, veja [LICENSE](LICENSE)).
 
 ![Prévia antiga, com as 4 paletas (substituídas pelo tema por agente)](docs/preview.png)
 
@@ -29,6 +29,8 @@ cargo fmt && cargo clippy --all-targets -- -D warnings && cargo build
 ```
 
 ## Licenças
+
+O código do Facet é MIT (veja [LICENSE](LICENSE)). As exceções estão abaixo.
 
 A fonte Inter em `ui/fonts/` é OFL 1.1 e vai embutida no binário. Se o binário for distribuído, o arquivo `Inter-LICENSE.txt` precisa ir junto.
 
