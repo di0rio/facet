@@ -18,11 +18,18 @@ const store = {
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   hideTip();
+  const tbOpen = tbMenu.hasAttribute("data-open");
+  if (tbOpen) {
+    setTbMenu(false);
+    tbMore.focus();
+  }
   if (menuRow) setConvMenu(false);
   if (menuOpen()) {
     setModelMenu(false);
     modelChip.focus();
   }
+  // Esc stops a streaming reply, but only when it has nothing else to close first.
+  if (!tbOpen && !menuRow && !menuOpen() && busy && !main.classList.contains("settings") && searchBox.hidden) stopReply();
 });
 
 // ---------- Sidebar
@@ -359,15 +366,56 @@ const chatting = () => main.classList.contains("chatting");
 // forms, inputs, ids or classes: nothing that could submit, navigate, or pass for app UI.
 const PURIFY = {
   FORBID_TAGS: ["form", "input", "button", "textarea", "select", "style", "img"],
-  FORBID_ATTR: ["style", "id", "class"],
+  FORBID_ATTR: ["style", "id"],
 };
+// The one class that survives is `language-xxx` on <code>: it only names the highlighter.
+DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
+  if (data.attrName === "class" && !(node.nodeName === "CODE" && /^language-[\w+#.-]+$/.test(data.attrValue))) data.keepAttr = false;
+});
 const render = (md) => DOMPurify.sanitize(marked.parse(md, { breaks: true }), PURIFY);
+
+// Highlighting runs on the already sanitized tree, and on identical input gives identical
+// output, so the block diff in patch() still sees unchanged blocks as equal.
+const hlCache = new Map();
+function highlight(code) {
+  const lang = /(?:^|\s)language-([\w+#.-]+)/.exec(code.className)?.[1]?.toLowerCase();
+  if (!lang || !hljs.getLanguage(lang)) return;
+  const src = code.textContent;
+  const key = `${lang}\0${src}`;
+  let html = hlCache.get(key);
+  if (html === undefined) {
+    try { html = hljs.highlight(src, { language: lang, ignoreIllegals: true }).value; } catch { return; }
+    if (hlCache.size > 200) hlCache.clear();
+    hlCache.set(key, html);
+  }
+  code.innerHTML = html; // hljs escapes the source; the result only adds <span class="hljs-*">
+  code.classList.add("hljs");
+}
+
+// Wraps each block with its copy button and highlights it. While streaming, a block that is
+// still the last node may be unfinished, so it stays plain until something follows it.
+function decorate(root, streaming) {
+  const pres = [...root.querySelectorAll("pre")];
+  for (const pre of pres) {
+    const code = pre.querySelector("code");
+    const open = streaming && pre === pres.at(-1) && root.lastElementChild.contains(pre);
+    if (code && !open) highlight(code);
+    const box = make("div", "code");
+    const btn = make("button", "code-copy");
+    btn.type = "button";
+    btn.setAttribute("aria-label", "Copiar código");
+    btn.innerHTML = '<svg><use href="#i-copy"/></svg>';
+    pre.replaceWith(box);
+    box.append(pre, btn);
+  }
+}
 
 // Re-render into `el` by block: unchanged top-level nodes stay put (so a text selection in
 // earlier paragraphs survives the stream) and only the changed or new ones are swapped in.
-function patch(el, md) {
+function patch(el, md, streaming) {
   const tpl = document.createElement("template");
   tpl.innerHTML = render(md);
+  decorate(tpl.content, streaming);
   const next = [...tpl.content.childNodes];
   next.forEach((node, i) => {
     const old = el.childNodes[i];
@@ -391,6 +439,7 @@ function setBusy(on) {
   composer.classList.toggle("busy", on);
   mascot.setReading(on);
   updateSend();
+  refreshActions();
 }
 
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -459,10 +508,168 @@ function addMessage(role, text, restored) {
     bubble.className = "bubble";
     bubble.textContent = text;
     el.append(bubble);
+    raw.set(el, text);
   }
   thread.append(el);
+  if (role === "user") addActions(el, "user");
   thread.scrollTop = thread.scrollHeight;
   return el;
+}
+
+// ---------- Message actions. The toolbar is a sibling under the message, not a child: patch()
+// rewrites the message's own children on every frame of a stream.
+const raw = new WeakMap(); // message element -> its source text (markdown for the agent)
+
+function actBtn(act, label, icon) {
+  const b = make("button", "icon-btn");
+  b.type = "button";
+  b.dataset.act = act;
+  b.setAttribute("aria-label", label);
+  b.dataset.tip = label;
+  b.innerHTML = `<svg><use href="#${icon}"/></svg>`;
+  return b;
+}
+
+function addActions(el, role) {
+  const bar = make("div", `msg-actions ${role}`);
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "Ações da mensagem");
+  bar.msg = el;
+  bar.append(actBtn("copy", "Copiar", "i-copy"));
+  bar.append(role === "user" ? actBtn("edit", "Editar", "i-edit") : actBtn("regen", "Regenerar", "i-refresh"));
+  el.after(bar);
+  refreshActions();
+}
+
+// Edit and regenerate only apply to the last turn, and not while an answer is streaming.
+function refreshActions() {
+  const bars = [...thread.querySelectorAll(".msg-actions")];
+  const lastUser = bars.findLast((b) => b.classList.contains("user"));
+  const lastAgent = bars.findLast((b) => b.classList.contains("assistant"));
+  for (const b of bars) {
+    b.querySelector('[data-act="copy"]').hidden = !raw.get(b.msg);
+    const edit = b.querySelector('[data-act="edit"]');
+    if (edit) edit.hidden = busy || b !== lastUser;
+    const regen = b.querySelector('[data-act="regen"]');
+    if (regen) regen.hidden = busy || b !== lastAgent;
+  }
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch { /* no clipboard permission in this webview: fall back below */ }
+  const ta = make("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.append(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { /* ok stays false */ }
+  ta.remove();
+  return ok;
+}
+
+const toastEl = $("#toast");
+let toastTimer = 0;
+function toast(text) {
+  toastEl.textContent = text;
+  toastEl.setAttribute("data-open", "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.removeAttribute("data-open"), 2800);
+}
+
+async function copyWithToast(text) {
+  toast((await copyText(text)) ? "Copiado" : "Não foi possível copiar");
+}
+
+// Regenerate and edit both redo the last turn: the history from the last user message on is
+// dropped (Rust also resets the agent's session, see conv_truncate) and the text is sent again.
+let redoing = false;
+async function redo(newText) {
+  const id = openId;
+  if (!id || busy || redoing) return;
+  redoing = true;
+  try {
+    const { messages } = await invoke("conv_get", { id });
+    const last = messages.findLast((m) => m.role === "user");
+    if (!last) return;
+    await invoke("conv_truncate", { id, from: last.id });
+    if (id !== openId) return;
+    const users = thread.querySelectorAll(".msg.user");
+    const first = users[users.length - 1];
+    while (first.nextSibling) first.nextSibling.remove();
+    first.remove();
+    refreshActions();
+    send(newText ?? last.content);
+  } catch (e) {
+    toast(`Não foi possível refazer: ${e}`);
+  } finally {
+    redoing = false;
+  }
+}
+
+function startEdit(msg) {
+  if (busy || msg.classList.contains("editing")) return;
+  const bubble = msg.querySelector(".bubble");
+  const box = make("div", "msg-edit");
+  const ta = make("textarea");
+  ta.value = raw.get(msg);
+  ta.setAttribute("aria-label", "Editar mensagem");
+  const bar = make("div", "msg-edit-bar");
+  const cancel = make("button", "btn", "Cancelar");
+  const save = make("button", "btn primary", "Salvar e regenerar");
+  cancel.type = save.type = "button";
+  bar.append(cancel, save);
+  box.append(ta, bar);
+  msg.classList.add("editing");
+  bubble.hidden = true;
+  msg.append(box);
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+  const close = () => {
+    box.remove();
+    bubble.hidden = false;
+    msg.classList.remove("editing");
+  };
+  const commit = () => {
+    const v = ta.value.trim();
+    if (!v) return;
+    close();
+    redo(v);
+  };
+  cancel.addEventListener("click", close);
+  save.addEventListener("click", commit);
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); commit(); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+  });
+}
+
+thread.addEventListener("click", (e) => {
+  const codeBtn = e.target.closest(".code-copy");
+  if (codeBtn) {
+    const code = codeBtn.parentElement.querySelector("pre");
+    copyText(code.textContent).then((ok) => {
+      if (!ok) return toast("Não foi possível copiar");
+      codeBtn.dataset.done = "";
+      setTimeout(() => delete codeBtn.dataset.done, 1200);
+    });
+    return;
+  }
+  const btn = e.target.closest(".msg-actions [data-act]");
+  if (!btn) return;
+  const msg = btn.parentElement.msg;
+  if (btn.dataset.act === "copy") copyWithToast(raw.get(msg) ?? "");
+  else if (btn.dataset.act === "regen") redo();
+  else if (btn.dataset.act === "edit") startEdit(msg);
+});
+
+function copyLastReply() {
+  const last = [...thread.querySelectorAll(".msg.assistant")].findLast((m) => raw.get(m));
+  if (last) copyWithToast(raw.get(last));
 }
 
 function addError(el, message) {
@@ -488,7 +695,7 @@ function queueRender() {
     renderQueued = false;
     if (!reply) return;
     const stick = nearBottom();
-    patch(reply.el, reply.text);
+    patch(reply.el, reply.text, true);
     if (stick) thread.scrollTop = thread.scrollHeight;
   });
 }
@@ -556,6 +763,10 @@ function finish(error, usage) {
     );
   }
   if (error) addError(el, error);
+  if (text || error) {
+    raw.set(el, text);
+    addActions(el, "assistant");
+  }
   setBusy(false);
   refreshUsage(currentAgent()); // the turn just wrote fresh limits to the CLI's own log
   // After a stop or a failure the user decides what happens to the queue; otherwise it goes.
@@ -623,20 +834,39 @@ listen("chat", ({ payload }) => {
     case "notice":
       addNotice(payload.text);
       break;
-    default:
+    default: {
+      const text = reply?.text ?? "";
+      const stopped = stopping;
       finish(payload.kind === "error" ? payload.message : null, payload.usage);
-      if (payload.kind !== "error") pulseRim();
-      else if (payload.auth) document.dispatchEvent(new CustomEvent("facet:auth", { detail: agent }));
+      if (payload.kind !== "error") {
+        pulseRim();
+        if (!stopped) notifyDone(agent, text);
+      } else if (payload.auth) document.dispatchEvent(new CustomEvent("facet:auth", { detail: agent }));
+    }
   }
 });
 
-sendBtn.addEventListener("click", async () => {
-  if (busy && draft.value.trim() === "") {
-    stopping = true;
-    // The stop must reach the agent after the prompt it stops, not before.
-    await sending;
-    invoke("cancel");
-  } else send();
+async function stopReply() {
+  stopping = true;
+  // The stop must reach the agent after the prompt it stops, not before.
+  await sending;
+  invoke("cancel");
+}
+
+// Only when the window is in the background: in front, the reply itself is the notice.
+async function notifyDone(agent, text) {
+  if (store.get("facet.notify") === "off" || document.hasFocus()) return;
+  const body = text.replace(/[`*_#>~[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
+  try {
+    const n = window.__TAURI__.notification;
+    if (!(await n.isPermissionGranted()) && (await n.requestPermission()) !== "granted") return;
+    n.sendNotification({ title: AGENT_NAMES[agent], body: body || "Resposta pronta" });
+  } catch { /* a missing notification service must not affect the chat */ }
+}
+
+sendBtn.addEventListener("click", () => {
+  if (busy && draft.value.trim() === "") stopReply();
+  else send();
 });
 draft.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -694,6 +924,8 @@ const searchBox = $("#sb-search");
 const searchInput = $("#sb-q");
 const convMenu = $("#conv-menu");
 const tbTitle = $(".tb-title");
+const tbMore = $("#tb-more");
+const tbMenu = $("#tb-menu");
 let openId = null; // history id of the open conversation; null until its first message
 let openTitle = null;
 let convs = [];
@@ -723,6 +955,7 @@ async function syncTitle() {
 }
 
 function markActive() {
+  tbMore.hidden = !openId;
   for (const row of convListEl.querySelectorAll(".conv")) {
     const on = row.dataset.id === openId;
     row.classList.toggle("active", on);
@@ -908,9 +1141,16 @@ function renderHistory(messages) {
     } else if (m.role === "agent") {
       lastReply = addMessage("assistant", "", true);
       patch(lastReply, m.content);
+      raw.set(lastReply, m.content);
+      addActions(lastReply, "assistant");
       addUsage(lastReply, m.usage);
     } else {
-      addError(lastReply ?? addMessage("assistant", "", true), m.content);
+      let el = lastReply;
+      if (!el) {
+        el = addMessage("assistant", "", true);
+        addActions(el, "assistant");
+      }
+      addError(el, m.content);
       lastReply = null;
     }
   }
@@ -972,6 +1212,7 @@ convMenu.addEventListener("click", (e) => {
   if (!act || !row) return;
   setConvMenu(false);
   if (act === "rename") startRename(row);
+  else if (act === "export") exportConv(row.dataset.id);
   else startConfirm(row);
 });
 convMenu.addEventListener("keydown", (e) => {
@@ -1034,6 +1275,53 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
     e.preventDefault();
     openSearch();
+  }
+});
+
+// ---------- Export (Rust writes <title>.md to Downloads) and the title bar's "…" menu
+async function exportConv(id) {
+  try {
+    toast(`Salvo em ${await invoke("conv_export", { id })}`);
+  } catch (e) {
+    toast(`Não foi possível exportar: ${e}`);
+  }
+}
+
+function setTbMenu(open) {
+  tbMenu.toggleAttribute("data-open", open);
+  tbMore.setAttribute("aria-expanded", String(open));
+  if (!open) return;
+  const r = tbMore.getBoundingClientRect();
+  const w = tbMenu.offsetWidth;
+  tbMenu.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+  tbMenu.style.top = `${r.bottom + 6}px`;
+  tbMenu.querySelector(".menu-item").focus({ preventScroll: true });
+}
+tbMore.addEventListener("click", () => setTbMenu(!tbMenu.hasAttribute("data-open")));
+tbMenu.addEventListener("click", () => {
+  setTbMenu(false);
+  if (openId) exportConv(openId);
+});
+document.addEventListener("pointerdown", (e) => {
+  if (tbMenu.hasAttribute("data-open") && !tbMenu.contains(e.target) && !tbMore.contains(e.target)) setTbMenu(false);
+});
+addEventListener("blur", () => setTbMenu(false));
+
+// ---------- Shortcuts (listed in Settings; Ctrl+K lives with the search above)
+const AGENT_ORDER = ["claude", "codex", "gemini", "grok"];
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (e.shiftKey) {
+    if (k === "c") { e.preventDefault(); copyLastReply(); }
+    return;
+  }
+  if (k === "n") { e.preventDefault(); $("#new-chat").click(); }
+  else if (k === "b") { e.preventDefault(); setCollapsed(!app.classList.contains("collapsed")); }
+  else if (k === ",") { e.preventDefault(); openSettings(); }
+  else if (k >= "1" && k <= "4") {
+    e.preventDefault();
+    if (!chatting()) setAgent(AGENT_ORDER[Number(k) - 1]);
   }
 });
 

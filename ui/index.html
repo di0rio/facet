@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Facet</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="vendor/hljs-facet.css">
   <script src="theme.js"></script>
 </head>
 <body>
@@ -27,6 +28,10 @@
       <symbol id="w-close" viewBox="0 0 10 10"><path d="m0 0 10 10M10 0 0 10"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
       <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4.5 19.5.8-4L16.6 4.2a2 2 0 0 1 2.8 2.8L8.1 18.3z"/><path d="m14.5 6.3 3.2 3.2"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="18" cy="12" r="1.2" fill="currentColor"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4.5v11M7 11l5 5 5-5M5 19.5h14"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M10 7V4.5h4V7M6.5 7l.8 12.5h9.4L17.5 7M10.5 11v5.5M13.5 11v5.5"/></symbol>
       <!-- Agent logos: the vendors' official marks, from LobeHub Icons (MIT), used only to
            identify each service in this private app. Inline SVG: ~1-2 KB, crisp at any DPI. -->
@@ -48,6 +53,7 @@
     </div>
     <span class="tb-title" data-tauri-drag-region>Nova conversa</span>
     <span class="tb-usage" id="tb-usage" data-tauri-drag-region hidden></span>
+    <button class="icon-btn" type="button" id="tb-more" hidden aria-label="Mais ações da conversa" aria-haspopup="menu" aria-expanded="false" data-tip="Mais ações"><svg><use href="#i-more"/></svg></button>
     <div class="win-ctl">
       <button class="win-btn" type="button" id="win-min" aria-label="Minimizar"><svg><use href="#w-min"/></svg></button>
       <button class="win-btn" type="button" id="win-max" aria-label="Maximizar"><svg class="ic-max"><use href="#w-max"/></svg><svg class="ic-restore"><use href="#w-restore"/></svg></button>
@@ -108,6 +114,25 @@
             <div class="s-row">
               <div><div class="s-name">Custo por modelo</div><div class="s-sub">O Opus gasta mais do seu plano que o Sonnet e o Haiku. Troque o modelo no campo de mensagem.</div></div>
             </div>
+          </div>
+
+          <h3 class="s-label">Notificações</h3>
+          <div class="s-card glass">
+            <div class="s-row">
+              <div><div class="s-name">Avisar quando a resposta terminar</div><div class="s-sub">Notificação do sistema, só com a janela fora de foco.</div></div>
+              <button class="switch" type="button" role="switch" id="sw-notify" aria-checked="true" aria-label="Avisar quando a resposta terminar"></button>
+            </div>
+          </div>
+
+          <h3 class="s-label">Atalhos</h3>
+          <div class="s-card glass">
+            <div class="s-row"><span class="s-name">Nova conversa</span><span><kbd>Ctrl</kbd> <kbd>N</kbd></span></div>
+            <div class="s-row"><span class="s-name">Alternar barra lateral</span><span><kbd>Ctrl</kbd> <kbd>B</kbd></span></div>
+            <div class="s-row"><span class="s-name">Buscar conversas</span><span><kbd>Ctrl</kbd> <kbd>K</kbd></span></div>
+            <div class="s-row"><span class="s-name">Trocar de agente (conversa nova)</span><span><kbd>Ctrl</kbd> <kbd>1</kbd>–<kbd>4</kbd></span></div>
+            <div class="s-row"><span class="s-name">Abrir configurações</span><span><kbd>Ctrl</kbd> <kbd>,</kbd></span></div>
+            <div class="s-row"><span class="s-name">Parar a resposta</span><span><kbd>Esc</kbd></span></div>
+            <div class="s-row"><span class="s-name">Copiar a última resposta</span><span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>C</kbd></span></div>
           </div>
 
           <h3 class="s-label">Sobre</h3>
@@ -180,11 +205,17 @@
 
   <div class="menu glass conv-menu" id="conv-menu" role="menu" aria-label="Conversa">
     <button class="menu-item" type="button" role="menuitem" data-act="rename"><svg><use href="#i-edit"/></svg>Renomear</button>
+    <button class="menu-item" type="button" role="menuitem" data-act="export"><svg><use href="#i-download"/></svg>Exportar Markdown</button>
     <button class="menu-item" type="button" role="menuitem" data-act="delete"><svg><use href="#i-trash"/></svg>Apagar</button>
   </div>
+  <div class="menu glass conv-menu" id="tb-menu" role="menu" aria-label="Ações da conversa">
+    <button class="menu-item" type="button" role="menuitem" data-act="export"><svg><use href="#i-download"/></svg>Exportar Markdown</button>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="tip" id="tip" role="tooltip" hidden></div>
   <script src="vendor/marked.js"></script>
   <script src="vendor/purify.js"></script>
+  <script src="vendor/highlight.js"></script>
   <script src="glyphs.js"></script>
   <script src="mascot.js"></script>
   <script src="app.js"></script>

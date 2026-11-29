@@ -12,6 +12,9 @@ tauri-build = "2.7"
 # Tauri 2 (stable). The UI is HTML/CSS in ui/ so it can match prism's CSS effects exactly;
 # everything else (ACP, agent processes, storage) stays in Rust.
 tauri = "2.12"
+# Official plugin: native toast when a reply finishes with the window unfocused. The web
+# Notification API is unreliable in WebView2/WebKitGTK webviews, so this is the supported route.
+tauri-plugin-notification = "2"
 # Phase 1: agents run as child processes. Gemini and Codex speak ACP over stdio;
 # Claude runs headless with stream-json (see docs/PLANO.md for why not its ACP adapter).
 agent-client-protocol = { version = "5.6", features = ["process"] }

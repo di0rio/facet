@@ -321,6 +321,7 @@ bindSwitch("#sw-glyphs", "glyphs", (v) => (root.dataset.glyphs = v));
 bindSwitch("#sw-mascot", "mascot", (v) => (root.dataset.mascot = v));
 // Read at send time (app.js); the switch only has to persist the choice.
 bindSwitch("#sw-compact", "autocompact", () => {});
+bindSwitch("#sw-notify", "notify", () => {});
 
 window.__TAURI__.app.getVersion().then((v) => {
   $("#app-version").textContent = `v${v}`;
