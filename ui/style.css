@@ -457,8 +457,70 @@ textarea:focus-visible { outline: none; }
 .msg th, .msg td { padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); text-align: left; }
 .msg hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
 
+/* ---------- Conversation list */
+.sb-search { margin-top: 8px; animation: rise var(--t-enter) var(--ease) both; }
+.sb-search input {
+  width: 100%; height: 32px; padding: 0 10px; border-radius: 9px;
+  font: inherit; font-size: 13px; color: var(--fg);
+  background: var(--hover); border: 1px solid var(--border);
+}
+.sb-search input::placeholder { color: var(--fg-4); }
+.sb-search input:focus-visible { outline: none; border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
+
+.conv-group + .conv-group { margin-top: 14px; }
+.conv {
+  display: flex; align-items: center; height: 34px; border-radius: 9px;
+  color: var(--fg-2);
+  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease);
+}
+.conv.enter { animation: rise var(--t-enter) var(--ease) both; }
+.conv.active { background: var(--active); color: var(--fg); }
+.conv-main {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
+  height: 100%; padding: 0 10px; border-radius: 9px;
+  text-align: left; white-space: nowrap;
+  transition: transform var(--t-press) var(--press);
+}
+.conv-main:active { transform: scale(.985); }
+.conv-main:focus-visible { outline-offset: -2px; }
+.conv-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Collapsed to nothing until the row is hovered or keyboard-focused, so the title keeps the
+   whole width the rest of the time. */
+.conv-actions {
+  display: flex; gap: 2px; max-width: 0; padding-right: 4px; overflow: hidden; opacity: 0;
+  transition: max-width var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+}
+.conv-actions .icon-btn { width: 26px; height: 26px; border-radius: 7px; }
+.conv-actions svg { width: 14px; height: 14px; }
+.conv:has(:focus-visible) .conv-actions, .conv.menu-open .conv-actions { max-width: 64px; opacity: 1; }
+.conv-confirm {
+  display: none; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 0 6px 0 10px;
+  font-size: 13px; color: var(--fg);
+}
+.conv-confirm span { flex: 1; }
+.btn.danger { color: var(--danger); }
+.conv.confirming .conv-confirm { display: flex; }
+.conv.confirming .conv-main, .conv.confirming .conv-actions,
+.conv.renaming .conv-main, .conv.renaming .conv-actions { display: none; }
+.conv-edit {
+  flex: 1; min-width: 0; height: 26px; margin: 0 4px; padding: 0 8px; border-radius: 7px;
+  font: inherit; color: var(--fg); background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent);
+}
+.conv-edit:focus-visible { outline: none; }
+/* Over the page, not inside the composer: same glass menu, placed at the pointer. */
+.conv-menu { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 168px; z-index: 20; transform-origin: 0 0; }
+.msg.restored { animation: none; }
+.msg-notice {
+  width: min(780px, 100%); margin: 0 auto 22px;
+  font-size: 12.5px; line-height: 1.5; color: var(--fg-3);
+  animation: rise 360ms var(--ease) both;
+}
+
 /* ---------- Hover: only where a real pointer exists, or touch leaves hover stuck on tap. */
 @media (hover: hover) and (pointer: fine) {
+  .conv:not(.active):hover { background: var(--hover); color: var(--fg); }
+  .conv:hover .conv-actions { max-width: 64px; opacity: 1; }
   .icon-btn:hover:not([aria-disabled="true"]) { background: var(--hover); color: var(--fg); }
   .win-btn:hover { background: var(--hover); color: var(--fg); }
   .win-close:hover { background: #C42B1C; color: #fff; }
@@ -496,7 +558,7 @@ textarea:focus-visible { outline: none; }
 
 /* Reduced motion keeps color, background and opacity changes; only movement goes. */
 @media (prefers-reduced-motion: reduce) {
-  .greet, .hero, .composer, .thread, .msg, .queued-item { animation: rise-fade 200ms linear both !important; }
+  .greet, .hero, .composer, .thread, .msg, .msg-notice, .conv.enter, .sb-search, .queued-item { animation: rise-fade 200ms linear both !important; }
   .tip { animation: none !important; }
   .msg.streaming::after { animation-name: breathe-dot-fade; }
   .sidebar, .seg.ready .seg-thumb { transition: none !important; }

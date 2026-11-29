@@ -18,7 +18,17 @@ agent-client-protocol = { version = "5.6", features = ["process"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["process", "io-util", "sync", "macros", "time"] }
+# Adapts the child's tokio pipes to the futures traits the ACP transport wants.
+tokio-util = { version = "0.7", features = ["compat"] }
+# Phase 5: conversation history. `bundled` compiles SQLite into the binary, so the app
+# has no system library to find (Windows has none) and the same file format everywhere.
+rusqlite = { version = "0.37", features = ["bundled"] }
 
 [target.'cfg(unix)'.dependencies]
 # Already in the tree through agent-client-protocol; used to kill claude's process group.
 rustix = { version = "1", features = ["process"] }
+
+[target.'cfg(windows)'.dependencies]
+# Job Object that kills an agent's whole process tree (see src/tree.rs). Already in the tree
+# through agent-client-protocol; only the features differ.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects"] }

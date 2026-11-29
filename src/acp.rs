@@ -2,20 +2,26 @@
 //! One connection and one session per conversation; prompts arrive over `rx`.
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
-    CancelNotification, ContentBlock, ErrorCode, InitializeRequest, NewSessionRequest,
-    PromptRequest, RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse,
-    SessionConfigId, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
-    SessionConfigSelectOptions, SessionNotification, SessionUpdate, SetSessionConfigOptionRequest,
-    TextContent,
+    CancelNotification, CloseSessionRequest, ContentBlock, ErrorCode, InitializeRequest,
+    LoadSessionRequest, NewSessionRequest, PromptRequest, RequestPermissionOutcome,
+    RequestPermissionRequest, RequestPermissionResponse, SessionConfigId, SessionConfigKind,
+    SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectOptions, SessionId,
+    SessionNotification, SessionUpdate, SetSessionConfigOptionRequest, TextContent,
 };
-use agent_client_protocol::{AcpAgent, Agent, Client};
+use agent_client_protocol::{Agent, ByteStreams, Client};
+use tokio::process::{ChildStdin, ChildStdout};
 use tokio::sync::mpsc;
+use tokio_util::compat::{Compat, TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 use crate::chat::{ChatEvent, Command, ModelOption, Out};
+use crate::tree::Tree;
 
 pub struct Spec {
     pub args: &'static [&'static str],
@@ -101,29 +107,63 @@ pub fn argv(args: &[&str]) -> Vec<String> {
     v
 }
 
-/// Starts an agent CLI as an ACP peer.
-pub fn launch(args: &[&str]) -> Result<AcpAgent, agent_client_protocol::Error> {
-    AcpAgent::from_args(argv(args))
+pub type Streams = ByteStreams<Compat<ChildStdin>, Compat<ChildStdout>>;
+
+/// Starts an agent CLI as an ACP peer. The process is spawned here, and not by the ACP
+/// crate, because that one only kills the direct child on Windows: keep the `Tree` for as
+/// long as the connection lives, and dropping it kills the agent and everything it started.
+pub fn launch(args: &[&str]) -> Result<(Streams, Tree), String> {
+    let (tree, stdin, stdout) = Tree::spawn(&argv(args))
+        .map_err(|e| format!("não consegui iniciar o `{}` ({e})", args[0]))?;
+    Ok((
+        ByteStreams::new(stdin.compat_write(), stdout.compat()),
+        tree,
+    ))
 }
 
-pub async fn run(out: Out, cwd: PathBuf, spec: Spec, mut rx: mpsc::UnboundedReceiver<Command>) {
+/// Tells the agent it can release the session (Codex keeps it locked while its process
+/// lives). Best effort and short: the process is killed right after either way.
+async fn close_session(cx: &ConnectionTo<Agent>, session: &SessionId, supported: bool) {
+    if supported {
+        let req = cx
+            .send_request(CloseSessionRequest::new(session.clone()))
+            .block_task();
+        let _ = tokio::time::timeout(Duration::from_millis(1500), req).await;
+    }
+}
+
+/// `resume` is the agent's session id from the history; `session/load` brings that
+/// conversation's context back, or a fresh session starts if the agent no longer has it.
+pub async fn run(
+    out: Out,
+    cwd: PathBuf,
+    spec: Spec,
+    resume: Option<String>,
+    mut rx: mpsc::UnboundedReceiver<Command>,
+) {
     // Nothing is sent until the first prompt, so wait for it before spawning: a failure to
     // start then shows up as the reply to that prompt.
     let Some(first) = rx.recv().await else {
         return;
     };
-    let agent = match launch(spec.args) {
+    let (agent, _tree) = match launch(spec.args) {
         Ok(a) => a,
-        Err(e) => return out.emit(ChatEvent::error(e.to_string())),
+        Err(e) => return out.emit(ChatEvent::error(e)),
     };
 
     let on_update = out.clone();
     let session_out = out.clone();
+    // `session/load` makes the agent replay the whole conversation as updates. The UI
+    // already shows it from the history, so those are dropped until the load returns.
+    let resumed = resume.is_some();
+    let live = Arc::new(AtomicBool::new(!resumed));
+    let on_update_live = live.clone();
     let result = Client
         .v1()
         .on_receive_notification(
             async move |n: SessionNotification, _cx| {
-                if let SessionUpdate::AgentMessageChunk(chunk) = n.update
+                if on_update_live.load(Ordering::Acquire)
+                    && let SessionUpdate::AgentMessageChunk(chunk) = n.update
                     && let ContentBlock::Text(t) = chunk.content
                 {
                     on_update.emit(ChatEvent::Delta { text: t.text });
@@ -144,15 +184,40 @@ pub async fn run(out: Out, cwd: PathBuf, spec: Spec, mut rx: mpsc::UnboundedRece
         )
         .connect_with(agent, async move |cx: ConnectionTo<Agent>| {
             let out = session_out;
-            cx.send_request(InitializeRequest::new(ProtocolVersion::V1))
+            let init = cx
+                .send_request(InitializeRequest::new(ProtocolVersion::V1))
                 .block_task()
                 .await?;
-            let created = cx
-                .send_request(NewSessionRequest::new(cwd))
-                .block_task()
-                .await?;
-            let session = created.session_id;
-            let mut pick = model_pick(&out, created.config_options.as_deref().unwrap_or(&[]));
+            let can_close = init.agent_capabilities.session_capabilities.close.is_some();
+            let loaded = match resume {
+                Some(id) if init.agent_capabilities.load_session => {
+                    let id = SessionId::new(id);
+                    cx.send_request(LoadSessionRequest::new(id.clone(), cwd.clone()))
+                        .block_task()
+                        .await
+                        .ok()
+                        .map(|r| (id, r.config_options))
+                }
+                _ => None,
+            };
+            let (session, options) = if let Some(loaded) = loaded {
+                loaded
+            } else {
+                if resumed {
+                    out.emit(ChatEvent::Notice {
+                        text: "Não deu para recuperar o contexto anterior; a conversa continua sem ele."
+                            .into(),
+                    });
+                }
+                let created = cx
+                    .send_request(NewSessionRequest::new(cwd))
+                    .block_task()
+                    .await?;
+                out.session(&created.session_id.0);
+                (created.session_id, created.config_options)
+            };
+            live.store(true, Ordering::Release);
+            let mut pick = model_pick(&out, options.as_deref().unwrap_or(&[]));
 
             let mut next = Some(first);
             loop {
@@ -163,8 +228,13 @@ pub async fn run(out: Out, cwd: PathBuf, spec: Spec, mut rx: mpsc::UnboundedRece
                         None => break,
                     },
                 };
-                let Command::Prompt { text, model } = cmd else {
-                    continue;
+                let (text, model) = match cmd {
+                    Command::Prompt { text, model } => (text, model),
+                    Command::Close => {
+                        close_session(&cx, &session, can_close).await;
+                        return Ok(());
+                    }
+                    Command::Cancel => continue,
                 };
                 if let (Some(want), Some(p)) = (model.as_deref(), pick.as_ref())
                     && want != p.value
@@ -191,6 +261,10 @@ pub async fn run(out: Out, cwd: PathBuf, spec: Spec, mut rx: mpsc::UnboundedRece
                             // ACP's own cancel: the agent stops and answers the prompt.
                             Some(Command::Cancel) => {
                                 cx.send_notification(CancelNotification::new(session.clone()))?;
+                            }
+                            Some(Command::Close) => {
+                                close_session(&cx, &session, can_close).await;
+                                return Ok(());
                             }
                             Some(Command::Prompt { .. }) => {} // the UI only sends between turns
                             None => return Ok(()),

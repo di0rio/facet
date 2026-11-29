@@ -64,7 +64,7 @@ A interface nunca espera o agente: o cliente ACP roda numa task `tokio` no Rust 
 2. **Claude:** pelo `claude` headless ou pelo adaptador, depois de confirmar os termos.
 3. **Codex:** pelo `codex-acp`. O agente é escolhido por conversa.
 4. **Ações dos agentes:** pedidos de permissão para ferramentas, visualização de diffs, anexo de arquivos.
-5. **Sessões:** lista de conversas com busca, histórico salvo no SQLite, seletor de modelo.
+5. **Feito:** lista de conversas com busca, histórico salvo no SQLite (`src/store.rs`), retomada da conversa no agente e seletor de modelo. O Rust grava as mensagens conforme os eventos chegam; a interface só lê.
 6. **Uso dos planos:** vial no campo de mensagem e painel com os limites de cada plano (pesquisa abaixo).
 7. **Acabamento visual:** animação de mola (portar a lógica de `motion-engine.js`), shader da vial, mascotes.
 
