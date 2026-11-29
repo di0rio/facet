@@ -41,6 +41,13 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE messages ADD COLUMN cache_read  INTEGER;
     ALTER TABLE messages ADD COLUMN tokens_out  INTEGER;
 ",
+    // Código mode: the folder the agent works in, and the worktree made for the conversation.
+    "
+    ALTER TABLE conversations ADD COLUMN mode             TEXT NOT NULL DEFAULT 'chat';
+    ALTER TABLE conversations ADD COLUMN project_dir      TEXT;
+    ALTER TABLE conversations ADD COLUMN worktree_dir     TEXT;
+    ALTER TABLE conversations ADD COLUMN worktree_branch  TEXT;
+",
 ];
 
 const TITLE_MAX: usize = 60;
@@ -52,6 +59,8 @@ pub struct ConvSummary {
     pub agent: String,
     pub title: String,
     pub updated_at: i64,
+    /// Has a worktree that still exists, so the menu can offer to remove it.
+    pub worktree: bool,
 }
 
 /// Tokens one turn spent, as the agent reported them. `tokens_in` is the uncached input;
@@ -90,6 +99,19 @@ pub struct Conv {
     pub model: Option<String>,
     pub title: String,
     pub updated_at: i64,
+    /// `chat` or `code`.
+    pub mode: String,
+    pub project: Option<String>,
+    pub worktree: Option<String>,
+    pub branch: Option<String>,
+}
+
+/// Where a Código conversation runs.
+#[derive(Debug, PartialEq)]
+pub struct CodeInfo {
+    pub project: String,
+    pub worktree: Option<String>,
+    pub branch: Option<String>,
 }
 
 /// The volume is tiny (a person typing), so one connection behind a plain mutex is enough.
@@ -107,6 +129,11 @@ fn now_ms() -> i64 {
 fn new_id() -> String {
     let random = RandomState::new().build_hasher().finish();
     format!("{:011x}{random:016x}", now_ms())
+}
+
+/// Eight random hex digits, for names a person sees (worktree folder and branch).
+pub fn short_id() -> String {
+    new_id()[11..19].to_owned()
 }
 
 /// First user message as a title: whitespace collapsed, cut on a word boundary.
@@ -244,6 +271,42 @@ impl Store {
             .flatten()
     }
 
+    pub fn set_code(
+        &self,
+        conv_id: &str,
+        project: &str,
+        worktree: Option<&str>,
+        branch: Option<&str>,
+    ) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations
+             SET mode = 'code', project_dir = ?2, worktree_dir = ?3, worktree_branch = ?4
+             WHERE id = ?1",
+            params![conv_id, project, worktree, branch],
+        )?;
+        Ok(())
+    }
+
+    /// `None` for a plain chat.
+    pub fn code_of(&self, conv_id: &str) -> Option<CodeInfo> {
+        self.db()
+            .query_row(
+                "SELECT project_dir, worktree_dir, worktree_branch FROM conversations
+                 WHERE id = ?1 AND mode = 'code' AND project_dir IS NOT NULL",
+                [conv_id],
+                |r| {
+                    Ok(CodeInfo {
+                        project: r.get(0)?,
+                        worktree: r.get(1)?,
+                        branch: r.get(2)?,
+                    })
+                },
+            )
+            .optional()
+            .ok()
+            .flatten()
+    }
+
     pub fn agent_of(&self, conv_id: &str) -> Option<String> {
         self.db()
             .query_row(
@@ -263,7 +326,7 @@ impl Store {
             .map(like_pattern);
         let db = self.db();
         let mut stmt = db.prepare(
-            "SELECT c.id, c.agent, c.title, c.updated_at FROM conversations c
+            "SELECT c.id, c.agent, c.title, c.updated_at, c.worktree_dir FROM conversations c
              WHERE ?1 IS NULL
                 OR c.title LIKE ?1 ESCAPE '\\'
                 OR EXISTS (SELECT 1 FROM messages m
@@ -276,6 +339,9 @@ impl Store {
                 agent: r.get(1)?,
                 title: r.get(2)?,
                 updated_at: r.get(3)?,
+                worktree: r
+                    .get::<_, Option<String>>(4)?
+                    .is_some_and(|w| Path::new(&w).is_dir()),
             })
         })?
         .collect()
@@ -285,7 +351,9 @@ impl Store {
         let db = self.db();
         let conv = db
             .query_row(
-                "SELECT id, agent, model, title, updated_at FROM conversations WHERE id = ?1",
+                "SELECT id, agent, model, title, updated_at, mode, project_dir, worktree_dir,
+                        worktree_branch
+                 FROM conversations WHERE id = ?1",
                 [id],
                 |r| {
                     Ok(Conv {
@@ -294,6 +362,10 @@ impl Store {
                         model: r.get(2)?,
                         title: r.get(3)?,
                         updated_at: r.get(4)?,
+                        mode: r.get(5)?,
+                        project: r.get(6)?,
+                        worktree: r.get(7)?,
+                        branch: r.get(8)?,
                     })
                 },
             )

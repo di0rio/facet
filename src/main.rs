@@ -2,6 +2,7 @@ mod acp;
 mod agents;
 mod chat;
 mod claude;
+mod code;
 mod store;
 mod tree;
 
@@ -15,13 +16,19 @@ fn main() {
             app.manage(store::Store::open(&dir.join("facet.db"))?);
             Ok(())
         })
+        .plugin(tauri_plugin_dialog::init())
         .manage(chat::Chat::default())
+        .manage(code::Permissions::default())
         .manage(agents::Login::default())
         .invoke_handler(tauri::generate_handler![
             chat::send,
             chat::cancel,
             chat::reset,
             chat::conv_open,
+            code::permission_answer,
+            code::project_info,
+            code::project_pick,
+            code::worktree_remove,
             store::conv_list,
             store::conv_get,
             store::conv_rename,

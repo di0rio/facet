@@ -23,6 +23,9 @@ tokio-util = { version = "0.7", features = ["compat"] }
 # Phase 5: conversation history. `bundled` compiles SQLite into the binary, so the app
 # has no system library to find (Windows has none) and the same file format everywhere.
 rusqlite = { version = "0.37", features = ["bundled"] }
+# Código mode: the native folder picker for the project. The webview cannot open one (and
+# a path typed by hand is worse), and this is Tauri's official plugin for it.
+tauri-plugin-dialog = "2.8.4"
 
 [target.'cfg(unix)'.dependencies]
 # Already in the tree through agent-client-protocol; used to kill claude's process group.
