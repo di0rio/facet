@@ -8,7 +8,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 
 /// One entry per schema version; `PRAGMA user_version` says how many already ran. Add a new
@@ -41,6 +41,8 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE messages ADD COLUMN cache_read  INTEGER;
     ALTER TABLE messages ADD COLUMN tokens_out  INTEGER;
 ",
+    // What was attached to a user message (name, mime, size as JSON; never the bytes).
+    "ALTER TABLE messages ADD COLUMN attachments TEXT;",
 ];
 
 const TITLE_MAX: usize = 60;
@@ -65,6 +67,14 @@ pub struct TurnUsage {
     pub tokens_out: u64,
 }
 
+/// An attachment as the history remembers it: enough for a chip, never the file itself.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct AttachmentMeta {
+    pub name: String,
+    pub mime: String,
+    pub size: u64,
+}
+
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
@@ -73,6 +83,7 @@ pub struct Message {
     pub content: String,
     pub created_at: i64,
     pub usage: Option<TurnUsage>,
+    pub attachments: Vec<AttachmentMeta>,
 }
 
 #[derive(Serialize, Debug)]
@@ -191,13 +202,35 @@ impl Store {
         content: &str,
         usage: Option<TurnUsage>,
     ) -> rusqlite::Result<()> {
+        self.insert_message(conv_id, role, content, usage, None)
+    }
+
+    pub fn add_user_message(
+        &self,
+        conv_id: &str,
+        content: &str,
+        attachments: &[AttachmentMeta],
+    ) -> rusqlite::Result<()> {
+        let json = (!attachments.is_empty())
+            .then(|| serde_json::to_string(attachments).unwrap_or_default());
+        self.insert_message(conv_id, "user", content, None, json)
+    }
+
+    fn insert_message(
+        &self,
+        conv_id: &str,
+        role: &str,
+        content: &str,
+        usage: Option<TurnUsage>,
+        attachments: Option<String>,
+    ) -> rusqlite::Result<()> {
         let now = now_ms();
         let mut db = self.db();
         let tx = db.transaction()?;
         tx.execute(
             "INSERT INTO messages
-                 (conv_id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (conv_id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out, attachments)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 conv_id,
                 role,
@@ -207,6 +240,7 @@ impl Store {
                 usage.map(|u| u.cache_write),
                 usage.map(|u| u.cache_read),
                 usage.map(|u| u.tokens_out),
+                attachments,
             ],
         )?;
         tx.execute(
@@ -304,7 +338,7 @@ impl Store {
         };
         let messages = db
             .prepare(
-                "SELECT id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out
+                "SELECT id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out, attachments
                  FROM messages WHERE conv_id = ?1 ORDER BY id",
             )?
             .query_map([id], |r| {
@@ -325,6 +359,10 @@ impl Store {
                     content: r.get(2)?,
                     created_at: r.get(3)?,
                     usage,
+                    attachments: r
+                        .get::<_, Option<String>>(8)?
+                        .and_then(|j| serde_json::from_str(&j).ok())
+                        .unwrap_or_default(),
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -373,7 +411,18 @@ impl Store {
             [since.as_deref()],
             |r| r.get(0),
         )?;
+        let tokens = db.query_row(
+            "SELECT COALESCE(SUM(COALESCE(tokens_in, 0) + COALESCE(cache_write, 0)
+                                 + COALESCE(cache_read, 0) + COALESCE(tokens_out, 0)), 0)
+             FROM messages
+             WHERE role = 'agent'
+               AND (?1 IS NULL
+                    OR date(created_at / 1000, 'unixepoch', 'localtime') >= date('now', 'localtime', ?1))",
+            [since.as_deref()],
+            |r| r.get(0),
+        )?;
         Ok(Activity {
+            tokens,
             messages: days.iter().map(|d| d.count).sum(),
             days,
             conversations,
@@ -425,6 +474,8 @@ pub struct Activity {
     pub days: Vec<DayCount>,
     pub messages: i64,
     pub conversations: i64,
+    /// Every token the agents reported in the range (input, cache and output).
+    pub tokens: i64,
 }
 
 /// Tells the sidebar to reload its list.
@@ -707,6 +758,35 @@ mod tests {
     }
 
     #[test]
+    fn attachments_roundtrip_without_bytes() {
+        let s = mem();
+        let a = s.create_conv("claude", None, "t").unwrap();
+        let meta = AttachmentMeta {
+            name: "a.png".into(),
+            mime: "image/png".into(),
+            size: 12,
+        };
+        s.add_user_message(&a, "oi", std::slice::from_ref(&meta))
+            .unwrap();
+        s.add_message(
+            &a,
+            "agent",
+            "ok",
+            Some(TurnUsage {
+                tokens_in: 1,
+                cache_write: 2,
+                cache_read: 3,
+                tokens_out: 4,
+            }),
+        )
+        .unwrap();
+        let got = s.get(&a).unwrap().unwrap();
+        assert_eq!(got.messages[0].attachments, [meta]);
+        assert!(got.messages[1].attachments.is_empty());
+        assert_eq!(s.activity(None).unwrap().tokens, 10);
+    }
+
+    #[test]
     fn ids_are_unique() {
         assert_ne!(new_id(), new_id());
     }
@@ -743,6 +823,7 @@ mod tests {
                 }],
                 messages: 3,
                 conversations: 2,
+                tokens: 0,
             }
         );
         assert_eq!(s.activity(Some(30)).unwrap().messages, 3);

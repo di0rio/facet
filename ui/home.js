@@ -51,7 +51,7 @@ function renderActivity(data) {
     frag.append(cell);
   }
   heat.replaceChildren(frag);
-  actTotals.textContent = `${plural(data.messages, "mensagem", "mensagens")} · ${plural(data.conversations, "conversa", "conversas")}`;
+  actTotals.textContent = `${plural(data.messages, "mensagem", "mensagens")} · ${plural(data.conversations, "conversa", "conversas")}${data.tokens ? ` · ${tokenFmt.format(data.tokens)} tokens` : ""}`;
 }
 
 async function loadActivity() {

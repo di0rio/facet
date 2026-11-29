@@ -932,7 +932,10 @@ listen("chat", ({ payload }) => {
       break;
     case "model":
       models[agent].name = payload.name;
-      if (payload.options.length) models[agent].options = payload.options;
+      if (payload.options.length) {
+        models[agent].options = payload.options;
+        store.set(`facet.modelopts.${agent}`, JSON.stringify(payload.options)); // for the Settings default
+      }
       if (agent === currentAgent()) renderModel();
       break;
     case "usage":
@@ -1275,7 +1278,7 @@ function renderHistory(messages) {
   let lastReply = null; // an error right after a reply belongs under it, as it did live
   for (const m of messages) {
     if (m.role === "user") {
-      addMessage("user", m.content, true);
+      addMessage("user", m.content, true, m.attachments ?? []);
       lastReply = null;
     } else if (m.role === "agent") {
       lastReply = addMessage("assistant", "", true);

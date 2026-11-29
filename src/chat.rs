@@ -290,9 +290,10 @@ pub async fn send(
         }
     };
     // The user's message is saved before anything can go wrong with the agent.
+    let meta: Vec<store::AttachmentMeta> = opts.attachments.iter().map(|a| a.meta()).collect();
     store
         .set_model(&db, model.as_deref())
-        .and_then(|()| store.add_message(&db, "user", &text, None))
+        .and_then(|()| store.add_user_message(&db, &text, &meta))
         .map_err(|e| e.to_string())?;
     store::changed(&app);
 

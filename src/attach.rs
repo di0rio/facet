@@ -13,6 +13,19 @@ pub struct Attachment {
     pub data_base64: String,
 }
 
+impl Attachment {
+    /// What the history keeps: the decoded size, not the bytes.
+    pub fn meta(&self) -> crate::store::AttachmentMeta {
+        let b = self.data_base64.as_bytes();
+        let pad = b.iter().rev().take_while(|&&c| c == b'=').count();
+        crate::store::AttachmentMeta {
+            name: self.name.clone(),
+            mime: self.mime.clone(),
+            size: (b.len() / 4 * 3).saturating_sub(pad) as u64,
+        }
+    }
+}
+
 /// An agent-neutral piece of a prompt; each backend maps it to its own block type.
 #[derive(Debug, PartialEq)]
 pub enum Part {

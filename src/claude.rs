@@ -330,7 +330,10 @@ pub async fn run(
         let content = match crate::attach::claude_content(&text, &attachments) {
             Ok(c) => c,
             Err(message) => {
-                out.emit(ChatEvent::Error { message, auth: false });
+                out.emit(ChatEvent::Error {
+                    message,
+                    auth: false,
+                });
                 continue;
             }
         };

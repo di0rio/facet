@@ -9,12 +9,12 @@ use std::time::Duration;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
-    BlobResourceContents, CancelNotification, CloseSessionRequest, ContentBlock,
-    EmbeddedResource, EmbeddedResourceResource, ErrorCode, ImageContent, InitializeRequest,
-    LoadSessionRequest, NewSessionRequest, PromptRequest, RequestPermissionOutcome,
-    RequestPermissionRequest, RequestPermissionResponse, SessionConfigId, SessionConfigKind,
-    SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectOptions, SessionId,
-    SessionNotification, SessionUpdate, SetSessionConfigOptionRequest, TextContent,
+    BlobResourceContents, CancelNotification, CloseSessionRequest, ContentBlock, EmbeddedResource,
+    EmbeddedResourceResource, ErrorCode, ImageContent, InitializeRequest, LoadSessionRequest,
+    NewSessionRequest, PromptRequest, RequestPermissionOutcome, RequestPermissionRequest,
+    RequestPermissionResponse, SessionConfigId, SessionConfigKind, SessionConfigOption,
+    SessionConfigOptionCategory, SessionConfigSelectOptions, SessionId, SessionNotification,
+    SessionUpdate, SetSessionConfigOptionRequest, TextContent,
 };
 use agent_client_protocol::{Agent, ByteStreams, Client};
 use tokio::process::{ChildStdin, ChildStdout};
@@ -227,7 +227,6 @@ fn prompt_blocks(
         })
         .collect()
 }
-
 
 /// `resume` is the agent's session id from the history; `session/load` brings that
 /// conversation's context back, or a fresh session starts if the agent no longer has it.

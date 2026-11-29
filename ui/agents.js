@@ -141,9 +141,18 @@ for (const a of AGENT_IDS) {
   head.append(logo, el("span", "agent-name", AGENT_NAMES[a]), pill, el("span", "grow"), actions);
   const hint = el("p", "agent-hint");
   const box = makeLoginBox();
-  row.append(head, hint, box);
+  const pref = el("label", "agent-model");
+  const prefSelect = el("select");
+  prefSelect.setAttribute("aria-label", `Modelo padrão do ${AGENT_NAMES[a]}`);
+  prefSelect.addEventListener("change", () => {
+    store.set(`facet.model.${a}`, prefSelect.value);
+    models[a].name = null;
+    renderModel();
+  });
+  pref.append(el("span", "", "Modelo padrão"), prefSelect);
+  row.append(head, hint, box, pref);
   $("#agent-rows").append(row);
-  rows[a] = { pill, actions, hint, box };
+  rows[a] = { pill, actions, hint, box, pref: prefSelect };
 }
 
 const PILLS = {
@@ -185,9 +194,34 @@ function hintFor(agent) {
   return null;
 }
 
+// ACP agents only know their models after a session; the last list is cached for this.
+function modelChoices(agent) {
+  let opts = models[agent].options;
+  if (!opts.length) {
+    try { opts = JSON.parse(store.get(`facet.modelopts.${agent}`) ?? "[]"); } catch { opts = []; }
+  }
+  return [{ value: "", name: "Padrão" }, ...opts.filter((o) => o.value !== "")];
+}
+
+function renderModelPref(agent) {
+  const sel = rows[agent].pref;
+  const choices = modelChoices(agent);
+  const sig = JSON.stringify(choices);
+  if (sel.dataset.sig !== sig) {
+    sel.dataset.sig = sig;
+    sel.replaceChildren(...choices.map((o) => {
+      const opt = el("option", "", o.name);
+      opt.value = o.value;
+      return opt;
+    }));
+  }
+  sel.value = choices.some((o) => o.value === pickedModel(agent)) ? pickedModel(agent) : "";
+}
+
 function renderRows() {
   for (const a of AGENT_IDS) {
     const r = rows[a];
+    renderModelPref(a);
     const [label, cls] = PILLS[stateOf(a)];
     r.pill.textContent = label;
     r.pill.className = `pill ${cls}`;
@@ -337,3 +371,6 @@ document.addEventListener("facet:auth", (e) => {
 // The login happens outside the app (browser, terminal): look again when the user comes back.
 addEventListener("focus", refreshStatus);
 refreshStatus();
+
+// updater.js loads after this file, so its mount waits for the page to finish loading.
+window.addEventListener("load", () => window.facetUpdater?.mount($("#about-update")));
