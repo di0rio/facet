@@ -9,6 +9,18 @@ mod usage;
 
 use tauri::Manager;
 
+/// The UI skips update checks while the pubkey is still the placeholder (see docs/RELEASE.md).
+#[tauri::command]
+fn updater_configured(app: tauri::AppHandle) -> bool {
+    app.config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|u| u.get("pubkey"))
+        .and_then(|k| k.as_str())
+        .is_some_and(|k| !k.is_empty() && k != "REPLACE_WITH_PUBLIC_KEY")
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
@@ -18,6 +30,8 @@ fn main() {
             app.manage(store::Store::open(&dir.join("facet.db"))?);
             Ok(())
         })
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(chat::Chat::default())
         .manage(agents::Login::default())
         .invoke_handler(tauri::generate_handler![
@@ -35,7 +49,8 @@ fn main() {
             store::conv_export,
             agents::agent_status,
             agents::agent_login,
-            agents::agent_login_cancel
+            agents::agent_login_cancel,
+            updater_configured
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Facet")

@@ -21,6 +21,10 @@ agent-client-protocol = { version = "5.6", features = ["process"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"
+# Auto-update from GitHub Releases: the official plugin verifies the minisign signature of each
+# bundle, so a hijacked release host cannot ship code. Process is only for relaunch after install.
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 tokio = { version = "1", features = ["process", "io-util", "sync", "macros", "time"] }
 # Adapts the child's tokio pipes to the futures traits the ACP transport wants.
 tokio-util = { version = "0.7", features = ["compat"] }
