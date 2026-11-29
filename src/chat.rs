@@ -9,6 +9,7 @@ use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{Mutex, mpsc};
 
+use crate::attach::Attachment;
 use crate::{acp, claude};
 
 /// What the UI renders. A turn is any number of `Delta`s followed by `Done` or `Error`.
@@ -85,6 +86,7 @@ pub enum Command {
     Prompt {
         text: String,
         model: Option<String>,
+        attachments: Vec<Attachment>,
     },
     Cancel,
 }
@@ -143,6 +145,7 @@ pub async fn send(
     agent: String,
     text: String,
     model: Option<String>,
+    attachments: Vec<Attachment>,
 ) -> Result<(), String> {
     let mut session = chat.0.lock().await;
     // A finished task (the agent failed to start, say before a login) gets a fresh
@@ -154,8 +157,12 @@ pub async fn send(
         *session = Some(start(&app, &agent, conv)?);
     }
     let s = session.as_ref().expect("session was just set");
-    s.tx.send(Command::Prompt { text, model })
-        .map_err(|_| "o agente encerrou; envie de novo".to_owned())
+    s.tx.send(Command::Prompt {
+        text,
+        model,
+        attachments,
+    })
+    .map_err(|_| "o agente encerrou; envie de novo".to_owned())
 }
 
 #[tauri::command]

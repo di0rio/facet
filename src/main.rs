@@ -1,4 +1,5 @@
 mod acp;
+mod attach;
 mod chat;
 mod claude;
 
