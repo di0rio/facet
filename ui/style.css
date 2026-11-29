@@ -593,3 +593,9 @@ textarea:focus-visible { outline: none; }
 .usage.warn .ring-fill { stroke: var(--warn); }
 .usage.high .ring-fill { stroke: var(--danger); }
 .usage.high { color: var(--fg-2); }
+
+/* Update banner (ui/updater.js) */
+.update-banner { position: fixed; right: 16px; bottom: 16px; z-index: 50; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; font-size: 12.5px; }
+.update-banner[hidden] { display: none; }
+.update-banner button { font: inherit; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--primary); background: transparent; color: var(--primary); cursor: pointer; }
+.update-banner button:disabled { opacity: .5; cursor: default; }
