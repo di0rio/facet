@@ -11,7 +11,7 @@ use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{Mutex, mpsc};
 
-use crate::store::{self, Store};
+use crate::store::{self, Store, TurnUsage};
 use crate::{acp, claude};
 
 /// What the UI renders. A turn is any number of `Delta`s followed by `Done` or `Error`.
@@ -22,7 +22,10 @@ pub enum ChatEvent {
     Delta {
         text: String,
     },
-    Done,
+    /// `usage` is what the agent reported for the turn; `None` when it reported nothing.
+    Done {
+        usage: Option<TurnUsage>,
+    },
     /// `auth` tells the UI to offer the login card next to the message (`kind` is already
     /// taken by the event tag).
     Error {
@@ -105,8 +108,8 @@ impl Out {
     pub fn emit(&self, event: ChatEvent) {
         match &event {
             ChatEvent::Delta { text } => self.reply.lock().expect("reply lock").push_str(text),
-            ChatEvent::Done => self.save_reply(None),
-            ChatEvent::Error { message, .. } => self.save_reply(Some(message)),
+            ChatEvent::Done { usage } => self.save_reply(None, *usage),
+            ChatEvent::Error { message, .. } => self.save_reply(Some(message), None),
             _ => {}
         }
         // Only fails if the window is gone, and then nobody is left to show it to.
@@ -127,14 +130,14 @@ impl Out {
 
     /// Saves what the agent said so far (a cancelled turn keeps its partial text), then the
     /// error if there is one.
-    fn save_reply(&self, error: Option<&str>) {
+    fn save_reply(&self, error: Option<&str>, usage: Option<TurnUsage>) {
         let text = std::mem::take(&mut *self.reply.lock().expect("reply lock"));
         let store = self.app.state::<Store>();
         if !text.trim().is_empty() {
-            log_err(store.add_message(&self.db, "agent", &text));
+            log_err(store.add_message(&self.db, "agent", &text, usage));
         }
         if let Some(message) = error {
-            log_err(store.add_message(&self.db, "error", message));
+            log_err(store.add_message(&self.db, "error", message, None));
         }
         store::changed(&self.app);
     }
@@ -152,6 +155,8 @@ pub enum Command {
     Prompt {
         text: String,
         model: Option<String>,
+        /// Claude's `--autocompact` value; `None` leaves the CLI's own default.
+        autocompact: Option<String>,
     },
     Cancel,
     /// The conversation is being left: ACP agents release their session, then the process
@@ -181,7 +186,7 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.task.abort();
         // A reply cut off by a new conversation keeps what was already written.
-        self.out.save_reply(None);
+        self.out.save_reply(None, None);
     }
 }
 
@@ -248,16 +253,18 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
 pub async fn send(
     app: AppHandle,
     chat: State<'_, Chat>,
-    store: State<'_, Store>,
     conv: u64,
     agent: String,
     text: String,
     model: Option<String>,
+    autocompact: Option<String>,
 ) -> Result<String, String> {
     // Checked before a history row is created for it.
     if !["claude", "gemini", "codex", "grok"].contains(&agent.as_str()) {
         return Err(format!("agente desconhecido: {agent}"));
     }
+    // Fetched here instead of as a parameter to stay under clippy's argument limit.
+    let store = app.state::<Store>();
     let mut chat = chat.0.lock().await;
     let db = match chat.history.clone() {
         Some(id) => id,
@@ -272,7 +279,7 @@ pub async fn send(
     // The user's message is saved before anything can go wrong with the agent.
     store
         .set_model(&db, model.as_deref())
-        .and_then(|()| store.add_message(&db, "user", &text))
+        .and_then(|()| store.add_message(&db, "user", &text, None))
         .map_err(|e| e.to_string())?;
     store::changed(&app);
 
@@ -289,8 +296,12 @@ pub async fn send(
         chat.session = Some(start(&app, &agent, conv, &db)?);
     }
     let s = chat.session.as_ref().expect("session was just set");
-    s.tx.send(Command::Prompt { text, model })
-        .map_err(|_| "o agente encerrou; envie de novo".to_owned())?;
+    s.tx.send(Command::Prompt {
+        text,
+        model,
+        autocompact,
+    })
+    .map_err(|_| "o agente encerrou; envie de novo".to_owned())?;
     // The UI learns the conversation's id here, since it is created on the first message.
     Ok(db)
 }

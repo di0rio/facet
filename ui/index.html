@@ -47,6 +47,7 @@
       <button class="icon-btn" type="button" id="search-btn" aria-label="Buscar conversas" aria-expanded="false" aria-controls="sb-search" data-tip="Buscar conversas (Ctrl+K)"><svg><use href="#i-search"/></svg></button>
     </div>
     <span class="tb-title" data-tauri-drag-region>Nova conversa</span>
+    <span class="tb-usage" id="tb-usage" data-tauri-drag-region hidden></span>
     <div class="win-ctl">
       <button class="win-btn" type="button" id="win-min" aria-label="Minimizar"><svg><use href="#w-min"/></svg></button>
       <button class="win-btn" type="button" id="win-max" aria-label="Maximizar"><svg class="ic-max"><use href="#w-max"/></svg><svg class="ic-restore"><use href="#w-restore"/></svg></button>
@@ -95,6 +96,13 @@
             <div class="s-row">
               <div><div class="s-name">Mascote</div><div class="s-sub">O bichinho em cima do campo de mensagem.</div></div>
               <button class="switch" type="button" role="switch" id="sw-mascot" aria-checked="true" aria-label="Mascote"></button>
+            </div>
+            <div class="s-row">
+              <div><div class="s-name">Resumir conversas longas automaticamente</div><div class="s-sub">Só no Claude. Quando a conversa fica grande, ele a resume sozinho para continuar sem estourar o contexto.</div></div>
+              <button class="switch" type="button" role="switch" id="sw-compact" aria-checked="true" aria-label="Resumir conversas longas automaticamente"></button>
+            </div>
+            <div class="s-row">
+              <div><div class="s-name">Custo por modelo</div><div class="s-sub">O Opus gasta mais do seu plano que o Sonnet e o Haiku. Troque o modelo no campo de mensagem.</div></div>
             </div>
           </div>
 

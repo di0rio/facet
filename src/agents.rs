@@ -60,7 +60,7 @@ pub fn resolve(name: &str) -> Option<PathBuf> {
     })
 }
 
-fn home() -> Option<PathBuf> {
+pub(crate) fn home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
 }
 
@@ -272,7 +272,7 @@ fn pump<R: AsyncRead + Unpin + Send + 'static>(pipe: R, tx: mpsc::UnboundedSende
 /// `authenticate` with the Google one opens the browser and writes the credential.
 async fn gemini_login(app: &AppHandle, agent: &str) -> Result<(), String> {
     // `_tree` outlives the connection and kills the CLI (and what it started) when done.
-    let (acp_agent, _tree) = acp::launch(&["gemini", "--acp"])?;
+    let (acp_agent, _tree) = acp::launch(&["gemini", "--acp"], &[])?;
     let app = app.clone();
     let name = agent.to_owned();
     Client
