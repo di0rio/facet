@@ -1,3 +1,4 @@
+mod accounts;
 mod acp;
 mod agents;
 mod attach;
@@ -30,6 +31,7 @@ fn main() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             app.manage(store::Store::open(&dir.join("facet.db"))?);
+            app.manage(accounts::Accounts::open(&dir));
             Ok(())
         })
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -54,6 +56,12 @@ fn main() {
             store::conv_delete,
             store::activity,
             skills::skills_list,
+            accounts::accounts_list,
+            accounts::account_add,
+            accounts::account_rename,
+            accounts::account_use,
+            accounts::account_remove,
+            accounts::account_hint,
             usage::plan_usage,
             store::conv_export,
             agents::agent_status,

@@ -215,7 +215,7 @@ fn parse_percent_lines(text: &str) -> Vec<UsageWindow> {
 }
 
 /// `claude -p /usage`: a local command, so no model turn and no tokens.
-async fn claude_usage() -> Option<Vec<UsageWindow>> {
+async fn claude_usage(home: Option<&Path>) -> Option<Vec<UsageWindow>> {
     let argv = crate::acp::argv(&["claude"]);
     let mut cmd = Process::new(&argv[0]);
     cmd.args(&argv[1..]);
@@ -230,6 +230,7 @@ async fn claude_usage() -> Option<Vec<UsageWindow>> {
         "--tools",
         "",
     ]);
+    cmd.envs(crate::accounts::env("claude", home));
     #[cfg(windows)]
     cmd.creation_flags(crate::claude::CREATE_NO_WINDOW);
     let out = tokio::time::timeout(
@@ -249,8 +250,14 @@ async fn claude_usage() -> Option<Vec<UsageWindow>> {
 
 /// One local slash command through an ACP agent, in a throwaway session: the reply text,
 /// or `None` on any failure or after `secs`.
-async fn acp_ask(spec: &crate::acp::Spec, prompt: &'static str, secs: u64) -> Option<String> {
-    let env = tokio::task::spawn_blocking(spec.env).await.ok()?;
+async fn acp_ask(
+    spec: &crate::acp::Spec,
+    home: Option<&Path>,
+    prompt: &'static str,
+    secs: u64,
+) -> Option<String> {
+    let mut env = tokio::task::spawn_blocking(spec.env).await.ok()?;
+    env.extend(crate::accounts::env(spec.id, home));
     let (agent, _tree) = crate::acp::launch(spec.args, &env).ok()?;
     let text = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
     let sink = text.clone();
@@ -300,23 +307,39 @@ async fn acp_ask(spec: &crate::acp::Spec, prompt: &'static str, secs: u64) -> Op
     Some(text)
 }
 
-async fn acp_usage(spec: &crate::acp::Spec, prompt: &'static str) -> Option<Vec<UsageWindow>> {
-    let windows = parse_percent_lines(&acp_ask(spec, prompt, 40).await?);
+async fn acp_usage(
+    spec: &crate::acp::Spec,
+    home: Option<&Path>,
+    prompt: &'static str,
+) -> Option<Vec<UsageWindow>> {
+    let windows = parse_percent_lines(&acp_ask(spec, home, prompt, 40).await?);
     (!windows.is_empty()).then_some(windows)
 }
 
 #[tauri::command]
-pub async fn plan_usage(agent: String) -> Option<PlanUsage> {
+pub async fn plan_usage(
+    app: tauri::AppHandle,
+    agent: String,
+    account: Option<String>,
+) -> Option<PlanUsage> {
+    use tauri::Manager;
+    let home = app
+        .state::<crate::accounts::Accounts>()
+        .dir(&agent, account.as_deref());
+    let home = home.as_deref();
     let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()?;
     let (windows, source) = match agent.as_str() {
-        "claude" => (claude_usage().await, "Claude"),
+        "claude" => (claude_usage(home).await, "Claude"),
         "codex" => {
-            let live = acp_usage(&crate::acp::CODEX, "/status").await;
-            let file = || codex(&codex_home()?.join("sessions"), now).map(|u| u.windows);
+            let live = acp_usage(&crate::acp::CODEX, home, "/status").await;
+            let file = || {
+                let dir = home.map(Path::to_path_buf).or_else(codex_home)?;
+                codex(&dir.join("sessions"), now).map(|u| u.windows)
+            };
             (live.or_else(file), "Codex")
         }
         // Unverified guess: it only shows if the reply parses.
-        "grok" => (acp_usage(&crate::acp::GROK, "/usage").await, "Grok"),
+        "grok" => (acp_usage(&crate::acp::GROK, home, "/usage").await, "Grok"),
         // agy advertises no usage/stats command (checked live), so there is nothing to ask.
         // TODO: revisit if Antigravity adds one.
         _ => (None, ""),

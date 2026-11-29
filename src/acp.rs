@@ -30,6 +30,8 @@ use crate::store::TurnUsage;
 use crate::tree::Tree;
 
 pub struct Spec {
+    /// The agent's id in the UI (`claude`, `codex`, `gemini`, `grok`).
+    pub id: &'static str,
     pub args: &'static [&'static str],
     /// Extra flags that keep the user's extensions and MCP servers out of a plain chat.
     /// Código mode leaves them off: there the agent runs with the user's own setup.
@@ -50,18 +52,21 @@ fn no_env() -> Vec<(&'static str, String)> {
 /// ~/.agents skills) needs a path, so `run` appends it; --app-data-dir must stay untouched
 /// or the login is lost.
 pub const GEMINI: Spec = Spec {
+    id: "gemini",
     args: &["agy", "acp"],
     lean: &[],
     env: no_env,
     login: "agy acp --login",
 };
 pub const CODEX: Spec = Spec {
+    id: "codex",
     args: &["codex-acp"],
     lean: &[],
     env: codex_env,
     login: "codex login",
 };
 pub const GROK: Spec = Spec {
+    id: "grok",
     args: &["grok", "agent", "stdio"],
     lean: &[],
     env: no_env,
@@ -397,6 +402,7 @@ fn prompt_blocks(
 pub async fn run(
     out: Out,
     cwd: PathBuf,
+    home: Option<PathBuf>,
     spec: Spec,
     resume: Option<String>,
     code: bool,
@@ -408,13 +414,16 @@ pub async fn run(
         return;
     };
     // Looking up the MCP names runs a process, so it is kept off the async worker.
-    let env = if code {
+    let mut env = if code {
         Vec::new()
     } else {
         tokio::task::spawn_blocking(spec.env)
             .await
             .unwrap_or_default()
     };
+    // The account's home goes in Código mode too: it is the login, not the lean setup.
+    env.extend(crate::accounts::env(spec.id, home.as_deref()));
+    let account_args = crate::accounts::args(spec.id, home.as_deref());
     let mut args = spec.args.to_vec();
     let gemini_dir = agy_empty_dir(&cwd);
     if !code {
@@ -425,6 +434,7 @@ pub async fn run(
             args.extend(["--gemini-dir", dir]);
         }
     }
+    args.extend(account_args.iter().map(String::as_str));
     let (agent, _tree) = match launch(&args, &env) {
         Ok(a) => a,
         Err(e) => return out.emit(ChatEvent::error(e)),

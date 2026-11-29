@@ -11,6 +11,7 @@ use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{Mutex, mpsc};
 
+use crate::accounts::{self, Accounts};
 use crate::attach::Attachment;
 use crate::code::{self, CodeStart, Permissions, Prompt};
 use crate::store::{self, Store, TurnUsage};
@@ -283,8 +284,13 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
     };
     let code = code.is_some();
 
-    // A conversation opened from the history picks up the agent's own session again.
+    // A conversation opened from the history picks up the agent's own session again, in the
+    // account's home it was started in.
     let resume = app.state::<Store>().agent_session(db);
+    let home = app
+        .state::<Store>()
+        .account_of(db)
+        .and_then(|id| app.state::<Accounts>().dir(agent, Some(&id)));
     let (tx, rx) = mpsc::unbounded_channel();
     let out = Out {
         app: app.clone(),
@@ -293,16 +299,36 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
         reply: Arc::default(),
     };
     let task = match agent {
-        "claude" => tauri::async_runtime::spawn(claude::run(out.clone(), cwd, resume, code, rx)),
-        "gemini" => {
-            tauri::async_runtime::spawn(acp::run(out.clone(), cwd, acp::GEMINI, resume, code, rx))
+        "claude" => {
+            tauri::async_runtime::spawn(claude::run(out.clone(), cwd, home, resume, code, rx))
         }
-        "codex" => {
-            tauri::async_runtime::spawn(acp::run(out.clone(), cwd, acp::CODEX, resume, code, rx))
-        }
-        "grok" => {
-            tauri::async_runtime::spawn(acp::run(out.clone(), cwd, acp::GROK, resume, code, rx))
-        }
+        "gemini" => tauri::async_runtime::spawn(acp::run(
+            out.clone(),
+            cwd,
+            home,
+            acp::GEMINI,
+            resume,
+            code,
+            rx,
+        )),
+        "codex" => tauri::async_runtime::spawn(acp::run(
+            out.clone(),
+            cwd,
+            home,
+            acp::CODEX,
+            resume,
+            code,
+            rx,
+        )),
+        "grok" => tauri::async_runtime::spawn(acp::run(
+            out.clone(),
+            cwd,
+            home,
+            acp::GROK,
+            resume,
+            code,
+            rx,
+        )),
         other => return Err(format!("agente desconhecido: {other}")),
     };
     Ok(Session {
@@ -320,6 +346,8 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
 pub struct SendOpts {
     autocompact: Option<String>,
     effort: Option<String>,
+    /// The account the composer shows for this agent; `None` is the active one.
+    account: Option<String>,
     #[serde(default)]
     attachments: Vec<Attachment>,
     /// Skills (`/name`) the user attached to this message.
@@ -365,6 +393,24 @@ pub async fn send(
             id
         }
     };
+    // The account is stored as `None` for the principal. A conversation moved to another one
+    // (a limit was hit) loses its session, which lives in the old account's home: the new
+    // session is caught up from the history, as after a rewind.
+    let accounts = app.state::<Accounts>();
+    let want = opts
+        .account
+        .clone()
+        .unwrap_or_else(|| accounts.active(&agent));
+    let want = (want != accounts::MAIN).then_some(want);
+    if store.account_of(&db) != want {
+        if let Some(old) = chat.session.take() {
+            old.shutdown().await;
+        }
+        store
+            .set_account(&db, want.as_deref())
+            .map_err(|e| e.to_string())?;
+        chat.seed = new_conv_seed(&store, &db);
+    }
     // A skill's text goes to the agent once per conversation: after that it is in its context.
     // Read before saving, so an uninstalled skill fails the send instead of being half-done.
     let used = store.skills_used(&db);
@@ -470,6 +516,15 @@ pub async fn conv_open(
 /// thing, and no resume-at option). So the truncated conversation starts a fresh agent session
 /// and the surviving messages go in as a transcript with the first prompt. Tool state and
 /// reasoning from the older turns are lost; the visible dialogue is kept.
+/// A conversation that already has messages needs its history replayed to a fresh session.
+fn new_conv_seed(store: &Store, db: &str) -> bool {
+    store
+        .get(db)
+        .ok()
+        .flatten()
+        .is_some_and(|d| d.messages.iter().any(|m| m.role != "error"))
+}
+
 fn seeded(store: &Store, db: &str, text: String) -> String {
     let Ok(Some(detail)) = store.get(db) else {
         return text;

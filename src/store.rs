@@ -53,6 +53,9 @@ const MIGRATIONS: &[&str] = &[
     // Skills (/name) the user attached to a message, as a JSON list of names; the SKILL.md
     // body went to the agent once and is never stored.
     "ALTER TABLE messages ADD COLUMN skills TEXT;",
+    // The agent account (accounts.rs) the conversation was started with: the agent's session
+    // lives inside that account's home, so resuming has to use the same one. NULL = principal.
+    "ALTER TABLE conversations ADD COLUMN account TEXT;",
 ];
 
 const TITLE_MAX: usize = 60;
@@ -120,6 +123,8 @@ pub struct Conv {
     pub project: Option<String>,
     pub worktree: Option<String>,
     pub branch: Option<String>,
+    /// Id of the account it runs under; `None` is the principal.
+    pub account: Option<String>,
 }
 
 /// Where a Código conversation runs.
@@ -312,6 +317,29 @@ impl Store {
         Ok(())
     }
 
+    pub fn account_of(&self, conv_id: &str) -> Option<String> {
+        self.db()
+            .query_row(
+                "SELECT account FROM conversations WHERE id = ?1",
+                [conv_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
+    /// Moving a conversation to another account drops the agent session: it lives inside the
+    /// old account's home, so the new one starts fresh (and is caught up from the history).
+    pub fn set_account(&self, conv_id: &str, account: Option<&str>) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations SET account = ?2, agent_session = NULL WHERE id = ?1",
+            params![conv_id, account],
+        )?;
+        Ok(())
+    }
+
     pub fn set_agent_session(&self, conv_id: &str, session: &str) -> rusqlite::Result<()> {
         self.db().execute(
             "UPDATE conversations SET agent_session = ?2 WHERE id = ?1",
@@ -414,7 +442,7 @@ impl Store {
         let conv = db
             .query_row(
                 "SELECT id, agent, model, title, updated_at, mode, project_dir, worktree_dir,
-                        worktree_branch
+                        worktree_branch, account
                  FROM conversations WHERE id = ?1",
                 [id],
                 |r| {
@@ -428,6 +456,7 @@ impl Store {
                         project: r.get(6)?,
                         worktree: r.get(7)?,
                         branch: r.get(8)?,
+                        account: r.get(9)?,
                     })
                 },
             )

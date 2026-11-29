@@ -117,6 +117,7 @@ fn spawn(
     autocompact: Option<&str>,
     effort: Option<&str>,
     code: bool,
+    home: Option<&Path>,
 ) -> Result<Proc, String> {
     // Resolved like the ACP agents: a `claude` outside this process's PATH still starts.
     let argv = crate::acp::argv(&["claude"]);
@@ -150,6 +151,8 @@ fn spawn(
     if let Some(e) = effort.and_then(effort_level) {
         cmd.args(["--effort", e]);
     }
+    // An extra account is a separate config dir: its login and its sessions live there.
+    cmd.envs(crate::accounts::env("claude", home));
     // Own group: terminal and job-control signals aimed at Facet's group don't reach the
     // agent, and the agent's don't reach Facet.
     #[cfg(unix)]
@@ -572,6 +575,7 @@ fn model_event(id: &str) -> ChatEvent {
 pub async fn run(
     out: Out,
     cwd: PathBuf,
+    home: Option<PathBuf>,
     resume: Option<String>,
     code: bool,
     mut rx: mpsc::UnboundedReceiver<Command>,
@@ -627,6 +631,7 @@ pub async fn run(
                     autocompact.as_deref(),
                     effort.as_deref(),
                     code,
+                    home.as_deref(),
                 ) {
                     Ok(p) => proc = Some(p),
                     Err(message) => {
