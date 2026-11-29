@@ -74,7 +74,7 @@ pub struct ModelOption {
     pub name: String,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageWindow {
     pub name: String,

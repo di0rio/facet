@@ -165,6 +165,7 @@ function setAgent(name) {
   store.set("facet.agent", name);
   renderModel();
   renderUsage();
+  refreshUsage(name);
   document.dispatchEvent(new Event("facet:agent")); // agents.js: the setup card follows the agent
 }
 
@@ -286,7 +287,26 @@ document.addEventListener("click", (e) => {
 // ---------- Plan usage (only what the agent reports; "—" until then)
 const usage = {};
 const usageEl = $("#usage");
-const fmtReset = (secs) => new Date(secs * 1000).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+// "renova às 14:30" within a day, "em 3 dias" beyond it.
+function fmtReset(secs) {
+  const ms = secs * 1000 - Date.now();
+  if (ms <= 0) return "agora";
+  if (ms < 864e5) return `às ${new Date(secs * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+  const days = Math.round(ms / 864e5);
+  return `em ${days} ${days === 1 ? "dia" : "dias"}`;
+}
+
+// Claude reports its windows during a turn (usage event); the others are read from the CLI's
+// own local files by Rust. Unknown stays unknown.
+async function refreshUsage(agent) {
+  if (agent === "claude") return;
+  try {
+    const found = await window.__TAURI__.core.invoke("plan_usage", { agent });
+    usage[agent] = found?.windows;
+  } catch { usage[agent] = undefined; }
+  if (agent === currentAgent()) renderUsage();
+  document.dispatchEvent(new Event("facet:usage"));
+}
 
 function renderUsage() {
   const agent = currentAgent();
@@ -299,7 +319,9 @@ function renderUsage() {
     usageEl.setAttribute("aria-label", "Uso do plano: sem dados");
     usageEl.dataset.tip = agent === "claude"
       ? "O uso do plano aparece depois da primeira resposta do Claude."
-      : `O ${AGENT_NAMES[agent]} ainda não informa o uso do plano ao Facet.`;
+      : agent === "codex"
+        ? "Sem dados do Codex ainda: o uso vem do log local da última sessão dele."
+        : `O Facet ainda não tem como ler o uso do plano do ${AGENT_NAMES[agent]}.`;
     return;
   }
   const top = windows.reduce((a, b) => (b.used > a.used ? b : a));
@@ -535,6 +557,7 @@ function finish(error, usage) {
   }
   if (error) addError(el, error);
   setBusy(false);
+  refreshUsage(currentAgent()); // the turn just wrote fresh limits to the CLI's own log
   // After a stop or a failure the user decides what happens to the queue; otherwise it goes.
   if (queue.length && (stopping || error)) editQueue();
   else if (queue.length) send(queue.splice(0).join("\n\n"));
@@ -595,6 +618,7 @@ listen("chat", ({ payload }) => {
     case "usage":
       usage[agent] = payload.windows;
       if (agent === currentAgent()) renderUsage();
+      document.dispatchEvent(new Event("facet:usage"));
       break;
     case "notice":
       addNotice(payload.text);

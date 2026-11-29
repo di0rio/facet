@@ -1,0 +1,130 @@
+// Home screen cards: message activity (from the local history) and plan quota per agent.
+// Needs app.js (usage, refreshUsage, fmtReset, AGENT_NAMES) and agents.js (bindSwitch).
+"use strict";
+
+bindSwitch("#sw-cards", "homeCards", (v) => (root.dataset.homeCards = v));
+
+// ---------- Activity
+const heat = $("#heat");
+const actTabs = $("#act-tabs");
+const actTotals = $("#act-totals");
+let actRange = store.get("facet.activityRange") || "30";
+if (!["7", "30", "all"].includes(actRange)) actRange = "30";
+let actSeq = 0;
+
+// Local calendar date as YYYY-MM-DD (toISOString would shift it to UTC).
+const dayKey = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const parseDay = (key) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function renderActivity(data) {
+  const counts = new Map(data.days.map((d) => [d.date, d.count]));
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  let start = new Date(today);
+  if (actRange === "all") {
+    // Cap at a year so the grid stays readable; the totals still cover everything.
+    const first = data.days.length ? parseDay(data.days[0].date) : today;
+    const yearAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 364);
+    start = new Date(Math.min(Math.max(first, yearAgo), new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6)));
+  } else {
+    start.setDate(start.getDate() - (Number(actRange) - 1));
+  }
+  const max = Math.max(1, ...counts.values());
+  const frag = document.createDocumentFragment();
+  // Columns are weeks (Sunday on top), so the first day sits at its weekday row.
+  const lead = start.getDay();
+  for (let i = 0; i < lead; i++) {
+    const pad = document.createElement("i");
+    pad.dataset.future = "";
+    frag.append(pad);
+  }
+  for (const d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) {
+    const n = counts.get(dayKey(d)) || 0;
+    const cell = document.createElement("i");
+    if (n) cell.dataset.l = String(Math.ceil((4 * n) / max));
+    cell.dataset.tip = `${d.toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}: ${plural(n, "mensagem", "mensagens")}`;
+    frag.append(cell);
+  }
+  heat.replaceChildren(frag);
+  actTotals.textContent = `${plural(data.messages, "mensagem", "mensagens")} · ${plural(data.conversations, "conversa", "conversas")}`;
+}
+
+async function loadActivity() {
+  const seq = ++actSeq;
+  try {
+    const data = await invoke("activity", { range: actRange });
+    if (seq === actSeq) renderActivity(data);
+  } catch {
+    if (seq !== actSeq) return;
+    heat.replaceChildren();
+    actTotals.textContent = "—";
+  }
+}
+
+actTabs.addEventListener("click", (e) => {
+  const tab = e.target.closest("[data-range]");
+  if (!tab) return;
+  actRange = tab.dataset.range;
+  store.set("facet.activityRange", actRange);
+  for (const t of actTabs.children) t.setAttribute("aria-selected", String(t === tab));
+  loadActivity();
+});
+for (const t of actTabs.children) t.setAttribute("aria-selected", String(t.dataset.range === actRange));
+
+// ---------- Quota
+const quotaEl = $("#quota");
+
+function renderQuota() {
+  const rows = [];
+  for (const agent of Object.keys(AGENT_NAMES)) {
+    const row = document.createElement("div");
+    row.className = "q-row";
+    const head = document.createElement("div");
+    head.className = "q-agent";
+    head.innerHTML = `<svg class="glyph"><use href="#g-${agent}"/></svg>`;
+    head.append(AGENT_NAMES[agent]);
+    row.append(head);
+    const windows = usage[agent];
+    if (!windows?.length) {
+      const none = document.createElement("div");
+      none.textContent = "—";
+      row.append(none);
+    }
+    for (const w of windows || []) {
+      const pct = Math.round(w.used * 100);
+      const win = document.createElement("div");
+      win.className = `q-win${w.used >= 0.9 ? " high" : w.used >= 0.7 ? " warn" : ""}`;
+      win.dataset.tip = `${pct}% usado${w.resetsAt ? `, renova ${fmtReset(w.resetsAt)}` : ""}`;
+      const label = document.createElement("span");
+      label.textContent = w.name;
+      const bar = document.createElement("span");
+      bar.className = "q-bar";
+      const fill = document.createElement("b");
+      fill.style.width = `${Math.min(100, pct)}%`;
+      bar.append(fill);
+      const num = document.createElement("span");
+      num.textContent = `${pct}%`;
+      win.append(label, bar, num);
+      row.append(win);
+    }
+    rows.push(row);
+  }
+  quotaEl.replaceChildren(...rows);
+}
+
+document.addEventListener("facet:usage", renderQuota);
+renderQuota();
+// Claude only reports its windows during a turn, so it stays "—" until the first reply.
+for (const agent of Object.keys(AGENT_NAMES)) refreshUsage(agent);
+
+// ---------- Refresh whenever the home view comes back (new chat) or history changes
+window.__TAURI__.event.listen("conversations", loadActivity);
+document.addEventListener("click", (e) => {
+  if (e.target.closest("#new-chat")) loadActivity();
+});
+loadActivity();
