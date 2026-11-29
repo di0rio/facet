@@ -185,10 +185,13 @@ fn prepare_blocking(start: &CodeStart) -> Result<Prepared, String> {
             branch: None,
         });
     }
-    let root = PathBuf::from(
+    // git prints forward slashes; going through components gives Windows its own separators.
+    let root: PathBuf = PathBuf::from(
         git(project, &["rev-parse", "--show-toplevel"])
             .map_err(|_| "essa pasta não é um repositório git; desmarque a worktree".to_owned())?,
-    );
+    )
+    .components()
+    .collect();
     let (dir, branch) = worktree_plan(&root, &store::short_id())
         .ok_or_else(|| "não consegui montar o caminho da worktree".to_owned())?;
     git(

@@ -2,7 +2,9 @@
    Same tokens as style.css; --ok is only needed here. */
 :root { --ok: #3FB950; }
 
-.composer-bar { flex-wrap: wrap; }
+/* Above the message, only in Código mode: the bar is already full. */
+.composer-ctx { display: flex; margin: 0 0 4px 2px; }
+.composer-ctx[hidden] { display: none; }
 .seg.mode .seg-thumb { top: 3px; }
 .seg.mode[aria-disabled="true"] button { cursor: default; }
 .seg.mode[aria-disabled="true"] button:not([aria-checked="true"]) { color: var(--fg-4); }

@@ -323,8 +323,14 @@ function toolEvent(ev) {
 // One hunk: the lines both sides share at the start and the end are context, whatever sits
 // between them is the change. Right for an edit; a rewrite shows as all removed, all added.
 function diffRows(oldText, newText) {
-  const a = oldText ? oldText.split("\n") : [];
-  const b = newText ? newText.split("\n") : [];
+  // A file ending in a newline would otherwise end in a phantom empty line.
+  const lines = (t) => {
+    const l = t ? t.split("\n") : [];
+    if (l.at(-1) === "") l.pop();
+    return l;
+  };
+  const a = lines(oldText);
+  const b = lines(newText);
   let s = 0;
   while (s < a.length && s < b.length && a[s] === b[s]) s++;
   let e = 0;
