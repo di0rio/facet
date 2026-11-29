@@ -4,7 +4,7 @@ Contexto para continuar o projeto em qualquer máquina sem precisar explicar tud
 
 ## O que é e o que o usuário quer
 
-Projeto pessoal e privado. Um **cliente desktop em Rust (Tauri) que substitui o Claude desktop** no uso do dia a dia. Na mesma interface, o usuário conversa com Claude, Codex, Gemini e Grok, e cada agente usa o plano pago dele.
+Projeto pessoal, público no GitHub sob licença MIT. Um **cliente desktop em Rust (Tauri) que substitui o Claude desktop** no uso do dia a dia. Na mesma interface, o usuário conversa com Claude, Codex, Gemini e Grok, e cada agente usa o plano pago dele.
 
 A ideia principal é o **chat**, não métricas. O uso e o limite de cada plano são um painel secundário (fase 6).
 
