@@ -101,6 +101,13 @@ fn chat_args() -> [&'static str; 8] {
     ]
 }
 
+/// The levels `claude --effort` accepts; anything else is dropped instead of failing the start.
+fn effort_level(wanted: &str) -> Option<&'static str> {
+    ["low", "medium", "high", "xhigh", "max"]
+        .into_iter()
+        .find(|l| *l == wanted)
+}
+
 /// Every start goes through here (first prompt, new model, restart after a crash, a conversation
 /// reopened from the history), so each one gets the same arguments for the mode.
 fn spawn(
@@ -108,6 +115,7 @@ fn spawn(
     resume: Option<&str>,
     model: Option<&str>,
     autocompact: Option<&str>,
+    effort: Option<&str>,
     code: bool,
 ) -> Result<Proc, String> {
     // Resolved like the ACP agents: a `claude` outside this process's PATH still starts.
@@ -138,6 +146,9 @@ fn spawn(
     }
     if let Some(a) = autocompact {
         cmd.args(["--autocompact", a]);
+    }
+    if let Some(e) = effort.and_then(effort_level) {
+        cmd.args(["--effort", e]);
     }
     // Own group: terminal and job-control signals aimed at Facet's group don't reach the
     // agent, and the agent's don't reach Facet.
@@ -570,6 +581,7 @@ pub async fn run(
     let mut session_id = resume;
     let mut model: Option<String> = None;
     let mut autocompact: Option<String> = None;
+    let mut effort: Option<String> = None;
     let mut proc: Option<Proc> = None;
 
     while let Some(cmd) = rx.recv().await {
@@ -577,16 +589,18 @@ pub async fn run(
             text,
             model: wanted,
             autocompact: wanted_compact,
+            effort: wanted_effort,
             attachments,
         } = cmd
         else {
             continue; // nothing running to cancel
         };
-        // `--model` and `--autocompact` are fixed per process: restart it, and `--resume`
-        // keeps the conversation.
-        if wanted != model || wanted_compact != autocompact {
+        // `--model`, `--effort` and `--autocompact` are fixed per process: restart it, and
+        // `--resume` keeps the conversation.
+        if wanted != model || wanted_compact != autocompact || wanted_effort != effort {
             model = wanted;
             autocompact = wanted_compact;
+            effort = wanted_effort;
             proc = None;
         }
 
@@ -611,6 +625,7 @@ pub async fn run(
                     session_id.as_deref(),
                     model.as_deref(),
                     autocompact.as_deref(),
+                    effort.as_deref(),
                     code,
                 ) {
                     Ok(p) => proc = Some(p),
@@ -690,6 +705,15 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn effort_only_passes_levels_the_cli_knows() {
+        for l in ["low", "medium", "high", "xhigh", "max"] {
+            assert_eq!(effort_level(l), Some(l));
+        }
+        assert_eq!(effort_level(""), None);
+        assert_eq!(effort_level("ultra"), None);
+    }
 
     fn input() -> Value {
         json!({ "file_path": "/p/src/a.rs", "old_string": "x", "new_string": "y" })
