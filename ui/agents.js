@@ -42,11 +42,12 @@ async function copyText(text, btn) {
 }
 
 // ---------- Status
-async function refreshStatus() {
+// `force` skips the 10-minute cache of the Antigravity login probe.
+async function refreshStatus(force) {
   const before = JSON.stringify(agentStatus);
   await Promise.all(AGENT_IDS.map(async (a) => {
     try {
-      agentStatus[a] = await invoke("agent_status", { agent: a });
+      agentStatus[a] = await invoke("agent_status", { agent: a, force: force === true });
     } catch { /* keep the last known status */ }
   }));
   // Rebuilding the controls would drop keyboard focus; only do it when something changed.
@@ -139,6 +140,7 @@ for (const a of AGENT_IDS) {
   const pill = el("span", "pill");
   const actions = el("div", "agent-actions");
   head.append(logo, el("span", "agent-name", AGENT_NAMES[a]), pill, el("span", "grow"), actions);
+  if (a === "gemini") head.querySelector(".agent-name").dataset.tip = "via Antigravity";
   const hint = el("p", "agent-hint");
   const box = makeLoginBox();
   const pref = el("label", "agent-model");
@@ -182,7 +184,7 @@ function actionsFor(agent) {
       }
     }
   }
-  out.push(button("Verificar de novo", refreshStatus, { cls: "link" }));
+  out.push(button("Verificar de novo", () => refreshStatus(true), { cls: "link" }));
   return out;
 }
 

@@ -11,8 +11,9 @@
 //!   the lines "Current session: N% used · resets ..." are parsed.
 //! - Codex: `/status` sent through codex-acp is a local command; its reply has
 //!   "<name> limit:** N% left (resets ...)".
-//! - Grok (`/usage`) and Gemini (`/stats`) over ACP are UNVERIFIED (not logged in on the dev
-//!   machine): they only count when the reply parses into percentages, otherwise "—".
+//! - Grok (`/usage`) over ACP is UNVERIFIED (not logged in on the dev machine): it only
+//!   counts when the reply parses into percentages, otherwise "—".
+//! - Gemini (Antigravity): no command exists, so it stays "—".
 
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -314,9 +315,10 @@ pub async fn plan_usage(agent: String) -> Option<PlanUsage> {
             let file = || codex(&codex_home()?.join("sessions"), now).map(|u| u.windows);
             (live.or_else(file), "Codex")
         }
-        // Unverified guesses: they only show if the reply parses.
+        // Unverified guess: it only shows if the reply parses.
         "grok" => (acp_usage(&crate::acp::GROK, "/usage").await, "Grok"),
-        "gemini" => (acp_usage(&crate::acp::GEMINI, "/stats").await, "Gemini"),
+        // agy advertises no usage/stats command (checked live), so there is nothing to ask.
+        // TODO: revisit if Antigravity adds one.
         _ => (None, ""),
     };
     windows.map(|windows| PlanUsage { windows, source })

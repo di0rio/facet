@@ -26,6 +26,7 @@ use tokio_util::compat::{Compat, TokioAsyncReadCompatExt, TokioAsyncWriteCompatE
 use crate::attach::{Attachment, Part, parts};
 use crate::chat::{ChatEvent, Command, ModelOption, Out};
 use crate::code::{DiffView, PermOption, Prompt};
+use crate::store::TurnUsage;
 use crate::tree::Tree;
 
 pub struct Spec {
@@ -44,19 +45,15 @@ fn no_env() -> Vec<(&'static str, String)> {
     Vec::new()
 }
 
-// `--extensions none` loads no extensions. `--allowed-mcp-server-names` must be non-empty
-// (an empty name makes the CLI refuse to start), so it gets a name no server has: only servers
-// on that list are used, which leaves the user's MCP servers out.
+/// Gemini runs through Google's Antigravity CLI (agy), which replaced the Gemini CLI's
+/// personal login. Its lean flag (--gemini-dir <empty dir>, which leaves out the user's
+/// ~/.agents skills) needs a path, so `run` appends it; --app-data-dir must stay untouched
+/// or the login is lost.
 pub const GEMINI: Spec = Spec {
-    args: &["gemini", "--acp"],
-    lean: &[
-        "--extensions",
-        "none",
-        "--allowed-mcp-server-names",
-        "facet-none",
-    ],
+    args: &["agy", "acp"],
+    lean: &[],
     env: no_env,
-    login: "gemini",
+    login: "agy acp --login",
 };
 pub const CODEX: Spec = Spec {
     args: &["codex-acp"],
@@ -174,6 +171,13 @@ pub fn argv(args: &[&str]) -> Vec<String> {
     v.push(program);
     v.extend(args[1..].iter().map(|a| (*a).to_owned()));
     v
+}
+
+/// An empty folder owned by Facet, next to the chat folder, for `agy --gemini-dir`.
+fn agy_empty_dir(chat_cwd: &std::path::Path) -> Option<String> {
+    let dir = chat_cwd.parent()?.join("agy-gemini");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.to_string_lossy().into_owned())
 }
 
 pub type Streams = ByteStreams<Compat<ChildStdin>, Compat<ChildStdout>>;
@@ -379,8 +383,14 @@ pub async fn run(
             .unwrap_or_default()
     };
     let mut args = spec.args.to_vec();
+    let gemini_dir = agy_empty_dir(&cwd);
     if !code {
         args.extend(spec.lean);
+        if spec.args[0] == "agy"
+            && let Some(dir) = gemini_dir.as_deref()
+        {
+            args.extend(["--gemini-dir", dir]);
+        }
     }
     let (agent, _tree) = match launch(&args, &env) {
         Ok(a) => a,
@@ -556,7 +566,14 @@ pub async fn run(
                     }
                 };
                 match done {
-                    Ok(_) => out.emit(ChatEvent::Done { usage: None }),
+                    Ok(r) => out.emit(ChatEvent::Done {
+                        usage: r.usage.map(|u| TurnUsage {
+                            tokens_in: u.input_tokens,
+                            cache_write: u.cached_write_tokens.unwrap_or(0),
+                            cache_read: u.cached_read_tokens.unwrap_or(0),
+                            tokens_out: u.output_tokens + u.thought_tokens.unwrap_or(0),
+                        }),
+                    }),
                     Err(e) if e.code == ErrorCode::AuthRequired => {
                         out.emit(ChatEvent::auth_error(e.to_string()));
                     }
