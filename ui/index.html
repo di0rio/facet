@@ -26,6 +26,8 @@
       <symbol id="w-restore" viewBox="0 0 10 10"><rect x=".5" y="2.5" width="7" height="7"/><path d="M2.5 2.5v-2h7v7h-2"/></symbol>
       <symbol id="w-close" viewBox="0 0 10 10"><path d="m0 0 10 10M10 0 0 10"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4.5 19.5.8-4L16.6 4.2a2 2 0 0 1 2.8 2.8L8.1 18.3z"/><path d="m14.5 6.3 3.2 3.2"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M10 7V4.5h4V7M6.5 7l.8 12.5h9.4L17.5 7M10.5 11v5.5M13.5 11v5.5"/></symbol>
       <!-- Agent logos: the vendors' official marks, from LobeHub Icons (MIT), used only to
            identify each service in this private app. Inline SVG: ~1-2 KB, crisp at any DPI. -->
       <linearGradient id="lg-gem-0" gradientUnits="userSpaceOnUse" x1="7" x2="11" y1="15.5" y2="12"><stop stop-color="#08B962"/><stop offset="1" stop-color="#08B962" stop-opacity="0"/></linearGradient>
@@ -42,7 +44,7 @@
   <header class="titlebar" data-tauri-drag-region>
     <div class="tb-tools">
       <button class="icon-btn" type="button" id="sidebar-toggle" aria-label="Recolher barra lateral" data-tip="Recolher barra lateral"><svg><use href="#i-sidebar"/></svg></button>
-      <button class="icon-btn" type="button" aria-disabled="true" aria-label="Buscar" data-tip="A busca chega com a lista de conversas (fase 5)."><svg><use href="#i-search"/></svg></button>
+      <button class="icon-btn" type="button" id="search-btn" aria-label="Buscar conversas" aria-expanded="false" aria-controls="sb-search" data-tip="Buscar conversas (Ctrl+K)"><svg><use href="#i-search"/></svg></button>
     </div>
     <span class="tb-title" data-tauri-drag-region>Nova conversa</span>
     <div class="win-ctl">
@@ -59,18 +61,51 @@
         <svg><use href="#i-compose"/></svg><span>Nova conversa</span>
       </button>
 
-      <div class="sb-scroll">
-        <div class="section-label">Conversas</div>
-        <div class="empty-row">
-          <svg><use href="#i-chat"/></svg>
-          <span>Nenhuma conversa ainda</span>
-        </div>
+      <div class="sb-search" id="sb-search" hidden>
+        <input id="sb-q" type="text" placeholder="Buscar conversas…" aria-label="Buscar conversas" autocomplete="off" spellcheck="false">
       </div>
 
+      <div class="sb-scroll">
+        <div id="conv-list" aria-label="Conversas"></div>
+      </div>
+
+      <button class="nav-row" type="button" id="open-settings" aria-expanded="false">
+        <svg><use href="#i-settings"/></svg><span>Configurações</span>
+      </button>
     </aside>
 
     <main class="main">
       <canvas id="glyphs" class="aura" aria-hidden="true"></canvas>
+      <section class="settings" id="settings" hidden aria-labelledby="settings-title">
+        <div class="settings-inner">
+          <div class="settings-head">
+            <h2 id="settings-title">Configurações</h2>
+            <button class="icon-btn" type="button" id="settings-close" aria-label="Fechar configurações" data-tip="Fechar (Esc)"><svg><use href="#w-close"/></svg></button>
+          </div>
+
+          <h3 class="s-label">Agentes</h3>
+          <div class="s-card glass" id="agent-rows"></div>
+
+          <h3 class="s-label">Interface</h3>
+          <div class="s-card glass">
+            <div class="s-row">
+              <div><div class="s-name">Fundo animado</div><div class="s-sub">Campo de caracteres atrás da tela inicial.</div></div>
+              <button class="switch" type="button" role="switch" id="sw-glyphs" aria-checked="true" aria-label="Fundo animado"></button>
+            </div>
+            <div class="s-row">
+              <div><div class="s-name">Mascote</div><div class="s-sub">O bichinho em cima do campo de mensagem.</div></div>
+              <button class="switch" type="button" role="switch" id="sw-mascot" aria-checked="true" aria-label="Mascote"></button>
+            </div>
+          </div>
+
+          <h3 class="s-label">Sobre</h3>
+          <div class="s-card glass">
+            <div class="s-row">
+              <div><div class="s-name">Facet <span id="app-version"></span></div><div class="s-sub">Credenciais ficam nos arquivos de cada CLI; o Facet não lê nem guarda tokens.</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
       <section class="thread" id="thread" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversa"></section>
 
       <section class="home">
@@ -79,6 +114,14 @@
         </div>
         <h1 class="hero">Como posso ajudar?</h1>
 
+        <div class="setup glass" id="setup" hidden role="status">
+          <div class="setup-row">
+            <span class="setup-text" id="setup-text"></span>
+            <span class="grow"></span>
+            <button class="btn primary" type="button" id="setup-main"></button>
+            <button class="btn" type="button" id="setup-open">Abrir configurações</button>
+          </div>
+        </div>
         <div class="queue" id="queue" hidden aria-label="Mensagens na fila"></div>
         <div class="composer" id="composer">
           <textarea id="draft" rows="1" placeholder="Pergunte qualquer coisa…" aria-label="Mensagem"></textarea>
@@ -86,10 +129,10 @@
             <button class="icon-btn round" type="button" aria-disabled="true" aria-label="Anexar" data-tip="Anexos chegam na fase 4."><svg><use href="#i-plus"/></svg></button>
             <div class="seg" role="radiogroup" aria-label="Agente" id="agents">
               <span class="seg-thumb" aria-hidden="true"></span>
-              <button role="radio" type="button" aria-checked="true" data-agent="claude"><svg class="glyph"><use href="#g-claude"/></svg>Claude</button>
-              <button role="radio" type="button" aria-checked="false" data-agent="codex"><svg class="glyph"><use href="#g-codex"/></svg>Codex</button>
-              <button role="radio" type="button" aria-checked="false" data-agent="gemini"><svg class="glyph"><use href="#g-gemini"/></svg>Gemini</button>
-              <button role="radio" type="button" aria-checked="false" data-agent="grok"><svg class="glyph"><use href="#g-grok"/></svg>Grok</button>
+              <button role="radio" type="button" aria-checked="true" data-agent="claude"><svg class="glyph"><use href="#g-claude"/></svg>Claude<i class="dot" aria-hidden="true"></i></button>
+              <button role="radio" type="button" aria-checked="false" data-agent="codex"><svg class="glyph"><use href="#g-codex"/></svg>Codex<i class="dot" aria-hidden="true"></i></button>
+              <button role="radio" type="button" aria-checked="false" data-agent="gemini"><svg class="glyph"><use href="#g-gemini"/></svg>Gemini<i class="dot" aria-hidden="true"></i></button>
+              <button role="radio" type="button" aria-checked="false" data-agent="grok"><svg class="glyph"><use href="#g-grok"/></svg>Grok<i class="dot" aria-hidden="true"></i></button>
             </div>
             <span class="grow"></span>
             <div class="usage" id="usage" tabindex="0" role="img" aria-label="Uso do plano: sem dados"><svg class="ring" viewBox="0 0 20 20"><circle class="ring-track" cx="10" cy="10" r="7"/><circle class="ring-fill" cx="10" cy="10" r="7" pathLength="100"/></svg><span class="usage-text">—</span></div>
@@ -104,11 +147,16 @@
     </main>
   </div>
 
+  <div class="menu glass conv-menu" id="conv-menu" role="menu" aria-label="Conversa">
+    <button class="menu-item" type="button" role="menuitem" data-act="rename"><svg><use href="#i-edit"/></svg>Renomear</button>
+    <button class="menu-item" type="button" role="menuitem" data-act="delete"><svg><use href="#i-trash"/></svg>Apagar</button>
+  </div>
   <div class="tip" id="tip" role="tooltip" hidden></div>
   <script src="vendor/marked.js"></script>
   <script src="vendor/purify.js"></script>
   <script src="glyphs.js"></script>
   <script src="mascot.js"></script>
   <script src="app.js"></script>
+  <script src="agents.js"></script>
 </body>
 </html>

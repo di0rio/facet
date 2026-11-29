@@ -262,7 +262,8 @@
 
   // The field only lives on the home screen; once a conversation starts it fades out.
   const host = canvas.parentElement;
-  const off = () => host.classList.contains("chatting");
+  // Also off in settings, and when the user switched the field off there (data-glyphs).
+  const off = () => host.classList.contains("chatting") || host.classList.contains("settings") || root.dataset.glyphs === "off";
 
   function addRipple(x, y, amp) {
     if (reduced.matches || off()) return;
@@ -288,6 +289,21 @@
     start();
   }).observe(host, { attributes: true, attributeFilter: ["class"] });
   new MutationObserver(changeAgent).observe(root, { attributes: true, attributeFilter: ["data-agent"] });
+  // The settings switch: off stops and wipes the canvas at once (no fade, the switch is the feedback).
+  new MutationObserver(() => {
+    if (off()) {
+      stop();
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
+      return;
+    }
+    if (stale) resize();
+    clock = 0;
+    frame(0, true);
+    start();
+  }).observe(root, { attributes: true, attributeFilter: ["data-glyphs"] });
   document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
   addEventListener("blur", stop);
   addEventListener("focus", start);

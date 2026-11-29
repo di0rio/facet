@@ -19,7 +19,7 @@ use crate::chat::{ChatEvent, Command, Out, UsageWindow};
 
 /// Keeps a console window from flashing up when a GUI app starts a console program.
 #[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const STDERR_LINES: usize = 5;
 
@@ -150,8 +150,11 @@ fn handle(out: &Out, line: &str, turn: &mut Turn, session_id: &mut Option<String
     let Ok(v) = serde_json::from_str::<Value>(line) else {
         return Line::Continue;
     };
-    if let Some(id) = v["session_id"].as_str() {
+    if let Some(id) = v["session_id"].as_str()
+        && session_id.as_deref() != Some(id)
+    {
         *session_id = Some(id.to_owned());
+        out.session(id);
     }
     // Subagents stream their own messages; only the main conversation goes to the chat.
     if !v["parent_tool_use_id"].is_null() {
@@ -207,12 +210,9 @@ fn handle(out: &Out, line: &str, turn: &mut Turn, session_id: &mut Option<String
         }
         // An interrupted turn ends as an error result; for the user it's just stopped.
         Some("result") if turn.interrupted => Line::End(ChatEvent::Done),
-        Some("result") if v["is_error"] == true => Line::End(ChatEvent::Error {
-            message: v["result"]
-                .as_str()
-                .unwrap_or("o Claude terminou com erro")
-                .to_owned(),
-        }),
+        Some("result") if v["is_error"] == true => Line::End(ChatEvent::error(
+            v["result"].as_str().unwrap_or("o Claude terminou com erro"),
+        )),
         Some("result") => Line::End(ChatEvent::Done),
         _ => Line::Continue,
     }
@@ -245,8 +245,15 @@ fn model_event(id: &str) -> ChatEvent {
     }
 }
 
-pub async fn run(out: Out, cwd: PathBuf, mut rx: mpsc::UnboundedReceiver<Command>) {
-    let mut session_id: Option<String> = None;
+/// `resume` is the session of a conversation opened from the history: the first process
+/// continues it exactly as one restarted after a crash would.
+pub async fn run(
+    out: Out,
+    cwd: PathBuf,
+    resume: Option<String>,
+    mut rx: mpsc::UnboundedReceiver<Command>,
+) {
+    let mut session_id = resume;
     let mut model: Option<String> = None;
     let mut proc: Option<Proc> = None;
 
@@ -273,7 +280,7 @@ pub async fn run(out: Out, cwd: PathBuf, mut rx: mpsc::UnboundedReceiver<Command
                 match spawn(&cwd, session_id.as_deref(), model.as_deref()) {
                     Ok(p) => proc = Some(p),
                     Err(message) => {
-                        out.emit(ChatEvent::Error { message });
+                        out.emit(ChatEvent::error(message));
                         break;
                     }
                 }
@@ -289,9 +296,9 @@ pub async fn run(out: Out, cwd: PathBuf, mut rx: mpsc::UnboundedReceiver<Command
             if proc.is_none() {
                 continue; // spawn failed and already said why
             }
-            out.emit(ChatEvent::Error {
-                message: "não consegui enviar a mensagem ao `claude`".into(),
-            });
+            out.emit(ChatEvent::error(
+                "não consegui enviar a mensagem ao `claude`",
+            ));
             proc = None;
             continue;
         }
@@ -310,7 +317,7 @@ pub async fn run(out: Out, cwd: PathBuf, mut rx: mpsc::UnboundedReceiver<Command
                     // stdout closed mid-turn: the process died, and stderr says why.
                     _ => {
                         dead = true;
-                        break ChatEvent::Error { message: p.death_note().await };
+                        break ChatEvent::error(p.death_note().await);
                     }
                 },
                 cmd = rx.recv() => match cmd {

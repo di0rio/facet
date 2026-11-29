@@ -1,0 +1,416 @@
+//! Conversation history in one local SQLite file. The chat layer writes here as events happen
+//! (see `chat.rs`), so history never depends on what the UI managed to send before closing.
+
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, State};
+
+/// One entry per schema version; `PRAGMA user_version` says how many already ran. Add a new
+/// string at the end to evolve the schema, and never edit an old one.
+const MIGRATIONS: &[&str] = &["
+    CREATE TABLE conversations (
+        id            TEXT PRIMARY KEY,
+        agent         TEXT NOT NULL,
+        model         TEXT,
+        title         TEXT NOT NULL,
+        agent_session TEXT,
+        created_at    INTEGER NOT NULL,
+        updated_at    INTEGER NOT NULL
+    );
+    CREATE TABLE messages (
+        id         INTEGER PRIMARY KEY,
+        conv_id    TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        role       TEXT NOT NULL CHECK (role IN ('user', 'agent', 'error')),
+        content    TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+    );
+    CREATE INDEX messages_conv ON messages(conv_id, id);
+    CREATE INDEX conversations_updated ON conversations(updated_at DESC);
+"];
+
+const TITLE_MAX: usize = 60;
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConvSummary {
+    pub id: String,
+    pub agent: String,
+    pub title: String,
+    pub updated_at: i64,
+}
+
+#[derive(Serialize, Debug)]
+pub struct Message {
+    pub role: String,
+    pub content: String,
+    pub created_at: i64,
+}
+
+#[derive(Serialize, Debug)]
+pub struct ConvDetail {
+    pub conv: Conv,
+    pub messages: Vec<Message>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Conv {
+    pub id: String,
+    pub agent: String,
+    pub model: Option<String>,
+    pub title: String,
+    pub updated_at: i64,
+}
+
+/// The volume is tiny (a person typing), so one connection behind a plain mutex is enough.
+/// Calls are short and never held across an `await`.
+pub struct Store(Mutex<Connection>);
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// Sortable by creation time, unique without pulling in a uuid crate: milliseconds plus 64
+/// random bits (`RandomState` is seeded randomly per instance).
+fn new_id() -> String {
+    let random = RandomState::new().build_hasher().finish();
+    format!("{:011x}{random:016x}", now_ms())
+}
+
+/// First user message as a title: whitespace collapsed, cut on a word boundary.
+pub fn make_title(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= TITLE_MAX {
+        return flat;
+    }
+    // Leave room for the ellipsis so the whole title stays within the limit.
+    let head: String = flat.chars().take(TITLE_MAX - 1).collect();
+    // Only back up to a space if the cut landed mid-word.
+    let cut = if flat.chars().nth(TITLE_MAX - 1) == Some(' ') {
+        head.as_str()
+    } else {
+        head.rsplit_once(' ')
+            .map_or(head.as_str(), |(words, _)| words)
+    };
+    format!("{}…", cut.trim_end())
+}
+
+/// Turns user text into a LIKE pattern that matches it literally.
+fn like_pattern(query: &str) -> String {
+    let mut p = String::from("%");
+    for c in query.chars() {
+        if matches!(c, '\\' | '%' | '_') {
+            p.push('\\');
+        }
+        p.push(c);
+    }
+    p.push('%');
+    p
+}
+
+impl Store {
+    pub fn open(path: &Path) -> rusqlite::Result<Self> {
+        Self::init(Connection::open(path)?)
+    }
+
+    fn init(mut conn: Connection) -> rusqlite::Result<Self> {
+        // WAL: a crash or a kill mid-write never corrupts the history. Cascades need
+        // foreign keys on, which SQLite leaves off by default.
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        let done: usize = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        for (i, sql) in MIGRATIONS.iter().enumerate().skip(done) {
+            let tx = conn.transaction()?;
+            tx.execute_batch(sql)?;
+            tx.pragma_update(None, "user_version", i + 1)?;
+            tx.commit()?;
+        }
+        Ok(Self(Mutex::new(conn)))
+    }
+
+    fn db(&self) -> MutexGuard<'_, Connection> {
+        // A panic while holding the lock can't leave the file half-written (SQLite is
+        // transactional), so the connection is still good.
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn create_conv(
+        &self,
+        agent: &str,
+        model: Option<&str>,
+        title: &str,
+    ) -> rusqlite::Result<String> {
+        let id = new_id();
+        let now = now_ms();
+        self.db().execute(
+            "INSERT INTO conversations (id, agent, model, title, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+            params![id, agent, model, title, now],
+        )?;
+        Ok(id)
+    }
+
+    /// Also moves the conversation to the top of the list.
+    pub fn add_message(&self, conv_id: &str, role: &str, content: &str) -> rusqlite::Result<()> {
+        let now = now_ms();
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        tx.execute(
+            "INSERT INTO messages (conv_id, role, content, created_at) VALUES (?1, ?2, ?3, ?4)",
+            params![conv_id, role, content, now],
+        )?;
+        tx.execute(
+            "UPDATE conversations SET updated_at = ?2 WHERE id = ?1",
+            params![conv_id, now],
+        )?;
+        tx.commit()
+    }
+
+    pub fn set_model(&self, conv_id: &str, model: Option<&str>) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations SET model = ?2 WHERE id = ?1",
+            params![conv_id, model],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_agent_session(&self, conv_id: &str, session: &str) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations SET agent_session = ?2 WHERE id = ?1",
+            params![conv_id, session],
+        )?;
+        Ok(())
+    }
+
+    pub fn agent_session(&self, conv_id: &str) -> Option<String> {
+        self.db()
+            .query_row(
+                "SELECT agent_session FROM conversations WHERE id = ?1",
+                [conv_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
+    pub fn agent_of(&self, conv_id: &str) -> Option<String> {
+        self.db()
+            .query_row(
+                "SELECT agent FROM conversations WHERE id = ?1",
+                [conv_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    pub fn list(&self, query: Option<&str>) -> rusqlite::Result<Vec<ConvSummary>> {
+        let pattern = query
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+            .map(like_pattern);
+        let db = self.db();
+        let mut stmt = db.prepare(
+            "SELECT c.id, c.agent, c.title, c.updated_at FROM conversations c
+             WHERE ?1 IS NULL
+                OR c.title LIKE ?1 ESCAPE '\\'
+                OR EXISTS (SELECT 1 FROM messages m
+                           WHERE m.conv_id = c.id AND m.content LIKE ?1 ESCAPE '\\')
+             ORDER BY c.updated_at DESC, c.rowid DESC",
+        )?;
+        stmt.query_map([pattern], |r| {
+            Ok(ConvSummary {
+                id: r.get(0)?,
+                agent: r.get(1)?,
+                title: r.get(2)?,
+                updated_at: r.get(3)?,
+            })
+        })?
+        .collect()
+    }
+
+    pub fn get(&self, id: &str) -> rusqlite::Result<Option<ConvDetail>> {
+        let db = self.db();
+        let conv = db
+            .query_row(
+                "SELECT id, agent, model, title, updated_at FROM conversations WHERE id = ?1",
+                [id],
+                |r| {
+                    Ok(Conv {
+                        id: r.get(0)?,
+                        agent: r.get(1)?,
+                        model: r.get(2)?,
+                        title: r.get(3)?,
+                        updated_at: r.get(4)?,
+                    })
+                },
+            )
+            .optional()?;
+        let Some(conv) = conv else {
+            return Ok(None);
+        };
+        let messages = db
+            .prepare(
+                "SELECT role, content, created_at FROM messages WHERE conv_id = ?1 ORDER BY id",
+            )?
+            .query_map([id], |r| {
+                Ok(Message {
+                    role: r.get(0)?,
+                    content: r.get(1)?,
+                    created_at: r.get(2)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(Some(ConvDetail { conv, messages }))
+    }
+
+    pub fn rename(&self, id: &str, title: &str) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations SET title = ?2 WHERE id = ?1",
+            params![id, title],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete(&self, id: &str) -> rusqlite::Result<()> {
+        self.db()
+            .execute("DELETE FROM conversations WHERE id = ?1", [id])?;
+        Ok(())
+    }
+}
+
+/// Tells the sidebar to reload its list.
+pub fn changed(app: &AppHandle) {
+    // Only fails if the window is gone, and then there is no sidebar to refresh.
+    let _ = app.emit("conversations", ());
+}
+
+#[tauri::command]
+pub fn conv_list(
+    store: State<'_, Store>,
+    query: Option<String>,
+) -> Result<Vec<ConvSummary>, String> {
+    store.list(query.as_deref()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn conv_get(store: State<'_, Store>, id: String) -> Result<ConvDetail, String> {
+    store
+        .get(&id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "conversa não encontrada".to_owned())
+}
+
+#[tauri::command]
+pub fn conv_rename(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: String,
+    title: String,
+) -> Result<(), String> {
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    // An empty title would make the row unclickable in the list; keep the old one.
+    if title.is_empty() {
+        return Ok(());
+    }
+    store.rename(&id, &title).map_err(|e| e.to_string())?;
+    changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn conv_delete(app: AppHandle, store: State<'_, Store>, id: String) -> Result<(), String> {
+    store.delete(&id).map_err(|e| e.to_string())?;
+    changed(&app);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mem() -> Store {
+        Store::init(Connection::open_in_memory().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn create_list_search_rename_delete() {
+        let s = mem();
+        let a = s
+            .create_conv("claude", Some("opus"), "Receita de bolo")
+            .unwrap();
+        s.add_message(&a, "user", "como faço 100% de cacau?")
+            .unwrap();
+        s.add_message(&a, "agent", "Use cacau em pó.").unwrap();
+        let b = s.create_conv("gemini", None, "Rust lifetimes").unwrap();
+        s.add_message(&b, "user", "explique").unwrap();
+
+        // Newest activity first.
+        let all = s.list(None).unwrap();
+        assert_eq!(all.iter().map(|c| &c.id).collect::<Vec<_>>(), [&b, &a]);
+
+        // Title match, message match, and LIKE wildcards taken literally.
+        assert_eq!(s.list(Some("lifetimes")).unwrap().len(), 1);
+        assert_eq!(s.list(Some("CACAU em pó")).unwrap()[0].id, a);
+        assert_eq!(s.list(Some("100%")).unwrap().len(), 1);
+        assert_eq!(s.list(Some("%")).unwrap().len(), 1);
+        assert_eq!(s.list(Some("_")).unwrap().len(), 0);
+        assert_eq!(s.list(Some("   ")).unwrap().len(), 2);
+
+        s.set_agent_session(&a, "sess-1").unwrap();
+        assert_eq!(s.agent_session(&a).as_deref(), Some("sess-1"));
+        assert_eq!(s.agent_session(&b), None);
+
+        let got = s.get(&a).unwrap().unwrap();
+        assert_eq!(got.conv.model.as_deref(), Some("opus"));
+        let roles: Vec<_> = got.messages.iter().map(|m| m.role.as_str()).collect();
+        assert_eq!(roles, ["user", "agent"]);
+
+        // Renaming keeps the order: it is not activity.
+        s.rename(&a, "Bolo").unwrap();
+        assert_eq!(s.get(&a).unwrap().unwrap().conv.title, "Bolo");
+        assert_eq!(s.list(None).unwrap()[0].id, b);
+
+        s.delete(&a).unwrap();
+        assert!(s.get(&a).unwrap().is_none());
+        assert_eq!(s.list(None).unwrap().len(), 1);
+        // The cascade took the messages with it.
+        let left: i64 = s
+            .db()
+            .query_row(
+                "SELECT COUNT(*) FROM messages WHERE conv_id = ?1",
+                [&a],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn titles_cut_on_word_boundary() {
+        assert_eq!(make_title("  oi \n  mundo "), "oi mundo");
+        let long = "palavra ".repeat(20);
+        let t = make_title(&long);
+        assert!(t.chars().count() <= TITLE_MAX);
+        assert!(t.ends_with("palavra…"));
+        // One huge word has no boundary to use.
+        let t = make_title(&"x".repeat(100));
+        assert_eq!(t.chars().count(), TITLE_MAX);
+    }
+
+    #[test]
+    fn ids_are_unique() {
+        assert_ne!(new_id(), new_id());
+    }
+}
