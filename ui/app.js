@@ -194,14 +194,17 @@ seg.addEventListener("keydown", (e) => {
 
 const currentAgent = () => seg.querySelector('[aria-checked="true"]').dataset.agent;
 
-// ---------- Model picker
-// Claude's choices are the `--model` aliases of Claude Code. Gemini and Codex list their own
-// models over ACP once a session exists. `name` is what the agent says it is really running.
+// ---------- Model and effort picker
+// Claude's choices are the `--model` aliases and `--effort` levels of Claude Code. The other
+// agents list their own over ACP once a session exists; the last list is cached so the chip
+// works before the first message of a later run. `name` is what the agent says it is really
+// running; `real` is its current effort.
 const models = {
   claude: {
     name: null,
     options: [
       { value: "", name: "Padrão" },
+      { value: "fable", name: "Fable" },
       { value: "opus", name: "Opus" },
       { value: "sonnet", name: "Sonnet" },
       { value: "haiku", name: "Haiku" },
@@ -211,31 +214,62 @@ const models = {
   gemini: { name: null, options: [] },
   grok: { name: null, options: [] },
 };
+const EFFORT_NAMES = { low: "Baixo", medium: "Médio", high: "Alto", xhigh: "Muito alto", max: "Máximo" };
+const EFFORT_SHORT = { ...EFFORT_NAMES, max: "Máx" };
+const efforts = {
+  claude: {
+    real: null,
+    options: [{ value: "", name: "Padrão" }, ...Object.entries(EFFORT_NAMES).map(([value, name]) => ({ value, name }))],
+  },
+  codex: { real: null, options: [] },
+  gemini: { real: null, options: [] },
+  grok: { real: null, options: [] },
+};
+const readCache = (key) => {
+  try { return JSON.parse(store.get(key) ?? "[]"); } catch { return []; }
+};
+for (const a of ["codex", "gemini", "grok"]) {
+  models[a].options = readCache(`facet.modelopts.${a}`);
+  efforts[a].options = readCache(`facet.effortopts.${a}`);
+}
 const modelChip = $("#model-chip");
 const modelMenu = $("#model-menu");
 
 const pickedModel = (agent) => store.get(`facet.model.${agent}`) ?? "";
+const pickedEffort = (agent) => store.get(`facet.effort.${agent}`) ?? "";
+const effortName = (o) => EFFORT_NAMES[o.value] ?? o.name;
 
 function renderModel() {
   const agent = currentAgent();
   const m = models[agent];
   const picked = pickedModel(agent);
   const option = m.options.find((o) => o.value === picked);
-  $("#model-name").textContent = m.name ?? option?.name ?? "Modelo padrão";
+  const effort = pickedEffort(agent) || efforts[agent].real;
+  const short = effort ? (EFFORT_SHORT[effort] ?? efforts[agent].options.find((o) => o.value === effort)?.name) : null;
+  const label = m.name ?? option?.name ?? "Modelo padrão";
+  $("#model-name").textContent = short ? `${label} · ${short}` : label;
   modelChip.querySelector("use").setAttribute("href", `#g-${agent}`);
-  const empty = m.options.length === 0;
+  const empty = m.options.length === 0 && efforts[agent].options.length === 0;
   modelChip.setAttribute("aria-disabled", String(empty));
   if (empty) modelChip.dataset.tip = `A lista de modelos do ${AGENT_NAMES[agent]} aparece depois da primeira mensagem.`;
   else delete modelChip.dataset.tip;
   // Rebuilding items while the menu fades out would visibly change them mid-exit: only the
   // pressed mark updates in place, and a new list waits for the close transition.
-  const sig = agent + JSON.stringify(m.options);
+  const sig = agent + JSON.stringify([m.options, efforts[agent].options]);
   if (sig !== menuSig) {
     menuSig = sig;
     if (getComputedStyle(modelMenu).visibility === "visible") menuStale = true;
     else buildMenuItems();
   }
-  for (const item of modelMenu.querySelectorAll(".menu-item")) item.setAttribute("aria-pressed", String(item.dataset.value === picked));
+  markPressed();
+}
+
+function markPressed() {
+  const agent = currentAgent();
+  const picked = { model: pickedModel(agent), effort: pickedEffort(agent) };
+  for (const item of modelMenu.querySelectorAll(".menu-item")) {
+    item.setAttribute("aria-pressed", String(item.dataset.value === picked[item.dataset.kind]));
+  }
 }
 
 let menuSig = "";
@@ -243,18 +277,27 @@ let menuStale = false;
 function buildMenuItems() {
   menuStale = false;
   const agent = currentAgent();
-  const picked = pickedModel(agent);
-  for (const old of modelMenu.querySelectorAll(".menu-item")) old.remove();
-  modelMenu.append(...models[agent].options.map((o) => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "menu-item";
-    item.dataset.value = o.value;
-    item.setAttribute("aria-pressed", String(o.value === picked));
-    item.innerHTML = '<span class="grow"></span><svg class="tick"><use href="#i-check"/></svg>';
-    item.prepend(o.name);
-    return item;
-  }));
+  const section = (kind, label, options) => {
+    if (!options.length) return [];
+    const head = document.createElement("div");
+    head.className = "menu-label";
+    head.textContent = label;
+    return [head, ...options.map((o) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "menu-item";
+      item.dataset.kind = kind;
+      item.dataset.value = o.value;
+      item.innerHTML = '<span class="grow"></span><svg class="tick"><use href="#i-check"/></svg>';
+      item.prepend(kind === "effort" ? effortName(o) : o.name);
+      return item;
+    })];
+  };
+  modelMenu.replaceChildren(
+    ...section("model", "Modelo", models[agent].options),
+    ...section("effort", "Esforço", efforts[agent].options),
+  );
+  markPressed();
 }
 modelMenu.addEventListener("transitionend", (e) => {
   if (e.target === modelMenu && e.propertyName === "visibility" && menuStale && !menuOpen()) buildMenuItems();
@@ -281,9 +324,10 @@ modelMenu.addEventListener("click", (e) => {
   const item = e.target.closest(".menu-item");
   if (!item) return;
   const agent = currentAgent();
-  store.set(`facet.model.${agent}`, item.dataset.value);
-  // Until the agent confirms on the next message, show the pick, not the old model.
-  models[agent].name = null;
+  store.set(`facet.${item.dataset.kind}.${agent}`, item.dataset.value);
+  // Until the agent confirms on the next message, show the pick, not the old one.
+  if (item.dataset.kind === "model") models[agent].name = null;
+  else efforts[agent].real = null;
   setModelMenu(false);
   renderModel();
 });
@@ -476,10 +520,127 @@ function chipList(files, removable) {
 }
 
 function renderChips() {
-  chipsEl.replaceChildren(...chipList(attached, true).children);
-  chipsEl.hidden = attached.length === 0;
+  const picked = pickedSkills.map((name, i) => {
+    const chip = skillChip(name);
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "chip-x";
+    x.textContent = "×";
+    x.setAttribute("aria-label", `Remover /${name}`);
+    x.addEventListener("click", () => {
+      pickedSkills.splice(i, 1);
+      renderChips();
+      draft.focus();
+    });
+    chip.append(x);
+    return chip;
+  });
+  chipsEl.replaceChildren(...picked, ...chipList(attached, true).children);
+  chipsEl.hidden = attached.length === 0 && picked.length === 0;
   updateSend();
 }
+
+// ---------- Skills on demand (src/skills.rs). Typing "/" at the start of the message lists the
+// installed ones; a pick becomes a chip, and only then does its text go to the agent, once per
+// conversation. Until used they cost no tokens.
+const pickedSkills = [];
+const skillMenu = $("#skill-menu");
+let skillList = [];
+let skillShown = [];
+let skillActive = 0;
+
+function skillChip(name) {
+  const chip = document.createElement("div");
+  chip.className = "chip file skill";
+  const label = document.createElement("span");
+  label.className = "chip-name";
+  label.textContent = `/${name}`;
+  chip.append(label);
+  return chip;
+}
+
+const skillOpen = () => skillMenu.hasAttribute("data-open");
+function setSkillMenu(open) {
+  skillMenu.toggleAttribute("data-open", open);
+  draft.setAttribute("aria-expanded", String(open));
+}
+
+function renderSkillMenu() {
+  skillMenu.replaceChildren(...skillShown.map((sk, i) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "menu-item skill-item";
+    item.setAttribute("role", "option");
+    item.setAttribute("aria-selected", String(i === skillActive));
+    item.dataset.name = sk.name;
+    const name = document.createElement("span");
+    name.className = "skill-name";
+    name.textContent = `/${sk.name}`;
+    const desc = document.createElement("span");
+    desc.className = "skill-desc";
+    desc.textContent = sk.description;
+    item.append(name, desc);
+    if (sk.usesFiles) {
+      const hint = document.createElement("span");
+      hint.className = "skill-hint";
+      hint.textContent = "usa arquivos — funciona melhor no modo Código";
+      item.append(hint);
+    }
+    return item;
+  }));
+  skillMenu.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+}
+
+let skillsLoaded = false;
+async function updateSkillMenu() {
+  const m = /^\/(\S*)$/.exec(draft.value);
+  if (!m) return setSkillMenu(false);
+  if (!skillsLoaded) {
+    skillsLoaded = true;
+    try { skillList = await invoke("skills_list"); } catch { skillList = []; }
+    setTimeout(() => (skillsLoaded = false), 5000); // new installs show up without a restart
+  }
+  const q = m[1].toLowerCase();
+  skillShown = skillList.filter((sk) => sk.name.toLowerCase().includes(q) || sk.description.toLowerCase().includes(q))
+    .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)));
+  skillActive = 0;
+  if (!/^\/(\S*)$/.test(draft.value) || !skillShown.length) return setSkillMenu(false);
+  renderSkillMenu();
+  setSkillMenu(true);
+}
+
+function pickSkill(name) {
+  if (!pickedSkills.includes(name)) pickedSkills.push(name);
+  draft.value = "";
+  autosize();
+  setSkillMenu(false);
+  renderChips();
+  draft.focus();
+}
+
+draft.addEventListener("input", updateSkillMenu);
+// Capture phase: runs before the Enter-sends handler below.
+draft.addEventListener("keydown", (e) => {
+  if (!skillOpen()) return;
+  const move = (d) => {
+    skillActive = (skillActive + d + skillShown.length) % skillShown.length;
+    renderSkillMenu();
+  };
+  if (e.key === "ArrowDown") move(1);
+  else if (e.key === "ArrowUp") move(-1);
+  else if ((e.key === "Enter" || e.key === "Tab") && !e.isComposing) pickSkill(skillShown[skillActive].name);
+  else if (e.key === "Escape") setSkillMenu(false);
+  else return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  e.stopPropagation();
+}, true);
+skillMenu.addEventListener("mousedown", (e) => e.preventDefault()); // the draft keeps focus
+skillMenu.addEventListener("click", (e) => {
+  const item = e.target.closest(".skill-item");
+  if (item) pickSkill(item.dataset.name);
+});
+draft.addEventListener("blur", () => setSkillMenu(false));
 
 const readBase64 = (file) =>
   new Promise((resolve, reject) => {
@@ -651,13 +812,17 @@ function setChatting(on, also, instant) {
 
 const nearBottom = () => thread.scrollHeight - thread.scrollTop - thread.clientHeight < 40;
 
-function addMessage(role, text, restored, files = []) {
+function addMessage(role, text, restored, files = [], skills = []) {
   const el = document.createElement("div");
   el.className = `msg ${role}${restored ? " restored" : ""}`;
   if (role === "user") {
     const bubble = document.createElement("div");
     bubble.className = "bubble";
-    if (files.length) bubble.append(chipList(files, false));
+    if (skills.length || files.length) {
+      const chips = chipList(files, false);
+      chips.prepend(...skills.map(skillChip));
+      bubble.append(chips);
+    }
     if (text) bubble.append(text);
     el.append(bubble);
     raw.set(el, text);
@@ -932,6 +1097,7 @@ function finish(error, usage) {
 async function send(queued) {
   const text = queued ?? draft.value.trim();
   if (!text && !(queued === undefined && attached.length)) return;
+  if (busy && queued === undefined && pickedSkills.length) return attachError("Espere a resposta terminar para usar skills.");
   if (busy) {
     // Only text waits in the queue; files stay in the tray until the reply ends.
     if (!text) return attachError("Espere a resposta terminar para enviar anexos.");
@@ -949,8 +1115,9 @@ async function send(queued) {
     autosize();
   } : undefined);
   const files = queued === undefined ? attached.splice(0) : [];
+  const skills = queued === undefined ? pickedSkills.splice(0) : [];
   renderChips();
-  addMessage("user", text, false, files);
+  addMessage("user", text, false, files, skills);
   reply = { el: addMessage("assistant", ""), text: "" };
   reply.el.classList.add("streaming");
   // The thread is a live region: while streaming, announce once when done, not every frame.
@@ -960,7 +1127,7 @@ async function send(queued) {
   const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const mine = conv;
-  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, attachments, code: codeArgs() } })
+  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, effort: pickedEffort(agent) || null, skills, attachments, code: codeArgs() } })
     .then((id) => {
       if (conv !== mine) return; // the user moved on to another conversation meanwhile
       openId = id;
@@ -985,6 +1152,14 @@ listen("chat", ({ payload }) => {
       if (payload.options.length) {
         models[agent].options = payload.options;
         store.set(`facet.modelopts.${agent}`, JSON.stringify(payload.options)); // for the Settings default
+      }
+      if (agent === currentAgent()) renderModel();
+      break;
+    case "effort":
+      efforts[agent].real = payload.value;
+      if (payload.options.length) {
+        efforts[agent].options = payload.options;
+        store.set(`facet.effortopts.${agent}`, JSON.stringify(payload.options));
       }
       if (agent === currentAgent()) renderModel();
       break;
@@ -1087,6 +1262,7 @@ function resetThread() {
   stopping = false;
   queue.length = 0;
   attached.length = 0;
+  pickedSkills.length = 0;
   renderChips();
   renderQueue();
   thread.replaceChildren();
@@ -1318,6 +1494,7 @@ async function openConv(id) {
   // The agent is fixed per conversation, and so is the model it was last using.
   store.set(`facet.model.${c.agent}`, c.model ?? "");
   models[c.agent].name = null;
+  efforts[c.agent].real = null;
   setAgent(c.agent);
   restoreCode(c);
   setTitle(c.title);
@@ -1335,7 +1512,7 @@ function renderHistory(messages) {
   let lastReply = null; // an error right after a reply belongs under it, as it did live
   for (const m of messages) {
     if (m.role === "user") {
-      addMessage("user", m.content, true, m.attachments ?? []);
+      addMessage("user", m.content, true, m.attachments ?? [], m.skills ?? []);
       lastReply = null;
     } else if (m.role === "agent") {
       lastReply = addMessage("assistant", "", true);

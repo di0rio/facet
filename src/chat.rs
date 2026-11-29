@@ -14,7 +14,7 @@ use tokio::sync::{Mutex, mpsc};
 use crate::attach::Attachment;
 use crate::code::{self, CodeStart, Permissions, Prompt};
 use crate::store::{self, Store, TurnUsage};
-use crate::{acp, claude};
+use crate::{acp, claude, skills};
 
 /// What the UI renders. A turn is any number of `Delta`s followed by `Done` or `Error`.
 /// `Model`, `Usage` and `Notice` can arrive at any time; the first two only update the composer.
@@ -38,6 +38,12 @@ pub enum ChatEvent {
     /// the choices (Claude's `--model` aliases).
     Model {
         name: String,
+        value: String,
+        options: Vec<ModelOption>,
+    },
+    /// The reasoning effort the agent is really using and the levels it offers. Claude's are
+    /// fixed in the UI, so only ACP agents send this.
+    Effort {
         value: String,
         options: Vec<ModelOption>,
     },
@@ -193,6 +199,9 @@ pub enum Command {
         model: Option<String>,
         /// Claude's `--autocompact` value; `None` leaves the CLI's own default.
         autocompact: Option<String>,
+        /// Reasoning effort: Claude's `--effort` value, or an ACP effort option's; `None`
+        /// leaves the agent's own default.
+        effort: Option<String>,
         attachments: Vec<Attachment>,
     },
     Cancel,
@@ -310,8 +319,12 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
 #[serde(rename_all = "camelCase")]
 pub struct SendOpts {
     autocompact: Option<String>,
+    effort: Option<String>,
     #[serde(default)]
     attachments: Vec<Attachment>,
+    /// Skills (`/name`) the user attached to this message.
+    #[serde(default)]
+    skills: Vec<String>,
     code: Option<CodeStart>,
 }
 
@@ -352,11 +365,20 @@ pub async fn send(
             id
         }
     };
+    // A skill's text goes to the agent once per conversation: after that it is in its context.
+    // Read before saving, so an uninstalled skill fails the send instead of being half-done.
+    let used = store.skills_used(&db);
+    let mut injected = Vec::new();
+    for name in &opts.skills {
+        if !used.contains(name) && !injected.iter().any(|(n, _)| n == name) {
+            injected.push((name.clone(), skills::skill_get(name)?));
+        }
+    }
     // The user's message is saved before anything can go wrong with the agent.
     let meta: Vec<store::AttachmentMeta> = opts.attachments.iter().map(|a| a.meta()).collect();
     store
         .set_model(&db, model.as_deref())
-        .and_then(|()| store.add_user_message(&db, &text, &meta))
+        .and_then(|()| store.add_user_message(&db, &text, &meta, &opts.skills))
         .map_err(|e| e.to_string())?;
     store::changed(&app);
 
@@ -376,11 +398,13 @@ pub async fn send(
         }
         chat.session = Some(start(&app, &agent, conv, &db)?);
     }
+    let prompt = skills::with_skills(&injected, &prompt);
     let s = chat.session.as_ref().expect("session was just set");
     s.tx.send(Command::Prompt {
         text: prompt,
         model,
         autocompact: opts.autocompact,
+        effort: opts.effort,
         attachments: opts.attachments,
     })
     .map_err(|_| "o agente encerrou; envie de novo".to_owned())?;

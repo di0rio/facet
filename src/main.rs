@@ -4,6 +4,7 @@ mod attach;
 mod chat;
 mod claude;
 mod code;
+mod skills;
 mod store;
 mod tree;
 mod usage;
@@ -52,6 +53,7 @@ fn main() {
             store::conv_rename,
             store::conv_delete,
             store::activity,
+            skills::skills_list,
             usage::plan_usage,
             store::conv_export,
             agents::agent_status,

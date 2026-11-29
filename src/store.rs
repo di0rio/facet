@@ -50,6 +50,9 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE conversations ADD COLUMN worktree_dir     TEXT;
     ALTER TABLE conversations ADD COLUMN worktree_branch  TEXT;
 ",
+    // Skills (/name) the user attached to a message, as a JSON list of names; the SKILL.md
+    // body went to the agent once and is never stored.
+    "ALTER TABLE messages ADD COLUMN skills TEXT;",
 ];
 
 const TITLE_MAX: usize = 60;
@@ -93,6 +96,7 @@ pub struct Message {
     pub created_at: i64,
     pub usage: Option<TurnUsage>,
     pub attachments: Vec<AttachmentMeta>,
+    pub skills: Vec<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -229,7 +233,7 @@ impl Store {
         content: &str,
         usage: Option<TurnUsage>,
     ) -> rusqlite::Result<()> {
-        self.insert_message(conv_id, role, content, usage, None)
+        self.insert_message(conv_id, role, content, usage, None, None)
     }
 
     pub fn add_user_message(
@@ -237,10 +241,31 @@ impl Store {
         conv_id: &str,
         content: &str,
         attachments: &[AttachmentMeta],
+        skills: &[String],
     ) -> rusqlite::Result<()> {
         let json = (!attachments.is_empty())
             .then(|| serde_json::to_string(attachments).unwrap_or_default());
-        self.insert_message(conv_id, "user", content, None, json)
+        let skills =
+            (!skills.is_empty()).then(|| serde_json::to_string(skills).unwrap_or_default());
+        self.insert_message(conv_id, "user", content, None, json, skills)
+    }
+
+    /// Skills already sent in this conversation: they are in the agent's context, so they are
+    /// not injected again.
+    pub fn skills_used(&self, conv_id: &str) -> Vec<String> {
+        let db = self.db();
+        let Ok(mut q) =
+            db.prepare("SELECT skills FROM messages WHERE conv_id = ?1 AND skills IS NOT NULL")
+        else {
+            return Vec::new();
+        };
+        let rows = q.query_map([conv_id], |r| r.get::<_, String>(0));
+        rows.into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|j| serde_json::from_str::<Vec<String>>(&j).ok())
+            .flatten()
+            .collect()
     }
 
     fn insert_message(
@@ -250,14 +275,15 @@ impl Store {
         content: &str,
         usage: Option<TurnUsage>,
         attachments: Option<String>,
+        skills: Option<String>,
     ) -> rusqlite::Result<()> {
         let now = now_ms();
         let mut db = self.db();
         let tx = db.transaction()?;
         tx.execute(
             "INSERT INTO messages
-                 (conv_id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out, attachments)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                 (conv_id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out, attachments, skills)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 conv_id,
                 role,
@@ -268,6 +294,7 @@ impl Store {
                 usage.map(|u| u.cache_read),
                 usage.map(|u| u.tokens_out),
                 attachments,
+                skills,
             ],
         )?;
         tx.execute(
@@ -410,7 +437,7 @@ impl Store {
         };
         let messages = db
             .prepare(
-                "SELECT id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out, attachments
+                "SELECT id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out, attachments, skills
                  FROM messages WHERE conv_id = ?1 ORDER BY id",
             )?
             .query_map([id], |r| {
@@ -433,6 +460,10 @@ impl Store {
                     usage,
                     attachments: r
                         .get::<_, Option<String>>(8)?
+                        .and_then(|j| serde_json::from_str(&j).ok())
+                        .unwrap_or_default(),
+                    skills: r
+                        .get::<_, Option<String>>(9)?
                         .and_then(|j| serde_json::from_str(&j).ok())
                         .unwrap_or_default(),
                 })
@@ -830,6 +861,20 @@ mod tests {
     }
 
     #[test]
+    fn skills_roundtrip_and_are_listed_once_used() {
+        let s = mem();
+        let a = s.create_conv("claude", None, "t").unwrap();
+        assert!(s.skills_used(&a).is_empty());
+        s.add_user_message(&a, "oi", &[], &["caveman".to_owned()])
+            .unwrap();
+        s.add_user_message(&a, "de novo", &[], &[]).unwrap();
+        assert_eq!(s.skills_used(&a), ["caveman"]);
+        let got = s.get(&a).unwrap().unwrap();
+        assert_eq!(got.messages[0].skills, ["caveman"]);
+        assert!(got.messages[1].skills.is_empty());
+    }
+
+    #[test]
     fn attachments_roundtrip_without_bytes() {
         let s = mem();
         let a = s.create_conv("claude", None, "t").unwrap();
@@ -838,7 +883,7 @@ mod tests {
             mime: "image/png".into(),
             size: 12,
         };
-        s.add_user_message(&a, "oi", std::slice::from_ref(&meta))
+        s.add_user_message(&a, "oi", std::slice::from_ref(&meta), &[])
             .unwrap();
         s.add_message(
             &a,
