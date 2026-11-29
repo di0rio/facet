@@ -4,6 +4,7 @@ mod chat;
 mod claude;
 mod store;
 mod tree;
+mod usage;
 
 use tauri::Manager;
 
@@ -26,6 +27,8 @@ fn main() {
             store::conv_get,
             store::conv_rename,
             store::conv_delete,
+            store::activity,
+            usage::plan_usage,
             agents::agent_status,
             agents::agent_login,
             agents::agent_login_cancel

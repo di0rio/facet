@@ -742,3 +742,51 @@ textarea:focus-visible { outline: none; }
 
 /* The mascot setting (settings view). */
 html[data-mascot="off"] .mascot { display: none; }
+
+/* ---------- Home cards: activity heatmap and plan quota (hidden once a chat starts) */
+.cards {
+  display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px;
+  width: min(100%, 760px); margin-top: 22px;
+  animation: rise 560ms 140ms var(--ease) both;
+}
+.main.chatting .cards, html[data-home-cards="off"] .cards { display: none; }
+.card { padding: 14px 16px; min-width: 0; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.card-head h3 { margin: 0; font-size: 12px; font-weight: 500; letter-spacing: .02em; color: var(--fg-3); }
+.card-foot { margin: 10px 0 0; font-size: 11.5px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+
+.mini-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--hover); }
+.mini-tabs button {
+  padding: 3px 8px; border: 0; border-radius: 6px; background: none; cursor: pointer;
+  font: 500 11px/1.2 inherit; color: var(--fg-3);
+  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease);
+}
+.mini-tabs button:hover { color: var(--fg-2); }
+.mini-tabs button[aria-selected="true"] { background: var(--active); color: var(--fg); }
+
+.heat { display: grid; grid-template-rows: repeat(7, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; max-width: 100%; }
+.heat i { aspect-ratio: 1; max-height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.heat i[data-l="1"] { background: color-mix(in srgb, var(--primary) 30%, transparent); }
+.heat i[data-l="2"] { background: color-mix(in srgb, var(--primary) 50%, transparent); }
+.heat i[data-l="3"] { background: color-mix(in srgb, var(--primary) 75%, transparent); }
+.heat i[data-l="4"] { background: var(--primary); }
+.heat i[data-future] { visibility: hidden; }
+
+.quota { display: grid; gap: 11px; }
+.q-row { display: grid; gap: 5px; font-size: 11.5px; color: var(--fg-3); }
+.q-agent { display: flex; align-items: center; gap: 6px; color: var(--fg-2); }
+.q-agent .glyph { width: 13px; height: 13px; }
+.q-agent .grow { flex: 1; }
+.q-win { display: grid; grid-template-columns: 22px 1fr 34px; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.q-bar { height: 5px; border-radius: 99px; background: color-mix(in srgb, var(--fg) 10%, transparent); overflow: hidden; }
+.q-bar b { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width 600ms var(--ease); }
+.q-win.warn .q-bar b { background: var(--warn); }
+.q-win.high .q-bar b { background: var(--danger); }
+.q-win span:last-child { text-align: right; }
+
+@media (max-width: 900px) { .cards { grid-template-columns: 1fr; } }
+@media (max-width: 640px), (max-height: 640px) { .cards { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .cards { animation: rise-fade 200ms linear both !important; }
+  .q-bar b { transition: none; }
+}
