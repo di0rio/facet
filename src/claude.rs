@@ -150,8 +150,11 @@ fn handle(out: &Out, line: &str, turn: &mut Turn, session_id: &mut Option<String
     let Ok(v) = serde_json::from_str::<Value>(line) else {
         return Line::Continue;
     };
-    if let Some(id) = v["session_id"].as_str() {
+    if let Some(id) = v["session_id"].as_str()
+        && session_id.as_deref() != Some(id)
+    {
         *session_id = Some(id.to_owned());
+        out.session(id);
     }
     // Subagents stream their own messages; only the main conversation goes to the chat.
     if !v["parent_tool_use_id"].is_null() {
@@ -242,8 +245,15 @@ fn model_event(id: &str) -> ChatEvent {
     }
 }
 
-pub async fn run(out: Out, cwd: PathBuf, mut rx: mpsc::UnboundedReceiver<Command>) {
-    let mut session_id: Option<String> = None;
+/// `resume` is the session of a conversation opened from the history: the first process
+/// continues it exactly as one restarted after a crash would.
+pub async fn run(
+    out: Out,
+    cwd: PathBuf,
+    resume: Option<String>,
+    mut rx: mpsc::UnboundedReceiver<Command>,
+) {
+    let mut session_id = resume;
     let mut model: Option<String> = None;
     let mut proc: Option<Proc> = None;
 

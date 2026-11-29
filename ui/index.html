@@ -26,6 +26,8 @@
       <symbol id="w-restore" viewBox="0 0 10 10"><rect x=".5" y="2.5" width="7" height="7"/><path d="M2.5 2.5v-2h7v7h-2"/></symbol>
       <symbol id="w-close" viewBox="0 0 10 10"><path d="m0 0 10 10M10 0 0 10"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4.5 19.5.8-4L16.6 4.2a2 2 0 0 1 2.8 2.8L8.1 18.3z"/><path d="m14.5 6.3 3.2 3.2"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M10 7V4.5h4V7M6.5 7l.8 12.5h9.4L17.5 7M10.5 11v5.5M13.5 11v5.5"/></symbol>
       <!-- Agent logos: the vendors' official marks, from LobeHub Icons (MIT), used only to
            identify each service in this private app. Inline SVG: ~1-2 KB, crisp at any DPI. -->
       <linearGradient id="lg-gem-0" gradientUnits="userSpaceOnUse" x1="7" x2="11" y1="15.5" y2="12"><stop stop-color="#08B962"/><stop offset="1" stop-color="#08B962" stop-opacity="0"/></linearGradient>
@@ -42,7 +44,7 @@
   <header class="titlebar" data-tauri-drag-region>
     <div class="tb-tools">
       <button class="icon-btn" type="button" id="sidebar-toggle" aria-label="Recolher barra lateral" data-tip="Recolher barra lateral"><svg><use href="#i-sidebar"/></svg></button>
-      <button class="icon-btn" type="button" aria-disabled="true" aria-label="Buscar" data-tip="A busca chega com a lista de conversas (fase 5)."><svg><use href="#i-search"/></svg></button>
+      <button class="icon-btn" type="button" id="search-btn" aria-label="Buscar conversas" aria-expanded="false" aria-controls="sb-search" data-tip="Buscar conversas (Ctrl+K)"><svg><use href="#i-search"/></svg></button>
     </div>
     <span class="tb-title" data-tauri-drag-region>Nova conversa</span>
     <div class="win-ctl">
@@ -59,12 +61,12 @@
         <svg><use href="#i-compose"/></svg><span>Nova conversa</span>
       </button>
 
+      <div class="sb-search" id="sb-search" hidden>
+        <input id="sb-q" type="text" placeholder="Buscar conversas…" aria-label="Buscar conversas" autocomplete="off" spellcheck="false">
+      </div>
+
       <div class="sb-scroll">
-        <div class="section-label">Conversas</div>
-        <div class="empty-row">
-          <svg><use href="#i-chat"/></svg>
-          <span>Nenhuma conversa ainda</span>
-        </div>
+        <div id="conv-list" aria-label="Conversas"></div>
       </div>
 
       <button class="nav-row" type="button" id="open-settings" aria-expanded="false">
@@ -145,6 +147,10 @@
     </main>
   </div>
 
+  <div class="menu glass conv-menu" id="conv-menu" role="menu" aria-label="Conversa">
+    <button class="menu-item" type="button" role="menuitem" data-act="rename"><svg><use href="#i-edit"/></svg>Renomear</button>
+    <button class="menu-item" type="button" role="menuitem" data-act="delete"><svg><use href="#i-trash"/></svg>Apagar</button>
+  </div>
   <div class="tip" id="tip" role="tooltip" hidden></div>
   <script src="vendor/marked.js"></script>
   <script src="vendor/purify.js"></script>

@@ -18,6 +18,7 @@ const store = {
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   hideTip();
+  if (menuRow) setConvMenu(false);
   if (menuOpen()) {
     setModelMenu(false);
     modelChip.focus();
@@ -406,12 +407,21 @@ composer.addEventListener("animationend", (e) => {
 
 // The agent is fixed per conversation: switching mid-chat would talk to a new session
 // that never saw the earlier messages. `also` is layout work (clearing the draft) that must
-// land in the same FLIP, or the measured jump includes the textarea shrinking.
-function setChatting(on, also) {
-  withFlip(() => {
+// land in the same FLIP, or the measured jump includes the textarea shrinking. `instant` skips
+// the FLIP.
+function setChatting(on, also, instant) {
+  if (instant) {
+    // Opening a saved conversation: the thread is already there, nothing to fly in from.
+    flipAnim?.cancel();
+    flipAnim = null;
     also?.();
     main.classList.toggle("chatting", on);
-  });
+  } else {
+    withFlip(() => {
+      also?.();
+      main.classList.toggle("chatting", on);
+    });
+  }
   seg.setAttribute("aria-disabled", String(on));
   if (on) seg.dataset.tip = "O agente fica fixo na conversa. Abra uma nova conversa para trocar.";
   else delete seg.dataset.tip;
@@ -419,9 +429,9 @@ function setChatting(on, also) {
 
 const nearBottom = () => thread.scrollHeight - thread.scrollTop - thread.clientHeight < 40;
 
-function addMessage(role, text) {
+function addMessage(role, text, restored) {
   const el = document.createElement("div");
-  el.className = `msg ${role}`;
+  el.className = `msg ${role}${restored ? " restored" : ""}`;
   if (role === "user") {
     const bubble = document.createElement("div");
     bubble.className = "bubble";
@@ -431,6 +441,21 @@ function addMessage(role, text) {
   thread.append(el);
   thread.scrollTop = thread.scrollHeight;
   return el;
+}
+
+function addError(el, message) {
+  const note = document.createElement("div");
+  note.className = "msg-error";
+  note.setAttribute("role", "alert");
+  note.textContent = message;
+  el.append(note);
+}
+
+// A muted line, above the reply being streamed when there is one (it arrives before the text).
+function addNotice(text) {
+  const note = make("div", "msg-notice", text);
+  if (reply) reply.el.before(note);
+  else thread.append(note);
 }
 
 // Deltas arrive faster than frames; re-render the markdown at most once per frame.
@@ -482,13 +507,7 @@ function finish(error) {
   el.classList.remove("streaming");
   if (text) patch(el, text);
   else if (!error) el.remove(); // stopped before any text came
-  if (error) {
-    const note = document.createElement("div");
-    note.className = "msg-error";
-    note.setAttribute("role", "alert");
-    note.textContent = error;
-    el.append(note);
-  }
+  if (error) addError(el, error);
   setBusy(false);
   // After a stop or a failure the user decides what happens to the queue; otherwise it goes.
   if (queue.length && (stopping || error)) editQueue();
@@ -520,7 +539,15 @@ async function send(queued) {
   thread.setAttribute("aria-busy", "true");
   setBusy(true);
   const model = pickedModel(agent) || null;
-  sending = invoke("send", { conv, agent, text, model }).catch((e) => finish(String(e)));
+  const mine = conv;
+  sending = invoke("send", { conv, agent, text, model })
+    .then((id) => {
+      if (conv !== mine) return; // the user moved on to another conversation meanwhile
+      openId = id;
+      markActive();
+      syncTitle();
+    })
+    .catch((e) => finish(String(e)));
   await sending;
 }
 
@@ -541,6 +568,9 @@ listen("chat", ({ payload }) => {
     case "usage":
       usage[agent] = payload.windows;
       if (agent === currentAgent()) renderUsage();
+      break;
+    case "notice":
+      addNotice(payload.text);
       break;
     default:
       finish(payload.kind === "error" ? payload.message : null);
@@ -572,10 +602,11 @@ thread.addEventListener("click", (e) => {
   if (e.target.closest("a")) e.preventDefault();
 });
 
-$("#new-chat").addEventListener("click", () => {
+// Drops everything about the conversation on screen; the caller says what comes next.
+function resetThread() {
   conv++;
   convAgent = null;
-  invoke("reset");
+  openId = null;
   reply = null;
   thread.setAttribute("aria-busy", "false");
   stopping = false;
@@ -583,12 +614,377 @@ $("#new-chat").addEventListener("click", () => {
   renderQueue();
   thread.replaceChildren();
   setBusy(false);
+  setTitle(null);
+  markActive();
+}
+
+async function newChat() {
+  resetThread();
   setChatting(false, () => {
     draft.value = "";
     autosize();
   });
   draft.focus();
+  await invoke("reset");
+}
+$("#new-chat").addEventListener("click", newChat);
+
+// ---------- History (the list in the sidebar; Rust writes it, see src/store.rs)
+const make = (tag, className, text) => {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const convListEl = $("#conv-list");
+const searchBtn = $("#search-btn");
+const searchBox = $("#sb-search");
+const searchInput = $("#sb-q");
+const convMenu = $("#conv-menu");
+const tbTitle = $(".tb-title");
+let openId = null; // history id of the open conversation; null until its first message
+let openTitle = null;
+let convs = [];
+let known = null; // ids already shown, so only new rows animate in (null: first load, no motion)
+let query = "";
+let listSeq = 0;
+let editing = null; // row being renamed or asked to confirm; the list waits for it to finish
+let listDirty = false;
+
+const currentTitle = () => openTitle ?? "Nova conversa";
+function setTitle(title) {
+  openTitle = title;
+  // The settings view owns the title bar while it is open (agents.js restores it).
+  if (!main.classList.contains("settings")) tbTitle.textContent = currentTitle();
+}
+
+async function syncTitle() {
+  const id = openId;
+  if (!id) return setTitle(null);
+  const hit = convs.find((c) => c.id === id);
+  if (hit) return setTitle(hit.title);
+  // A search can hide the open conversation from the list.
+  try {
+    const { conv: c } = await invoke("conv_get", { id });
+    if (id === openId) setTitle(c.title);
+  } catch { /* deleted meanwhile */ }
+}
+
+function markActive() {
+  for (const row of convListEl.querySelectorAll(".conv")) {
+    const on = row.dataset.id === openId;
+    row.classList.toggle("active", on);
+    if (on) row.querySelector(".conv-main").setAttribute("aria-current", "true");
+    else row.querySelector(".conv-main").removeAttribute("aria-current");
+  }
+}
+
+const dayStart = (daysAgo) => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - daysAgo);
+  return d.getTime();
+};
+function groupOf(ms) {
+  if (ms >= dayStart(0)) return "Hoje";
+  if (ms >= dayStart(1)) return "Ontem";
+  if (ms >= dayStart(7)) return "Últimos 7 dias";
+  return "Mais antigas";
+}
+
+function convRow(c, enter) {
+  const row = make("div", enter ? "conv enter" : "conv");
+  row.dataset.id = c.id;
+  const agent = AGENT_NAMES[c.agent] ? c.agent : "claude";
+  const main = make("button", "conv-main");
+  main.type = "button";
+  main.innerHTML = `<svg class="glyph"><use href="#g-${agent}"/></svg>`;
+  main.append(make("span", "conv-title", c.title));
+  const acts = make("div", "conv-actions");
+  acts.innerHTML = '<button class="icon-btn" type="button" data-act="rename" aria-label="Renomear conversa"><svg><use href="#i-edit"/></svg></button>'
+    + '<button class="icon-btn" type="button" data-act="delete" aria-label="Apagar conversa"><svg><use href="#i-trash"/></svg></button>';
+  const ask = make("div", "conv-confirm");
+  ask.append(make("span", "", "Apagar?"));
+  for (const [act, label] of [["yes", "Sim"], ["no", "Não"]]) {
+    const b = make("button", act === "yes" ? "btn sm danger" : "btn sm", label);
+    b.type = "button";
+    b.dataset.act = act;
+    ask.append(b);
+  }
+  row.append(main, acts, ask);
+  return row;
+}
+
+function renderConvs() {
+  const focused = convListEl.contains(document.activeElement) ? document.activeElement.closest(".conv")?.dataset.id : null;
+  if (!convs.length) {
+    const empty = make("div", "empty-row");
+    empty.innerHTML = '<svg><use href="#i-chat"/></svg>';
+    empty.append(make("span", "", query ? "Nada encontrado" : "Nenhuma conversa ainda"));
+    convListEl.replaceChildren(empty);
+  } else {
+    const frag = document.createDocumentFragment();
+    let group = null, box = null;
+    for (const c of convs) {
+      const g = groupOf(c.updatedAt);
+      if (g !== group) {
+        group = g;
+        box = make("div", "conv-group");
+        box.setAttribute("role", "group");
+        box.setAttribute("aria-label", g);
+        box.append(make("div", "section-label", g));
+        frag.append(box);
+      }
+      box.append(convRow(c, known !== null && !known.has(c.id)));
+    }
+    convListEl.replaceChildren(frag);
+  }
+  known ??= new Set();
+  for (const c of convs) known.add(c.id);
+  markActive();
+  if (focused) convListEl.querySelector(`.conv[data-id="${focused}"] .conv-main`)?.focus({ preventScroll: true });
+}
+
+async function loadConvs() {
+  const seq = ++listSeq;
+  let list;
+  try { list = await invoke("conv_list", { query: query || null }); } catch { return; }
+  if (seq !== listSeq) return; // a newer request is on its way
+  convs = list;
+  if (editing) listDirty = true; // rebuilding rows would drop what the user is typing
+  else renderConvs();
+  syncTitle();
+}
+
+function endEdit() {
+  if (!editing) return;
+  editing.classList.remove("confirming");
+  editing = null;
+  if (listDirty) {
+    listDirty = false;
+    renderConvs();
+  }
+}
+
+function startRename(row) {
+  endEdit();
+  editing = row;
+  const id = row.dataset.id;
+  const title = row.querySelector(".conv-title");
+  const input = make("input", "conv-edit");
+  input.value = title.textContent;
+  input.maxLength = 120;
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.setAttribute("aria-label", "Novo nome da conversa");
+  row.classList.add("renaming");
+  row.append(input);
+  input.focus();
+  input.select();
+  let finished = false;
+  const done = (save) => {
+    if (finished) return; // Enter removes the input, which blurs it: only the first counts
+    finished = true;
+    const value = input.value.trim();
+    input.remove();
+    row.classList.remove("renaming");
+    if (save && value && value !== title.textContent) {
+      title.textContent = value;
+      if (id === openId) setTitle(value);
+      invoke("conv_rename", { id, title: value }).catch(loadConvs);
+    }
+    endEdit();
+    if (document.activeElement === document.body) row.querySelector(".conv-main").focus({ preventScroll: true });
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); done(true); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); }
+  });
+  input.addEventListener("blur", () => done(true));
+}
+
+function startConfirm(row) {
+  endEdit();
+  editing = row;
+  row.classList.add("confirming");
+  row.querySelector('[data-act="no"]').focus({ preventScroll: true });
+}
+
+async function deleteConv(id) {
+  endEdit();
+  // Leave first: the live session must stop writing into a row that is about to go.
+  if (id === openId) await newChat();
+  try { await invoke("conv_delete", { id }); } catch { loadConvs(); }
+}
+
+async function openConv(id) {
+  if (id === openId) return;
+  let data;
+  try {
+    await invoke("conv_open", { id });
+    data = await invoke("conv_get", { id });
+  } catch {
+    loadConvs(); // gone since the list was drawn
+    return;
+  }
+  closeSettings();
+  resetThread();
+  const { conv: c, messages } = data;
+  openId = id;
+  convAgent = c.agent;
+  // The agent is fixed per conversation, and so is the model it was last using.
+  store.set(`facet.model.${c.agent}`, c.model ?? "");
+  models[c.agent].name = null;
+  setAgent(c.agent);
+  setTitle(c.title);
+  thread.setAttribute("aria-busy", "true"); // one announcement for the whole history, not per message
+  renderHistory(messages);
+  thread.setAttribute("aria-busy", "false");
+  setChatting(true, undefined, true);
+  thread.scrollTop = thread.scrollHeight;
+  markActive();
+  draft.focus();
+}
+
+function renderHistory(messages) {
+  let lastReply = null; // an error right after a reply belongs under it, as it did live
+  for (const m of messages) {
+    if (m.role === "user") {
+      addMessage("user", m.content, true);
+      lastReply = null;
+    } else if (m.role === "agent") {
+      lastReply = addMessage("assistant", "", true);
+      patch(lastReply, m.content);
+    } else {
+      addError(lastReply ?? addMessage("assistant", "", true), m.content);
+      lastReply = null;
+    }
+  }
+}
+
+// Row clicks, by delegation: the list is rebuilt often.
+convListEl.addEventListener("click", (e) => {
+  const row = e.target.closest(".conv");
+  if (!row) return;
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (act === "rename") startRename(row);
+  else if (act === "delete") startConfirm(row);
+  else if (act === "yes") deleteConv(row.dataset.id);
+  else if (act === "no") { endEdit(); row.querySelector(".conv-main").focus({ preventScroll: true }); }
+  else if (e.target.closest(".conv-main")) openConv(row.dataset.id);
 });
+convListEl.addEventListener("keydown", (e) => {
+  const row = e.target.closest(".conv");
+  if (!row) return;
+  if (e.key === "Escape" && row.classList.contains("confirming")) {
+    e.stopPropagation();
+    endEdit();
+    row.querySelector(".conv-main").focus({ preventScroll: true });
+  } else if (e.target.closest(".conv-main")) {
+    if (e.key === "F2") { e.preventDefault(); startRename(row); }
+    else if (e.key === "Delete") { e.preventDefault(); startConfirm(row); }
+  }
+});
+// Tapping elsewhere withdraws the delete question.
+document.addEventListener("pointerdown", (e) => {
+  if (editing?.classList.contains("confirming") && !editing.contains(e.target)) endEdit();
+});
+
+// Context menu: the same two actions as the hover buttons, for right click and the menu key.
+let menuRow = null;
+function setConvMenu(open, row, x, y) {
+  convMenu.toggleAttribute("data-open", open);
+  if (!open) {
+    menuRow?.classList.remove("menu-open");
+    menuRow = null;
+    return;
+  }
+  menuRow = row;
+  row.classList.add("menu-open");
+  const w = convMenu.offsetWidth, h = convMenu.offsetHeight;
+  convMenu.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`;
+  convMenu.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`;
+  convMenu.querySelector(".menu-item").focus({ preventScroll: true });
+}
+convListEl.addEventListener("contextmenu", (e) => {
+  const row = e.target.closest(".conv");
+  if (!row) return;
+  e.preventDefault();
+  setConvMenu(true, row, e.clientX, e.clientY);
+});
+convMenu.addEventListener("click", (e) => {
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  const row = menuRow;
+  if (!act || !row) return;
+  setConvMenu(false);
+  if (act === "rename") startRename(row);
+  else startConfirm(row);
+});
+convMenu.addEventListener("keydown", (e) => {
+  const items = [...convMenu.querySelectorAll(".menu-item")];
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (step) {
+    e.preventDefault();
+    items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
+  } else if (e.key === "Escape") {
+    e.stopPropagation();
+    const row = menuRow;
+    setConvMenu(false);
+    row?.querySelector(".conv-main").focus({ preventScroll: true });
+  }
+});
+document.addEventListener("pointerdown", (e) => {
+  if (menuRow && !convMenu.contains(e.target)) setConvMenu(false);
+});
+addEventListener("blur", () => setConvMenu(false));
+$(".sb-scroll").addEventListener("scroll", () => setConvMenu(false));
+
+// ---------- Search (title bar button or Ctrl+K)
+function openSearch() {
+  setCollapsed(false);
+  searchBox.hidden = false;
+  searchBtn.setAttribute("aria-expanded", "true");
+  searchInput.focus();
+  searchInput.select();
+}
+function closeSearch() {
+  if (searchBox.hidden) return;
+  searchBox.hidden = true;
+  searchBtn.setAttribute("aria-expanded", "false");
+  clearTimeout(searchTimer);
+  searchInput.value = "";
+  if (query) {
+    query = "";
+    loadConvs();
+  }
+}
+let searchTimer = 0;
+searchBtn.addEventListener("click", () => {
+  if (searchBox.hidden) openSearch();
+  else closeSearch();
+});
+searchInput.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    query = searchInput.value.trim();
+    loadConvs();
+  }, 150);
+});
+searchInput.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  e.stopPropagation();
+  closeSearch();
+  searchBtn.focus();
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    openSearch();
+  }
+});
+
+listen("conversations", loadConvs);
+loadConvs();
 
 // ---------- Tooltips (mouse and keyboard; aria-disabled controls explain their phase here)
 const tip = $("#tip");

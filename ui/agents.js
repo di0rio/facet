@@ -275,8 +275,6 @@ $("#setup-open").addEventListener("click", openSettings);
 // ---------- Settings view
 const settings = $("#settings");
 const openBtn = $("#open-settings");
-const tbTitle = $(".tb-title");
-const tbDefault = tbTitle.textContent;
 const settingsOpen = () => main.classList.contains("settings");
 
 function openSettings() {
@@ -295,7 +293,7 @@ function closeSettings() {
   main.classList.remove("settings");
   settings.hidden = true;
   openBtn.setAttribute("aria-expanded", "false");
-  tbTitle.textContent = tbDefault;
+  tbTitle.textContent = currentTitle();
   openBtn.focus({ preventScroll: true });
 }
 

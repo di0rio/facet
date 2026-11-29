@@ -271,7 +271,8 @@ fn pump<R: AsyncRead + Unpin + Send + 'static>(pipe: R, tx: mpsc::UnboundedSende
 /// Gemini has no login subcommand: its ACP server advertises auth methods, and calling
 /// `authenticate` with the Google one opens the browser and writes the credential.
 async fn gemini_login(app: &AppHandle, agent: &str) -> Result<(), String> {
-    let acp_agent = acp::launch(&["gemini", "--acp"]).map_err(|e| e.to_string())?;
+    // `_tree` outlives the connection and kills the CLI (and what it started) when done.
+    let (acp_agent, _tree) = acp::launch(&["gemini", "--acp"])?;
     let app = app.clone();
     let name = agent.to_owned();
     Client
