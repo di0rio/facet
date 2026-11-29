@@ -13,7 +13,8 @@ use tauri::{AppHandle, Emitter, State};
 
 /// One entry per schema version; `PRAGMA user_version` says how many already ran. Add a new
 /// string at the end to evolve the schema, and never edit an old one.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE conversations (
         id            TEXT PRIMARY KEY,
         agent         TEXT NOT NULL,
@@ -32,7 +33,15 @@ const MIGRATIONS: &[&str] = &["
     );
     CREATE INDEX messages_conv ON messages(conv_id, id);
     CREATE INDEX conversations_updated ON conversations(updated_at DESC);
-"];
+",
+    // Token counts the agent reported for a turn; NULL when it reported none.
+    "
+    ALTER TABLE messages ADD COLUMN tokens_in   INTEGER;
+    ALTER TABLE messages ADD COLUMN cache_write INTEGER;
+    ALTER TABLE messages ADD COLUMN cache_read  INTEGER;
+    ALTER TABLE messages ADD COLUMN tokens_out  INTEGER;
+",
+];
 
 const TITLE_MAX: usize = 60;
 
@@ -45,17 +54,32 @@ pub struct ConvSummary {
     pub updated_at: i64,
 }
 
+/// Tokens one turn spent, as the agent reported them. `tokens_in` is the uncached input;
+/// the prompt's real size is `tokens_in + cache_write + cache_read`.
+#[derive(Serialize, Clone, Copy, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnUsage {
+    pub tokens_in: u64,
+    pub cache_write: u64,
+    pub cache_read: u64,
+    pub tokens_out: u64,
+}
+
 #[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct Message {
     pub role: String,
     pub content: String,
     pub created_at: i64,
+    pub usage: Option<TurnUsage>,
 }
 
 #[derive(Serialize, Debug)]
 pub struct ConvDetail {
     pub conv: Conv,
     pub messages: Vec<Message>,
+    /// Sum over the turns that reported usage; `None` when none did.
+    pub totals: Option<TurnUsage>,
 }
 
 #[derive(Serialize, Debug)]
@@ -159,13 +183,30 @@ impl Store {
     }
 
     /// Also moves the conversation to the top of the list.
-    pub fn add_message(&self, conv_id: &str, role: &str, content: &str) -> rusqlite::Result<()> {
+    pub fn add_message(
+        &self,
+        conv_id: &str,
+        role: &str,
+        content: &str,
+        usage: Option<TurnUsage>,
+    ) -> rusqlite::Result<()> {
         let now = now_ms();
         let mut db = self.db();
         let tx = db.transaction()?;
         tx.execute(
-            "INSERT INTO messages (conv_id, role, content, created_at) VALUES (?1, ?2, ?3, ?4)",
-            params![conv_id, role, content, now],
+            "INSERT INTO messages
+                 (conv_id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                conv_id,
+                role,
+                content,
+                now,
+                usage.map(|u| u.tokens_in),
+                usage.map(|u| u.cache_write),
+                usage.map(|u| u.cache_read),
+                usage.map(|u| u.tokens_out),
+            ],
         )?;
         tx.execute(
             "UPDATE conversations SET updated_at = ?2 WHERE id = ?1",
@@ -262,17 +303,43 @@ impl Store {
         };
         let messages = db
             .prepare(
-                "SELECT role, content, created_at FROM messages WHERE conv_id = ?1 ORDER BY id",
+                "SELECT role, content, created_at, tokens_in, cache_write, cache_read, tokens_out
+                 FROM messages WHERE conv_id = ?1 ORDER BY id",
             )?
             .query_map([id], |r| {
+                let usage = match (r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?) {
+                    (Some(tokens_in), Some(cache_write), Some(cache_read), Some(tokens_out)) => {
+                        Some(TurnUsage {
+                            tokens_in,
+                            cache_write,
+                            cache_read,
+                            tokens_out,
+                        })
+                    }
+                    _ => None,
+                };
                 Ok(Message {
                     role: r.get(0)?,
                     content: r.get(1)?,
                     created_at: r.get(2)?,
+                    usage,
                 })
             })?
-            .collect::<Result<_, _>>()?;
-        Ok(Some(ConvDetail { conv, messages }))
+            .collect::<Result<Vec<_>, _>>()?;
+        let totals = messages
+            .iter()
+            .filter_map(|m| m.usage)
+            .reduce(|a, b| TurnUsage {
+                tokens_in: a.tokens_in + b.tokens_in,
+                cache_write: a.cache_write + b.cache_write,
+                cache_read: a.cache_read + b.cache_read,
+                tokens_out: a.tokens_out + b.tokens_out,
+            });
+        Ok(Some(ConvDetail {
+            conv,
+            messages,
+            totals,
+        }))
     }
 
     pub fn rename(&self, id: &str, title: &str) -> rusqlite::Result<()> {
@@ -350,11 +417,12 @@ mod tests {
         let a = s
             .create_conv("claude", Some("opus"), "Receita de bolo")
             .unwrap();
-        s.add_message(&a, "user", "como faço 100% de cacau?")
+        s.add_message(&a, "user", "como faço 100% de cacau?", None)
             .unwrap();
-        s.add_message(&a, "agent", "Use cacau em pó.").unwrap();
+        s.add_message(&a, "agent", "Use cacau em pó.", None)
+            .unwrap();
         let b = s.create_conv("gemini", None, "Rust lifetimes").unwrap();
-        s.add_message(&b, "user", "explique").unwrap();
+        s.add_message(&b, "user", "explique", None).unwrap();
 
         // Newest activity first.
         let all = s.list(None).unwrap();
@@ -395,6 +463,54 @@ mod tests {
             )
             .unwrap();
         assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn usage_is_saved_and_summed() {
+        let s = mem();
+        let c = s.create_conv("claude", None, "t").unwrap();
+        let u = |n| TurnUsage {
+            tokens_in: n,
+            cache_write: 10 * n,
+            cache_read: 100 * n,
+            tokens_out: 2 * n,
+        };
+        s.add_message(&c, "user", "oi", None).unwrap();
+        s.add_message(&c, "agent", "a", Some(u(1))).unwrap();
+        s.add_message(&c, "agent", "b", Some(u(2))).unwrap();
+        // A turn that reported nothing stays empty instead of counting as zero.
+        s.add_message(&c, "agent", "c", None).unwrap();
+        let got = s.get(&c).unwrap().unwrap();
+        let per: Vec<_> = got.messages.iter().map(|m| m.usage).collect();
+        assert_eq!(per, [None, Some(u(1)), Some(u(2)), None]);
+        assert_eq!(got.totals, Some(u(3)));
+
+        let none = s.create_conv("gemini", None, "t").unwrap();
+        s.add_message(&none, "agent", "x", None).unwrap();
+        assert_eq!(s.get(&none).unwrap().unwrap().totals, None);
+    }
+
+    /// A database created before the usage columns existed upgrades in place.
+    #[test]
+    fn migration_adds_usage_columns() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(MIGRATIONS[0]).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute(
+            "INSERT INTO conversations (id, agent, title, created_at, updated_at) VALUES ('c','claude','t',0,0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO messages (conv_id, role, content, created_at) VALUES ('c','agent','velho',0)",
+            [],
+        )
+        .unwrap();
+        let s = Store::init(conn).unwrap();
+        assert_eq!(s.get("c").unwrap().unwrap().messages[0].usage, None);
+        s.add_message("c", "agent", "novo", Some(TurnUsage::default()))
+            .unwrap();
+        assert!(s.get("c").unwrap().unwrap().messages[1].usage.is_some());
     }
 
     #[test]

@@ -25,22 +25,82 @@ use crate::tree::Tree;
 
 pub struct Spec {
     pub args: &'static [&'static str],
+    /// Environment for the agent process, on top of the inherited one. Used to keep the
+    /// user's own tool setup out of a plain chat.
+    pub env: fn() -> Vec<(&'static str, String)>,
     /// What the user runs in a terminal to log in, shown when the agent refuses to start.
     pub login: &'static str,
 }
 
+fn no_env() -> Vec<(&'static str, String)> {
+    Vec::new()
+}
+
+// `--extensions none` loads no extensions. `--allowed-mcp-server-names` must be non-empty
+// (an empty name makes the CLI refuse to start), so it gets a name no server has: only servers
+// on that list are used, which leaves the user's MCP servers out.
 pub const GEMINI: Spec = Spec {
-    args: &["gemini", "--acp"],
+    args: &[
+        "gemini",
+        "--acp",
+        "--extensions",
+        "none",
+        "--allowed-mcp-server-names",
+        "facet-none",
+    ],
+    env: no_env,
     login: "gemini",
 };
 pub const CODEX: Spec = Spec {
     args: &["codex-acp"],
+    env: codex_env,
     login: "codex login",
 };
 pub const GROK: Spec = Spec {
     args: &["grok", "agent", "stdio"],
+    env: no_env,
     login: "grok login",
 };
+
+/// `codex-acp` hands `CODEX_CONFIG` to Codex as config overrides. Overrides merge into the
+/// user's tables, so `mcp_servers = {}` removes nothing: each configured server has to be
+/// switched off by name. Only servers declared in `config.toml` can be: plugin-provided ones
+/// (`codex_app`, `cua_repl`) reject an `enabled`-only override with "invalid transport" and
+/// session/new fails, so those stay as they are.
+fn codex_env() -> Vec<(&'static str, String)> {
+    let Some(names) = codex_mcp_names() else {
+        return Vec::new();
+    };
+    let off: serde_json::Map<String, serde_json::Value> = names
+        .into_iter()
+        .map(|n| (n, serde_json::json!({ "enabled": false })))
+        .collect();
+    if off.is_empty() {
+        return Vec::new();
+    }
+    vec![(
+        "CODEX_CONFIG",
+        serde_json::json!({ "mcp_servers": off }).to_string(),
+    )]
+}
+
+/// Server names from the `[mcp_servers.<name>]` headers of Codex's own config file.
+fn codex_mcp_names() -> Option<Vec<String>> {
+    let home = std::env::var_os("CODEX_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| crate::agents::home().map(|h| h.join(".codex")))?;
+    let text = std::fs::read_to_string(home.join("config.toml")).ok()?;
+    Some(parse_mcp_names(&text))
+}
+
+fn parse_mcp_names(toml: &str) -> Vec<String> {
+    toml.lines()
+        .filter_map(|l| l.trim().strip_prefix("[mcp_servers.")?.strip_suffix(']'))
+        // Sub-tables like `[mcp_servers.x.env]` belong to a server already listed.
+        .filter(|name| !name.contains('.') || name.starts_with('"'))
+        .map(|name| name.trim_matches('"').to_owned())
+        .collect()
+}
 
 /// The session's model selector, when the agent offers one.
 struct ModelPick {
@@ -112,8 +172,8 @@ pub type Streams = ByteStreams<Compat<ChildStdin>, Compat<ChildStdout>>;
 /// Starts an agent CLI as an ACP peer. The process is spawned here, and not by the ACP
 /// crate, because that one only kills the direct child on Windows: keep the `Tree` for as
 /// long as the connection lives, and dropping it kills the agent and everything it started.
-pub fn launch(args: &[&str]) -> Result<(Streams, Tree), String> {
-    let (tree, stdin, stdout) = Tree::spawn(&argv(args))
+pub fn launch(args: &[&str], env: &[(&str, String)]) -> Result<(Streams, Tree), String> {
+    let (tree, stdin, stdout) = Tree::spawn(&argv(args), env)
         .map_err(|e| format!("não consegui iniciar o `{}` ({e})", args[0]))?;
     Ok((
         ByteStreams::new(stdin.compat_write(), stdout.compat()),
@@ -146,7 +206,11 @@ pub async fn run(
     let Some(first) = rx.recv().await else {
         return;
     };
-    let (agent, _tree) = match launch(spec.args) {
+    // Looking up the MCP names runs a process, so it is kept off the async worker.
+    let env = tokio::task::spawn_blocking(spec.env)
+        .await
+        .unwrap_or_default();
+    let (agent, _tree) = match launch(spec.args, &env) {
         Ok(a) => a,
         Err(e) => return out.emit(ChatEvent::error(e)),
     };
@@ -229,7 +293,7 @@ pub async fn run(
                     },
                 };
                 let (text, model) = match cmd {
-                    Command::Prompt { text, model } => (text, model),
+                    Command::Prompt { text, model, .. } => (text, model),
                     Command::Close => {
                         close_session(&cx, &session, can_close).await;
                         return Ok(());
@@ -272,7 +336,7 @@ pub async fn run(
                     }
                 };
                 match done {
-                    Ok(_) => out.emit(ChatEvent::Done),
+                    Ok(_) => out.emit(ChatEvent::Done { usage: None }),
                     Err(e) if e.code == ErrorCode::AuthRequired => {
                         out.emit(ChatEvent::auth_error(e.to_string()));
                     }
@@ -291,5 +355,15 @@ pub async fn run(
 Se ainda não fez login, rode `{}` no terminal e envie de novo.",
             spec.login
         )));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn mcp_names_skip_sub_tables() {
+        let toml = "[mcp_servers.context7]\nurl = \"x\"\n[mcp_servers.context7.http_headers]\n\
+                    [mcp_servers.\"my.server\"]\n[other]\n";
+        assert_eq!(super::parse_mcp_names(toml), ["context7", "my.server"]);
     }
 }

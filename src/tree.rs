@@ -19,11 +19,15 @@ pub struct Tree {
 }
 
 impl Tree {
-    /// `argv` is the program followed by its arguments. stderr is discarded: nothing reads it,
-    /// and a full pipe would stall the agent.
-    pub fn spawn(argv: &[String]) -> io::Result<(Self, ChildStdin, ChildStdout)> {
+    /// `argv` is the program followed by its arguments; `env` is added to the inherited
+    /// environment. stderr is discarded: nothing reads it, and a full pipe would stall the agent.
+    pub fn spawn(
+        argv: &[String],
+        env: &[(&str, String)],
+    ) -> io::Result<(Self, ChildStdin, ChildStdout)> {
         let mut cmd = Command::new(&argv[0]);
         cmd.args(&argv[1..])
+            .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -139,7 +143,7 @@ mod tests {
             .map(Into::into)
             .into();
         tauri::async_runtime::block_on(async {
-            let (tree, _stdin, stdout) = Tree::spawn(&argv).expect("spawn");
+            let (tree, _stdin, stdout) = Tree::spawn(&argv, &[]).expect("spawn");
             let mut lines = BufReader::new(stdout).lines();
             let pid = lines.next_line().await.unwrap().expect("grandchild pid");
             let pid = pid.trim().to_owned();

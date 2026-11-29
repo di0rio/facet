@@ -499,7 +499,25 @@ function editQueue() {
   draft.setSelectionRange(draft.value.length, draft.value.length);
 }
 
-function finish(error) {
+// pt-BR compact: 1900 reads "1,9 mil". Only what the agent reported is shown.
+const tokenFmt = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
+const usageTotal = (u) => u.tokensIn + u.cacheWrite + u.cacheRead + u.tokensOut;
+const usageLine = (u) =>
+  `${tokenFmt.format(usageTotal(u))} tokens` +
+  (u.cacheRead ? ` · ${tokenFmt.format(u.cacheRead)} do cache` : "");
+
+let convTotals = null; // sum of the open conversation's reported usage, or null
+function setTotals(u) {
+  convTotals = u;
+  const tb = $("#tb-usage");
+  tb.hidden = !u;
+  tb.textContent = u ? `${tokenFmt.format(usageTotal(u))} tokens na conversa` : "";
+}
+function addUsage(el, u) {
+  if (u) el.append(make("div", "msg-usage", usageLine(u)));
+}
+
+function finish(error, usage) {
   if (!reply) return;
   const { el, text } = reply;
   reply = null;
@@ -507,6 +525,14 @@ function finish(error) {
   el.classList.remove("streaming");
   if (text) patch(el, text);
   else if (!error) el.remove(); // stopped before any text came
+  if (usage && text) {
+    addUsage(el, usage);
+    setTotals(
+      Object.fromEntries(
+        ["tokensIn", "cacheWrite", "cacheRead", "tokensOut"].map((k) => [k, (convTotals?.[k] ?? 0) + usage[k]]),
+      ),
+    );
+  }
   if (error) addError(el, error);
   setBusy(false);
   // After a stop or a failure the user decides what happens to the queue; otherwise it goes.
@@ -539,8 +565,9 @@ async function send(queued) {
   thread.setAttribute("aria-busy", "true");
   setBusy(true);
   const model = pickedModel(agent) || null;
+  const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
   const mine = conv;
-  sending = invoke("send", { conv, agent, text, model })
+  sending = invoke("send", { conv, agent, text, model, autocompact })
     .then((id) => {
       if (conv !== mine) return; // the user moved on to another conversation meanwhile
       openId = id;
@@ -573,7 +600,7 @@ listen("chat", ({ payload }) => {
       addNotice(payload.text);
       break;
     default:
-      finish(payload.kind === "error" ? payload.message : null);
+      finish(payload.kind === "error" ? payload.message : null, payload.usage);
       if (payload.kind !== "error") pulseRim();
       else if (payload.auth) document.dispatchEvent(new CustomEvent("facet:auth", { detail: agent }));
   }
@@ -615,6 +642,7 @@ function resetThread() {
   thread.replaceChildren();
   setBusy(false);
   setTitle(null);
+  setTotals(null);
   markActive();
 }
 
@@ -839,6 +867,7 @@ async function openConv(id) {
   setTitle(c.title);
   thread.setAttribute("aria-busy", "true"); // one announcement for the whole history, not per message
   renderHistory(messages);
+  setTotals(data.totals);
   thread.setAttribute("aria-busy", "false");
   setChatting(true, undefined, true);
   thread.scrollTop = thread.scrollHeight;
@@ -855,6 +884,7 @@ function renderHistory(messages) {
     } else if (m.role === "agent") {
       lastReply = addMessage("assistant", "", true);
       patch(lastReply, m.content);
+      addUsage(lastReply, m.usage);
     } else {
       addError(lastReply ?? addMessage("assistant", "", true), m.content);
       lastReply = null;

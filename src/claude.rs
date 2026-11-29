@@ -16,6 +16,7 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command as Process};
 use tokio::sync::mpsc;
 
 use crate::chat::{ChatEvent, Command, Out, UsageWindow};
+use crate::store::TurnUsage;
 
 /// Keeps a console window from flashing up when a GUI app starts a console program.
 #[cfg(windows)]
@@ -78,8 +79,39 @@ impl Proc {
     }
 }
 
-fn spawn(cwd: &Path, resume: Option<&str>, model: Option<&str>) -> Result<Proc, String> {
-    let mut cmd = Process::new("claude");
+/// Stable on purpose: it is part of the cached prompt prefix, so text that varies per turn
+/// would break the cache.
+const CHAT_PROMPT: &str = "Você é um assistente de conversa. Responda em português do Brasil, a menos que o usuário use outro idioma. Use markdown quando ajudar.";
+
+/// Chat mode runs `claude` bare: without these it inherits the user's whole Claude Code setup
+/// (plugins and their hooks, MCP servers, skills, agents, coding tools), which measured about
+/// 61k tokens on turn 1 and again, cached, on every later one. This is the one place to skip
+/// for a future coding mode.
+fn chat_args() -> [&'static str; 8] {
+    [
+        "--strict-mcp-config",
+        "--setting-sources",
+        "project",
+        "--disable-slash-commands",
+        "--tools",
+        "",
+        "--system-prompt",
+        CHAT_PROMPT,
+    ]
+}
+
+/// Every start goes through here (first prompt, new model, restart after a crash, a conversation
+/// reopened from the history), so each one gets the same `chat_args`.
+fn spawn(
+    cwd: &Path,
+    resume: Option<&str>,
+    model: Option<&str>,
+    autocompact: Option<&str>,
+) -> Result<Proc, String> {
+    // Resolved like the ACP agents: a `claude` outside this process's PATH still starts.
+    let argv = crate::acp::argv(&["claude"]);
+    let mut cmd = Process::new(&argv[0]);
+    cmd.args(&argv[1..]);
     cmd.args([
         "-p",
         "--input-format",
@@ -89,11 +121,15 @@ fn spawn(cwd: &Path, resume: Option<&str>, model: Option<&str>) -> Result<Proc, 
         "--include-partial-messages",
         "--verbose",
     ]);
+    cmd.args(chat_args());
     if let Some(id) = resume {
         cmd.args(["--resume", id]);
     }
     if let Some(m) = model {
         cmd.args(["--model", m]);
+    }
+    if let Some(a) = autocompact {
+        cmd.args(["--autocompact", a]);
     }
     // Own group: terminal and job-control signals aimed at Facet's group don't reach the
     // agent, and the agent's don't reach Facet.
@@ -209,13 +245,28 @@ fn handle(out: &Out, line: &str, turn: &mut Turn, session_id: &mut Option<String
             Line::Continue
         }
         // An interrupted turn ends as an error result; for the user it's just stopped.
-        Some("result") if turn.interrupted => Line::End(ChatEvent::Done),
+        Some("result") if turn.interrupted => Line::End(done(&v)),
         Some("result") if v["is_error"] == true => Line::End(ChatEvent::error(
             v["result"].as_str().unwrap_or("o Claude terminou com erro"),
         )),
-        Some("result") => Line::End(ChatEvent::Done),
+        Some("result") => Line::End(done(&v)),
         _ => Line::Continue,
     }
+}
+
+/// The turn's token counts, when the result carries them.
+fn done(result: &Value) -> ChatEvent {
+    let u = &result["usage"];
+    let n = |k: &str| u[k].as_u64();
+    let usage = (|| {
+        Some(TurnUsage {
+            tokens_in: n("input_tokens")?,
+            cache_write: n("cache_creation_input_tokens").unwrap_or(0),
+            cache_read: n("cache_read_input_tokens").unwrap_or(0),
+            tokens_out: n("output_tokens")?,
+        })
+    })();
+    ChatEvent::Done { usage }
 }
 
 /// "claude-opus-5-5" becomes "Opus 5.5", and `value` is the `--model` alias it matches.
@@ -255,19 +306,23 @@ pub async fn run(
 ) {
     let mut session_id = resume;
     let mut model: Option<String> = None;
+    let mut autocompact: Option<String> = None;
     let mut proc: Option<Proc> = None;
 
     while let Some(cmd) = rx.recv().await {
         let Command::Prompt {
             text,
             model: wanted,
+            autocompact: wanted_compact,
         } = cmd
         else {
             continue; // nothing running to cancel
         };
-        // `--model` is fixed per process: restart it, and `--resume` keeps the conversation.
-        if wanted != model {
+        // `--model` and `--autocompact` are fixed per process: restart it, and `--resume`
+        // keeps the conversation.
+        if wanted != model || wanted_compact != autocompact {
             model = wanted;
+            autocompact = wanted_compact;
             proc = None;
         }
 
@@ -277,7 +332,12 @@ pub async fn run(
         let mut sent = false;
         for _ in 0..2 {
             if proc.is_none() {
-                match spawn(&cwd, session_id.as_deref(), model.as_deref()) {
+                match spawn(
+                    &cwd,
+                    session_id.as_deref(),
+                    model.as_deref(),
+                    autocompact.as_deref(),
+                ) {
                     Ok(p) => proc = Some(p),
                     Err(message) => {
                         out.emit(ChatEvent::error(message));
@@ -330,7 +390,7 @@ pub async fn run(
                         });
                         if p.send(&req).await.is_err() {
                             dead = true;
-                            break ChatEvent::Done;
+                            break ChatEvent::Done { usage: None };
                         }
                     }
                     Some(_) => {} // a second stop, or a prompt: the UI only sends between turns
