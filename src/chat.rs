@@ -83,6 +83,8 @@ pub struct UsageWindow {
     pub used: f64,
     /// Unix seconds.
     pub resets_at: Option<i64>,
+    /// The reset as the CLI printed it, when it gave no timestamp ("Nov 29, 4:20pm").
+    pub resets_text: Option<String>,
 }
 
 /// Every event carries the conversation it belongs to, so the UI can drop late events

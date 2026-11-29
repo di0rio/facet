@@ -216,6 +216,7 @@ fn handle(out: &Out, line: &str, turn: &mut Turn, session_id: &mut Option<String
                             },
                             used: w["utilization"].as_f64()?,
                             resets_at: w["resetsAt"].as_i64(),
+                            resets_text: None,
                         })
                     })
                     .collect();

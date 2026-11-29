@@ -99,7 +99,7 @@ function renderQuota() {
       const pct = Math.round(w.used * 100);
       const win = document.createElement("div");
       win.className = `q-win${w.used >= 0.9 ? " high" : w.used >= 0.7 ? " warn" : ""}`;
-      win.dataset.tip = `${pct}% usado${w.resetsAt ? `, renova ${fmtReset(w.resetsAt)}` : ""}`;
+      win.dataset.tip = `${pct}% usado${w.resetsAt ? `, renova ${fmtReset(w.resetsAt)}` : w.resetsText ? `, renova ${w.resetsText}` : ""}`;
       const label = document.createElement("span");
       label.textContent = w.name;
       const bar = document.createElement("span");
@@ -120,7 +120,8 @@ function renderQuota() {
 document.addEventListener("facet:usage", renderQuota);
 renderQuota();
 // Claude only reports its windows during a turn, so it stays "—" until the first reply.
-for (const agent of Object.keys(AGENT_NAMES)) refreshUsage(agent);
+// Each read can start a CLI process, so the first ones are spread out after launch.
+Object.keys(AGENT_NAMES).forEach((agent, i) => setTimeout(() => refreshUsage(agent), 4000 + i * 4000));
 
 // ---------- Refresh whenever the home view comes back (new chat) or history changes
 window.__TAURI__.event.listen("conversations", loadActivity);

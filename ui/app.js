@@ -303,17 +303,68 @@ function fmtReset(secs) {
   return `em ${days} ${days === 1 ? "dia" : "dias"}`;
 }
 
-// Claude reports its windows during a turn (usage event); the others are read from the CLI's
-// own local files by Rust. Unknown stays unknown.
+// "Nov 29, 4:20pm" (as `claude /usage` prints it) to unix seconds, or undefined for any other text.
+function parseResetText(t) {
+  const m = /^([A-Za-z]{3}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i.exec(t ?? "");
+  if (!m) return undefined;
+  const month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(m[1].toLowerCase());
+  if (month < 0) return undefined;
+  let hour = Number(m[3]) % 12;
+  if (m[5].toLowerCase() === "pm") hour += 12;
+  const now = new Date();
+  let d = new Date(now.getFullYear(), month, Number(m[2]), hour, Number(m[4] ?? 0));
+  if (d.getTime() < now.getTime() - 36e5 * 36) d = new Date(now.getFullYear() + 1, month, Number(m[2]), hour, Number(m[4] ?? 0));
+  return Math.floor(d.getTime() / 1000);
+}
+
+const normWindows = (ws) => (ws ?? []).map((w) => ({ ...w, resetsAt: w.resetsAt ?? parseResetText(w.resetsText) }));
+
+// Last result per agent, so the vial has a value right at startup. A window past its reset
+// describes a period that is over, so it is never shown; one with no known reset expires after 6h.
+const usageAt = {}; // agent -> ms of the last successful read
+function loadCachedUsage(agent) {
+  try {
+    const c = JSON.parse(store.get(`facet.usage.${agent}`) ?? "null");
+    if (!c) return;
+    const now = Date.now();
+    const live = c.windows.filter((w) => (w.resetsAt ? w.resetsAt * 1000 > now : now - c.at < 6 * 36e5));
+    if (live.length) {
+      usage[agent] = live;
+      usageAt[agent] = c.at;
+    }
+  } catch { /* no cache */ }
+}
+function setUsage(agent, windows) {
+  usage[agent] = windows;
+  usageAt[agent] = Date.now();
+  store.set(`facet.usage.${agent}`, JSON.stringify({ at: usageAt[agent], windows }));
+}
+
+// Read on demand by Rust from the CLI itself (no model tokens; see src/usage.rs). At most once
+// per 2 minutes per agent. Claude also gets live windows from its stream (usage event).
+const lastFetch = {};
 async function refreshUsage(agent) {
-  if (agent === "claude") return;
+  if (Date.now() - (lastFetch[agent] ?? 0) < 12e4) return;
+  lastFetch[agent] = Date.now();
   try {
     const found = await window.__TAURI__.core.invoke("plan_usage", { agent });
-    usage[agent] = found?.windows;
-  } catch { usage[agent] = undefined; }
+    if (found?.windows?.length) setUsage(agent, normWindows(found.windows));
+  } catch { /* keep what we had */ }
   if (agent === currentAgent()) renderUsage();
   document.dispatchEvent(new Event("facet:usage"));
 }
+for (const a of ["claude", "codex", "gemini", "grok"]) loadCachedUsage(a);
+
+const NO_USAGE = {
+  claude: "O uso do plano aparece depois que o Facet consulta o Claude.",
+  codex: "O uso do plano aparece depois que o Facet consulta o Codex.",
+  gemini: "O Antigravity ainda não informa o uso do plano ao Facet.",
+  grok: "O Grok ainda não informa o uso do plano ao Facet.",
+};
+const ago = (ms) => {
+  const min = Math.max(0, Math.round((Date.now() - ms) / 6e4));
+  return min < 1 ? "atualizado agora" : min < 60 ? `atualizado há ${min} min` : `atualizado há ${Math.round(min / 60)} h`;
+};
 
 function renderUsage() {
   const agent = currentAgent();
@@ -324,11 +375,7 @@ function renderUsage() {
     ring.style.strokeDashoffset = "100";
     usageEl.className = "usage";
     usageEl.setAttribute("aria-label", "Uso do plano: sem dados");
-    usageEl.dataset.tip = agent === "claude"
-      ? "O uso do plano aparece depois da primeira resposta do Claude."
-      : agent === "codex"
-        ? "Sem dados do Codex ainda: o uso vem do log local da última sessão dele."
-        : `O Facet ainda não tem como ler o uso do plano do ${AGENT_NAMES[agent]}.`;
+    usageEl.dataset.tip = NO_USAGE[agent] ?? "Sem dados do plano.";
     return;
   }
   const top = windows.reduce((a, b) => (b.used > a.used ? b : a));
@@ -939,7 +986,7 @@ listen("chat", ({ payload }) => {
       if (agent === currentAgent()) renderModel();
       break;
     case "usage":
-      usage[agent] = payload.windows;
+      setUsage(agent, normWindows(payload.windows));
       if (agent === currentAgent()) renderUsage();
       document.dispatchEvent(new Event("facet:usage"));
       break;

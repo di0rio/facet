@@ -6,16 +6,32 @@
 //!   `resets_at`). It is as fresh as the last Codex turn, which is why it is read lazily.
 //! - Claude: the stream-json `rate_limit_event` (see `claude.rs`), no file involved.
 //!
-//! Gemini has no local usage file and `grok usage` needs Grok's background service, so both
-//! stay unknown ("—" in the UI) instead of guessing.
+//! On demand, with zero model tokens (Claude and Codex verified live):
+//! - Claude: `claude -p /usage --output-format json` answers locally (0 tokens in the JSON);
+//!   the lines "Current session: N% used · resets ..." are parsed.
+//! - Codex: `/status` sent through codex-acp is a local command; its reply has
+//!   "<name> limit:** N% left (resets ...)".
+//! - Grok (`/usage`) and Gemini (`/stats`) over ACP are UNVERIFIED (not logged in on the dev
+//!   machine): they only count when the reply parses into percentages, otherwise "—".
 
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use std::time::Duration;
+
+use agent_client_protocol::schema::ProtocolVersion;
+use agent_client_protocol::v1::ConnectionTo;
+use agent_client_protocol::v1::schema::{
+    ContentBlock, InitializeRequest, NewSessionRequest, PromptRequest, RequestPermissionOutcome,
+    RequestPermissionRequest, RequestPermissionResponse, SessionNotification, SessionUpdate,
+    TextContent,
+};
+use agent_client_protocol::{Agent, Client};
 use serde::Serialize;
 use serde_json::Value;
+use tokio::process::Command as Process;
 
 use crate::chat::UsageWindow;
 
@@ -59,6 +75,7 @@ fn parse_codex_line(line: &str, now: i64) -> Option<Vec<UsageWindow>> {
                 name: window_label(w["window_minutes"].as_i64().unwrap_or(0)),
                 used: (w["used_percent"].as_f64().unwrap_or(0.0) / 100.0).clamp(0.0, 1.0),
                 resets_at: Some(resets_at),
+                resets_text: None,
             })
         })
         .collect();
@@ -133,13 +150,176 @@ fn codex_home() -> Option<PathBuf> {
         })
 }
 
-#[tauri::command]
-pub fn plan_usage(agent: String) -> Option<PlanUsage> {
-    let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()?;
-    match agent.as_str() {
-        "codex" => codex(&codex_home()?.join("sessions"), now),
-        _ => None,
+/// Window name from the text before the colon ("Current session", "codex Weekly limit").
+fn canon_label(prefix: &str) -> String {
+    let p = prefix.to_lowercase();
+    if p.contains("session") || p.contains("5h") || p.contains("5 hour") || p.contains("5-hour") {
+        "5h".into()
+    } else if p.contains("week") {
+        "7d".into()
+    } else if p.contains("day") {
+        "1d".into()
+    } else {
+        prefix.trim().chars().take(12).collect()
     }
+}
+
+/// Windows from a CLI's plain-text usage reply: lines like
+/// "Current session: 75% used · resets Nov 29, 4:19pm (America/Sao_Paulo)" or
+/// "**codex Weekly limit:** 76% left (resets 06:34 on 9 de dez.)".
+/// The first line per window name wins (Claude lists per-model weeks after "all models").
+fn parse_percent_lines(text: &str) -> Vec<UsageWindow> {
+    let mut out: Vec<UsageWindow> = Vec::new();
+    for line in text.lines() {
+        let line = line.replace("**", "");
+        let Some((prefix, rest)) = line.split_once(':') else {
+            continue;
+        };
+        let Some((num, after)) = rest.trim().split_once('%') else {
+            continue;
+        };
+        let Ok(n) = num.trim().parse::<f64>() else {
+            continue;
+        };
+        let after = after.trim_start();
+        let used = if after.starts_with("left") || after.starts_with("remaining") {
+            100.0 - n
+        } else if after.starts_with("used") {
+            n
+        } else {
+            continue;
+        };
+        // "Current week (Opus)" and the like are per-model extras, not the plan's window.
+        let lower = prefix.to_lowercase();
+        if lower.contains('(') && !lower.contains("all models") {
+            continue;
+        }
+        let name = canon_label(prefix);
+        if out.iter().any(|w| w.name == name) {
+            continue;
+        }
+        let resets_text = after.split_once("resets ").map(|(_, r)| {
+            let r = r.trim().trim_end_matches(')');
+            // Drop the trailing "(America/Sao_Paulo)" of Claude's format.
+            r.split(" (").next().unwrap_or(r).trim().to_owned()
+        });
+        out.push(UsageWindow {
+            name,
+            used: (used / 100.0).clamp(0.0, 1.0),
+            resets_at: None,
+            resets_text,
+        });
+    }
+    out
+}
+
+/// `claude -p /usage`: a local command, so no model turn and no tokens.
+async fn claude_usage() -> Option<Vec<UsageWindow>> {
+    let argv = crate::acp::argv(&["claude"]);
+    let mut cmd = Process::new(&argv[0]);
+    cmd.args(&argv[1..]);
+    cmd.args([
+        "-p",
+        "/usage",
+        "--output-format",
+        "json",
+        "--strict-mcp-config",
+        "--setting-sources",
+        "project",
+        "--tools",
+        "",
+    ]);
+    #[cfg(windows)]
+    cmd.creation_flags(crate::claude::CREATE_NO_WINDOW);
+    let out = tokio::time::timeout(
+        Duration::from_secs(25),
+        cmd.current_dir(std::env::temp_dir())
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    let v: Value = serde_json::from_slice(&out.stdout).ok()?;
+    let windows = parse_percent_lines(v["result"].as_str()?);
+    (!windows.is_empty()).then_some(windows)
+}
+
+/// One local slash command through an ACP agent, in a throwaway session: the reply text,
+/// or `None` on any failure or after `secs`.
+async fn acp_ask(spec: &crate::acp::Spec, prompt: &'static str, secs: u64) -> Option<String> {
+    let env = tokio::task::spawn_blocking(spec.env).await.ok()?;
+    let (agent, _tree) = crate::acp::launch(spec.args, &env).ok()?;
+    let text = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let sink = text.clone();
+    let run = Client
+        .v1()
+        .on_receive_notification(
+            async move |n: SessionNotification, _cx| {
+                if let SessionUpdate::AgentMessageChunk(c) = n.update
+                    && let ContentBlock::Text(t) = c.content
+                    && let Ok(mut s) = sink.lock()
+                {
+                    s.push_str(&t.text);
+                }
+                Ok(())
+            },
+            agent_client_protocol::on_receive_notification!(),
+        )
+        .on_receive_request(
+            async move |_req: RequestPermissionRequest, responder, _cx| {
+                responder.respond(RequestPermissionResponse::new(
+                    RequestPermissionOutcome::Cancelled,
+                ))
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .connect_with(agent, async move |cx: ConnectionTo<Agent>| {
+            cx.send_request(InitializeRequest::new(ProtocolVersion::V1))
+                .block_task()
+                .await?;
+            let s = cx
+                .send_request(NewSessionRequest::new(std::env::temp_dir()))
+                .block_task()
+                .await?;
+            cx.send_request(PromptRequest::new(
+                s.session_id,
+                vec![ContentBlock::Text(TextContent::new(prompt))],
+            ))
+            .block_task()
+            .await?;
+            Ok(())
+        });
+    tokio::time::timeout(Duration::from_secs(secs), run)
+        .await
+        .ok()?
+        .ok()?;
+    let text = text.lock().ok()?.clone();
+    Some(text)
+}
+
+async fn acp_usage(spec: &crate::acp::Spec, prompt: &'static str) -> Option<Vec<UsageWindow>> {
+    let windows = parse_percent_lines(&acp_ask(spec, prompt, 40).await?);
+    (!windows.is_empty()).then_some(windows)
+}
+
+#[tauri::command]
+pub async fn plan_usage(agent: String) -> Option<PlanUsage> {
+    let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()?;
+    let (windows, source) = match agent.as_str() {
+        "claude" => (claude_usage().await, "Claude"),
+        "codex" => {
+            let live = acp_usage(&crate::acp::CODEX, "/status").await;
+            let file = || codex(&codex_home()?.join("sessions"), now).map(|u| u.windows);
+            (live.or_else(file), "Codex")
+        }
+        // Unverified guesses: they only show if the reply parses.
+        "grok" => (acp_usage(&crate::acp::GROK, "/usage").await, "Grok"),
+        "gemini" => (acp_usage(&crate::acp::GEMINI, "/stats").await, "Gemini"),
+        _ => (None, ""),
+    };
+    windows.map(|windows| PlanUsage { windows, source })
 }
 
 #[cfg(test)]
@@ -176,6 +356,30 @@ mod tests {
         assert_eq!(parse_codex_line(&line, 0).unwrap().len(), 1);
         assert!(parse_codex_line(r#"{"type":"event_msg"}"#, 0).is_none());
         assert!(parse_codex_line("not json \"rate_limits\"", 0).is_none());
+    }
+
+    #[test]
+    fn parses_claude_usage_lines() {
+        let text = "You are currently using your subscription\n\nCurrent session: 75% used · resets Nov 29, 4:19pm (America/Sao_Paulo)\nCurrent week (all models): 24% used · resets Dec 5, 6:59am (America/Sao_Paulo)\nCurrent week (Opus): 3% used · resets Dec 5, 6:59am (America/Sao_Paulo)\n";
+        let w = parse_percent_lines(text);
+        assert_eq!(w.len(), 2);
+        assert_eq!((w[0].name.as_str(), w[0].used), ("5h", 0.75));
+        assert_eq!(w[0].resets_text.as_deref(), Some("Nov 29, 4:19pm"));
+        assert_eq!((w[1].name.as_str(), w[1].used), ("7d", 0.24));
+        assert_eq!(w[1].resets_text.as_deref(), Some("Dec 5, 6:59am"));
+    }
+
+    #[test]
+    fn parses_codex_status_lines() {
+        let w = parse_percent_lines(
+            "**codex Weekly limit:** 76% left (resets 06:34 on 9 de dez.)\n**5h limit:** 90% left (resets 12:00)",
+        );
+        assert_eq!(w.len(), 2);
+        assert_eq!((w[0].name.as_str(), w[0].used), ("7d", 0.24));
+        assert_eq!(w[0].resets_text.as_deref(), Some("06:34 on 9 de dez."));
+        assert_eq!(w[1].name, "5h");
+        assert!((w[1].used - 0.1).abs() < 1e-9);
+        assert!(parse_percent_lines("nada de limites aqui: 50 coisas").is_empty());
     }
 
     #[test]
