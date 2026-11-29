@@ -62,7 +62,7 @@ function stateOf(agent) {
 }
 
 // ---------- Login
-async function startLogin(agent, device = false) {
+async function startLogin(agent, device = false, account = null) {
   if (loggingIn()) return;
   loginRun = {
     agent,
@@ -73,7 +73,7 @@ async function startLogin(agent, device = false) {
   };
   renderAll();
   try {
-    await invoke("agent_login", { agent, device });
+    await invoke("agent_login", { agent, device, account });
   } catch (e) {
     loginRun = { agent, running: false, failed: true, msg: String(e), lines: [] };
     renderAll();
@@ -97,6 +97,7 @@ listen("login", ({ payload: { agent, state, text } }) => {
     const run = { agent, running: false, failed: false, msg: "Conectado.", lines: [] };
     loginRun = run;
     refreshStatus().then(renderAll);
+    document.dispatchEvent(new Event("facet:accounts")); // the account that just logged in shows Conectado
     setTimeout(() => {
       if (loginRun === run) {
         loginRun = null;

@@ -232,6 +232,21 @@ for (const a of ["codex", "gemini", "grok"]) {
   models[a].options = readCache(`facet.modelopts.${a}`);
   efforts[a].options = readCache(`facet.effortopts.${a}`);
 }
+// Accounts (src/accounts.rs): extra logins of an agent, each its own CLI home. The pick is per
+// agent and per conversation: a conversation keeps the account it started with, and a new one
+// starts on the active account unless the menu says otherwise.
+const accountList = {}; // agent -> [{ id, label, principal, active }]
+const accountPick = {}; // agent -> id chosen in the menu (absent = the active one)
+const accountsOf = (agent) => accountList[agent] ?? [];
+const pickedAccount = (agent) => accountPick[agent] ?? accountsOf(agent).find((a) => a.active)?.id ?? "main";
+async function loadAccounts() {
+  for (const agent of Object.keys(models)) {
+    try { accountList[agent] = await invoke("accounts_list", { agent }); } catch { /* none yet */ }
+  }
+  renderModel();
+  document.dispatchEvent(new Event("facet:accounts"));
+}
+
 const modelChip = $("#model-chip");
 const modelMenu = $("#model-menu");
 
@@ -255,7 +270,7 @@ function renderModel() {
   else delete modelChip.dataset.tip;
   // Rebuilding items while the menu fades out would visibly change them mid-exit: only the
   // pressed mark updates in place, and a new list waits for the close transition.
-  const sig = agent + JSON.stringify([m.options, efforts[agent].options]);
+  const sig = agent + JSON.stringify([m.options, efforts[agent].options, accountsOf(agent)]);
   if (sig !== menuSig) {
     menuSig = sig;
     if (getComputedStyle(modelMenu).visibility === "visible") menuStale = true;
@@ -266,7 +281,7 @@ function renderModel() {
 
 function markPressed() {
   const agent = currentAgent();
-  const picked = { model: pickedModel(agent), effort: pickedEffort(agent) };
+  const picked = { model: pickedModel(agent), effort: pickedEffort(agent), account: pickedAccount(agent) };
   for (const item of modelMenu.querySelectorAll(".menu-item")) {
     item.setAttribute("aria-pressed", String(item.dataset.value === picked[item.dataset.kind]));
   }
@@ -296,6 +311,8 @@ function buildMenuItems() {
   modelMenu.replaceChildren(
     ...section("model", "Modelo", models[agent].options),
     ...section("effort", "Esforço", efforts[agent].options),
+    // Only worth a section when there is a choice.
+    ...section("account", "Conta", accountsOf(agent).length > 1 ? accountsOf(agent).map((a) => ({ value: a.id, name: a.label })) : []),
   );
   markPressed();
 }
@@ -324,6 +341,7 @@ modelMenu.addEventListener("click", (e) => {
   const item = e.target.closest(".menu-item");
   if (!item) return;
   const agent = currentAgent();
+  if (item.dataset.kind === "account") return pickAccount(agent, item.dataset.value);
   store.set(`facet.${item.dataset.kind}.${agent}`, item.dataset.value);
   // Until the agent confirms on the next message, show the pick, not the old one.
   if (item.dataset.kind === "model") models[agent].name = null;
@@ -334,6 +352,20 @@ modelMenu.addEventListener("click", (e) => {
 document.addEventListener("click", (e) => {
   if (menuOpen() && !modelMenu.contains(e.target)) setModelMenu(false);
 });
+
+// The vial and the status describe one account: drop what was read for the other. In a
+// conversation already under way the next send moves it (Rust catches the new session up).
+function pickAccount(agent, id) {
+  accountPick[agent] = id;
+  invoke("account_use", { agent, id }).catch(() => {}); // also the default for new conversations
+  delete usage[agent];
+  lastFetch[agent] = 0;
+  setModelMenu(false);
+  renderModel();
+  renderUsage();
+  refreshUsage(agent);
+  refreshStatus(true);
+}
 
 // ---------- Plan usage (only what the agent reports; "—" until then)
 const usage = {};
@@ -381,7 +413,8 @@ function loadCachedUsage(agent) {
 function setUsage(agent, windows) {
   usage[agent] = windows;
   usageAt[agent] = Date.now();
-  store.set(`facet.usage.${agent}`, JSON.stringify({ at: usageAt[agent], windows }));
+  // The cache is the principal account's; another account's reading is never stored there.
+  if (pickedAccount(agent) === "main") store.set(`facet.usage.${agent}`, JSON.stringify({ at: usageAt[agent], windows }));
 }
 
 // Read on demand by Rust from the CLI itself (no model tokens; see src/usage.rs). At most once
@@ -391,7 +424,7 @@ async function refreshUsage(agent) {
   if (Date.now() - (lastFetch[agent] ?? 0) < 12e4) return;
   lastFetch[agent] = Date.now();
   try {
-    const found = await window.__TAURI__.core.invoke("plan_usage", { agent });
+    const found = await window.__TAURI__.core.invoke("plan_usage", { agent, account: pickedAccount(agent) });
     if (found?.windows?.length) setUsage(agent, normWindows(found.windows));
   } catch { /* keep what we had */ }
   if (agent === currentAgent()) renderUsage();
@@ -436,6 +469,8 @@ function renderUsage() {
 // ---------- Chat
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
+listen("accounts", loadAccounts);
+loadAccounts();
 const main = $(".main");
 const thread = $("#thread");
 const sendBtn = $("#send");
@@ -995,6 +1030,20 @@ function addError(el, message) {
   note.setAttribute("role", "alert");
   note.textContent = message;
   el.append(note);
+  // A usage limit: offer the agent's other accounts, one click away.
+  const agent = convAgent ?? currentAgent();
+  if (/limit|429|quota|rate/i.test(message)) {
+    for (const a of accountsOf(agent).filter((x) => x.id !== pickedAccount(agent))) {
+      const b = make("button", "btn sm", `Trocar para ${a.label}`);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        pickAccount(agent, a.id);
+        b.remove();
+        addNotice(`Agora usando ${a.label}. Envie a mensagem de novo.`);
+      });
+      note.append(" ", b);
+    }
+  }
 }
 
 // A muted line, above the reply being streamed when there is one (it arrives before the text).
@@ -1127,7 +1176,7 @@ async function send(queued) {
   const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const mine = conv;
-  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, effort: pickedEffort(agent) || null, skills, attachments, code: codeArgs() } })
+  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments, code: codeArgs() } })
     .then((id) => {
       if (conv !== mine) return; // the user moved on to another conversation meanwhile
       openId = id;
@@ -1254,6 +1303,7 @@ thread.addEventListener("click", (e) => {
 
 // Drops everything about the conversation on screen; the caller says what comes next.
 function resetThread() {
+  for (const k of Object.keys(accountPick)) delete accountPick[k]; // a new conversation: the active account
   conv++;
   convAgent = null;
   openId = null;
@@ -1495,6 +1545,7 @@ async function openConv(id) {
   store.set(`facet.model.${c.agent}`, c.model ?? "");
   models[c.agent].name = null;
   efforts[c.agent].real = null;
+  accountPick[c.agent] = c.account ?? "main";
   setAgent(c.agent);
   restoreCode(c);
   setTitle(c.title);
