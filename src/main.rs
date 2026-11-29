@@ -1,5 +1,6 @@
 mod acp;
 mod agents;
+mod attach;
 mod chat;
 mod claude;
 mod store;

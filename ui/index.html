@@ -161,9 +161,12 @@
         </div>
         <div class="queue" id="queue" hidden aria-label="Mensagens na fila"></div>
         <div class="composer" id="composer">
+          <div class="chips" id="chips" hidden></div>
+          <div class="attach-error" id="attach-error" role="alert" hidden></div>
+          <input type="file" id="file" multiple hidden>
           <textarea id="draft" rows="1" placeholder="Pergunte qualquer coisa…" aria-label="Mensagem"></textarea>
           <div class="composer-bar">
-            <button class="icon-btn round" type="button" aria-disabled="true" aria-label="Anexar" data-tip="Anexos chegam na fase 4."><svg><use href="#i-plus"/></svg></button>
+            <button class="icon-btn round" type="button" id="attach" aria-label="Anexar arquivos"><svg><use href="#i-plus"/></svg></button>
             <div class="seg" role="radiogroup" aria-label="Agente" id="agents">
               <span class="seg-thumb" aria-hidden="true"></span>
               <button role="radio" type="button" aria-checked="true" data-agent="claude"><svg class="glyph"><use href="#g-claude"/></svg>Claude<i class="dot" aria-hidden="true"></i></button>

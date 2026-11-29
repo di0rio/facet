@@ -839,3 +839,28 @@ kbd {
   font: 11.5px/1.5 inherit; color: var(--fg-2); background: var(--hover); border: 1px solid var(--border);
 }
 .icon-btn[hidden] { display: none; }
+
+/* Attachments: chips above the textarea in the composer, and on the sent bubble. */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px; }
+.chips[hidden] { display: none; }
+.chip {
+  display: flex; align-items: center; gap: 7px; max-width: 220px; min-height: 34px;
+  padding: 4px 8px 4px 4px; border-radius: 10px;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  border: 1px solid var(--border);
+  font-size: 12px; color: var(--fg-2, var(--fg));
+}
+.chip.file { padding-left: 8px; }
+.chip img { width: 26px; height: 26px; border-radius: 6px; object-fit: cover; flex: none; }
+.chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-size { color: var(--fg-3); flex: none; font-size: 11px; }
+.chip-x {
+  flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--fg-3); font: inherit; line-height: 1; cursor: pointer;
+}
+.chip-x:hover, .chip-x:focus-visible { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); }
+.composer.drop { border-color: var(--primary); }
+.bubble .chips { padding: 0 0 6px; }
+.bubble .chip { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.attach-error { padding: 0 10px 6px; font-size: 12px; color: var(--danger, #e5736a); }
+.attach-error[hidden] { display: none; }

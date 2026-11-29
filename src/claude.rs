@@ -314,6 +314,7 @@ pub async fn run(
             text,
             model: wanted,
             autocompact: wanted_compact,
+            attachments,
         } = cmd
         else {
             continue; // nothing running to cancel
@@ -326,7 +327,14 @@ pub async fn run(
             proc = None;
         }
 
-        let msg = json!({ "type": "user", "message": { "role": "user", "content": text } });
+        let content = match crate::attach::claude_content(&text, &attachments) {
+            Ok(c) => c,
+            Err(message) => {
+                out.emit(ChatEvent::Error { message, auth: false });
+                continue;
+            }
+        };
+        let msg = json!({ "type": "user", "message": { "role": "user", "content": content } });
         // A process that died between turns only shows it when written to: start a new one
         // with `--resume` and try once more before giving up.
         let mut sent = false;

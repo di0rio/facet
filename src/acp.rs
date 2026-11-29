@@ -9,7 +9,8 @@ use std::time::Duration;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
-    CancelNotification, CloseSessionRequest, ContentBlock, ErrorCode, InitializeRequest,
+    BlobResourceContents, CancelNotification, CloseSessionRequest, ContentBlock,
+    EmbeddedResource, EmbeddedResourceResource, ErrorCode, ImageContent, InitializeRequest,
     LoadSessionRequest, NewSessionRequest, PromptRequest, RequestPermissionOutcome,
     RequestPermissionRequest, RequestPermissionResponse, SessionConfigId, SessionConfigKind,
     SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectOptions, SessionId,
@@ -20,6 +21,7 @@ use tokio::process::{ChildStdin, ChildStdout};
 use tokio::sync::mpsc;
 use tokio_util::compat::{Compat, TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
+use crate::attach::{Attachment, Part, parts};
 use crate::chat::{ChatEvent, Command, ModelOption, Out};
 use crate::tree::Tree;
 
@@ -192,6 +194,41 @@ async fn close_session(cx: &ConnectionTo<Agent>, session: &SessionId, supported:
     }
 }
 
+/// What the agent said it accepts besides text, from `promptCapabilities`.
+#[derive(Clone, Copy)]
+struct Caps {
+    image: bool,
+    embedded: bool,
+}
+
+/// An agent only gets blocks it advertised; anything else is refused up front, because
+/// sending it would fail the whole prompt with an opaque protocol error.
+fn prompt_blocks(
+    text: &str,
+    attachments: &[Attachment],
+    caps: Caps,
+) -> Result<Vec<ContentBlock>, String> {
+    parts(text, attachments)?
+        .into_iter()
+        .map(|p| match p {
+            Part::Text(t) => Ok(ContentBlock::Text(TextContent::new(t))),
+            Part::Image { .. } if !caps.image => Err("este agente não aceita imagens".to_owned()),
+            Part::Image { mime, data } => Ok(ContentBlock::Image(ImageContent::new(data, mime))),
+            Part::Pdf { name, .. } if !caps.embedded => {
+                Err(format!("este agente não aceita PDF ({name})"))
+            }
+            Part::Pdf { name, data } => {
+                let mut blob = BlobResourceContents::new(data, format!("file:///{name}"));
+                blob.mime_type = Some("application/pdf".into());
+                Ok(ContentBlock::Resource(EmbeddedResource::new(
+                    EmbeddedResourceResource::BlobResourceContents(blob),
+                )))
+            }
+        })
+        .collect()
+}
+
+
 /// `resume` is the agent's session id from the history; `session/load` brings that
 /// conversation's context back, or a fresh session starts if the agent no longer has it.
 pub async fn run(
@@ -252,6 +289,11 @@ pub async fn run(
                 .send_request(InitializeRequest::new(ProtocolVersion::V1))
                 .block_task()
                 .await?;
+            let c = &init.agent_capabilities.prompt_capabilities;
+            let caps = Caps {
+                image: c.image,
+                embedded: c.embedded_context,
+            };
             let can_close = init.agent_capabilities.session_capabilities.close.is_some();
             let loaded = match resume {
                 Some(id) if init.agent_capabilities.load_session => {
@@ -292,13 +334,25 @@ pub async fn run(
                         None => break,
                     },
                 };
-                let (text, model) = match cmd {
-                    Command::Prompt { text, model, .. } => (text, model),
+                let (text, model, attachments) = match cmd {
+                    Command::Prompt {
+                        text,
+                        model,
+                        attachments,
+                        ..
+                    } => (text, model, attachments),
                     Command::Close => {
                         close_session(&cx, &session, can_close).await;
                         return Ok(());
                     }
                     Command::Cancel => continue,
+                };
+                let blocks = match prompt_blocks(&text, &attachments, caps) {
+                    Ok(b) => b,
+                    Err(message) => {
+                        out.emit(ChatEvent::Error { message, auth: false });
+                        continue;
+                    }
                 };
                 if let (Some(want), Some(p)) = (model.as_deref(), pick.as_ref())
                     && want != p.value
@@ -312,10 +366,7 @@ pub async fn run(
                     }
                 }
                 let prompt = cx
-                    .send_request(PromptRequest::new(
-                        session.clone(),
-                        vec![ContentBlock::Text(TextContent::new(text))],
-                    ))
+                    .send_request(PromptRequest::new(session.clone(), blocks))
                     .block_task();
                 tokio::pin!(prompt);
                 let done = loop {

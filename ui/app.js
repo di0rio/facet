@@ -358,6 +358,109 @@ let reply = null; // the assistant message being streamed: { el, text }
 // like Claude Code's queue. Arrow up pulls them back into the draft to edit.
 const queue = [];
 const queueEl = $("#queue");
+
+// ---------- Attachments: { name, mime, size, data (base64), kind }. They only live until the
+// message is sent; the agent gets them as content blocks (see src/attach.rs).
+const MB = 1024 * 1024;
+const MAX_FILES = 10;
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const TEXT_EXT = new Set(["txt", "md", "json", "csv", "tsv", "log", "xml", "yaml", "yml", "toml", "ini", "html", "css",
+  "js", "mjs", "ts", "tsx", "jsx", "py", "rs", "go", "java", "c", "h", "cpp", "hpp", "cs", "rb", "php", "sh", "sql", "swift", "kt"]);
+const attached = [];
+const chipsEl = $("#chips");
+const attachErr = $("#attach-error");
+const fileInput = $("#file");
+let attachErrTimer = 0;
+
+function attachError(msg) {
+  attachErr.textContent = msg;
+  attachErr.hidden = false;
+  clearTimeout(attachErrTimer);
+  attachErrTimer = setTimeout(() => (attachErr.hidden = true), 6000);
+}
+
+const fmtSize = (n) => (n < 1024 ? `${n} B` : n < MB ? `${Math.round(n / 1024)} KB` : `${(n / MB).toFixed(1)} MB`);
+
+// Returns the kind and size limit for a file, or null when its type is not accepted.
+function classify(file) {
+  const ext = file.name.split(".").pop().toLowerCase();
+  if (IMAGE_TYPES.includes(file.type)) return { kind: "image", max: 5 * MB };
+  if (file.type === "application/pdf" || ext === "pdf") return { kind: "pdf", max: 10 * MB };
+  if (file.type.startsWith("text/") || file.type === "application/json" || TEXT_EXT.has(ext)) return { kind: "text", max: MB };
+  return null;
+}
+
+// `removable` chips (the tray) have the × button; the ones on a sent bubble do not.
+function chipList(files, removable) {
+  const list = document.createElement("div");
+  list.className = "chips";
+  files.forEach((f, i) => {
+    const chip = document.createElement("div");
+    chip.className = f.kind === "image" && f.data ? "chip" : "chip file";
+    if (f.kind === "image" && f.data) {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.src = `data:${f.mime};base64,${f.data}`;
+      chip.append(img);
+    }
+    const name = document.createElement("span");
+    name.className = "chip-name";
+    name.textContent = f.name;
+    const size = document.createElement("span");
+    size.className = "chip-size";
+    size.textContent = fmtSize(f.size);
+    chip.append(name, size);
+    if (removable) {
+      const x = document.createElement("button");
+      x.type = "button";
+      x.className = "chip-x";
+      x.textContent = "×";
+      x.setAttribute("aria-label", `Remover ${f.name}`);
+      x.addEventListener("click", () => {
+        attached.splice(i, 1);
+        renderChips();
+        draft.focus();
+      });
+      chip.append(x);
+    }
+    list.append(chip);
+  });
+  return list;
+}
+
+function renderChips() {
+  chipsEl.replaceChildren(...chipList(attached, true).children);
+  chipsEl.hidden = attached.length === 0;
+  updateSend();
+}
+
+const readBase64 = (file) =>
+  new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+
+async function addFiles(files) {
+  const errors = [];
+  for (const file of files) {
+    const c = classify(file);
+    if (attached.length >= MAX_FILES) errors.push(`No máximo ${MAX_FILES} anexos por mensagem.`);
+    else if (!c) errors.push(`${file.name}: tipo não aceito. Use imagens (png, jpeg, gif, webp), PDF ou arquivos de texto.`);
+    else if (file.size > c.max) errors.push(`${file.name}: passa de ${c.max / MB} MB.`);
+    else {
+      try {
+        const mime = c.kind === "text" ? file.type || "text/plain" : c.kind === "pdf" ? "application/pdf" : file.type;
+        attached.push({ name: file.name || "colado", mime, size: file.size, data: await readBase64(file), kind: c.kind });
+      } catch {
+        errors.push(`${file.name}: não consegui ler o arquivo.`);
+      }
+    }
+  }
+  renderChips();
+  if (errors.length) attachError([...new Set(errors)].join(" "));
+}
 let renderQueued = false;
 
 const chatting = () => main.classList.contains("chatting");
@@ -428,7 +531,7 @@ function patch(el, md, streaming) {
 function updateSend() {
   const empty = draft.value.trim() === "";
   const stop = busy && empty;
-  sendBtn.setAttribute("aria-disabled", String(!busy && empty));
+  sendBtn.setAttribute("aria-disabled", String(!busy && empty && !attached.length));
   sendBtn.setAttribute("aria-label", stop ? "Parar" : busy ? "Pôr na fila" : "Enviar");
   sendBtn.querySelector("use").setAttribute("href", stop ? "#i-stop" : "#i-arrow-up");
 }
@@ -500,13 +603,14 @@ function setChatting(on, also, instant) {
 
 const nearBottom = () => thread.scrollHeight - thread.scrollTop - thread.clientHeight < 40;
 
-function addMessage(role, text, restored) {
+function addMessage(role, text, restored, files = []) {
   const el = document.createElement("div");
   el.className = `msg ${role}${restored ? " restored" : ""}`;
   if (role === "user") {
     const bubble = document.createElement("div");
     bubble.className = "bubble";
-    bubble.textContent = text;
+    if (files.length) bubble.append(chipList(files, false));
+    if (text) bubble.append(text);
     el.append(bubble);
     raw.set(el, text);
   }
@@ -778,8 +882,10 @@ function finish(error, usage) {
 
 async function send(queued) {
   const text = queued ?? draft.value.trim();
-  if (!text) return;
+  if (!text && !(queued === undefined && attached.length)) return;
   if (busy) {
+    // Only text waits in the queue; files stay in the tray until the reply ends.
+    if (!text) return attachError("Espere a resposta terminar para enviar anexos.");
     queue.push(text);
     renderQueue();
     draft.value = "";
@@ -792,7 +898,9 @@ async function send(queued) {
     draft.value = "";
     autosize();
   } : undefined);
-  addMessage("user", text);
+  const files = queued === undefined ? attached.splice(0) : [];
+  renderChips();
+  addMessage("user", text, false, files);
   reply = { el: addMessage("assistant", ""), text: "" };
   reply.el.classList.add("streaming");
   // The thread is a live region: while streaming, announce once when done, not every frame.
@@ -800,8 +908,9 @@ async function send(queued) {
   setBusy(true);
   const model = pickedModel(agent) || null;
   const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
+  const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const mine = conv;
-  sending = invoke("send", { conv, agent, text, model, autocompact })
+  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, attachments } })
     .then((id) => {
       if (conv !== mine) return; // the user moved on to another conversation meanwhile
       openId = id;
@@ -878,6 +987,34 @@ draft.addEventListener("keydown", (e) => {
   }
 });
 
+$("#attach").addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", () => {
+  addFiles([...fileInput.files]);
+  fileInput.value = ""; // so picking the same file again still fires `change`
+});
+draft.addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files ?? [])];
+  if (!files.length) return; // plain text pastes normally
+  e.preventDefault();
+  addFiles(files);
+});
+// Native file drops are off in tauri.conf.json (dragDropEnabled), so the page gets them.
+composer.addEventListener("dragover", (e) => {
+  if (![...e.dataTransfer.types].includes("Files")) return;
+  e.preventDefault();
+  composer.classList.add("drop");
+});
+composer.addEventListener("dragleave", (e) => {
+  if (!composer.contains(e.relatedTarget)) composer.classList.remove("drop");
+});
+// A file dropped anywhere else would otherwise make the webview navigate to it.
+for (const t of ["dragover", "drop"]) window.addEventListener(t, (e) => e.preventDefault());
+composer.addEventListener("drop", (e) => {
+  e.preventDefault();
+  composer.classList.remove("drop");
+  addFiles([...e.dataTransfer.files]);
+});
+
 // Links must not navigate the app's only window away from the chat.
 thread.addEventListener("click", (e) => {
   if (e.target.closest("a")) e.preventDefault();
@@ -892,6 +1029,8 @@ function resetThread() {
   thread.setAttribute("aria-busy", "false");
   stopping = false;
   queue.length = 0;
+  attached.length = 0;
+  renderChips();
   renderQueue();
   thread.replaceChildren();
   setBusy(false);

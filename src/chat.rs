@@ -6,11 +6,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{Mutex, mpsc};
 
+use crate::attach::Attachment;
 use crate::store::{self, Store, TurnUsage};
 use crate::{acp, claude};
 
@@ -157,6 +158,7 @@ pub enum Command {
         model: Option<String>,
         /// Claude's `--autocompact` value; `None` leaves the CLI's own default.
         autocompact: Option<String>,
+        attachments: Vec<Attachment>,
     },
     Cancel,
     /// The conversation is being left: ACP agents release their session, then the process
@@ -251,6 +253,15 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
     })
 }
 
+/// Per-turn extras, grouped to stay under clippy's argument limit.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendOpts {
+    autocompact: Option<String>,
+    #[serde(default)]
+    attachments: Vec<Attachment>,
+}
+
 #[tauri::command]
 pub async fn send(
     app: AppHandle,
@@ -259,7 +270,7 @@ pub async fn send(
     agent: String,
     text: String,
     model: Option<String>,
-    autocompact: Option<String>,
+    opts: SendOpts,
 ) -> Result<String, String> {
     // Checked before a history row is created for it.
     if !["claude", "gemini", "codex", "grok"].contains(&agent.as_str()) {
@@ -305,7 +316,8 @@ pub async fn send(
     s.tx.send(Command::Prompt {
         text: prompt,
         model,
-        autocompact,
+        autocompact: opts.autocompact,
+        attachments: opts.attachments,
     })
     .map_err(|_| "o agente encerrou; envie de novo".to_owned())?;
     // The UI learns the conversation's id here, since it is created on the first message.
