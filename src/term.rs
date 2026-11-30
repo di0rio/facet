@@ -231,8 +231,11 @@ mod tests {
             pid: Some(pid),
         };
         // ConPTY asks where the cursor is and waits; a terminal widget answers on its own (xterm.js
-        // does), a bare test has to.
-        pty.writer.write_all(b"[1;1R").unwrap();
+        // does), a bare test has to. Only there: a Unix shell's line editor would read the reply as
+        // typed keys and garble the command below.
+        if cfg!(windows) {
+            pty.writer.write_all(b"\x1b[1;1R").unwrap();
+        }
         // The sum is evaluated by the shell (sh and PowerShell both read $(( ))), so the echo of
         // the typed line cannot pass for the result.
         pty.writer.write_all(b"echo facet-$((20+22))\r\n").unwrap();
