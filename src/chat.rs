@@ -13,6 +13,7 @@ use tokio::sync::{Mutex, mpsc};
 
 use crate::accounts::{self, Accounts};
 use crate::attach::Attachment;
+use crate::claude::Extras;
 use crate::code::{self, CodeStart, Permissions, Prompt};
 use crate::rtk::Rtk;
 use crate::store::{self, Store, TurnUsage};
@@ -208,6 +209,9 @@ pub enum Command {
         terse: bool,
         /// The "Comprimir saída de comandos" switch (Código mode, when rtk is bundled).
         rtk: bool,
+        /// "Código enxuto" and the MCP servers ticked for it; read once, on the first prompt.
+        lean: bool,
+        mcps: Vec<String>,
         attachments: Vec<Attachment>,
     },
     Cancel,
@@ -303,6 +307,11 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
     } else {
         None
     };
+    let lean_dir = app
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|d| d.join("lean").join(db));
     let (tx, rx) = mpsc::unbounded_channel();
     let out = Out {
         app: app.clone(),
@@ -311,9 +320,15 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
         reply: Arc::default(),
     };
     let task = match agent {
-        "claude" => {
-            tauri::async_runtime::spawn(claude::run(out.clone(), cwd, home, resume, code, rtk, rx))
-        }
+        "claude" => tauri::async_runtime::spawn(claude::run(
+            out.clone(),
+            cwd,
+            home,
+            resume,
+            code,
+            Extras { rtk, lean_dir },
+            rx,
+        )),
         "gemini" => tauri::async_runtime::spawn(acp::run(
             out.clone(),
             cwd,
@@ -362,6 +377,10 @@ pub struct SendOpts {
     terse: bool,
     #[serde(default = "yes")]
     rtk: bool,
+    #[serde(default = "yes")]
+    lean: bool,
+    #[serde(default)]
+    mcps: Vec<String>,
     /// The account the composer shows for this agent; `None` is the active one.
     account: Option<String>,
     #[serde(default)]
@@ -473,6 +492,8 @@ pub async fn send(
         effort: opts.effort,
         terse: opts.terse,
         rtk: opts.rtk,
+        lean: opts.lean,
+        mcps: opts.mcps,
         attachments: opts.attachments,
     })
     .map_err(|_| "o agente encerrou; envie de novo".to_owned())?;

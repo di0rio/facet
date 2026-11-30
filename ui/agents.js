@@ -360,6 +360,25 @@ bindSwitch("#sw-mascot", "mascot", (v) => (root.dataset.mascot = v));
 bindSwitch("#sw-compact", "autocompact", () => {});
 bindSwitch("#sw-terse", "terse", () => {});
 bindSwitch("#sw-rtk", "rtk", () => {});
+bindSwitch("#sw-lean", "leanCode", () => {});
+window.__TAURI__.core.invoke("lean_mcps").then((names) => {
+  if (!names.length) return;
+  const picked = () => { try { return JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch { return []; } };
+  for (const n of names) {
+    const label = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = picked().includes(n);
+    cb.addEventListener("change", () => {
+      const set = new Set(picked());
+      if (cb.checked) set.add(n); else set.delete(n);
+      store.set("facet.leanCode.mcps", JSON.stringify([...set]));
+    });
+    label.append(cb, ` ${n}`);
+    $("#lean-mcps").append(label);
+  }
+  $("#lean-mcps-row").hidden = false;
+}).catch(() => {});
 // Without the bundled binary there is nothing to switch on: say so instead of pretending.
 window.__TAURI__.core.invoke("rtk_available").then((ok) => {
   if (ok) return;

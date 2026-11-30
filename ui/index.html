@@ -125,6 +125,13 @@
               <button class="switch" type="button" role="switch" id="sw-terse" aria-checked="true" aria-label="Respostas curtas"></button>
             </div>
             <div class="s-row">
+              <div><div class="s-name">Código enxuto</div><div class="s-sub">Só no Claude, modo Código. Deixa de fora plugins, hooks e servidores MCP do seu Claude Code (cada um custa tokens em todo turno) e mantém as ferramentas, seus subagentes e seu CLAUDE.md global. Vale a partir da primeira mensagem de cada conversa.</div></div>
+              <button class="switch" type="button" role="switch" id="sw-lean" aria-checked="true" aria-label="Código enxuto"></button>
+            </div>
+            <div class="s-row" id="lean-mcps-row" hidden>
+              <div><div class="s-name">Servidores MCP no modo enxuto</div><div class="s-sub">Marque os que quer manter; os outros ficam de fora.</div><div class="s-checks" id="lean-mcps"></div></div>
+            </div>
+            <div class="s-row">
               <div><div class="s-name">Comprimir saída de comandos (rtk)</div><div class="s-sub" id="rtk-sub">Só no modo Código, só no Claude. Encurta o que git, testes e builds imprimem antes de o modelo ler.</div></div>
               <button class="switch" type="button" role="switch" id="sw-rtk" aria-checked="true" aria-label="Comprimir saída de comandos (rtk)"></button>
             </div>

@@ -1176,9 +1176,12 @@ async function send(queued) {
   const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
   const terse = store.get("facet.terse") !== "off";
   const rtk = store.get("facet.rtk") !== "off";
+  const lean = store.get("facet.leanCode") !== "off";
+  let mcps = [];
+  try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const mine = conv;
-  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, terse, rtk, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments, code: codeArgs() } })
+  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, terse, rtk, lean, mcps, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments, code: codeArgs() } })
     .then((id) => {
       if (conv !== mine) return; // the user moved on to another conversation meanwhile
       openId = id;

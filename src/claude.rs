@@ -118,12 +118,20 @@ fn effort_level(wanted: &str) -> Option<&'static str> {
         .find(|l| *l == wanted)
 }
 
+/// Código-mode helpers: the bundled rtk, and the folder for the "Código enxuto" files.
+pub struct Extras {
+    pub rtk: Option<Rtk>,
+    pub lean_dir: Option<PathBuf>,
+}
+
 /// What the user picked that is fixed for the life of one `claude` process.
 struct Pick<'a> {
     model: Option<&'a str>,
     autocompact: Option<&'a str>,
     effort: Option<&'a str>,
     terse: bool,
+    /// "Código enxuto": the ticked MCP servers and the folder for the files handed to `claude`.
+    lean: Option<(&'a [String], &'a Path)>,
 }
 
 /// Every start goes through here (first prompt, new model, restart after a crash, a conversation
@@ -141,6 +149,7 @@ fn spawn(
         autocompact,
         effort,
         terse,
+        lean,
     } = pick;
     // Resolved like the ACP agents: a `claude` outside this process's PATH still starts.
     let argv = crate::acp::argv(&["claude"]);
@@ -159,7 +168,9 @@ fn spawn(
         // Permission requests come to Facet as `can_use_tool` control requests on stdout, and
         // the answer goes back on stdin, instead of being decided by the CLI alone.
         cmd.args(["--permission-prompt-tool", "stdio"]);
-        if terse {
+        if let Some((mcps, dir)) = lean {
+            cmd.args(crate::lean::args(dir, home, mcps, terse.then_some(TERSE)));
+        } else if terse {
             cmd.args(["--append-system-prompt", TERSE]);
         }
         // Extra settings for this process only; the user's own are merged, not replaced.
@@ -611,9 +622,10 @@ pub async fn run(
     home: Option<PathBuf>,
     resume: Option<String>,
     code: bool,
-    rtk: Option<Rtk>,
+    extras: Extras,
     mut rx: mpsc::UnboundedReceiver<Command>,
 ) {
+    let Extras { rtk, lean_dir } = extras;
     let (answers, mut answers_rx) = mpsc::unbounded_channel();
     let ctx = Ctx { code, cwd, answers };
     let mut session_id = resume;
@@ -621,6 +633,9 @@ pub async fn run(
     let mut autocompact: Option<String> = None;
     let mut effort: Option<String> = None;
     let mut terse = true;
+    // Fixed at the first prompt: a mid-conversation change would rewrite the cached prefix.
+    let mut lean: Option<Vec<String>> = None;
+    let mut lean_set = false;
     let mut rtk_on = false;
     let mut proc: Option<Proc> = None;
 
@@ -632,6 +647,8 @@ pub async fn run(
             effort: wanted_effort,
             terse: wanted_terse,
             rtk: wanted_rtk,
+            lean: wanted_lean,
+            mcps,
             attachments,
         } = cmd
         else {
@@ -639,6 +656,10 @@ pub async fn run(
         };
         // `--model`, `--effort` and `--autocompact` are fixed per process: restart it, and
         // `--resume` keeps the conversation.
+        if !lean_set {
+            lean_set = true;
+            lean = (code && wanted_lean).then_some(mcps);
+        }
         // The terse prompt and the rtk hook are fixed per process the same way.
         let wanted_rtk = wanted_rtk && rtk.is_some();
         if wanted != model
@@ -679,6 +700,7 @@ pub async fn run(
                         autocompact: autocompact.as_deref(),
                         effort: effort.as_deref(),
                         terse,
+                        lean: lean.as_deref().zip(lean_dir.as_deref()),
                     },
                     code,
                     home.as_deref(),

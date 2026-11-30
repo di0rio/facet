@@ -906,3 +906,7 @@ kbd {
 .acct-usage { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11.5px; color: var(--fg-3); }
 .acct-bar { width: 90px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 12%, transparent); overflow: hidden; }
 .acct-bar i { display: block; height: 100%; background: var(--primary); }
+
+/* MCP checkboxes of the lean Código setting. */
+.s-checks { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 12.5px; }
+.s-checks label { display: flex; align-items: center; gap: 4px; cursor: pointer; }

@@ -5,6 +5,7 @@ mod attach;
 mod chat;
 mod claude;
 mod code;
+mod lean;
 mod rtk;
 mod skills;
 mod store;
@@ -65,6 +66,7 @@ fn main() {
             accounts::account_hint,
             usage::plan_usage,
             rtk::rtk_available,
+            lean::lean_mcps,
             store::conv_export,
             agents::agent_status,
             agents::agent_login,
