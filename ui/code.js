@@ -137,12 +137,65 @@ function buildProjectMenu() {
   wt.innerHTML = '<span class="box" aria-hidden="true"><svg><use href="#i-check"/></svg></span>';
   wt.append("Trabalhar numa worktree");
   projectMenu.append(wt);
+  wtBox = make("div", "wt-box");
+  projectMenu.append(wtBox);
+  fillWtBox();
+}
+
+// ---------- Setup script of a new worktree (src/setup.rs): run right after it is created
+let wtBox = null;
+let wtSetup = null; // { project, script, enabled, detected } for the chosen folder
+
+async function loadWtSetup() {
+  const project = codeState.project?.path;
+  if (!project) return;
+  try { wtSetup = { project, ...(await invoke("setup_get", { project })) }; } catch { wtSetup = null; }
+  fillWtBox();
+}
+
+function saveWtSetup() {
+  const { project, script, enabled } = wtSetup;
+  invoke("setup_set", { project, script, enabled }).catch((e) => addNotice(String(e)));
+}
+
+function fillWtBox() {
+  if (!wtBox?.isConnected) return;
+  const on = codeState.worktree && codeState.project?.git === true && wtSetup?.project === codeState.project.path;
+  wtBox.hidden = !on;
+  if (!on) return wtBox.replaceChildren();
+  const toggle = make("button", "menu-item wt-row");
+  toggle.type = "button";
+  toggle.setAttribute("role", "menuitemcheckbox");
+  toggle.setAttribute("aria-checked", String(wtSetup.enabled));
+  toggle.innerHTML = '<span class="box" aria-hidden="true"><svg><use href="#i-check"/></svg></span>';
+  toggle.append("Rodar script de setup na worktree");
+  toggle.addEventListener("click", () => {
+    wtSetup.enabled = !wtSetup.enabled;
+    toggle.setAttribute("aria-checked", String(wtSetup.enabled));
+    saveWtSetup();
+  });
+  const edit = make("div", "setup-edit");
+  const ta = make("textarea");
+  ta.rows = 3;
+  ta.spellcheck = false;
+  ta.value = wtSetup.script;
+  ta.placeholder = "npm ci";
+  ta.setAttribute("aria-label", "Script de setup");
+  ta.addEventListener("change", () => {
+    wtSetup.script = ta.value;
+    saveWtSetup();
+  });
+  edit.append(ta, make("div", "setup-hint", wtSetup.detected && wtSetup.script
+    ? "Detectado nos arquivos do projeto. Um comando por linha; edite se precisar."
+    : "Um comando por linha, rodando na worktree nova. A saída aparece na conversa e não vai para o agente."));
+  wtBox.replaceChildren(toggle, edit);
 }
 
 function setProjectMenu(open) {
   if (open) {
     buildProjectMenu();
     projectMenu.style.transformOrigin = `${projectChip.offsetLeft + projectChip.offsetWidth / 2 - projectMenu.offsetLeft}px 100%`;
+    loadWtSetup();
   }
   projectMenu.toggleAttribute("data-open", open);
   projectChip.setAttribute("aria-expanded", String(open));
@@ -191,6 +244,7 @@ projectMenu.addEventListener("click", async (e) => {
     if (item.getAttribute("aria-disabled") === "true") return;
     codeState.worktree = !codeState.worktree;
     item.setAttribute("aria-checked", String(codeState.worktree));
+    fillWtBox();
     return renderProject();
   }
   setProjectMenu(false);
@@ -322,6 +376,22 @@ function toolEvent(ev) {
     const out = row.querySelector(".tool-out");
     out.textContent = ev.output;
     row.querySelector(".tool-head").disabled = false;
+  }
+}
+
+// The worktree's setup script: one row, its output appended as it comes.
+const SETUP_TITLE = { running: "Preparando a worktree…", done: "Worktree pronta", failed: "O setup da worktree falhou" };
+function setupEvent(ev) {
+  const row = toolRow({ id: "setup", title: SETUP_TITLE.running, tool: "execute" });
+  if (ev.status) {
+    row.dataset.status = ev.status;
+    row.querySelector(".tool-title").textContent = SETUP_TITLE[ev.status] ?? SETUP_TITLE.running;
+  }
+  if (ev.text) {
+    const out = row.querySelector(".tool-out");
+    out.textContent = (out.textContent + ev.text).slice(-8000);
+    row.querySelector(".tool-head").disabled = false;
+    out.scrollTop = out.scrollHeight;
   }
 }
 
@@ -477,7 +547,8 @@ document.addEventListener("keydown", (e) => {
 
 // Called by app.js for the events only Código mode produces.
 function codeEvent(ev) {
-  if (ev.kind === "tool") {
+  if (ev.kind === "setup") setupEvent(ev);
+  else if (ev.kind === "tool") {
     toolEvent(ev);
     if (ev.status === "done" || ev.status === "failed") dockRefresh();
   }

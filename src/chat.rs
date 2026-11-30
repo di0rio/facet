@@ -16,6 +16,7 @@ use crate::attach::Attachment;
 use crate::claude::Extras;
 use crate::code::{self, CodeStart, Permissions, Prompt};
 use crate::rtk::Rtk;
+use crate::setup::{self, Setups};
 use crate::store::{self, Store, TurnUsage};
 use crate::{acp, claude, skills, snapshot};
 
@@ -66,6 +67,12 @@ pub enum ChatEvent {
         tool: Option<String>,
         status: Option<String>,
         output: Option<String>,
+    },
+    /// Código mode: the setup script of a new worktree. `text` is output, `status` is
+    /// `running`, `done` or `failed`. Never saved and never sent to the agent.
+    Setup {
+        text: Option<String>,
+        status: Option<String>,
     },
     /// Código mode: the agent waits for the user's answer (`permission_answer`).
     Permission {
@@ -119,6 +126,12 @@ struct Tagged {
     conv: u64,
     #[serde(flatten)]
     event: ChatEvent,
+}
+
+/// For events that do not come from an agent session (the worktree's setup script).
+pub fn emit(app: &AppHandle, conv: u64, event: ChatEvent) {
+    // Only fails if the window is gone, and then nobody is left to show it to.
+    let _ = app.emit("chat", Tagged { conv, event });
 }
 
 /// Besides forwarding events to the UI, `Out` is where the history is written: the reply is
@@ -412,12 +425,23 @@ pub async fn send(
     let store = app.state::<Store>();
     let chat = app.state::<Chat>();
     let mut chat = chat.0.lock().await;
+    // Set when this message creates a worktree that has a setup script to run.
+    let mut setup_run = None;
     let db = match chat.history.clone() {
         Some(id) => id,
         None => {
             // The worktree is made first: if it fails there is no half-created conversation.
             let setup = match opts.code {
-                Some(c) => Some(code::prepare(c).await?),
+                Some(c) => {
+                    let project = c.project.clone();
+                    let made = code::prepare(c).await?;
+                    if let Some(dir) = &made.worktree
+                        && let Some(script) = app.state::<Setups>().script_for(&project)
+                    {
+                        setup_run = Some((PathBuf::from(dir), script));
+                    }
+                    Some(made)
+                }
                 None => None,
             };
             let id = store
@@ -505,6 +529,9 @@ pub async fn send(
         attachments: opts.attachments,
     })
     .map_err(|_| "o agente encerrou; envie de novo".to_owned())?;
+    if let Some((dir, script)) = setup_run {
+        setup::run(app.clone(), conv, dir, script);
+    }
     // The UI learns the conversation's id here, since it is created on the first message.
     Ok(db)
 }

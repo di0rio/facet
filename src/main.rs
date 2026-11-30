@@ -7,6 +7,7 @@ mod claude;
 mod code;
 mod lean;
 mod rtk;
+mod setup;
 mod skills;
 mod snapshot;
 mod store;
@@ -36,6 +37,7 @@ fn main() {
             std::fs::create_dir_all(&dir)?;
             app.manage(store::Store::open(&dir.join("facet.db"))?);
             app.manage(accounts::Accounts::open(&dir));
+            app.manage(setup::Setups::open(&dir));
             Ok(())
         })
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -73,6 +75,8 @@ fn main() {
             accounts::account_use,
             accounts::account_remove,
             accounts::account_hint,
+            setup::setup_get,
+            setup::setup_set,
             usage::plan_usage,
             rtk::rtk_available,
             lean::lean_mcps,

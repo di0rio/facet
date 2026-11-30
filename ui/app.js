@@ -1286,6 +1286,7 @@ listen("chat", ({ payload }) => {
       addNotice(payload.text);
       break;
     case "tool":
+    case "setup":
     case "permission":
       codeEvent(payload);
       break;

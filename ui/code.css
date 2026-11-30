@@ -47,6 +47,17 @@
 }
 .tb-project[hidden] { display: none; }
 
+/* Setup script editor inside the project menu */
+.wt-box[hidden] { display: none; }
+.setup-edit { padding: 2px 4px 6px 28px; }
+.setup-edit textarea {
+  display: block; width: 100%; resize: vertical; padding: 6px 8px; border-radius: 8px;
+  font: 11.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--fg);
+  background: var(--hover); border: 1px solid var(--border);
+}
+.setup-edit textarea:focus-visible { outline: none; border-color: color-mix(in srgb, var(--primary) 60%, var(--border)); }
+.setup-hint { margin-top: 4px; font-size: 11px; color: var(--fg-4); }
+
 /* ---------- Tool rows: muted, one line, output on demand */
 .tool { width: min(780px, 100%); margin: 0 auto 6px; font-size: 12.5px; line-height: 1.5; animation: rise 240ms var(--ease) both; }
 .tool-head {
