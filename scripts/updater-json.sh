@@ -24,8 +24,13 @@ download() { gh api -H "Accept: application/octet-stream" "repos/$repo/releases/
 asset_id() { jq -r --arg n "$1" '.assets[] | select(.name == $n) | .id' <<<"$json"; }
 
 download "$(asset_id latest.json)" latest.json
-# Same URL scheme tauri-action chose for its entries.
-base=$(jq -r '[.platforms[].url][0] | sub("[^/]+$"; "")' latest.json)
+# This release's own URLs, not releases/latest/download: that one moves when the next release
+# comes out, so an app that checked just before would download the new file with the old
+# signature (the macOS archives have no version in their name).
+base="https://github.com/$repo/releases/download/$tag/"
+jq --arg b "$base" '.platforms |= map_values(.url = $b + (.url | split("/") | last))' \
+  latest.json >tmp.json
+mv tmp.json latest.json
 
 for name in $(jq -r '.assets[].name' <<<"$json"); do
   case $name in
@@ -51,6 +56,11 @@ for name in $(jq -r '.assets[].name' <<<"$json"); do
 done
 
 jq '.platforms | map_values(.url)' latest.json
+# A renamed package would be skipped above without a word, and that install would fall back to
+# another format it cannot install: stop here and the release stays a draft.
+for key in linux-x86_64-{appimage,deb,rpm} windows-x86_64-{msi,nsis} darwin-{aarch64,x86_64}-app; do
+  jq -e --arg k "$key" '.platforms[$k]' latest.json >/dev/null || { echo "no $key in latest.json"; exit 1; }
+done
 if [[ -z ${DRY_RUN:-} ]]; then
   gh release upload "$tag" latest.json --clobber -R "$repo"
 fi
