@@ -609,6 +609,51 @@ function classify(file) {
 }
 
 // `removable` chips (the tray) have the × button; the ones on a sent bubble do not.
+// Full-window view of an attached image. Esc and clicks close it; Esc must not reach the
+// composer, where it would stop the reply.
+function openImage(src, name) {
+  const back = document.activeElement;
+  const box = document.createElement("div");
+  box.className = "lightbox";
+  box.tabIndex = -1;
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-label", name);
+  const img = new Image();
+  img.alt = name;
+  img.addEventListener("load", () => {
+    // A tiny paste would be a dot on screen: draw it larger, with crisp pixels.
+    const k = Math.floor(240 / Math.max(img.naturalWidth, img.naturalHeight, 1));
+    if (k > 1) {
+      img.style.width = `${img.naturalWidth * k}px`;
+      img.classList.add("pixelated");
+    }
+  });
+  img.src = src;
+  const cap = document.createElement("div");
+  cap.className = "lightbox-cap";
+  cap.textContent = name;
+  box.append(img, cap);
+  document.body.append(box);
+  box.focus();
+  requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("open")));
+  const close = () => {
+    removeEventListener("keydown", onKey, true);
+    box.classList.remove("open");
+    box.classList.add("closing");
+    setTimeout(() => box.remove(), 160);
+    back?.focus?.({ preventScroll: true });
+  };
+  const onKey = (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    close();
+  };
+  addEventListener("keydown", onKey, true);
+  box.addEventListener("click", close);
+}
+
 function chipList(files, removable) {
   const list = document.createElement("div");
   list.className = "chips";
@@ -620,6 +665,18 @@ function chipList(files, removable) {
       img.alt = "";
       img.src = `data:${f.mime};base64,${f.data}`;
       chip.append(img);
+      // Clicking the chip shows the image big, to check it is the right one before sending.
+      chip.classList.add("zoomable");
+      chip.tabIndex = 0;
+      chip.setAttribute("role", "button");
+      chip.setAttribute("aria-label", t.app.viewImage({ name: f.name }));
+      chip.addEventListener("click", (e) => { if (!e.target.closest(".chip-x")) openImage(img.src, f.name); });
+      chip.addEventListener("keydown", (e) => {
+        if ((e.key === "Enter" || e.key === " ") && e.target === chip) {
+          e.preventDefault();
+          openImage(img.src, f.name);
+        }
+      });
     }
     const name = document.createElement("span");
     name.className = "chip-name";

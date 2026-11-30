@@ -73,6 +73,7 @@ const MESSAGES = {
     planUsage: { en: "Plan usage: {list}", pt: "Uso do plano: {list}" },
     windowUsed: { en: "{window} window: {pct} used", pt: "Janela de {window}: {pct} usado" },
     resets: { en: ", resets {when}", pt: ", renova {when}" },
+    viewImage: { en: "View {name}", pt: "Ver {name}" },
     removeItem: { en: "Remove {name}", pt: "Remover {name}" },
     savedPrompts: { en: "Saved prompts", pt: "Prompts salvos" },
     usesFiles: { en: "uses files — works best in Code mode", pt: "usa arquivos — funciona melhor no modo Código" },
