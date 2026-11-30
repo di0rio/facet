@@ -27,6 +27,12 @@ As Configurações mostram quais CLIs estão instaladas e com login, e o comando
 
 - **Chat** enxuto: no modo Chat os agentes rodam sem os seus servidores MCP, plugins e arquivos de projeto, então cada turno gasta uma fração dos tokens.
 - **Modo Código**: o agente trabalha numa pasta que você escolhe, opcionalmente numa worktree git própria, e pede permissão antes de usar ferramentas (com diff nas edições). Painel lateral com arquivos, mudanças e terminal.
+- **Código enxuto** (ligado por padrão, só no Claude): mantém as ferramentas, os seus `CLAUDE.md` e os seus subagentes, e deixa de fora o que pesa em todo turno:
+  - plugins e hooks saem;
+  - os servidores MCP só entram se você marcar em Configurações → Servidores MCP no modo enxuto;
+  - as skills entram quando você chama com `/nome` na mensagem.
+- **Saída de comando comprimida** pelo rtk no modo Código, no Claude e no Codex, sem mexer na sua config.
+- **Várias conversas ao mesmo tempo**, até 4 lado a lado (`Ctrl+\`).
 - **Histórico** em SQLite, com busca, renomear, exportar em Markdown e voltar até uma mensagem.
 - **Uso do plano** do Claude e do Codex (janelas de 5h e 7d) e os tokens e o custo da semana do OpenCode, lidos do que as CLIs informam localmente. O Facet nunca lê os seus tokens de login.
 - **Modelo e esforço de raciocínio** por agente. O nível mais alto do Claude é o **Ultracode** (`--effort max`).
@@ -66,13 +72,21 @@ As capturas estão com a interface em inglês, que é o padrão; o português fi
 
 Seu plano tem limite de uso por 5 horas e por semana, e todo token que vai para o modelo conta. O Facet manda só o que a conversa precisa. Medido com as CLIs oficiais:
 
-| | Terminal (`claude`) | Orca | Facet |
-|---|---|---|---|
-| Chat, contexto fixo por turno (Opus) | ~61.500 | não medido | **~1.900** |
-| Código, 1º turno (Haiku) | 166.832 | 178.505 | **118.221** |
-| Código, 2º turno (Haiku) | 60.059 | 61.895 | **40.113** |
+**Modo Código**, o mesmo Claude no mesmo projeto, com os mesmos prompts. Os valores estão em preço de API, que é como o limite do plano é contado:
 
-O método, os números do Codex e do Gemini e o motivo de cada diferença estão em [docs/COMPARATIVO.md](docs/COMPARATIVO.md).
+| Tarefa | Terminal (`claude`) | Facet |
+|---|---|---|
+| Editar o projeto e testar, 2 turnos (Sonnet) | US$ 0,20 | **US$ 0,08** (−60%) |
+| Refatorar, criar 4 comandos com testes e revisar, 3 turnos (Sonnet) | US$ 1,28 | **US$ 0,74** (−42%) |
+| O mesmo, com "Subagentes" desligado | — | **US$ 0,53**, terminou com 20 testes passando |
+
+**Modo Chat**, contexto fixo que vai em todo turno (Opus): terminal **~61.500 tokens**, Facet **~1.900**.
+
+**Codex:** o Facet gasta o mesmo que o `codex` no modo Código (+1,5% num "oi") e menos no Chat (16.842 contra 21.682 tokens). Com o rtk, os comandos de shell voltam mais curtos.
+
+Na comparação com o Orca 1.4.282, a primeira medição deu 178.505 tokens no 1º turno contra 166.832 do terminal e 118.221 do Facet (Haiku).
+
+O método, os números do Gemini e o motivo de cada diferença estão em [docs/COMPARATIVO.md](docs/COMPARATIVO.md).
 
 ## Rodar
 

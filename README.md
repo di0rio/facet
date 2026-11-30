@@ -27,6 +27,12 @@ Settings shows which CLIs are installed and signed in, with the install command 
 
 - **Chat** with lean defaults: in Chat mode the agents run without your MCP servers, plugins and project files, so each turn costs a fraction of the tokens.
 - **Code mode**: the agent works in a folder you pick, optionally in its own git worktree, and asks before running tools (with a diff for edits). Side panel with files, changes and a terminal.
+- **Lean code** (on by default, Claude only): keeps the tools, your `CLAUDE.md` files and your subagents, and leaves out what weighs on every turn:
+  - plugins and hooks are left out;
+  - MCP servers come in only if you tick them in Settings → MCP servers in lean mode;
+  - skills come in when you call them with `/name` in the message.
+- **Compressed command output** with rtk in Code mode, for Claude and Codex, without touching your config.
+- **Several chats at once**, up to 4 side by side (`Ctrl+\`).
 - **History** in SQLite, with search, rename, export to Markdown and rewind to a message.
 - **Plan usage** for Claude and Codex (5h and 7d windows), and OpenCode's weekly tokens and cost, read from what the CLIs report locally. Facet never reads your auth tokens.
 - **Model and reasoning effort** per agent. Claude's top level is **Ultracode** (`--effort max`).
@@ -64,13 +70,21 @@ Settings shows which CLIs are installed and signed in, with the install command 
 
 Your plan has 5-hour and weekly limits, and every token sent to the model counts. Facet only sends what the chat needs. Measured with the official CLIs:
 
-| | Terminal (`claude`) | Orca | Facet |
-|---|---|---|---|
-| Chat, fixed context per turn (Opus) | ~61,500 | not measured | **~1,900** |
-| Code, 1st turn (Haiku) | 166,832 | 178,505 | **118,221** |
-| Code, 2nd turn (Haiku) | 60,059 | 61,895 | **40,113** |
+**Code mode**, the same Claude on the same project, with the same prompts. Amounts are API prices, which is how plan limits are counted:
 
-The method, the Codex and Gemini numbers and the reason for each difference are in [docs/COMPARATIVO.md](docs/COMPARATIVO.md) (Portuguese).
+| Task | Terminal (`claude`) | Facet |
+|---|---|---|
+| Edit the project and test it, 2 turns (Sonnet) | $0.20 | **$0.08** (−60%) |
+| Refactor, add 4 commands with tests and review, 3 turns (Sonnet) | $1.28 | **$0.74** (−42%) |
+| The same, with "Subagents" off | — | **$0.53**, finished with 20 tests passing |
+
+**Chat mode**, fixed context sent on every turn (Opus): terminal **~61,500 tokens**, Facet **~1,900**.
+
+**Codex:** Facet costs the same as `codex` in Code mode (+1.5% on a "hi") and less in Chat (16,842 against 21,682 tokens). With rtk, shell commands come back shorter.
+
+Against Orca 1.4.282, the first measurement gave 178,505 tokens on turn 1, against 166,832 for the terminal and 118,221 for Facet (Haiku).
+
+The method, the Gemini numbers and the reason for each difference are in [docs/COMPARATIVO.md](docs/COMPARATIVO.md) (Portuguese).
 
 ## Run
 
