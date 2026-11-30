@@ -545,11 +545,81 @@ async function refreshUsage(agent) {
     const found = await window.__TAURI__.core.invoke("plan_usage", { agent, account: pickedAccount(agent) });
     if (found?.windows?.length) setUsage(agent, normWindows(found.windows));
     if (found?.spend) spend[agent] = found.spend;
+    if (found?.notes) usageNotes[agent] = found.notes;
   } catch { /* keep what we had */ }
   if (agent === currentAgent()) renderUsage();
   document.dispatchEvent(new Event("facet:usage"));
 }
 for (const a of Object.keys(AGENT_NAMES)) loadCachedUsage(a);
+
+// ---------- Usage popover: click the ring for each window with its bar and reset, and (Claude)
+// what /usage says weighs on it. Read with the same zero-token command as the ring.
+const usageNotes = {};
+// Plain DOM: `make` is defined further down this file and is not ready at load time.
+const usagePop = document.createElement("div");
+usagePop.className = "menu glass usage-pop";
+usagePop.setAttribute("role", "dialog");
+usagePop.setAttribute("aria-label", t.app.usageTitle);
+composer.append(usagePop);
+const WINDOW_LABEL = { "5h": () => t.app.windowSession, "7d": () => t.app.windowWeek };
+function renderUsagePop() {
+  const agent = currentAgent();
+  const windows = usage[agent] ?? [];
+  const rows = [make("div", "menu-label", t.app.usageOf({ agent: AGENT_NAMES[agent] }))];
+  for (const w of windows) {
+    const row = make("div", "upop-row");
+    const pct = Math.round(w.used * 100);
+    const bar = make("div", "upop-bar");
+    const fill = make("i", "");
+    fill.style.width = `${Math.min(100, pct)}%`;
+    bar.append(fill);
+    row.classList.toggle("high", w.used >= 0.9);
+    row.append(
+      make("span", "upop-name", WINDOW_LABEL[w.name]?.() ?? w.name),
+      make("span", "upop-pct", t.app.pctUsed({ pct })),
+      bar,
+      make("span", "upop-reset", t.app.resetsWhen({ when: w.resetsAt ? fmtReset(w.resetsAt) : (w.resetsText ?? "—") })),
+    );
+    rows.push(row);
+  }
+  if (!windows.length) rows.push(make("p", "upop-empty", spend[agent] ? fmtSpend(spend[agent]) : (NO_USAGE[agent] ?? t.app.planNoData)));
+  if (usageNotes[agent]) {
+    const more = document.createElement("details");
+    more.className = "upop-notes";
+    more.append(make("summary", "", t.app.usageWhy), make("pre", "", usageNotes[agent]));
+    rows.push(more);
+  }
+  if (agent === "claude") rows.push(make("p", "upop-foot", t.app.usagePasses));
+  usagePop.replaceChildren(...rows);
+}
+function setUsagePop(open) {
+  if (open) {
+    renderUsagePop();
+    placeMenu(usagePop, composer, usageEl, 420);
+    // Fresh numbers when the popover opens, still within the ring's 2-minute throttle.
+    const agent = currentAgent();
+    if (Date.now() - (lastFetch[agent] ?? 0) > 3e4) {
+      lastFetch[agent] = 0;
+      refreshUsage(agent).then(() => usagePop.hasAttribute("data-open") && renderUsagePop());
+    }
+  }
+  usagePop.toggleAttribute("data-open", open);
+  usageEl.setAttribute("aria-expanded", String(open));
+}
+usageEl.setAttribute("role", "button");
+usageEl.setAttribute("aria-haspopup", "dialog");
+usageEl.addEventListener("click", (e) => {
+  e.stopPropagation();
+  setUsagePop(!usagePop.hasAttribute("data-open"));
+});
+usageEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); usageEl.click(); }
+});
+usagePop.addEventListener("click", (e) => e.stopPropagation());
+document.addEventListener("click", () => usagePop.hasAttribute("data-open") && setUsagePop(false));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && usagePop.hasAttribute("data-open")) { setUsagePop(false); usageEl.focus(); }
+});
 // Agents with no plan limit report what they spent instead (OpenCode): { tokens, costUsd, days }.
 const spend = {};
 const fmtSpend = (s) => t.app.spend({

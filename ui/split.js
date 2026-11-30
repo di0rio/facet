@@ -21,12 +21,17 @@
     for (const el of document.querySelectorAll("[data-tauri-drag-region]")) el.removeAttribute("data-tauri-drag-region");
     $("#pane-close").hidden = false;
     $("#pane-close").addEventListener("click", () => host.close(pane.index));
-    $("#split-btn").addEventListener("click", () => host.split(pane.index, "row", "after"));
+    $("#split-btn").addEventListener("click", () => host.autoSplit());
     const mark = () => host.focus(pane.index, false);
     document.addEventListener("pointerdown", mark, true);
     document.addEventListener("focusin", mark);
     // Window-wide shortcuts belong to the main page (search, sidebar, settings, panes).
     addEventListener("keydown", (e) => {
+      if (e.ctrlKey && e.altKey && !e.shiftKey && e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return host.autoSplit();
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();
       if (isSplitKey(e) || k === "w") {
@@ -187,7 +192,21 @@
     else api(key)?.open(id);
   }
 
-  window.facetSplit = { split: doSplit, close, focus };
+  // Ctrl+Alt+T: one more pane per press. The biggest pane splits along its longer side, so
+  // 2 sit side by side and 4 end up as a grid.
+  function autoSplit() {
+    const keys = leaves();
+    if (keys.length >= MAX) return toast(t.split.full);
+    let best = keys[0];
+    let area = -1;
+    for (const k of keys) {
+      const r = elOf(k).getBoundingClientRect();
+      if (r.width * r.height > area) { area = r.width * r.height; best = k; }
+    }
+    const r = elOf(best).getBoundingClientRect();
+    doSplit(best, r.width >= r.height ? "row" : "col", "after");
+  }
+  window.facetSplit = { split: doSplit, close, focus, autoSplit };
 
   // ---------- Dividers
   function grab(d, n) {
@@ -242,8 +261,12 @@
   new MutationObserver(mirror).observe(tbProjectEl, { childList: true, characterData: true, subtree: true, attributes: true });
   mirror();
 
-  $("#split-btn").addEventListener("click", () => doSplit(focused, "row", "after"));
+  $("#split-btn").addEventListener("click", autoSplit);
   document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.altKey && !e.shiftKey && e.key.toLowerCase() === "t") {
+      e.preventDefault();
+      return autoSplit();
+    }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (isSplitKey(e)) {
       e.preventDefault();
