@@ -21,7 +21,12 @@ const parseDay = (key) => {
 };
 const plural = (n, one, many) => (n === 1 ? one : many)({ n });
 
+// Cell size and gap from .heat in style.css: the grid shows as many weeks as fit the card.
+const CELL = 18, GAP = 4;
+let lastActivity = null;
+
 function renderActivity(data) {
+  lastActivity = data;
   const counts = new Map(data.days.map((d) => [d.date, d.count]));
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -34,6 +39,11 @@ function renderActivity(data) {
   } else {
     start.setDate(start.getDate() - (Number(actRange) - 1));
   }
+  // Days before the range still get a square, so the card is always full; they are dimmed.
+  const inRange = new Date(start);
+  const fit = Math.max(1, Math.floor((heat.clientWidth + GAP) / (CELL + GAP)));
+  const weeks = Math.ceil((start.getDay() + Math.round((today - start) / 864e5) + 1) / 7);
+  if (fit > weeks) start.setDate(start.getDate() - (fit - weeks) * 7);
   const max = Math.max(1, ...counts.values());
   const frag = document.createDocumentFragment();
   // Columns are weeks (Sunday on top), so the first day sits at its weekday row.
@@ -46,6 +56,7 @@ function renderActivity(data) {
   for (const d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) {
     const n = counts.get(dayKey(d)) || 0;
     const cell = document.createElement("i");
+    if (d < inRange) cell.dataset.out = "";
     if (n) cell.dataset.l = String(Math.ceil((4 * n) / max));
     cell.dataset.tip = `${d.toLocaleDateString(LOCALE_TAG, { day: "numeric", month: "short" })}: ${plural(n, t.home.message, t.home.messages)}`;
     frag.append(cell);
@@ -53,6 +64,15 @@ function renderActivity(data) {
   heat.replaceChildren(frag);
   actTotals.textContent = `${plural(data.messages, t.home.message, t.home.messages)} · ${plural(data.conversations, t.home.chat, t.home.chats)}${data.tokens ? ` · ${tokenFmt.format(data.tokens)} tokens` : ""}`;
 }
+
+// Only the width changes the number of weeks; redrawing changes the height, which must not loop.
+let heatWidth = 0;
+new ResizeObserver(([e]) => {
+  const w = Math.round(e.contentRect.width);
+  if (w === heatWidth) return;
+  heatWidth = w;
+  if (lastActivity) renderActivity(lastActivity);
+}).observe(heat);
 
 async function loadActivity() {
   const seq = ++actSeq;

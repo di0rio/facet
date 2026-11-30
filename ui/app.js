@@ -2123,15 +2123,26 @@ document.fonts.ready.then(() => {
 // The thumb's spring must not chase a window being resized: place it without the slide, and
 // turn the slide back on once the new position has painted (two frames).
 let readyGen = 0;
-addEventListener("resize", () => {
-  // Crossing into a narrow window folds the sidebar away; widening again leaves it to the user.
-  const narrow = innerWidth < NARROW;
-  if (narrow && !wasNarrow) setCollapsed(true, true);
-  wasNarrow = narrow;
+function snapThumb() {
   const gen = ++readyGen;
   seg.classList.remove("ready");
   placeThumb();
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (gen === readyGen) seg.classList.add("ready");
   }));
+}
+addEventListener("resize", () => {
+  // Crossing into a narrow window folds the sidebar away; widening again leaves it to the user.
+  const narrow = innerWidth < NARROW;
+  if (narrow && !wasNarrow) setCollapsed(true, true);
+  wasNarrow = narrow;
 });
+// The composer also narrows without the window changing (sidebar, side panel, split panes), and
+// the agent names fold into icons: the thumb follows the selector's own size.
+let segWidth = 0;
+new ResizeObserver(([e]) => {
+  const w = Math.round(e.contentRect.width);
+  if (w === segWidth) return;
+  segWidth = w;
+  if (seg.classList.contains("ready") || readyGen) snapThumb();
+}).observe(seg);
