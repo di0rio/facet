@@ -326,7 +326,7 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
     let cwd: PathBuf = if let Some(c) = &code {
         let dir = PathBuf::from(c.worktree.as_deref().unwrap_or(&c.project));
         if !dir.is_dir() {
-            return Err(format!("a pasta {} não existe mais", dir.display()));
+            return Err(format!("the folder {} no longer exists", dir.display()));
         }
         dir
     } else {
@@ -387,7 +387,7 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
                 code,
                 rx,
             )),
-            None => return Err(format!("agente desconhecido: {other}")),
+            None => return Err(format!("unknown agent: {other}")),
         },
     };
     Ok(Session {
@@ -438,7 +438,7 @@ pub async fn send(
 ) -> Result<String, String> {
     // Checked before a history row is created for it.
     if agent != "claude" && acp::spec(&agent).is_none() {
-        return Err(format!("agente desconhecido: {agent}"));
+        return Err(format!("unknown agent: {agent}"));
     }
     // Fetched here instead of as parameters to stay under clippy's argument limit.
     let store = app.state::<Store>();
@@ -555,7 +555,7 @@ pub async fn send(
         mcps: opts.mcps,
         attachments: opts.attachments,
     })
-    .map_err(|_| "o agente encerrou; envie de novo".to_owned())?;
+    .map_err(|_| "the agent exited; send again".to_owned())?;
     if let Some((dir, script)) = setup_run {
         setup::run(app.clone(), conv, db.clone(), dir, script);
     }
@@ -629,7 +629,7 @@ pub async fn conv_open(
 ) -> Result<(), String> {
     store
         .agent_of(&id)
-        .ok_or_else(|| "conversa não encontrada".to_owned())?;
+        .ok_or_else(|| "chat not found".to_owned())?;
     let mut chat = chat.0.lock().await;
     chat.seeds.remove(&id);
     chat.history = Some(id);
@@ -669,12 +669,12 @@ fn with_transcript(prior: &[(bool, &str)], text: String) -> String {
         return text;
     }
     let mut out = String::from(
-        "Esta conversa continua de um ponto anterior. Transcrição até aqui (use como contexto,          não responda a ela):
+        "This chat continues from an earlier point. Transcript so far (use it as context,          do not reply to it):
 
 ",
     );
     for (user, content) in prior {
-        out.push_str(if *user { "Usuário: " } else { "Assistente: " });
+        out.push_str(if *user { "User: " } else { "Assistant: " });
         out.push_str(content);
         out.push_str(
             "
@@ -684,7 +684,7 @@ fn with_transcript(prior: &[(bool, &str)], text: String) -> String {
     }
     out.push_str(
         "---
-Mensagem atual do usuário:
+Current user message:
 ",
     );
     out.push_str(&text);
@@ -756,14 +756,14 @@ mod tests {
         assert_eq!(with_transcript(&[], "oi".into()), "oi");
         let t = with_transcript(&[(true, "a"), (false, "b")], "c".into());
         assert!(t.contains(
-            "Usuário: a
+            "User: a
 
-Assistente: b
+Assistant: b
 
 "
         ));
         assert!(t.ends_with(
-            "Mensagem atual do usuário:
+            "Current user message:
 c"
         ));
     }

@@ -68,12 +68,12 @@ function mentionChips() {
   return mentions.map((m, i) => {
     const chip = make("div", `chip file mention${m.big ? " warn" : ""}`);
     const name = make("span", "chip-name", m.path.slice(m.path.lastIndexOf("/") + 1));
-    chip.dataset.tip = m.big ? `${m.path}\nPassa de ${MENTION_MAX / 1024} KB: não vai ser enviado.` : m.path;
+    chip.dataset.tip = m.big ? t.mention.tooBig({ path: m.path, kb: MENTION_MAX / 1024 }) : m.path;
     chip.append(make("span", "chip-at", "@"), name);
-    chip.append(make("span", "chip-size", m.big ? `${fmtSize(m.size)} · grande demais` : `~${tokenFmt.format(Math.ceil(m.size / 4))} tokens`));
+    chip.append(make("span", "chip-size", m.big ? t.mention.tooBigShort({ size: fmtSize(m.size) }) : `~${tokenFmt.format(Math.ceil(m.size / 4))} tokens`));
     const x = make("button", "chip-x", "×");
     x.type = "button";
-    x.setAttribute("aria-label", `Remover ${m.path}`);
+    x.setAttribute("aria-label", t.app.removeItem({ name: m.path }));
     x.addEventListener("click", () => {
       mentions.splice(i, 1);
       renderChips();

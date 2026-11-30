@@ -972,8 +972,8 @@ kbd {
 
 /* Settings: default model per agent, notes under a card, the Sobre update row */
 .agent-model { display: flex; align-items: center; gap: 10px; margin: 8px 0 0 28px; font-size: 12px; color: var(--fg-3); }
-.agent-model select {
-  height: 26px; padding: 0 8px; border-radius: 8px; font: inherit; color: var(--fg-2);
+.agent-model select, .s-select {
+  height: 26px; padding: 0 8px; border-radius: 8px; font: inherit; font-size: 12px; color: var(--fg-2);
   background: var(--hover); border: 1px solid var(--border);
 }
 .s-note { margin: 8px 4px 0; font-size: 12px; color: var(--fg-3); }

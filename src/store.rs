@@ -726,7 +726,7 @@ pub fn conv_get(store: State<'_, Store>, id: String) -> Result<ConvDetail, Strin
     store
         .get(&id)
         .map_err(|e| e.to_string())?
-        .ok_or_else(|| "conversa não encontrada".to_owned())
+        .ok_or_else(|| "chat not found".to_owned())
 }
 
 #[tauri::command]
@@ -775,7 +775,7 @@ pub fn prompt_save(
 ) -> Result<i64, String> {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() || body.trim().is_empty() {
-        return Err("Dê um nome e escreva o texto do prompt.".to_owned());
+        return Err("Give the prompt a name and some text.".to_owned());
     }
     store
         .save_prompt(id, &name, body.trim())
@@ -791,8 +791,8 @@ fn export_markdown(d: &ConvDetail) -> String {
     let mut out = format!("# {}\n", d.conv.title);
     for m in &d.messages {
         let who = match m.role.as_str() {
-            "user" => "Você",
-            "agent" => "Assistente",
+            "user" => "You",
+            "agent" => "Assistant",
             _ => "Erro",
         };
         out.push_str(&format!("\n## {who}\n\n{}\n", m.content.trim_end()));
@@ -827,10 +827,10 @@ pub fn conv_export(store: State<'_, Store>, id: String) -> Result<String, String
     let detail = store
         .get(&id)
         .map_err(|e| e.to_string())?
-        .ok_or("conversa não encontrada")?;
+        .ok_or("chat not found")?;
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
-        .ok_or("pasta de Downloads não encontrada")?;
+        .ok_or("Downloads folder not found")?;
     let dir = std::path::Path::new(&home).join("Downloads");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let base = safe_name(&detail.conv.title);
@@ -1035,7 +1035,7 @@ mod tests {
         s.add_message(&a, "user", "ola", None).unwrap();
         s.add_message(&a, "agent", "mundo\n", None).unwrap();
         let md = export_markdown(&s.get(&a).unwrap().unwrap());
-        assert_eq!(md, "# Oi\n\n## Você\n\nola\n\n## Assistente\n\nmundo\n");
+        assert_eq!(md, "# Oi\n\n## You\n\nola\n\n## Assistant\n\nmundo\n");
     }
 
     #[test]

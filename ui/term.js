@@ -104,10 +104,10 @@ function termRekey(to) {
 
 listen("term", ({ payload }) => terms.get(payload.key)?.term.write(decode(payload.data)));
 listen("term-exit", ({ payload }) => {
-  const t = terms.get(payload);
-  if (!t) return;
-  t.dead = true;
-  t.term.write("\r\n\x1b[2m[o terminal foi encerrado]\x1b[0m\r\n");
+  const entry = terms.get(payload);
+  if (!entry) return;
+  entry.dead = true;
+  entry.term.write(`\r\n\x1b[2m${t.term.ended}\x1b[0m\r\n`);
   if (payload === termKey() && dockState.tab === "term") termPane.classList.add("ended");
 });
 

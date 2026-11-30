@@ -71,7 +71,7 @@ modeSeg.addEventListener("keydown", (e) => {
 // Like the agent, the mode is fixed once the conversation has started.
 function codeLock(on) {
   modeSeg.setAttribute("aria-disabled", String(on));
-  if (on) modeSeg.dataset.tip = "O modo fica fixo na conversa. Abra uma nova conversa para trocar.";
+  if (on) modeSeg.dataset.tip = t.code.modeFixed;
   else delete modeSeg.dataset.tip;
   renderProject();
 }
@@ -82,14 +82,14 @@ function renderProject() {
   projectWrap.hidden = !code;
   const locked = chatting();
   const p = codeState.project;
-  $("#project-name").textContent = p ? p.name : "Escolher pasta";
+  $("#project-name").textContent = p ? p.name : t.code.pickFolder;
   projectChip.setAttribute("aria-disabled", String(locked));
   projectChip.classList.toggle("empty", !p);
-  const branch = codeState.locked ? codeState.locked.branch : codeState.worktree && p?.git ? "nova worktree" : null;
+  const branch = codeState.locked ? codeState.locked.branch : codeState.worktree && p?.git ? t.code.newWorktree : null;
   const b = $("#project-branch");
   b.hidden = !branch;
   b.querySelector("span").textContent = branch ?? "";
-  projectChip.dataset.tip = locked ? (p?.path ?? "") : (p?.path ?? "Escolha a pasta em que o agente vai trabalhar.");
+  projectChip.dataset.tip = locked ? (p?.path ?? "") : (p?.path ?? t.code.pickFolderTip);
   tbProject.hidden = !(code && p);
   tbProject.textContent = branch ? `${p?.name} · ${branch}` : (p?.name ?? "");
   tbProject.dataset.tip = p?.path ?? "";
@@ -100,10 +100,10 @@ const projectOpen = () => projectMenu.hasAttribute("data-open");
 
 function buildProjectMenu() {
   projectMenu.replaceChildren();
-  const label = make("div", "menu-label", "Projetos recentes");
+  const label = make("div", "menu-label", t.code.recent);
   projectMenu.append(label);
   const list = recents();
-  if (!list.length) projectMenu.append(make("div", "menu-empty", "Nenhum ainda"));
+  if (!list.length) projectMenu.append(make("div", "menu-empty", t.code.noneYet));
   for (const r of list) {
     const item = make("button", "menu-item project-item");
     item.type = "button";
@@ -122,7 +122,7 @@ function buildProjectMenu() {
   open.type = "button";
   open.dataset.act = "pick";
   open.innerHTML = '<svg><use href="#i-folder"/></svg>';
-  open.append("Abrir pasta…");
+  open.append(t.code.openFolder);
   projectMenu.append(open);
   const wt = make("button", "menu-item wt-row");
   wt.type = "button";
@@ -132,10 +132,10 @@ function buildProjectMenu() {
   wt.setAttribute("aria-checked", String(codeState.worktree && git));
   wt.setAttribute("aria-disabled", String(!git));
   wt.dataset.tip = git
-    ? "Cria um branch e uma pasta ao lado do repositório; o agente mexe só nela."
-    : "Só para pastas que são um repositório git.";
+    ? t.code.worktreeTip
+    : t.code.gitOnly;
   wt.innerHTML = '<span class="box" aria-hidden="true"><svg><use href="#i-check"/></svg></span>';
-  wt.append("Trabalhar numa worktree");
+  wt.append(t.code.useWorktree);
   projectMenu.append(wt);
   wtBox = make("div", "wt-box");
   projectMenu.append(wtBox);
@@ -168,7 +168,7 @@ function fillWtBox() {
   toggle.setAttribute("role", "menuitemcheckbox");
   toggle.setAttribute("aria-checked", String(wtSetup.enabled));
   toggle.innerHTML = '<span class="box" aria-hidden="true"><svg><use href="#i-check"/></svg></span>';
-  toggle.append("Rodar script de setup na worktree");
+  toggle.append(t.code.runSetup);
   toggle.addEventListener("click", () => {
     wtSetup.enabled = !wtSetup.enabled;
     toggle.setAttribute("aria-checked", String(wtSetup.enabled));
@@ -180,14 +180,14 @@ function fillWtBox() {
   ta.spellcheck = false;
   ta.value = wtSetup.script;
   ta.placeholder = "npm ci";
-  ta.setAttribute("aria-label", "Script de setup");
+  ta.setAttribute("aria-label", t.code.setupScript);
   ta.addEventListener("change", () => {
     wtSetup.script = ta.value;
     saveWtSetup();
   });
   edit.append(ta, make("div", "setup-hint", wtSetup.detected && wtSetup.script
-    ? "Detectado nos arquivos do projeto. Um comando por linha; edite se precisar."
-    : "Um comando por linha, rodando na worktree nova. A saída aparece na conversa e não vai para o agente."));
+    ? t.code.setupDetected
+    : t.code.setupHint));
   wtBox.replaceChildren(toggle, edit);
 }
 
@@ -300,7 +300,7 @@ async function removeWorktree(id) {
   try {
     await invoke("worktree_remove", { id });
     if (id === openId) codeState.locked = { ...codeState.locked, branch: null };
-    addNotice("Worktree removida. O branch continua no repositório.");
+    addNotice(t.code.worktreeRemoved);
     renderProject();
   } catch (e) {
     addNotice(String(e));
@@ -344,7 +344,7 @@ function toolRow(ev) {
     row.dataset.tool = ev.tool ?? "other";
     const head = make("button", "tool-head");
     head.type = "button";
-    head.append(icon(toolIcon(ev.tool)), make("span", "tool-title", ev.title ?? "Ferramenta"), make("i", "tool-dot"));
+    head.append(icon(toolIcon(ev.tool)), make("span", "tool-title", ev.title ?? t.code.tool), make("i", "tool-dot"));
     const chev = icon("i-chevron");
     chev.classList.add("chev");
     head.append(chev);
@@ -380,7 +380,7 @@ function toolEvent(ev) {
 }
 
 // The worktree's setup script: one row, its output appended as it comes.
-const SETUP_TITLE = { running: "Preparando a worktree…", done: "Worktree pronta", failed: "O setup da worktree falhou" };
+const SETUP_TITLE = { running: t.code.setupRunning, done: t.code.setupDone, failed: t.code.setupFailed };
 function setupEvent(ev) {
   const row = toolRow({ id: "setup", title: SETUP_TITLE.running, tool: "execute" });
   if (ev.status) {
@@ -434,14 +434,14 @@ function diffView(d) {
   head.append(make("span", "diff-path", d.path), counts, chev);
   const body = make("div", "diff-body");
   body.setAttribute("role", "region");
-  body.setAttribute("aria-label", `Alterações em ${d.path}`);
+  body.setAttribute("aria-label", t.code.changesIn({ path: d.path }));
   const MAX = 400;
   for (const [sign, text] of rows.slice(0, MAX)) {
     const r = make("div", `d-row ${sign === "+" ? "add" : sign === "-" ? "del" : "ctx"}`);
     r.append(make("span", "d-sign", sign === "-" ? "−" : sign), make("span", "d-text", text || " "));
     body.append(r);
   }
-  if (rows.length > MAX) body.append(make("div", "d-more", `… mais ${rows.length - MAX} linhas`));
+  if (rows.length > MAX) body.append(make("div", "d-more", t.code.moreLines({ n: rows.length - MAX })));
   // Short diffs open by themselves; a long one is a click away.
   const open = rows.length <= 30;
   body.hidden = !open;
@@ -458,10 +458,10 @@ function diffView(d) {
 const pending = []; // { id, card, allow, deny }
 
 const OPTION_LABEL = {
-  allow_once: "Permitir",
-  allow_always: "Permitir sempre nesta conversa",
-  reject_once: "Negar",
-  reject_always: "Negar sempre",
+  allow_once: t.code.allow,
+  allow_always: t.code.allowAlways,
+  reject_once: t.code.deny,
+  reject_always: t.code.denyAlways,
 };
 
 function settle(entry, label, ok) {
@@ -486,12 +486,12 @@ function permissionEvent(ev) {
   const agentName = AGENT_NAMES[convAgent ?? currentAgent()];
   const card = make("div", "perm");
   card.setAttribute("role", "alertdialog");
-  card.setAttribute("aria-label", `${agentName} pede permissão`);
+  card.setAttribute("aria-label", t.code.asks({ agent: agentName }));
   card.tabIndex = -1;
   const head = make("div", "perm-head");
   head.append(icon(toolIcon(ev.tool)));
   const what = make("span", "perm-what");
-  what.append(`${agentName} quer `, make("b", "", ev.title));
+  what.append(t.code.wants({ agent: agentName }), make("b", "", ev.title));
   head.append(what, make("span", "perm-status"));
   card.append(head);
   if (ev.detail) card.append(make("pre", "perm-cmd", ev.detail));
@@ -508,7 +508,7 @@ function permissionEvent(ev) {
     if (o.name && OPTION_LABEL[o.kind] !== o.name) b.dataset.tip = o.name;
     if (o === allow) b.append(make("kbd", "", "Enter"));
     else if (o === deny) b.append(make("kbd", "", "Esc"));
-    b.addEventListener("click", () => answer(entry, o, isAllow ? `Permitido: ${ev.title}` : `Negado: ${ev.title}`, isAllow));
+    b.addEventListener("click", () => answer(entry, o, isAllow ? t.code.allowed({ title: ev.title }) : t.code.denied({ title: ev.title }), isAllow));
     actions.append(b);
   }
   card.append(actions);
@@ -521,7 +521,7 @@ function permissionEvent(ev) {
 
 // The turn ended (or was stopped) with questions open: the agent is not waiting any more.
 function expirePermissions() {
-  for (const entry of [...pending]) settle(entry, "Sem resposta", null);
+  for (const entry of [...pending]) settle(entry, t.code.noAnswer, null);
 }
 
 // Enter allows and Esc denies the oldest open question, but only when that cannot be mistaken
@@ -530,18 +530,18 @@ document.addEventListener("keydown", (e) => {
   const entry = pending[0];
   if (!entry || (e.key !== "Enter" && e.key !== "Escape") || e.isComposing) return;
   if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
-  const t = document.activeElement;
+  const focus = document.activeElement;
   // Enter on a focused button is that button's own click, whichever it is.
   if (e.key === "Enter" && t instanceof HTMLButtonElement) return;
-  if (!(t === document.body || entry.card.contains(t) || (t === draft && !draft.value))) return;
+  if (!(focus === document.body || entry.card.contains(focus) || (focus === draft && !draft.value))) return;
   if (menuOpen() || projectOpen()) return;
   e.preventDefault();
   e.stopPropagation();
   const title = entry.card.querySelector(".perm-what b").textContent;
   if (e.key === "Enter") {
-    if (entry.allow) answer(entry, entry.allow, `Permitido: ${title}`, true);
+    if (entry.allow) answer(entry, entry.allow, t.code.allowed({ title }), true);
   } else {
-    answer(entry, entry.deny, `Negado: ${title}`, false);
+    answer(entry, entry.deny, t.code.denied({ title }), false);
   }
 }, true);
 

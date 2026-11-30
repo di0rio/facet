@@ -39,7 +39,7 @@ pub fn git_bytes(dir: &Path, args: &[&str], env: &[(&str, &OsStr)]) -> Result<Ve
     }
     let out = cmd
         .output()
-        .map_err(|e| format!("não consegui rodar o git ({e}). Ele está instalado e no PATH?"))?;
+        .map_err(|e| format!("could not run git ({e}). Is it installed and on PATH?"))?;
     if out.status.success() {
         Ok(out.stdout)
     } else {
@@ -146,14 +146,14 @@ fn inside(dir: &Path, rel: &str) -> Result<PathBuf, String> {
             .components()
             .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_)))
     {
-        return Err("caminho fora do projeto".to_owned());
+        return Err("path outside the project".to_owned());
     }
     let root = dir.canonicalize().map_err(|e| e.to_string())?;
     let full = root.join(rel).canonicalize().map_err(|e| e.to_string())?;
     if full.starts_with(&root) {
         Ok(full)
     } else {
-        Err("caminho fora do projeto".to_owned())
+        Err("path outside the project".to_owned())
     }
 }
 
@@ -174,7 +174,7 @@ fn diff_of(dir: &Path, path: &str, untracked: bool) -> Result<String, String> {
         let bytes = std::fs::read(inside(dir, path)?).map_err(|e| e.to_string())?;
         match String::from_utf8(bytes) {
             Ok(t) => added_file_diff(path, &t),
-            Err(_) => return Ok("Arquivo binário.".to_owned()),
+            Err(_) => return Ok("Binary file.".to_owned()),
         }
     } else {
         // Against HEAD so staged and unstaged edits show together; a repo with no commit yet
@@ -248,7 +248,7 @@ pub async fn ws_read(dir: String, path: String) -> Result<String, String> {
         let full = inside(Path::new(&dir), &path)?;
         let size = std::fs::metadata(&full).map_err(|e| e.to_string())?.len();
         if size > MENTION_MAX {
-            return Err(format!("{path} passa de {} KB", MENTION_MAX / 1024));
+            return Err(format!("{path} is over {} KB", MENTION_MAX / 1024));
         }
         std::fs::read(&full)
             .map(|b| STANDARD.encode(b))

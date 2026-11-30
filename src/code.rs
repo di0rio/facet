@@ -109,7 +109,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     }
     let out = cmd
         .output()
-        .map_err(|e| format!("não consegui rodar o git ({e}). Ele está instalado e no PATH?"))?;
+        .map_err(|e| format!("could not run git ({e}). Is it installed and on PATH?"))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
     } else {
@@ -119,7 +119,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 
 fn project_info_of(path: &Path) -> Result<ProjectInfo, String> {
     if !path.is_dir() {
-        return Err(format!("a pasta {} não existe", path.display()));
+        return Err(format!("the folder {} does not exist", path.display()));
     }
     let name = path.file_name().map_or_else(
         || path.display().to_string(),
@@ -145,7 +145,7 @@ pub async fn project_pick(app: AppHandle) -> Result<Option<ProjectInfo>, String>
     let (tx, rx) = oneshot::channel();
     app.dialog()
         .file()
-        .set_title("Escolher a pasta do projeto")
+        .set_title("Choose the project folder")
         .pick_folder(move |p| {
             let _ = tx.send(p);
         });
@@ -194,17 +194,17 @@ fn prepare_blocking(start: &CodeStart) -> Result<Prepared, String> {
     // git prints forward slashes; going through components gives Windows its own separators.
     let root: PathBuf = PathBuf::from(
         git(project, &["rev-parse", "--show-toplevel"])
-            .map_err(|_| "essa pasta não é um repositório git; desmarque a worktree".to_owned())?,
+            .map_err(|_| "this folder is not a git repository; turn off the worktree".to_owned())?,
     )
     .components()
     .collect();
     let (dir, branch) = worktree_plan(&root, &store::short_id())
-        .ok_or_else(|| "não consegui montar o caminho da worktree".to_owned())?;
+        .ok_or_else(|| "could not build the worktree path".to_owned())?;
     git(
         &root,
         &["worktree", "add", &dir.to_string_lossy(), "-b", &branch],
     )
-    .map_err(|e| format!("não consegui criar a worktree: {e}"))?;
+    .map_err(|e| format!("could not create the worktree: {e}"))?;
     Ok(Prepared {
         project: start.project.clone(),
         worktree: Some(dir.display().to_string()),
@@ -226,7 +226,7 @@ fn remove_blocking(project: &Path, worktree: &Path) -> Result<(), String> {
     // `worktree remove` refuses a dirty tree too, but this says what to do about it.
     if !git(worktree, &["status", "--porcelain"])?.is_empty() {
         return Err(
-            "A worktree tem alterações não commitadas. Faça o commit ou descarte-as e tente de novo."
+            "The worktree has uncommitted changes. Commit or discard them and try again."
                 .to_owned(),
         );
     }
@@ -235,7 +235,7 @@ fn remove_blocking(project: &Path, worktree: &Path) -> Result<(), String> {
         &["worktree", "remove", &worktree.to_string_lossy()],
     )
     .map(drop)
-    .map_err(|e| format!("não consegui remover a worktree: {e}"))
+    .map_err(|e| format!("could not remove the worktree: {e}"))
 }
 
 /// Removes the conversation's worktree. The branch stays, so the work is not lost.
@@ -249,7 +249,7 @@ pub async fn worktree_remove(
     let info = store
         .code_of(&id)
         .and_then(|c| c.worktree.map(|w| (c.project, w)))
-        .ok_or_else(|| "essa conversa não tem worktree".to_owned())?;
+        .ok_or_else(|| "this chat has no worktree".to_owned())?;
     // The agent's process has the folder as its cwd, and Windows will not delete that. Nor
     // the terminal's.
     chat.leave(&id).await;

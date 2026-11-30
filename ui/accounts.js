@@ -1,4 +1,4 @@
-// Settings > Agentes > Contas: several logins per agent. Each extra account is a separate CLI
+// Settings > Agents > Accounts: several logins per agent. Each extra account is a separate CLI
 // home folder made by Facet (src/accounts.rs); the CLI does its own login inside it, so this
 // file, like the rest, never sees a credential. Uses globals from app.js and agents.js.
 "use strict";
@@ -64,7 +64,7 @@ function accountRow(agent, a) {
     const input = el("input", "acct-input");
     input.value = a.label;
     input.maxLength = 40;
-    input.setAttribute("aria-label", "Nome da conta");
+    input.setAttribute("aria-label", t.accounts.name);
     const done = (save) => {
       if (acctEditing !== k) return; // blur after Enter
       acctEditing = null;
@@ -90,40 +90,40 @@ function accountRow(agent, a) {
         renderAccounts();
       };
       name.tabIndex = 0;
-      name.dataset.tip = "Clique para renomear";
+      name.dataset.tip = t.accounts.clickRename;
       name.addEventListener("click", edit);
       name.addEventListener("keydown", (e) => e.key === "Enter" && edit());
     }
     head.append(name);
   }
-  if (a.active) head.append(el("span", "pill ok", "Em uso"));
+  if (a.active) head.append(el("span", "pill ok", t.accounts.inUse));
   const [label, cls] = !s ? PILLS.wait : !s.installed ? PILLS.missing : s.logged_in ? PILLS.ok : PILLS.login;
   head.append(el("span", `pill ${cls}`, label), el("span", "grow"));
 
   const actions = el("div", "agent-actions");
   const busy = loggingIn();
-  if (!a.active) actions.append(button("Usar esta", () => pickAccount(agent, a.id), { cls: "sm" }));
+  if (!a.active) actions.append(button(t.accounts.useThis, () => pickAccount(agent, a.id), { cls: "sm" }));
   if (s?.installed && !s.logged_in && !(agent === "claude" && a.principal)) {
-    actions.append(button("Entrar", () => startLogin(agent, false, a.id), { cls: "sm primary", disabled: busy }));
+    actions.append(button(t.common.signIn, () => startLogin(agent, false, a.id), { cls: "sm primary", disabled: busy }));
   }
   if (s?.logged_in && acctUsage[k] === undefined && agent !== "gemini") {
-    actions.append(button("Ver uso", () => readAccountUsage(agent, a.id), { cls: "sm link" }));
+    actions.append(button(t.accounts.seeUsage, () => readAccountUsage(agent, a.id), { cls: "sm link" }));
   }
   if (!a.principal) {
     if (acctConfirm === k) {
       actions.append(
-        el("span", "acct-ask", "Apagar a pasta desta conta?"),
-        button("Remover", () => {
+        el("span", "acct-ask", t.accounts.deleteAsk),
+        button(t.common.remove, () => {
           acctConfirm = null;
           invoke("account_remove", { id: a.id });
         }, { cls: "sm danger" }),
-        button("Cancelar", () => {
+        button(t.common.cancel, () => {
           acctConfirm = null;
           renderAccounts();
         }, { cls: "sm link" }),
       );
     } else {
-      actions.append(button("Remover", () => {
+      actions.append(button(t.common.remove, () => {
         acctConfirm = k;
         renderAccounts();
       }, { cls: "sm link" }));
@@ -135,16 +135,16 @@ function accountRow(agent, a) {
   if (acctHint[k]) row.append(el("p", "acct-sub", acctHint[k]));
   const u = acctUsage[k];
   if (Array.isArray(u)) row.append(usageBar(u));
-  else if (u) row.append(el("p", "acct-sub", u === "…" ? "Consultando o uso…" : "O uso não está disponível."));
+  else if (u) row.append(el("p", "acct-sub", u === "…" ? t.accounts.checking : t.accounts.unavailable));
   return row;
 }
 
 function addForm(agent) {
   const form = el("div", "acct-add");
   const input = el("input", "acct-input");
-  input.placeholder = "Nome da conta (ex.: Trabalho)";
+  input.placeholder = t.accounts.namePlaceholder;
   input.maxLength = 40;
-  input.setAttribute("aria-label", "Nome da nova conta");
+  input.setAttribute("aria-label", t.accounts.newName);
   const cancel = () => {
     acctAdding = null;
     renderAccounts();
@@ -169,7 +169,7 @@ function addForm(agent) {
       cancel();
     }
   });
-  form.append(input, button("Criar e entrar", create, { cls: "sm primary" }), button("Cancelar", cancel, { cls: "sm link" }));
+  form.append(input, button(t.accounts.create, create, { cls: "sm primary" }), button(t.common.cancel, cancel, { cls: "sm link" }));
   queueMicrotask(() => input.focus());
   return form;
 }
@@ -181,13 +181,13 @@ function renderAccounts() {
     // Typing in the new-account box must survive a refresh of the list.
     if (acctAdding === agent && box.querySelector(".acct-input:focus")) continue;
     const list = accountsOf(agent);
-    const kids = [el("div", "acct-title", "Contas"), ...list.map((a) => accountRow(agent, a))];
+    const kids = [el("div", "acct-title", t.accounts.title), ...list.map((a) => accountRow(agent, a))];
     if (agent === "claude" && list.length > 1) {
-      kids.push(el("p", "acct-sub", "No modo Código, uma conta extra não vê as skills e configurações de ~/.claude."));
+      kids.push(el("p", "acct-sub", t.accounts.extraNote));
     }
     kids.push(acctAdding === agent
       ? addForm(agent)
-      : button("+ Adicionar conta", () => {
+      : button(t.accounts.add, () => {
         acctAdding = agent;
         renderAccounts();
       }, { cls: "sm link" }));

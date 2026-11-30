@@ -37,7 +37,7 @@ function renderEffort() {
     : null;
   const shown = real ?? label;
   $("#effort-name").textContent = shown;
-  effortChip.dataset.tip = `Esforço de raciocínio: ${shown}`;
+  effortChip.dataset.tip = t.effort.label({ level: shown });
   $("#effort-value").textContent = real ? `${label} (${real})` : label;
   $("#effort-model-name").textContent = $("#model-name").textContent;
   effortReset.hidden = !opts.some((o) => o.value === "") || pickedEffort(agent) === "";

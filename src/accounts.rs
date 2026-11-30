@@ -137,7 +137,7 @@ impl Accounts {
         let main = AccountView {
             id: MAIN.into(),
             agent: agent.into(),
-            label: "Conta principal".into(),
+            label: "Main account".into(),
             principal: true,
             active: active == MAIN,
         };
@@ -163,7 +163,7 @@ impl Accounts {
         }
         let label = label.trim();
         if label.is_empty() {
-            return Err("dê um nome à conta".into());
+            return Err("give the account a name".into());
         }
         let id = format!(
             "{:x}",
@@ -187,14 +187,14 @@ impl Accounts {
     fn rename(&self, id: &str, label: &str) -> Result<(), String> {
         let label = label.trim();
         if label.is_empty() {
-            return Err("dê um nome à conta".into());
+            return Err("give the account a name".into());
         }
         let mut d = self.lock();
         let a = d
             .accounts
             .iter_mut()
             .find(|a| a.id == id)
-            .ok_or("a conta principal não pode ser renomeada")?;
+            .ok_or("the main account cannot be renamed")?;
         a.label = label.chars().take(40).collect();
         self.save(&d)
     }
@@ -202,7 +202,7 @@ impl Accounts {
     fn set_active(&self, agent: &str, id: &str) -> Result<(), String> {
         let mut d = self.lock();
         if id != MAIN && !d.accounts.iter().any(|a| a.agent == agent && a.id == id) {
-            return Err("essa conta não existe mais".into());
+            return Err("this account no longer exists".into());
         }
         d.active.insert(agent.into(), id.into());
         self.save(&d)
@@ -215,7 +215,7 @@ impl Accounts {
             .accounts
             .iter()
             .position(|a| a.id == id)
-            .ok_or("a conta principal não pode ser removida")?;
+            .ok_or("the main account cannot be removed")?;
         let gone = d.accounts.remove(i);
         d.active.retain(|_, v| v != id);
         self.save(&d)?;

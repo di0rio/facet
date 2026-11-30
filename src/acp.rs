@@ -257,7 +257,7 @@ pub type Streams = ByteStreams<Compat<ChildStdin>, Compat<ChildStdout>>;
 /// long as the connection lives, and dropping it kills the agent and everything it started.
 pub fn launch(args: &[&str], env: &[(&str, String)]) -> Result<(Streams, Tree), String> {
     let (tree, stdin, stdout) = Tree::spawn(&argv(args), env)
-        .map_err(|e| format!("não consegui iniciar o `{}` ({e})", args[0]))?;
+        .map_err(|e| format!("could not start `{}` ({e})", args[0]))?;
     Ok((
         ByteStreams::new(stdin.compat_write(), stdout.compat()),
         tree,
@@ -322,7 +322,7 @@ fn permission_prompt(req: &RequestPermissionRequest) -> Prompt {
         _ => None,
     });
     Prompt {
-        title: f.title.clone().unwrap_or_else(|| "Permissão".to_owned()),
+        title: f.title.clone().unwrap_or_else(|| "Permission".to_owned()),
         tool: kind_name(f.kind.unwrap_or_default()).to_owned(),
         detail: f.raw_input.as_ref().and_then(command_of),
         diff,
@@ -413,10 +413,12 @@ fn prompt_blocks(
         .into_iter()
         .map(|p| match p {
             Part::Text(t) => Ok(ContentBlock::Text(TextContent::new(t))),
-            Part::Image { .. } if !caps.image => Err("este agente não aceita imagens".to_owned()),
+            Part::Image { .. } if !caps.image => {
+                Err("this agent does not accept images".to_owned())
+            }
             Part::Image { mime, data } => Ok(ContentBlock::Image(ImageContent::new(data, mime))),
             Part::Pdf { name, .. } if !caps.embedded => {
-                Err(format!("este agente não aceita PDF ({name})"))
+                Err(format!("this agent does not accept PDF ({name})"))
             }
             Part::Pdf { name, data } => {
                 let mut blob = BlobResourceContents::new(data, format!("file:///{name}"));
@@ -566,7 +568,7 @@ pub async fn run(
             } else {
                 if resumed {
                     out.emit(ChatEvent::Notice {
-                        text: "Não deu para recuperar o contexto anterior; a conversa continua sem ele."
+                        text: "The earlier context could not be restored; the chat goes on without it."
                             .into(),
                     });
                 }

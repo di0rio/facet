@@ -71,7 +71,7 @@ pub fn take(dir: &Path) -> Result<String, String> {
 /// user's index is left alone (`--worktree` only).
 pub fn restore(dir: &Path, sha: &str) -> Result<(), String> {
     if sha.len() < 40 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("snapshot inválido".to_owned());
+        return Err("invalid snapshot".to_owned());
     }
     let top = toplevel(dir)?;
     let kept: HashSet<String> = names(&git_bytes(
@@ -101,7 +101,7 @@ pub fn restore(dir: &Path, sha: &str) -> Result<(), String> {
         match std::fs::remove_file(top.join(&p)) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("não consegui remover {p}: {e}")),
+            Err(e) => return Err(format!("could not remove {p}: {e}")),
         }
     }
     Ok(())

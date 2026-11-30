@@ -173,13 +173,7 @@ pub fn run(app: AppHandle, conv: u64, id: String, dir: PathBuf, script: String) 
         let (mut tree, stdin, stdout) = match spawned {
             Ok(t) => t,
             Err(e) => {
-                emit(
-                    &app,
-                    conv,
-                    &id,
-                    Some(format!("não consegui rodar: {e}\n")),
-                    None,
-                );
+                emit(&app, conv, &id, Some(format!("could not run: {e}\n")), None);
                 return emit(&app, conv, &id, None, Some("failed"));
             }
         };

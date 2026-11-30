@@ -19,7 +19,7 @@ const parseDay = (key) => {
   const [y, m, d] = key.split("-").map(Number);
   return new Date(y, m - 1, d);
 };
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const plural = (n, one, many) => (n === 1 ? one : many)({ n });
 
 function renderActivity(data) {
   const counts = new Map(data.days.map((d) => [d.date, d.count]));
@@ -47,11 +47,11 @@ function renderActivity(data) {
     const n = counts.get(dayKey(d)) || 0;
     const cell = document.createElement("i");
     if (n) cell.dataset.l = String(Math.ceil((4 * n) / max));
-    cell.dataset.tip = `${d.toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}: ${plural(n, "mensagem", "mensagens")}`;
+    cell.dataset.tip = `${d.toLocaleDateString(LOCALE_TAG, { day: "numeric", month: "short" })}: ${plural(n, t.home.message, t.home.messages)}`;
     frag.append(cell);
   }
   heat.replaceChildren(frag);
-  actTotals.textContent = `${plural(data.messages, "mensagem", "mensagens")} · ${plural(data.conversations, "conversa", "conversas")}${data.tokens ? ` · ${tokenFmt.format(data.tokens)} tokens` : ""}`;
+  actTotals.textContent = `${plural(data.messages, t.home.message, t.home.messages)} · ${plural(data.conversations, t.home.chat, t.home.chats)}${data.tokens ? ` · ${tokenFmt.format(data.tokens)} tokens` : ""}`;
 }
 
 async function loadActivity() {
@@ -87,8 +87,8 @@ function setQuotaWide(wide) {
   store.set("facet.quotaWide", wide ? "1" : "0");
   quotaCard.toggleAttribute("data-wide", wide);
   quotaToggle.setAttribute("aria-expanded", String(wide));
-  const label = wide ? "Recolher" : "Expandir";
-  quotaToggle.setAttribute("aria-label", `${label} uso`);
+  const label = wide ? t.common.collapse : t.common.expand;
+  quotaToggle.setAttribute("aria-label", t.home.usageToggle({ action: label }));
   quotaToggle.dataset.tip = label;
   renderQuota();
 }
@@ -118,7 +118,7 @@ function renderQuota() {
       const pct = Math.round(w.used * 100);
       const win = document.createElement("div");
       win.className = `q-win${w.used >= 0.9 ? " high" : w.used >= 0.7 ? " warn" : ""}`;
-      win.dataset.tip = `${w.name}: ${pct}% usado${w.resetsAt ? `, renova ${fmtReset(w.resetsAt)}` : w.resetsText ? `, renova ${w.resetsText}` : ""}`;
+      win.dataset.tip = t.home.used({ window: w.name, pct }) + (w.resetsAt ? t.app.resets({ when: fmtReset(w.resetsAt) }) : w.resetsText ? t.app.resets({ when: w.resetsText }) : "");
       const label = document.createElement("span");
       label.textContent = w.name;
       const bar = document.createElement("span");

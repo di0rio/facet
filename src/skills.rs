@@ -149,8 +149,8 @@ pub fn skills_list() -> Vec<Skill> {
 
 /// What `send` puts in front of the user's text for a skill that has not been sent yet.
 pub fn skill_get(name: &str) -> Result<String, String> {
-    let home = crate::agents::home().ok_or("não achei a pasta do usuário")?;
-    read_in(&skill_dirs(&home), name).ok_or_else(|| format!("a skill {name} não está instalada"))
+    let home = crate::agents::home().ok_or("could not find the home folder")?;
+    read_in(&skill_dirs(&home), name).ok_or_else(|| format!("the skill {name} is not installed"))
 }
 
 /// `<skill name="x">…</skill>` blocks followed by the user's text.

@@ -138,7 +138,7 @@ pub fn term_open(
     let child = pair
         .slave
         .spawn_command(cmd)
-        .map_err(|e| format!("não consegui abrir o terminal: {e}"))?;
+        .map_err(|e| format!("could not open the terminal: {e}"))?;
     let pid = child.process_id();
     drop(pair.slave);
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;

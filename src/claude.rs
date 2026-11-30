@@ -74,7 +74,7 @@ impl Proc {
         tokio::time::sleep(Duration::from_millis(150)).await;
         let tail = self.stderr.lock().expect("stderr lock");
         if tail.is_empty() {
-            "o `claude` encerrou sem responder".to_owned()
+            "`claude` exited without replying".to_owned()
         } else {
             tail.iter().cloned().collect::<Vec<_>>().join("\n")
         }
@@ -83,11 +83,11 @@ impl Proc {
 
 /// Stable on purpose: it is part of the cached prompt prefix, so text that varies per turn
 /// would break the cache.
-const CHAT_PROMPT: &str = "Você é um assistente de conversa. Responda em português do Brasil, a menos que o usuário use outro idioma. Use markdown quando ajudar.";
+const CHAT_PROMPT: &str = "You are a chat assistant. Reply in the language the user writes in. Use markdown when it helps.";
 
 /// Our own wording for "Respostas curtas": cuts filler, keeps what must stay exact. Stable, so
 /// it keeps the cached prefix intact.
-pub const TERSE: &str = "Responda curto e direto: sem preâmbulo, enrolação, gentilezas nem resumo do que acabou de fazer; frases fragmentadas servem. Código, comandos e erros ficam exatos. Responda no idioma do usuário.";
+pub const TERSE: &str = "Reply short and direct: no preamble, filler, pleasantries or recap of what you just did; fragments are fine. Code, commands and errors stay exact. Reply in the user's language.";
 
 /// Chat mode runs `claude` bare: without these it inherits the user's whole Claude Code setup
 /// (plugins and their hooks, MCP servers, skills, agents, coding tools), which measured about
@@ -210,9 +210,7 @@ fn spawn(
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| {
-            format!("não consegui iniciar o `claude` ({e}). Ele está instalado e no PATH?")
-        })?;
+        .map_err(|e| format!("could not start `claude` ({e}). Is it installed and on PATH?"))?;
     let stdin = child.stdin.take().expect("stdin is piped");
     let stdout = child.stdout.take().expect("stdout is piped");
     let stderr_pipe = child.stderr.take().expect("stderr is piped");
@@ -270,7 +268,7 @@ fn first_line(text: &str) -> String {
     }
 }
 
-/// A short title for the tool row ("Lendo src/main.rs") and its category.
+/// A short title for the tool row ("Reading src/main.rs") and its category.
 fn tool_row(name: &str, input: &Value, cwd: &Path) -> (String, &'static str) {
     let path = rel(
         cwd,
@@ -281,13 +279,13 @@ fn tool_row(name: &str, input: &Value, cwd: &Path) -> (String, &'static str) {
     );
     let text = |k: &str| first_line(input[k].as_str().unwrap_or(""));
     match name {
-        "Read" => (format!("Lendo {path}"), "read"),
-        "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => (format!("Editando {path}"), "edit"),
-        "Bash" => (format!("Rodando {}", text("command")), "execute"),
-        "Grep" => (format!("Buscando {}", text("pattern")), "search"),
-        "Glob" => (format!("Listando {}", text("pattern")), "search"),
-        "WebFetch" => (format!("Lendo {}", text("url")), "fetch"),
-        "WebSearch" => (format!("Pesquisando {}", text("query")), "fetch"),
+        "Read" => (format!("Reading {path}"), "read"),
+        "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => (format!("Editing {path}"), "edit"),
+        "Bash" => (format!("Running {}", text("command")), "execute"),
+        "Grep" => (format!("Searching {}", text("pattern")), "search"),
+        "Glob" => (format!("Listing {}", text("pattern")), "search"),
+        "WebFetch" => (format!("Reading {}", text("url")), "fetch"),
+        "WebSearch" => (format!("Searching the web for {}", text("query")), "fetch"),
         _ => (name.to_owned(), "other"),
     }
 }
@@ -323,7 +321,7 @@ fn permission_prompt(tool: &str, input: &Value, suggestions: &Value, cwd: &Path)
         .unwrap_or("");
     let (title, category, detail, diff) = match tool {
         "Edit" => (
-            format!("Editar arquivo {}", rel(cwd, file)),
+            format!("Edit file {}", rel(cwd, file)),
             "edit",
             None,
             Some(DiffView {
@@ -342,7 +340,7 @@ fn permission_prompt(tool: &str, input: &Value, suggestions: &Value, cwd: &Path)
                     .join("\n")
             };
             (
-                format!("Editar arquivo {}", rel(cwd, file)),
+                format!("Edit file {}", rel(cwd, file)),
                 "edit",
                 None,
                 Some(DiffView {
@@ -354,9 +352,9 @@ fn permission_prompt(tool: &str, input: &Value, suggestions: &Value, cwd: &Path)
         }
         "Write" => {
             let old = existing(file);
-            let verb = if old.is_some() { "Reescrever" } else { "Criar" };
+            let verb = if old.is_some() { "Rewrite" } else { "Create" };
             (
-                format!("{verb} arquivo {}", rel(cwd, file)),
+                format!("{verb} file {}", rel(cwd, file)),
                 "edit",
                 None,
                 Some(DiffView {
@@ -367,7 +365,7 @@ fn permission_prompt(tool: &str, input: &Value, suggestions: &Value, cwd: &Path)
             )
         }
         "Bash" => (
-            "Rodar comando".to_owned(),
+            "Run command".to_owned(),
             "execute",
             input["command"].as_str().map(str::to_owned),
             None,
@@ -418,7 +416,7 @@ fn permission_reply(
             "updatedInput": input,
             "updatedPermissions": suggestions,
         }),
-        _ => json!({ "behavior": "deny", "message": "O usuário não permitiu essa ação." }),
+        _ => json!({ "behavior": "deny", "message": "The user did not allow this action." }),
     };
     json!({
         "type": "control_response",
@@ -565,7 +563,7 @@ fn handle(
         // An interrupted turn ends as an error result; for the user it's just stopped.
         Some("result") if turn.interrupted => Line::End(done(&v)),
         Some("result") if v["is_error"] == true => Line::End(ChatEvent::error(
-            v["result"].as_str().unwrap_or("o Claude terminou com erro"),
+            v["result"].as_str().unwrap_or("Claude ended with an error"),
         )),
         Some("result") => Line::End(done(&v)),
         _ => Line::Continue,
@@ -724,9 +722,7 @@ pub async fn run(
             if proc.is_none() {
                 continue; // spawn failed and already said why
             }
-            out.emit(ChatEvent::error(
-                "não consegui enviar a mensagem ao `claude`",
-            ));
+            out.emit(ChatEvent::error("could not send the message to `claude`"));
             proc = None;
             continue;
         }
@@ -839,7 +835,7 @@ mod tests {
     #[test]
     fn edit_prompt_shows_a_diff_with_a_project_relative_path() {
         let p = permission_prompt("Edit", &input(), &json!([]), Path::new("/p"));
-        assert_eq!(p.title, "Editar arquivo src/a.rs");
+        assert_eq!(p.title, "Edit file src/a.rs");
         let d = p.diff.unwrap();
         assert_eq!((d.old.as_deref(), d.new.as_str()), (Some("x"), "y"));
     }
@@ -863,12 +859,12 @@ mod tests {
             &json!({ "file_path": "/p/src/main.rs" }),
             Path::new("/p"),
         );
-        assert_eq!((t.as_str(), k), ("Lendo src/main.rs", "read"));
+        assert_eq!((t.as_str(), k), ("Reading src/main.rs", "read"));
         let (t, _) = tool_row(
             "Bash",
             &json!({ "command": "cargo test\necho" }),
             Path::new("/p"),
         );
-        assert_eq!(t, "Rodando cargo test");
+        assert_eq!(t, "Running cargo test");
     }
 }

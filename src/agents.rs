@@ -130,7 +130,7 @@ fn status(agent: &str, home_dir: Option<&Path>) -> Result<Status, String> {
             },
             "opencode auth login",
         ),
-        other => return Err(format!("agente desconhecido: {other}")),
+        other => return Err(format!("unknown agent: {other}")),
     };
     let installed = bins.iter().all(|b| resolve(b).is_some());
     // macOS keeps Claude's login in the Keychain, so there is no file to look for; `claude`
@@ -253,15 +253,15 @@ pub async fn agent_login(
     // Claude's own login is `claude auth login`; Facet runs it only to fill an extra
     // account's folder, since the principal's is done once in the terminal.
     if !matches!(agent.as_str(), "gemini" | "codex" | "grok" | "claude") {
-        return Err("esse agente faz o login no próprio terminal".into());
+        return Err("this agent signs in from its own terminal".into());
     }
     let home = accounts.dir(&agent, account.as_deref());
     if agent == "claude" && home.is_none() {
-        return Err("a conta principal do Claude faz o login no próprio terminal".into());
+        return Err("Claude's main account signs in from its own terminal".into());
     }
     let mut slot = login.0.lock().await;
     if slot.is_some() {
-        return Err("já existe um login em andamento".into());
+        return Err("a sign-in is already in progress".into());
     }
     let device = device.unwrap_or(false);
     let handle = tauri::async_runtime::spawn(async move {
@@ -287,7 +287,7 @@ pub async fn agent_login(
                 &app,
                 &agent,
                 "error",
-                Some("o login terminou, mas não encontrei a credencial".into()),
+                Some("the sign-in finished, but the credential was not found".into()),
             ),
             Err(e) => emit(&app, &agent, "error", Some(e)),
         }
@@ -354,7 +354,7 @@ async fn cli_login(
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| format!("não consegui iniciar `{}`: {e}", args.join(" ")))?;
+        .map_err(|e| format!("could not start `{}`: {e}", args.join(" ")))?;
     let _guard = KillTree(child.id());
     let (tx, mut rx) = mpsc::unbounded_channel();
     pump(child.stdout.take().expect("stdout is piped"), tx.clone());
@@ -446,14 +446,14 @@ async fn gemini_login(app: &AppHandle, agent: &str, home: Option<&Path>) -> Resu
                 &app,
                 &name,
                 "output",
-                Some(format!("Métodos de login: {list}")),
+                Some(format!("Sign-in methods: {list}")),
             );
             let Some(id) = methods
                 .iter()
                 .find(|(id, n)| id == "oauth-personal" || n.to_lowercase().contains("google"))
                 .map(|(id, _)| id.clone())
             else {
-                return Ok(Err("o Gemini não ofereceu login com o Google".to_owned()));
+                return Ok(Err("Gemini did not offer a Google sign-in".to_owned()));
             };
             cx.send_request(AuthenticateRequest::new(id))
                 .block_task()
