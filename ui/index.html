@@ -154,14 +154,18 @@
               <button class="switch" type="button" role="switch" id="sw-auto" aria-checked="true" aria-label="Auto mode"></button>
             </div>
             <div class="s-row">
-              <div><div class="s-name">Lean code</div><div class="s-sub">Claude only, Code mode. Leaves out your Claude Code plugins, hooks and MCP servers (each one costs tokens every turn) and keeps the tools, your subagents and your global CLAUDE.md. Applies from the first message of each chat.</div></div>
+              <div><div class="s-name">Lean code</div><div class="s-sub">Claude only, Code mode. Leaves out your Claude Code plugins, hooks and MCP servers (each one costs tokens every turn) and keeps the tools and your global CLAUDE.md. Applies from the first message of each chat.</div></div>
               <button class="switch" type="button" role="switch" id="sw-lean" aria-checked="true" aria-label="Lean code"></button>
+            </div>
+            <div class="s-row">
+              <div><div class="s-name">Subagents</div><div class="s-sub">Claude only, lean Code mode. Each subagent starts from zero (tens of thousands of tokens), which pays off when it runs on a cheaper model like Sonnet. Off, Claude does the work itself. Applies from the first message of each chat.</div></div>
+              <button class="switch" type="button" role="switch" id="sw-sub" aria-checked="true" aria-label="Subagents"></button>
             </div>
             <div class="s-row" id="lean-mcps-row" hidden>
               <div><div class="s-name">MCP servers in lean mode</div><div class="s-sub">Check the ones to keep; the others are left out.</div><div class="s-checks" id="lean-mcps"></div></div>
             </div>
             <div class="s-row">
-              <div><div class="s-name">Compress command output (rtk)</div><div class="s-sub" id="rtk-sub">Code mode and Claude only. Shortens what git, tests and builds print before the model reads it.</div></div>
+              <div><div class="s-name">Compress command output (rtk)</div><div class="s-sub" id="rtk-sub">Code mode, Claude and Codex. Shortens what git, tests and builds print before the model reads it.</div></div>
               <button class="switch" type="button" role="switch" id="sw-rtk" aria-checked="true" aria-label="Compress command output (rtk)"></button>
             </div>
             <div class="s-row">

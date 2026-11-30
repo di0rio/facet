@@ -60,6 +60,18 @@ Teste: um projeto Node pequeno (`todo-cli`, 3 arquivos), modelo Haiku, dois prom
 
 O Facet gastou **29% menos que o terminal no 1º turno e 33% menos no 2º**. Contra o Orca, a diferença foi de 34% e 35%.
 
+### Tarefa grande (30/11/2026)
+
+Sonnet, 3 prompts seguidos no mesmo projeto: refatorar em módulos, criar 4 comandos com testes, adicionar filtros e revisar tudo. Valores em preço de API, que é como o limite do plano é contado.
+
+| Jeito de rodar | Custo | Terminou? |
+|---|---|---|
+| Terminal (`claude`, config padrão) | US$ 1,28 | não: um subagente ainda rodava quando o teste parou |
+| Facet, Código enxuto com subagentes | US$ 0,74 | não: idem |
+| Facet, Código enxuto sem subagentes | **US$ 0,53** | sim, 20 testes passando |
+
+Cada subagente começa do zero, com o próprio prompt e as próprias ferramentas gravados de novo no cache: um só gravou de 41 a 66 mil tokens. Mesmo assim os subagentes vêm ligados: rodando num modelo mais barato (um `coder` no Sonnet com o principal no Opus, por exemplo), eles compensam. Quem quiser cortar esse custo desliga "Subagentes" em Configurações.
+
 ### Por que o Orca gasta mais que o terminal
 
 Lemos o código do Orca para entender. Ele roda o Claude pelo Agent SDK com o system prompt padrão do Claude Code e carrega `settingSources: ['user', 'project', 'local']`, ou seja, toda a sua config global, como o terminal. Por cima disso ele soma os próprios servidores MCP e instruções extras. No 1º turno o Orca gravou 61 mil tokens no cache, contra 31 mil do terminal.
@@ -97,7 +109,7 @@ Quando o agente roda um comando, a saída inteira vira contexto. O Facet traz em
 ?? a.txt
 ```
 
-Hoje isso vale para o Claude no modo Código. No Codex e no Antigravity o hook do rtk só funciona gravando arquivo na config global do usuário, e o Facet não mexe nela.
+Vale para o Claude e o Codex no modo Código. O Codex só lê hooks de arquivo (o `hooks.json` global ou o `.codex/` do projeto), e o Facet não grava em nenhum dos dois. Por isso o rtk entra no PATH do processo, e o primeiro prompt pede o prefixo `rtk`. No teste, o Codex rodou `rtk git status` sozinho. No Antigravity, no Grok, no Cursor e no OpenCode o rtk ainda não entra.
 
 ## Outras coisas que não gastam token
 

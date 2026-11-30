@@ -269,6 +269,8 @@ pub enum Command {
         /// "Código enxuto" and the MCP servers ticked for it; read once, on the first prompt.
         lean: bool,
         mcps: Vec<String>,
+        /// The "Subagentes" switch off (Código enxuto): no `Task` tool and no `--agents`.
+        no_subagents: bool,
         attachments: Vec<Attachment>,
         /// Código mode: Claude's auto mode (a classifier approves safe actions, so fewer asks).
         auto: bool,
@@ -371,9 +373,9 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
         .state::<Store>()
         .account_of(db)
         .and_then(|id| app.state::<Accounts>().dir(agent, Some(&id)));
-    // rtk only wraps shell commands, which only Código mode runs. Only Claude can take its
-    // hook without touching the user's own config.
-    let rtk = if code && agent == "claude" {
+    // rtk only wraps shell commands, which only Código mode runs. Claude takes it as a hook for
+    // this process; Codex by instruction (see `acp::run`). Neither touches the user's config.
+    let rtk = if code && matches!(agent, "claude" | "codex") {
         Rtk::locate(app)
     } else {
         None
@@ -408,7 +410,7 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
                 home,
                 spec,
                 resume,
-                code,
+                acp::Code { on: code, rtk },
                 rx,
             )),
             None => return Err(format!("unknown agent: {other}")),
@@ -437,6 +439,8 @@ pub struct SendOpts {
     lean: bool,
     #[serde(default)]
     mcps: Vec<String>,
+    #[serde(default)]
+    no_subagents: bool,
     /// The account the composer shows for this agent; `None` is the active one.
     account: Option<String>,
     #[serde(default)]
@@ -580,6 +584,7 @@ pub async fn send(
         rtk: opts.rtk,
         lean: opts.lean,
         mcps: opts.mcps,
+        no_subagents: opts.no_subagents,
         attachments: opts.attachments,
         auto: opts.auto,
     })
