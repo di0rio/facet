@@ -130,6 +130,8 @@ struct Pick<'a> {
     autocompact: Option<&'a str>,
     effort: Option<&'a str>,
     terse: bool,
+    /// Código mode: `--permission-mode auto`.
+    auto: bool,
     /// "Código enxuto": the ticked MCP servers and the folder for the files handed to `claude`.
     lean: Option<(&'a [String], &'a Path)>,
 }
@@ -149,6 +151,7 @@ fn spawn(
         autocompact,
         effort,
         terse,
+        auto,
         lean,
     } = pick;
     // Resolved like the ACP agents: a `claude` outside this process's PATH still starts.
@@ -163,11 +166,18 @@ fn spawn(
         "stream-json",
         "--include-partial-messages",
         "--verbose",
+        // Hidden flag (not in `--help`, seen in 2.1.332): without it recent models stream
+        // thinking blocks with empty text, so there is nothing to show while it thinks.
+        "--thinking-display",
+        "summarized",
     ]);
     if code {
         // Permission requests come to Facet as `can_use_tool` control requests on stdout, and
         // the answer goes back on stdin, instead of being decided by the CLI alone.
         cmd.args(["--permission-prompt-tool", "stdio"]);
+        if auto {
+            cmd.args(["--permission-mode", "auto"]);
+        }
         if let Some((mcps, dir)) = lean {
             cmd.args(crate::lean::args(dir, home, mcps, terse.then_some(TERSE)));
         } else if terse {
@@ -243,6 +253,7 @@ enum Line {
 #[derive(Default)]
 struct Turn {
     has_text: bool,
+    has_thinking: bool,
     interrupted: bool,
 }
 
@@ -553,6 +564,20 @@ fn handle(
                         text: "\n\n".into(),
                     });
                 }
+                // Two thinking blocks in one turn read as one paragraph otherwise.
+                Some("content_block_start")
+                    if ev["content_block"]["type"] == "thinking" && turn.has_thinking =>
+                {
+                    out.emit(ChatEvent::Thinking {
+                        text: "\n\n".into(),
+                    });
+                }
+                Some("content_block_delta") if ev["delta"]["type"] == "thinking_delta" => {
+                    if let Some(text) = ev["delta"]["thinking"].as_str().filter(|t| !t.is_empty()) {
+                        turn.has_thinking = true;
+                        out.emit(ChatEvent::Thinking { text: text.into() });
+                    }
+                }
                 Some("content_block_delta") if ev["delta"]["type"] == "text_delta" => {
                     if let Some(text) = ev["delta"]["text"].as_str() {
                         turn.has_text = true;
@@ -564,12 +589,42 @@ fn handle(
             Line::Continue
         }
         // An interrupted turn ends as an error result; for the user it's just stopped.
-        Some("result") if turn.interrupted => Line::End(done(&v)),
+        Some("result") if turn.interrupted => {
+            context(out, &v);
+            Line::End(done(&v))
+        }
         Some("result") if v["is_error"] == true => Line::End(ChatEvent::error(
             v["result"].as_str().unwrap_or("Claude ended with an error"),
         )),
-        Some("result") => Line::End(done(&v)),
+        Some("result") => {
+            context(out, &v);
+            Line::End(done(&v))
+        }
         _ => Line::Continue,
+    }
+}
+
+/// The context the next turn starts from: the prompt of the turn's last API call (a turn with
+/// tools makes several) plus what it wrote. The window size only comes in `modelUsage`.
+fn context(out: &Out, result: &Value) {
+    let Some(size) = result["modelUsage"]
+        .as_object()
+        .and_then(|m| m.values().filter_map(|u| u["contextWindow"].as_u64()).max())
+    else {
+        return;
+    };
+    let u = &result["usage"];
+    let last = u["iterations"]
+        .as_array()
+        .and_then(|i| i.last())
+        .unwrap_or(u);
+    let n = |k: &str| last[k].as_u64().unwrap_or(0);
+    let used = n("input_tokens")
+        + n("cache_creation_input_tokens")
+        + n("cache_read_input_tokens")
+        + n("output_tokens");
+    if used > 0 {
+        out.emit(ChatEvent::Context { used, size });
     }
 }
 
@@ -638,6 +693,7 @@ pub async fn run(
     let mut lean: Option<Vec<String>> = None;
     let mut lean_set = false;
     let mut rtk_on = false;
+    let mut auto = false;
     let mut proc: Option<Proc> = None;
 
     while let Some(cmd) = rx.recv().await {
@@ -648,6 +704,7 @@ pub async fn run(
             effort: wanted_effort,
             terse: wanted_terse,
             rtk: wanted_rtk,
+            auto: wanted_auto,
             lean: wanted_lean,
             mcps,
             attachments,
@@ -663,17 +720,21 @@ pub async fn run(
         }
         // The terse prompt and the rtk hook are fixed per process the same way.
         let wanted_rtk = wanted_rtk && rtk.is_some();
+        // Chat has no tools to approve: the switch must not restart its process.
+        let wanted_auto = wanted_auto && code;
         if wanted != model
             || wanted_compact != autocompact
             || wanted_effort != effort
             || wanted_terse != terse
             || wanted_rtk != rtk_on
+            || wanted_auto != auto
         {
             model = wanted;
             autocompact = wanted_compact;
             effort = wanted_effort;
             terse = wanted_terse;
             rtk_on = wanted_rtk;
+            auto = wanted_auto;
             proc = None;
         }
 
@@ -701,6 +762,7 @@ pub async fn run(
                         autocompact: autocompact.as_deref(),
                         effort: effort.as_deref(),
                         terse,
+                        auto,
                         lean: lean.as_deref().zip(lean_dir.as_deref()),
                     },
                     code,

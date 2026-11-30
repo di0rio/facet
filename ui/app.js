@@ -103,6 +103,12 @@ maxBtn.addEventListener("click", () => appWindow.toggleMaximize());
 $("#win-close").addEventListener("click", () => appWindow.close());
 appWindow.onResized(syncMaximized);
 syncMaximized();
+// F11, like a browser: the native frame is off, so nothing else offers it.
+document.addEventListener("keydown", async (e) => {
+  if (e.key !== "F11" || e.repeat) return;
+  e.preventDefault();
+  appWindow.setFullscreen(!(await appWindow.isFullscreen()));
+});
 
 // ---------- Composer
 const composer = $("#composer");
@@ -380,6 +386,14 @@ function buildMenuItems() {
     // Only worth a section when there is a choice.
     ...section("account", t.app.account, accountsOf(agent).length > 1 ? accountsOf(agent).map((a) => ({ value: a.id, name: a.label })) : []),
   );
+  if (accountsOf(agent).length > 1) {
+    const all = make("button", "menu-item all-panes", t.app.accountEverywhere);
+    all.type = "button";
+    all.dataset.kind = "all";
+    all.dataset.value = ""; // never matches a pick, so markPressed leaves it unpressed
+    all.dataset.tip = t.app.accountEverywhereTip;
+    modelMenu.append(all);
+  }
   markPressed();
 }
 modelMenu.addEventListener("transitionend", (e) => {
@@ -408,6 +422,10 @@ modelMenu.addEventListener("click", (e) => {
   if (!item) return;
   const agent = currentAgent();
   if (item.dataset.kind === "account") return pickAccount(agent, item.dataset.value);
+  if (item.dataset.kind === "all") {
+    setModelMenu(false);
+    return pickAccountEverywhere(agent, pickedAccount(agent));
+  }
   store.set(`facet.${item.dataset.kind}.${agent}`, item.dataset.value);
   // Until the agent confirms on the next message, show the pick, not the old one.
   models[agent].name = null;
@@ -431,6 +449,17 @@ function pickAccount(agent, id) {
   refreshUsage(agent);
   refreshStatus(true);
   if (agent === "claude") loadClaudeCatalog();
+}
+
+// Split view: every pane runs its own app.js with its own pick, so the others hear it here. A
+// pane's conversation moves to the account on its next message, as with a pick of its own.
+const accountBus = new BroadcastChannel("facet.account");
+accountBus.addEventListener("message", ({ data }) => pickAccount(data.agent, data.id));
+function pickAccountEverywhere(agent, id) {
+  pickAccount(agent, id);
+  accountBus.postMessage({ agent, id });
+  const name = accountsOf(agent).find((a) => a.id === id)?.label ?? id;
+  toast(t.app.accountEverywhereDone({ name }));
 }
 
 // ---------- Plan usage (only what the agent reports; "—" until then)
@@ -779,14 +808,29 @@ function renderSkillMenu() {
 }
 
 let skillsLoaded = false;
+async function loadSkills() {
+  if (skillsLoaded) return;
+  skillsLoaded = true;
+  try { skillList = await invoke("skills_list"); } catch { skillList = []; }
+  setTimeout(() => (skillsLoaded = false), 5000); // new installs show up without a restart
+}
+// Loaded ahead so send() can spot named skills without waiting on disk.
+loadSkills();
+draft.addEventListener("focus", loadSkills);
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Skills the message names, no menu needed: "/name" anywhere, or the bare name as a word
+// ("usa o caveman"). Not inside a path or a file name ("src/caveman.rs").
+function namedSkills(text) {
+  return skillList.filter((sk) => sk.name.length >= 3 && new RegExp(
+    `(?:^|[\\s"'(\\[{,;!?])/?${escapeRe(sk.name)}(?=$|[\\s"')\\]},;:!?]|\\.(?!\\w))`, "i",
+  ).test(text)).map((sk) => sk.name);
+}
+
 async function updateSkillMenu() {
   const m = /^\/(\S*)$/.exec(draft.value);
   if (!m) return setSkillMenu(false);
-  if (!skillsLoaded) {
-    skillsLoaded = true;
-    try { skillList = await invoke("skills_list"); } catch { skillList = []; }
-    setTimeout(() => (skillsLoaded = false), 5000); // new installs show up without a restart
-  }
+  await loadSkills();
   const q = m[1].toLowerCase();
   const rank = (a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q));
   const match = (sk) => sk.name.toLowerCase().includes(q) || sk.description.toLowerCase().includes(q);
@@ -797,13 +841,13 @@ async function updateSkillMenu() {
   setSkillMenu(true);
 }
 
+// Like Claude Code: the pick completes the text ("/name "), no chip. send() loads it from the
+// text (namedSkills), so the user keeps typing the message right after it.
 function pickSkill(sk) {
-  const name = sk.name;
-  if (!pickedSkills.includes(name)) pickedSkills.push(name);
-  draft.value = "";
+  draft.value = `/${sk.name} `;
+  draft.setSelectionRange(draft.value.length, draft.value.length);
   autosize();
   setSkillMenu(false);
-  renderChips();
   draft.focus();
 }
 
@@ -1249,6 +1293,18 @@ function addError(el, message) {
         addNotice(t.app.nowUsing({ name: a.label }));
       });
       note.append(" ", b);
+      // Other chats side by side hit the same limit: one click moves them all.
+      if (top.frames.length) {
+        const all = make("button", "btn sm", t.app.switchAllTo({ name: a.label }));
+        all.type = "button";
+        all.addEventListener("click", () => {
+          pickAccountEverywhere(agent, a.id);
+          b.remove();
+          all.remove();
+          addNotice(t.app.nowUsing({ name: a.label }));
+        });
+        note.append(" ", all);
+      }
     }
   }
 }
@@ -1273,9 +1329,35 @@ function queueRender() {
   });
 }
 
+// `make` is defined further down; these run at load, before it exists.
 const queueHint = document.createElement("div");
 queueHint.className = "queue-hint";
-queueHint.textContent = t.app.queueHint;
+const queueNow = document.createElement("button");
+queueNow.className = "btn sm queue-now";
+queueNow.textContent = t.app.sendNow;
+queueNow.type = "button";
+queueNow.dataset.tip = t.app.sendNowTip;
+queueNow.addEventListener("click", () => sendNow());
+const queueHintText = document.createElement("span");
+queueHintText.textContent = t.app.queueHint;
+queueHint.append(queueHintText, queueNow);
+
+// Cuts the turn short (thinking or writing) and sends the queue at once. Claude keeps what it
+// had written in its context, as with any stop.
+let sendingNow = false;
+function sendNow() {
+  if (!busy) return;
+  const text = draft.value.trim();
+  if (text) {
+    queue.push(text);
+    draft.value = "";
+    autosize();
+    renderQueue();
+  }
+  if (!queue.length) return;
+  sendingNow = true;
+  stopReply();
+}
 
 // The queue only grows or empties, so only new items are added (and only they animate in).
 function renderQueue() {
@@ -1310,6 +1392,7 @@ const usageLine = (u) =>
   (u.cacheRead ? t.app.fromCache({ n: tokenFmt.format(u.cacheRead) }) : "");
 
 let convTotals = null; // sum of the open conversation's reported usage, or null
+const ctxById = new Map(); // conversation id -> its last context report, for this run of the app
 function setTotals(u) {
   convTotals = u;
   const tb = $("#tb-usage");
@@ -1323,6 +1406,8 @@ function addUsage(el, u) {
 function finish(error, usage) {
   if (!reply) return;
   const { el, text } = reply;
+  thinkEnd();
+  spinStop();
   reply = null;
   thread.setAttribute("aria-busy", "false");
   el.classList.remove("streaming");
@@ -1346,10 +1431,11 @@ function finish(error, usage) {
   dockRefresh();
   refreshUsage(currentAgent()); // the turn just wrote fresh limits to the CLI's own log
   // After a stop or a failure the user decides what happens to the queue; otherwise it goes.
-  if (queue.length && (stopping || error)) editQueue();
+  if (queue.length && (error || (stopping && !sendingNow))) editQueue();
   else if (queue.length) send(queue.splice(0).join("\n\n"));
   renderQueue();
   stopping = false;
+  sendingNow = false;
 }
 
 async function send(queued) {
@@ -1374,6 +1460,7 @@ async function send(queued) {
   } : undefined);
   const files = queued === undefined ? attached.splice(0) : [];
   const skills = queued === undefined ? pickedSkills.splice(0) : [];
+  for (const name of namedSkills(text)) if (!skills.includes(name)) skills.push(name);
   const ments = queued === undefined ? mentions.splice(0) : [];
   renderChips();
   const shown = [...files, ...ments.filter((m) => !m.big).map((m) => ({ name: m.path, size: m.size, kind: "text" }))];
@@ -1383,11 +1470,13 @@ async function send(queued) {
   // The thread is a live region: while streaming, announce once when done, not every frame.
   thread.setAttribute("aria-busy", "true");
   setBusy(true);
+  spinStart();
   const model = pickedModel(agent) || null;
   const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
   const terse = store.get("facet.terse") !== "off";
   const rtk = store.get("facet.rtk") !== "off";
   const lean = store.get("facet.leanCode") !== "off";
+  const auto = store.get("facet.autoMode") !== "off";
   let mcps = [];
   try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
@@ -1395,7 +1484,7 @@ async function send(queued) {
   const mineId = openId; // read now: the user may open another conversation while mentions load
   const code = codeArgs();
   sending = readMentions(ments)
-    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, mcps, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
+    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, auto, mcps, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
     .then((id) => {
       if (conv !== mine) {
         // The user moved on before the conversation had an id; it runs in the background now.
@@ -1452,6 +1541,7 @@ listen("chat", ({ payload }) => {
   switch (payload.kind) {
     case "delta":
       if (!reply) return;
+      thinkEnd();
       reply.text += payload.text;
       reply.all += payload.text;
       queueRender();
@@ -1459,7 +1549,17 @@ listen("chat", ({ payload }) => {
     case "notice":
       addNotice(payload.text);
       break;
+    case "thinking":
+      thinkDelta(payload.text);
+      break;
+    case "context":
+      if (payload.id) ctxById.set(payload.id, payload);
+      setContext(payload);
+      break;
     case "tool":
+      thinkEnd();
+      codeEvent(payload);
+      break;
     case "setup":
     case "permission":
       codeEvent(payload);
@@ -1499,7 +1599,10 @@ sendBtn.addEventListener("click", () => {
   else send();
 });
 draft.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && busy && !e.isComposing) {
+    e.preventDefault();
+    sendNow();
+  } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
     send();
   } else if (e.key === "ArrowUp" && queue.length && draft.selectionStart === 0) {
@@ -1565,6 +1668,7 @@ function resetThread() {
   reply = null;
   thread.setAttribute("aria-busy", "false");
   stopping = false;
+  sendingNow = false;
   queue.length = 0;
   attached.length = 0;
   pickedSkills.length = 0;
@@ -1576,6 +1680,8 @@ function resetThread() {
   setBusy(false);
   setTitle(null);
   setTotals(null);
+  setContext(null);
+  spinStop();
   markActive();
 }
 
@@ -1678,6 +1784,7 @@ function bgEvent(p) {
   e.id ??= p.id;
   if (sharedEvent(e.agent, p)) return;
   switch (p.kind) {
+    case "context": if (p.id) ctxById.set(p.id, p); return;
     case "delta": e.text += p.text; break;
     case "permission": e.perms.push(p); break;
     case "done":
@@ -1701,6 +1808,7 @@ function resumeLive(e) {
     if (e.text) patch(reply.el, e.text, true);
     thread.setAttribute("aria-busy", "true");
     setBusy(true);
+    spinStart();
     for (const p of e.perms) codeEvent(p);
   }
   if (e.queue.length) {
@@ -1750,6 +1858,34 @@ function convRow(c, enter) {
   return row;
 }
 
+// Folded projects, by folder path; the fold is a view preference only.
+const foldedProjects = new Set(readCache("facet.projectsFolded"));
+function projectGroup(dir, list) {
+  const box = make("div", "conv-group project");
+  box.setAttribute("role", "group");
+  const name = dir.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || dir;
+  box.setAttribute("aria-label", name);
+  const head = make("button", "project-head");
+  head.type = "button";
+  head.dataset.tip = dir;
+  head.innerHTML = '<svg class="glyph"><use href="#i-folder"/></svg>';
+  head.append(make("span", "project-name", name), make("span", "project-count", String(list.length)));
+  head.insertAdjacentHTML("beforeend", '<svg class="chev"><use href="#i-chevron"/></svg>');
+  const fold = (on) => {
+    box.classList.toggle("folded", on);
+    head.setAttribute("aria-expanded", String(!on));
+  };
+  fold(foldedProjects.has(dir));
+  head.addEventListener("click", () => {
+    if (foldedProjects.has(dir)) foldedProjects.delete(dir);
+    else foldedProjects.add(dir);
+    store.set("facet.projectsFolded", JSON.stringify([...foldedProjects]));
+    fold(foldedProjects.has(dir));
+  });
+  box.append(head, ...list.map((c) => convRow(c, known !== null && !known.has(c.id))));
+  return box;
+}
+
 function renderConvs() {
   const focused = convListEl.contains(document.activeElement) ? document.activeElement.closest(".conv")?.dataset.id : null;
   if (!convs.length) {
@@ -1759,8 +1895,13 @@ function renderConvs() {
     convListEl.replaceChildren(empty);
   } else {
     const frag = document.createDocumentFragment();
+    // Código conversations by project folder, most recent project first; the rest by date.
+    const projects = new Map();
+    for (const c of convs) if (c.project) projects.set(c.project, [...(projects.get(c.project) ?? []), c]);
+    if (projects.size) frag.append(make("div", "section-label", t.app.projects));
+    for (const [dir, list] of projects) frag.append(projectGroup(dir, list));
     let group = null, box = null;
-    for (const c of convs) {
+    for (const c of convs.filter((x) => !x.project)) {
       const g = groupOf(c.updatedAt);
       if (g !== group) {
         group = g;
@@ -1885,6 +2026,7 @@ async function openConv(id) {
   thread.setAttribute("aria-busy", "true"); // one announcement for the whole history, not per message
   renderHistory(messages);
   setTotals(data.totals);
+  setContext(ctxById.get(id));
   thread.setAttribute("aria-busy", "false");
   setChatting(true, undefined, true);
   thread.scrollTop = thread.scrollHeight;

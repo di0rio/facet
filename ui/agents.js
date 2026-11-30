@@ -365,6 +365,7 @@ bindSwitch("#sw-compact", "autocompact", () => {});
 bindSwitch("#sw-terse", "terse", () => {});
 bindSwitch("#sw-rtk", "rtk", () => {});
 bindSwitch("#sw-lean", "leanCode", () => {});
+bindSwitch("#sw-auto", "autoMode", () => {});
 window.__TAURI__.core.invoke("lean_mcps").then((names) => {
   if (!names.length) return;
   const picked = () => { try { return JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch { return []; } };
