@@ -474,7 +474,8 @@ loadAccounts();
 const main = $(".main");
 const thread = $("#thread");
 const sendBtn = $("#send");
-let conv = 1; // bumps on every new conversation; events from older ones are ignored
+let conv = 1; // the view on screen: events of any other are background (see `bg`)
+let convSeq = 1; // source of fresh `conv` values; a conversation kept running in the background keeps its own
 let convAgent = null;
 let busy = false;
 let stopping = false;
@@ -787,6 +788,7 @@ function setBusy(on) {
   mascot.setReading(on);
   updateSend();
   refreshActions();
+  markActive();
 }
 
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1223,7 +1225,7 @@ async function send(queued) {
   renderChips();
   const shown = [...files, ...ments.filter((m) => !m.big).map((m) => ({ name: m.path, size: m.size, kind: "text" }))];
   addMessage("user", text, false, shown, skills);
-  reply = { el: addMessage("assistant", ""), text: "" };
+  reply = { el: addMessage("assistant", ""), text: "", all: "" };
   reply.el.classList.add("streaming");
   // The thread is a live region: while streaming, announce once when done, not every frame.
   thread.setAttribute("aria-busy", "true");
@@ -1241,7 +1243,13 @@ async function send(queued) {
   sending = readMentions(ments)
     .then((extra) => invoke("send", { conv, agent, text, model, opts: { autocompact, terse, rtk, lean, mcps, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
     .then((id) => {
-      if (conv !== mine) return; // the user moved on to another conversation meanwhile
+      if (conv !== mine) {
+        // The user moved on before the conversation had an id; it runs in the background now.
+        const e = bg.get(mine);
+        if (e) e.id = id;
+        markActive();
+        return;
+      }
       openId = id;
       termRekey(id);
       markActive();
@@ -1253,15 +1261,9 @@ async function send(queued) {
   await sending;
 }
 
-listen("chat", ({ payload }) => {
-  if (payload.conv !== conv) return;
-  const agent = convAgent ?? currentAgent();
+// What every conversation reports about its agent, whichever is on screen.
+function sharedEvent(agent, payload) {
   switch (payload.kind) {
-    case "delta":
-      if (!reply) return;
-      reply.text += payload.text;
-      queueRender();
-      break;
     case "model":
       models[agent].name = payload.name;
       if (payload.options.length) {
@@ -1269,7 +1271,7 @@ listen("chat", ({ payload }) => {
         store.set(`facet.modelopts.${agent}`, JSON.stringify(payload.options)); // for the Settings default
       }
       if (agent === currentAgent()) renderModel();
-      break;
+      return true;
     case "effort":
       efforts[agent].real = payload.value;
       if (payload.options.length) {
@@ -1277,11 +1279,26 @@ listen("chat", ({ payload }) => {
         store.set(`facet.effortopts.${agent}`, JSON.stringify(payload.options));
       }
       if (agent === currentAgent()) renderModel();
-      break;
+      return true;
     case "usage":
       setUsage(agent, normWindows(payload.windows));
       if (agent === currentAgent()) renderUsage();
       document.dispatchEvent(new Event("facet:usage"));
+      return true;
+  }
+  return false;
+}
+
+listen("chat", ({ payload }) => {
+  if (payload.conv !== conv) return bgEvent(payload);
+  const agent = convAgent ?? currentAgent();
+  if (sharedEvent(agent, payload)) return;
+  switch (payload.kind) {
+    case "delta":
+      if (!reply) return;
+      reply.text += payload.text;
+      reply.all += payload.text;
+      queueRender();
       break;
     case "notice":
       addNotice(payload.text);
@@ -1370,8 +1387,9 @@ thread.addEventListener("click", (e) => {
 
 // Drops everything about the conversation on screen; the caller says what comes next.
 function resetThread() {
+  stashLeaving();
   for (const k of Object.keys(accountPick)) delete accountPick[k]; // a new conversation: the active account
-  conv++;
+  conv = ++convSeq;
   convAgent = null;
   openId = null;
   termDrop("draft"); // a new chat never inherits the last new chat's shell
@@ -1453,6 +1471,71 @@ function markActive() {
     row.classList.toggle("active", on);
     if (on) row.querySelector(".conv-main").setAttribute("aria-current", "true");
     else row.querySelector(".conv-main").removeAttribute("aria-current");
+    const state = convState(row.dataset.id);
+    row.dataset.state = state;
+    const dot = row.querySelector(".conv-dot");
+    dot.dataset.tip = STATE_TIP[state] ?? "";
+    dot.setAttribute("aria-label", STATE_TIP[state] ?? "");
+  }
+}
+
+// ---------- Conversations running in the background. Leaving a conversation mid-answer does
+// not stop it: Rust keeps its session and saves the reply. The view keeps what the answer looks
+// like so far (`bg`, by view number) to show it again, and the sidebar shows who is doing what.
+const bg = new Map(); // conv -> { conv, id, agent, text, busy, done, perms, queue }
+const STATE_TIP = { running: "Respondendo…", unread: "Resposta pronta", needs: "Esperando a sua permissão" };
+
+function convState(id) {
+  if (id === openId) return busy ? "running" : "";
+  const e = [...bg.values()].find((x) => x.id === id);
+  if (!e) return "";
+  return e.perms.length ? "needs" : e.busy ? "running" : e.done ? "unread" : "";
+}
+
+// The conversation on screen is about to be replaced while it answers.
+function stashLeaving() {
+  if (!busy) return;
+  bg.set(conv, {
+    conv, id: openId, agent: convAgent ?? currentAgent(), text: reply?.all ?? "", busy: true, done: false,
+    perms: pending.map((p) => p.ev).filter(Boolean), queue: [...queue],
+  });
+}
+
+function bgEvent(p) {
+  const e = bg.get(p.conv);
+  if (!e) return; // a view that is gone for good
+  e.id ??= p.id;
+  if (sharedEvent(e.agent, p)) return;
+  switch (p.kind) {
+    case "delta": e.text += p.text; break;
+    case "permission": e.perms.push(p); break;
+    case "done":
+    case "error":
+      e.busy = false;
+      e.done = true;
+      e.perms = [];
+      if (p.kind === "done") notifyDone(e.agent, e.text);
+      break;
+    default: return; // tool rows, notices and setup output are only drawn on screen
+  }
+  markActive();
+}
+
+// Coming back to a conversation that kept running: the history shows what was saved, and the
+// answer in progress picks up where the view left off.
+function resumeLive(e) {
+  if (e.busy) {
+    reply = { el: addMessage("assistant", "", true), text: e.text, all: e.text };
+    reply.el.classList.add("streaming");
+    if (e.text) patch(reply.el, e.text, true);
+    thread.setAttribute("aria-busy", "true");
+    setBusy(true);
+    for (const p of e.perms) codeEvent(p);
+  }
+  if (e.queue.length) {
+    queue.push(...e.queue);
+    renderQueue();
+    if (!e.busy) send(queue.splice(0).join("\n\n"));
   }
 }
 
@@ -1478,6 +1561,9 @@ function convRow(c, enter) {
   main.type = "button";
   main.innerHTML = `<svg class="glyph"><use href="#g-${agent}"/></svg>`;
   main.append(make("span", "conv-title", c.title));
+  const dot = make("i", "conv-dot");
+  dot.setAttribute("role", "img");
+  main.append(dot);
   const acts = make("div", "conv-actions");
   acts.innerHTML = '<button class="icon-btn" type="button" data-act="rename" aria-label="Renomear conversa"><svg><use href="#i-edit"/></svg></button>'
     + '<button class="icon-btn" type="button" data-act="delete" aria-label="Apagar conversa"><svg><use href="#i-trash"/></svg></button>';
@@ -1592,11 +1678,14 @@ async function deleteConv(id) {
   endEdit();
   // Leave first: the live session must stop writing into a row that is about to go.
   if (id === openId) await newChat();
+  for (const [k, e] of bg) if (e.id === id) bg.delete(k);
+  termDrop(id);
   try { await invoke("conv_delete", { id }); } catch { loadConvs(); }
 }
 
 async function openConv(id) {
   if (id === openId) return;
+  const live = [...bg.values()].find((e) => e.id === id);
   let data;
   try {
     await invoke("conv_open", { id });
@@ -1607,6 +1696,10 @@ async function openConv(id) {
   }
   closeSettings();
   resetThread();
+  if (live) {
+    bg.delete(live.conv);
+    conv = live.conv; // its events already carry this number
+  }
   const { conv: c, messages } = data;
   openId = id;
   convAgent = c.agent;
@@ -1624,6 +1717,7 @@ async function openConv(id) {
   thread.setAttribute("aria-busy", "false");
   setChatting(true, undefined, true);
   thread.scrollTop = thread.scrollHeight;
+  if (live) resumeLive(live);
   markActive();
   draft.focus();
 }

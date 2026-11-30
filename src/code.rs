@@ -47,33 +47,39 @@ pub struct Prompt {
 
 /// Questions waiting for the user. The answer is the chosen option's id, or `None` for
 /// "cancelled" (a stop, or the conversation was left): the asker maps that to its protocol's
-/// refusal.
+/// refusal. Each question remembers its conversation, since several can be asking at once.
+/// The conversation asking, and where its answer goes.
+type Asker = (String, oneshot::Sender<Option<String>>);
+
 #[derive(Default)]
 pub struct Permissions {
-    pending: Mutex<HashMap<String, oneshot::Sender<Option<String>>>>,
+    pending: Mutex<HashMap<String, Asker>>,
     next: AtomicU64,
 }
 
 impl Permissions {
-    pub fn register(&self) -> (String, oneshot::Receiver<Option<String>>) {
+    pub fn register(&self, owner: &str) -> (String, oneshot::Receiver<Option<String>>) {
         let id = format!("perm-{}", self.next.fetch_add(1, Ordering::Relaxed));
         let (tx, rx) = oneshot::channel();
         self.pending
             .lock()
             .expect("permissions lock")
-            .insert(id.clone(), tx);
+            .insert(id.clone(), (owner.to_owned(), tx));
         (id, rx)
     }
 
     /// `false` when the question is gone already (answered twice, or cleared).
     pub fn answer(&self, id: &str, choice: Option<String>) -> bool {
-        let tx = self.pending.lock().expect("permissions lock").remove(id);
-        tx.is_some_and(|tx| tx.send(choice).is_ok())
+        let entry = self.pending.lock().expect("permissions lock").remove(id);
+        entry.is_some_and(|(_, tx)| tx.send(choice).is_ok())
     }
 
-    /// Dropping the senders wakes every asker with "cancelled".
-    pub fn clear(&self) {
-        self.pending.lock().expect("permissions lock").clear();
+    /// Dropping the senders wakes the conversation's askers with "cancelled".
+    pub fn clear_for(&self, owner: &str) {
+        self.pending
+            .lock()
+            .expect("permissions lock")
+            .retain(|_, (o, _)| o != owner);
     }
 }
 
@@ -271,7 +277,7 @@ mod tests {
     #[test]
     fn answers_reach_the_asker_once() {
         let p = Permissions::default();
-        let (id, mut rx) = p.register();
+        let (id, mut rx) = p.register("c");
         assert!(p.answer(&id, Some("allow".into())));
         assert_eq!(rx.try_recv().unwrap(), Some("allow".to_owned()));
         assert!(!p.answer(&id, None), "already answered");
@@ -279,16 +285,20 @@ mod tests {
     }
 
     #[test]
-    fn clearing_cancels_every_asker() {
+    fn clearing_cancels_only_that_conversations_askers() {
         let p = Permissions::default();
-        let (_, mut a) = p.register();
-        let (_, mut b) = p.register();
-        p.clear();
+        let (_, mut a) = p.register("one");
+        let (_, mut b) = p.register("one");
+        let (other, mut c) = p.register("two");
+        p.clear_for("one");
         assert!(a.try_recv().is_err());
         assert!(b.try_recv().is_err());
+        // The other conversation's question is still open and still answerable.
+        assert!(p.answer(&other, Some("allow".into())));
+        assert_eq!(c.try_recv().unwrap(), Some("allow".to_owned()));
         // Ids never repeat, or a late answer could land on the wrong question.
-        let (id1, _r1) = p.register();
-        let (id2, _r2) = p.register();
+        let (id1, _r1) = p.register("one");
+        let (id2, _r2) = p.register("one");
         assert_ne!(id1, id2);
     }
 }

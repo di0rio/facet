@@ -1,10 +1,12 @@
-//! One conversation at a time: the UI sends prompts here, and the agent's reply comes back
-//! to the UI as `chat` events. Each agent runs in its own task that owns the child process,
-//! so dropping the session (new conversation, other agent) also kills the process.
+//! Conversations can run side by side: the UI sends prompts here, and each agent's reply comes
+//! back to the UI as `chat` events tagged with its conversation. Each agent runs in its own task
+//! that owns the child process, so dropping a session also kills the process.
 
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::async_runtime::JoinHandle;
@@ -119,19 +121,28 @@ pub struct UsageWindow {
     pub resets_text: Option<String>,
 }
 
-/// Every event carries the conversation it belongs to, so the UI can drop late events
-/// from a session that was already replaced.
+/// Every event carries the conversation it belongs to: `conv` is the UI's own counter for the
+/// view (late events from a replaced one are dropped), `id` the conversation's row in the
+/// history, which is how a conversation running in the background is recognised.
 #[derive(Clone, Serialize)]
 struct Tagged {
     conv: u64,
+    id: String,
     #[serde(flatten)]
     event: ChatEvent,
 }
 
 /// For events that do not come from an agent session (the worktree's setup script).
-pub fn emit(app: &AppHandle, conv: u64, event: ChatEvent) {
+pub fn emit(app: &AppHandle, conv: u64, id: &str, event: ChatEvent) {
     // Only fails if the window is gone, and then nobody is left to show it to.
-    let _ = app.emit("chat", Tagged { conv, event });
+    let _ = app.emit(
+        "chat",
+        Tagged {
+            conv,
+            id: id.to_owned(),
+            event,
+        },
+    );
 }
 
 /// Besides forwarding events to the UI, `Out` is where the history is written: the reply is
@@ -139,7 +150,11 @@ pub fn emit(app: &AppHandle, conv: u64, event: ChatEvent) {
 #[derive(Clone)]
 pub struct Out {
     app: AppHandle,
-    conv: u64,
+    /// The UI's counter for the view showing this conversation. It changes when the user comes
+    /// back to a conversation that kept running in the background.
+    conv: Arc<AtomicU64>,
+    /// A turn is in progress: the session is not idle, so it must not be evicted.
+    busy: Arc<AtomicBool>,
     /// The conversation's row in the history.
     db: String,
     reply: Arc<StdMutex<String>>,
@@ -149,24 +164,29 @@ impl Out {
     pub fn emit(&self, event: ChatEvent) {
         match &event {
             ChatEvent::Delta { text } => self.reply.lock().expect("reply lock").push_str(text),
-            ChatEvent::Done { usage } => self.save_reply(None, *usage),
-            ChatEvent::Error { message, .. } => self.save_reply(Some(message), None),
+            ChatEvent::Done { usage } => {
+                self.busy.store(false, Ordering::Relaxed);
+                self.save_reply(None, *usage);
+            }
+            ChatEvent::Error { message, .. } => {
+                self.busy.store(false, Ordering::Relaxed);
+                self.save_reply(Some(message), None);
+            }
             _ => {}
         }
         // Only fails if the window is gone, and then nobody is left to show it to.
-        let _ = self.app.emit(
-            "chat",
-            Tagged {
-                conv: self.conv,
-                event,
-            },
+        emit(
+            &self.app,
+            self.conv.load(Ordering::Relaxed),
+            &self.db,
+            event,
         );
     }
 
     /// Asks the user and waits, with no timeout: the agent is paused until there is an answer.
     /// `None` is a refusal that nobody chose (stop, or the conversation was left).
     pub async fn ask(&self, prompt: Prompt) -> Option<String> {
-        let (id, answer) = self.app.state::<Permissions>().register();
+        let (id, answer) = self.app.state::<Permissions>().register(&self.db);
         self.emit(ChatEvent::Permission { id, prompt });
         answer.await.ok().flatten()
     }
@@ -235,10 +255,10 @@ pub enum Command {
 
 struct Session {
     agent: String,
-    conv: u64,
     tx: mpsc::UnboundedSender<Command>,
     task: JoinHandle<()>,
     out: Out,
+    last_used: Instant,
 }
 
 impl Session {
@@ -255,21 +275,28 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.task.abort();
         // Questions of a session that is gone have nobody left to answer them.
-        self.out.app.state::<Permissions>().clear();
+        self.out.app.state::<Permissions>().clear_for(&self.out.db);
         // A reply cut off by a new conversation keeps what was already written.
         self.out.save_reply(None, None);
     }
 }
 
-/// The session lives only while a conversation is being used; `history` outlives it, so
-/// an opened conversation knows its row before anything is sent.
+/// How many agent processes may be alive at once. Idle ones beyond it are closed, least
+/// recently used first; they come back through the usual resume when their conversation is
+/// used again. A running turn is never cut short for this.
+const MAX_LIVE: usize = 4;
+
+/// Sessions by conversation (its row in the history). A session lives only while its
+/// conversation is in use; `history` outlives them, so an opened conversation knows its row
+/// before anything is sent.
 #[derive(Default)]
 struct Inner {
-    session: Option<Session>,
-    /// The open conversation's row in the history; `None` until its first message.
+    sessions: HashMap<String, Session>,
+    /// The conversation on screen; `None` until its first message.
     history: Option<String>,
-    /// Set by `conv_truncate`: the next fresh session gets the surviving messages as context.
-    seed: bool,
+    /// Conversations whose next fresh session gets the surviving messages as context (set by
+    /// `conv_truncate`).
+    seeds: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -278,8 +305,15 @@ pub struct Chat(Mutex<Inner>);
 impl Chat {
     /// For app exit: the agents' processes must not outlive the window.
     pub async fn shutdown(&self) {
-        let session = self.0.lock().await.session.take();
-        if let Some(s) = session {
+        let sessions: Vec<Session> = self
+            .0
+            .lock()
+            .await
+            .sessions
+            .drain()
+            .map(|(_, s)| s)
+            .collect();
+        for s in sessions {
             s.shutdown().await;
         }
     }
@@ -328,7 +362,8 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
     let (tx, rx) = mpsc::unbounded_channel();
     let out = Out {
         app: app.clone(),
-        conv,
+        conv: Arc::new(AtomicU64::new(conv)),
+        busy: Arc::default(),
         db: db.to_owned(),
         reply: Arc::default(),
     };
@@ -373,10 +408,10 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
     };
     Ok(Session {
         agent: agent.to_owned(),
-        conv,
         tx,
         task,
         out,
+        last_used: Instant::now(),
     })
 }
 
@@ -466,13 +501,15 @@ pub async fn send(
         .unwrap_or_else(|| accounts.active(&agent));
     let want = (want != accounts::MAIN).then_some(want);
     if store.account_of(&db) != want {
-        if let Some(old) = chat.session.take() {
+        if let Some(old) = chat.sessions.remove(&db) {
             old.shutdown().await;
         }
         store
             .set_account(&db, want.as_deref())
             .map_err(|e| e.to_string())?;
-        chat.seed = new_conv_seed(&store, &db);
+        if new_conv_seed(&store, &db) {
+            chat.seeds.insert(db.clone());
+        }
     }
     // A skill's text goes to the agent once per conversation: after that it is in its context.
     // Read before saving, so an uninstalled skill fails the send instead of being half-done.
@@ -502,21 +539,27 @@ pub async fn send(
     // A finished task (the agent failed to start, say before a login) gets a fresh
     // session, so sending again after fixing the problem just works.
     let stale = chat
-        .session
-        .as_ref()
-        .is_none_or(|s| s.agent != agent || s.conv != conv || s.tx.is_closed());
+        .sessions
+        .get(&db)
+        .is_none_or(|s| s.agent != agent || s.tx.is_closed());
     let mut prompt = text;
     if stale {
-        if let Some(old) = chat.session.take() {
+        if let Some(old) = chat.sessions.remove(&db) {
             old.shutdown().await;
         }
-        if std::mem::take(&mut chat.seed) {
+        if chat.seeds.remove(&db) {
             prompt = seeded(&store, &db, prompt);
         }
-        chat.session = Some(start(&app, &agent, conv, &db)?);
+        chat.evict_idle().await;
+        chat.sessions
+            .insert(db.clone(), start(&app, &agent, conv, &db)?);
     }
     let prompt = skills::with_skills(&injected, &prompt);
-    let s = chat.session.as_ref().expect("session was just set");
+    let s = chat.sessions.get_mut(&db).expect("session was just set");
+    // A conversation the user came back to has a new view on screen.
+    s.out.conv.store(conv, Ordering::Relaxed);
+    s.out.busy.store(true, Ordering::Relaxed);
+    s.last_used = Instant::now();
     s.tx.send(Command::Prompt {
         text: prompt,
         model,
@@ -530,7 +573,7 @@ pub async fn send(
     })
     .map_err(|_| "o agente encerrou; envie de novo".to_owned())?;
     if let Some((dir, script)) = setup_run {
-        setup::run(app.clone(), conv, dir, script);
+        setup::run(app.clone(), conv, db.clone(), dir, script);
     }
     // The UI learns the conversation's id here, since it is created on the first message.
     Ok(db)
@@ -538,39 +581,62 @@ pub async fn send(
 
 #[tauri::command]
 pub async fn cancel(chat: State<'_, Chat>, perms: State<'_, Permissions>) -> Result<(), ()> {
-    // A stop answers every open question with "cancelled", or the agent would wait for them.
-    perms.clear();
-    if let Some(s) = chat.0.lock().await.session.as_ref() {
-        let _ = s.tx.send(Command::Cancel);
+    // Stops the conversation on screen. Its open questions are answered with "cancelled", or the
+    // agent would wait for them.
+    let chat = chat.0.lock().await;
+    if let Some(db) = &chat.history {
+        perms.clear_for(db);
+        if let Some(s) = chat.sessions.get(db) {
+            let _ = s.tx.send(Command::Cancel);
+        }
     }
     Ok(())
 }
 
 #[tauri::command]
 pub async fn reset(chat: State<'_, Chat>) -> Result<(), ()> {
-    let mut chat = chat.0.lock().await;
-    if let Some(old) = chat.session.take() {
-        old.shutdown().await;
-    }
-    chat.history = None;
-    chat.seed = false;
+    // Only the view changes: the conversation just left keeps running if it was.
+    chat.0.lock().await.history = None;
     Ok(())
 }
 
 impl Chat {
-    /// Ends the live session if it belongs to conversation `id`.
+    /// Ends the live session of conversation `id`, if it has one.
     pub async fn leave(&self, id: &str) {
         let mut inner = self.0.lock().await;
-        if inner.history.as_deref() == Some(id)
-            && let Some(old) = inner.session.take()
-        {
+        if inner.history.as_deref() == Some(id) {
+            inner.history = None;
+        }
+        inner.seeds.remove(id);
+        if let Some(old) = inner.sessions.remove(id) {
             old.shutdown().await;
         }
     }
 }
 
-/// Opens a conversation from the history: the live session goes away, and the next `send`
-/// starts the agent again with the stored session id (see `start`).
+impl Inner {
+    /// Makes room for one more process: while `MAX_LIVE` are alive, the idle one used least
+    /// recently is closed. Busy ones stay, so the cap can be exceeded while all of them work.
+    async fn evict_idle(&mut self) {
+        while self.sessions.len() >= MAX_LIVE {
+            let Some(oldest) = self
+                .sessions
+                .iter()
+                .filter(|(_, s)| !s.out.busy.load(Ordering::Relaxed))
+                .min_by_key(|(_, s)| s.last_used)
+                .map(|(id, _)| id.clone())
+            else {
+                return;
+            };
+            if let Some(old) = self.sessions.remove(&oldest) {
+                old.shutdown().await;
+            }
+        }
+    }
+}
+
+/// Opens a conversation from the history. Its session, if one is still alive, is reused;
+/// otherwise the next `send` starts the agent again with the stored session id (see `start`).
 #[tauri::command]
 pub async fn conv_open(
     chat: State<'_, Chat>,
@@ -581,11 +647,8 @@ pub async fn conv_open(
         .agent_of(&id)
         .ok_or_else(|| "conversa não encontrada".to_owned())?;
     let mut chat = chat.0.lock().await;
-    if let Some(old) = chat.session.take() {
-        old.shutdown().await;
-    }
+    chat.seeds.remove(&id);
     chat.history = Some(id);
-    chat.seed = false;
     Ok(())
 }
 
@@ -655,11 +718,11 @@ pub async fn conv_truncate(
     from: i64,
 ) -> Result<(), String> {
     let mut chat = chat.0.lock().await;
-    if let Some(old) = chat.session.take() {
+    if let Some(old) = chat.sessions.remove(&id) {
         old.shutdown().await;
     }
     store.truncate(&id, from).map_err(|e| e.to_string())?;
-    chat.seed = true;
+    chat.seeds.insert(id);
     store::changed(&app);
     Ok(())
 }
@@ -683,7 +746,7 @@ pub async fn conv_rewind(
     from: i64,
 ) -> Result<Rewound, String> {
     let mut chat = chat.0.lock().await;
-    if let Some(old) = chat.session.take() {
+    if let Some(old) = chat.sessions.remove(&id) {
         old.shutdown().await;
     }
     let mut files = false;
@@ -695,7 +758,7 @@ pub async fn conv_rewind(
         files = true;
     }
     store.truncate(&id, from).map_err(|e| e.to_string())?;
-    chat.seed = false;
+    chat.seeds.remove(&id);
     store::changed(&app);
     Ok(Rewound { files })
 }

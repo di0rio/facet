@@ -488,6 +488,12 @@ textarea:focus-visible { outline: none; }
 .conv-main:active { transform: scale(.985); }
 .conv-main:focus-visible { outline-offset: -2px; }
 .conv-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* What a conversation is doing while it is not the one on screen. */
+.conv-dot { display: none; flex: none; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--primary); }
+.conv[data-state="running"] .conv-dot, .conv[data-state="unread"] .conv-dot, .conv[data-state="needs"] .conv-dot { display: block; }
+.conv[data-state="running"] .conv-dot { animation: breathe-dot 1.2s ease-in-out infinite; }
+.conv[data-state="needs"] .conv-dot { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 28%, transparent); }
+@media (prefers-reduced-motion: reduce) { .conv[data-state="running"] .conv-dot { animation: none; } }
 /* Collapsed to nothing until the row is hovered or keyboard-focused, so the title keeps the
    whole width the rest of the time. */
 .conv-actions {

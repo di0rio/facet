@@ -152,10 +152,11 @@ fn shell_argv(script: &str) -> Vec<String> {
     }
 }
 
-fn emit(app: &AppHandle, conv: u64, text: Option<String>, status: Option<&str>) {
+fn emit(app: &AppHandle, conv: u64, id: &str, text: Option<String>, status: Option<&str>) {
     chat::emit(
         app,
         conv,
+        id,
         ChatEvent::Setup {
             text,
             status: status.map(str::to_owned),
@@ -165,15 +166,21 @@ fn emit(app: &AppHandle, conv: u64, text: Option<String>, status: Option<&str>) 
 
 /// Runs the script in `dir` in the background, streaming output to the conversation `conv`.
 /// It does not hold the agent back: the first reply may well come before the install ends.
-pub fn run(app: AppHandle, conv: u64, dir: PathBuf, script: String) {
+pub fn run(app: AppHandle, conv: u64, id: String, dir: PathBuf, script: String) {
     tauri::async_runtime::spawn(async move {
-        emit(&app, conv, None, Some("running"));
+        emit(&app, conv, &id, None, Some("running"));
         let spawned = Tree::spawn_in(&shell_argv(&script), &[], Some(&dir));
         let (mut tree, stdin, stdout) = match spawned {
             Ok(t) => t,
             Err(e) => {
-                emit(&app, conv, Some(format!("não consegui rodar: {e}\n")), None);
-                return emit(&app, conv, None, Some("failed"));
+                emit(
+                    &app,
+                    conv,
+                    &id,
+                    Some(format!("não consegui rodar: {e}\n")),
+                    None,
+                );
+                return emit(&app, conv, &id, None, Some("failed"));
             }
         };
         drop(stdin); // nothing to answer: a tool that asks a question fails instead of waiting
@@ -192,16 +199,22 @@ pub fn run(app: AppHandle, conv: u64, dir: PathBuf, script: String) {
                 },
                 _ = tick.tick() => {
                     if !chunk.is_empty() {
-                        emit(&app, conv, Some(std::mem::take(&mut chunk)), None);
+                        emit(&app, conv, &id, Some(std::mem::take(&mut chunk)), None);
                     }
                 }
             }
         }
         if !chunk.is_empty() {
-            emit(&app, conv, Some(chunk), None);
+            emit(&app, conv, &id, Some(chunk), None);
         }
         let ok = tree.wait().await.is_ok_and(|s| s.success());
-        emit(&app, conv, None, Some(if ok { "done" } else { "failed" }));
+        emit(
+            &app,
+            conv,
+            &id,
+            None,
+            Some(if ok { "done" } else { "failed" }),
+        );
     });
 }
 

@@ -687,7 +687,14 @@ pub fn conv_rename(
 }
 
 #[tauri::command]
-pub fn conv_delete(app: AppHandle, store: State<'_, Store>, id: String) -> Result<(), String> {
+pub async fn conv_delete(
+    app: AppHandle,
+    store: State<'_, Store>,
+    chat: State<'_, crate::chat::Chat>,
+    id: String,
+) -> Result<(), String> {
+    // A session running in the background must not keep writing into a row that is going away.
+    chat.leave(&id).await;
     store.delete(&id).map_err(|e| e.to_string())?;
     app.state::<crate::term::Terms>().close(&id);
     changed(&app);

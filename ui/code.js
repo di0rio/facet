@@ -499,7 +499,7 @@ function permissionEvent(ev) {
 
   const allow = ev.options.find((o) => o.kind === "allow_once") ?? ev.options.find((o) => o.kind.startsWith("allow"));
   const deny = ev.options.find((o) => o.kind === "reject_once") ?? ev.options.find((o) => o.kind.startsWith("reject"));
-  const entry = { id: ev.id, card, allow, deny };
+  const entry = { id: ev.id, card, allow, deny, ev };
   const actions = make("div", "perm-actions");
   for (const o of ev.options) {
     const isAllow = o.kind.startsWith("allow");
