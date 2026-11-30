@@ -4,7 +4,7 @@ Cliente desktop em Rust (Tauri) para conversar com Claude, Codex, Gemini e Grok 
 
 O Facet não chama as APIs dos modelos. Ele roda as CLIs oficiais (`claude`, `codex`, `gemini`, `grok`) e conversa com elas pelo ACP (Agent Client Protocol). Assim cada agente usa o plano pago do próprio usuário, do jeito que os termos de cada empresa permitem. O motivo está em [docs/PLANO.md](docs/PLANO.md).
 
-Projeto pessoal e de código aberto (licença MIT, veja [LICENSE](LICENSE)).
+Projeto pessoal e de código aberto (licença MIT, veja [LICENSE](LICENSE)). O Facet não é afiliado à Anthropic, à OpenAI, ao Google nem à xAI. Cada pessoa usa as próprias contas e segue os termos de cada serviço.
 
 ## Quanto ele economiza
 
