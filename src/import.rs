@@ -90,10 +90,23 @@ fn iso_ms(s: &str) -> Option<i64> {
     Some(((days * 86_400 + hh * 3600 + mm * 60 + ss) * 1000) + frac)
 }
 
+/// Removes `<tag ...>` and `</tag>` around text the user pasted, keeping what is inside.
+fn unwrap_tag(text: &str, tag: &str) -> String {
+    let mut out = text.to_owned();
+    for open in [format!("<{tag}"), format!("</{tag}")] {
+        while let Some(i) = out.find(&open) {
+            let Some(len) = out[i..].find('>') else { break };
+            out.replace_range(i..=i + len, "");
+        }
+    }
+    out
+}
+
 /// Text the user really typed: CLI wrappers (command echoes, injected instructions, reminders)
-/// start with `<` and are left out.
+/// start with `<` and are left out. Pasted text arrives wrapped in a tag and is kept.
 fn typed(text: &str) -> Option<String> {
-    let t = text.trim();
+    let unwrapped = unwrap_tag(text, "pasted_content");
+    let t = unwrapped.trim();
     (!t.is_empty() && !t.starts_with('<') && !t.starts_with("# AGENTS.md")).then(|| t.to_owned())
 }
 
@@ -132,6 +145,10 @@ fn claude_line(v: &Value) -> Option<(bool, String)> {
     }
     match v["type"].as_str()? {
         "user" => typed_parts(&v["message"]["content"], "text").map(|t| (true, t)),
+        // A message sent while the agent was still working is kept as a queued command.
+        "attachment" if v["attachment"]["type"] == "queued_command" => {
+            typed_parts(&v["attachment"]["prompt"], "text").map(|t| (true, t))
+        }
         "assistant" => {
             let t = texts(&v["message"]["content"], &["text"]);
             (!t.trim().is_empty()).then(|| (false, t.trim().to_owned()))
@@ -378,6 +395,19 @@ mod tests {
         let msgs: Vec<_> = p.messages.iter().map(|m| (m.0, m.1.as_str())).collect();
         assert_eq!(msgs, [(true, "add a test"), (false, "Done.")]);
         fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn pasted_and_queued_messages_are_kept() {
+        let pasted = serde_json::json!({"type":"user","message":{"content":"  <pasted_content id=\"a1\">\nLuan: oi\n</pasted_content id=\"a1\">\n\n /tmp/x"}});
+        assert_eq!(
+            claude_line(&pasted),
+            Some((true, "Luan: oi\n\n\n /tmp/x".to_owned()))
+        );
+        let queued = serde_json::json!({"type":"attachment","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"e o mac?"}]}});
+        assert_eq!(claude_line(&queued), Some((true, "e o mac?".to_owned())));
+        let reminder = serde_json::json!({"type":"user","message":{"content":"<task-notification>done</task-notification>"}});
+        assert_eq!(claude_line(&reminder), None);
     }
 
     #[test]
