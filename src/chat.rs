@@ -17,7 +17,7 @@ use crate::claude::Extras;
 use crate::code::{self, CodeStart, Permissions, Prompt};
 use crate::rtk::Rtk;
 use crate::store::{self, Store, TurnUsage};
-use crate::{acp, claude, skills};
+use crate::{acp, claude, skills, snapshot};
 
 /// What the UI renders. A turn is any number of `Delta`s followed by `Done` or `Error`.
 /// `Model`, `Usage` and `Notice` can arrive at any time; the first two only update the composer.
@@ -461,11 +461,19 @@ pub async fn send(
     }
     // The user's message is saved before anything can go wrong with the agent.
     let meta: Vec<store::AttachmentMeta> = opts.attachments.iter().map(|a| a.meta()).collect();
-    store
+    let message = store
         .set_model(&db, model.as_deref())
         .and_then(|()| store.add_user_message(&db, &text, &meta, &opts.skills))
         .map_err(|e| e.to_string())?;
     store::changed(&app);
+    // Código mode: the files as they are before this turn, for "Voltar até aqui". Outside a git
+    // repository there is nothing to save and the turn simply goes on.
+    if let Some(c) = store.code_of(&db) {
+        let dir = PathBuf::from(c.worktree.as_deref().unwrap_or(&c.project));
+        if let Ok(Ok(sha)) = tokio::task::spawn_blocking(move || snapshot::take(&dir)).await {
+            log_err(store.set_snapshot(message, &sha));
+        }
+    }
 
     // A finished task (the agent failed to start, say before a login) gets a fresh
     // session, so sending again after fixing the problem just works.
@@ -627,6 +635,42 @@ pub async fn conv_truncate(
     chat.seed = true;
     store::changed(&app);
     Ok(())
+}
+
+#[derive(Serialize)]
+pub struct Rewound {
+    /// Whether the project's files were put back too.
+    files: bool,
+}
+
+/// "Voltar até aqui": the message `from` and everything after it go, and in Código mode the
+/// files return to how they were before it. The agent's session is dropped and nothing is
+/// replayed (unlike regenerate): the next turn starts with a fresh context, so a rewind never
+/// adds tokens by itself.
+#[tauri::command]
+pub async fn conv_rewind(
+    app: AppHandle,
+    chat: State<'_, Chat>,
+    store: State<'_, Store>,
+    id: String,
+    from: i64,
+) -> Result<Rewound, String> {
+    let mut chat = chat.0.lock().await;
+    if let Some(old) = chat.session.take() {
+        old.shutdown().await;
+    }
+    let mut files = false;
+    if let (Some(sha), Some(c)) = (store.snapshot_of(&id, from), store.code_of(&id)) {
+        let dir = PathBuf::from(c.worktree.as_deref().unwrap_or(&c.project));
+        tokio::task::spawn_blocking(move || snapshot::restore(&dir, &sha))
+            .await
+            .map_err(|e| e.to_string())??;
+        files = true;
+    }
+    store.truncate(&id, from).map_err(|e| e.to_string())?;
+    chat.seed = false;
+    store::changed(&app);
+    Ok(Rewound { files })
 }
 
 #[cfg(test)]

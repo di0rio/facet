@@ -8,6 +8,7 @@ mod code;
 mod lean;
 mod rtk;
 mod skills;
+mod snapshot;
 mod store;
 mod tree;
 mod usage;
@@ -49,6 +50,7 @@ fn main() {
             chat::reset,
             chat::conv_open,
             chat::conv_truncate,
+            chat::conv_rewind,
             code::permission_answer,
             code::project_info,
             code::project_pick,

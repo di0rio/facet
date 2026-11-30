@@ -890,6 +890,7 @@ function addActions(el, role) {
   bar.msg = el;
   bar.append(actBtn("copy", "Copiar", "i-copy"));
   bar.append(role === "user" ? actBtn("edit", "Editar", "i-edit") : actBtn("regen", "Regenerar", "i-refresh"));
+  if (role === "user") bar.append(actBtn("rewind", "Voltar até aqui", "i-undo"));
   el.after(bar);
   refreshActions();
 }
@@ -903,6 +904,8 @@ function refreshActions() {
     b.querySelector('[data-act="copy"]').hidden = !raw.get(b.msg);
     const edit = b.querySelector('[data-act="edit"]');
     if (edit) edit.hidden = busy || b !== lastUser;
+    const rewind = b.querySelector('[data-act="rewind"]');
+    if (rewind) rewind.hidden = busy || !openId;
     const regen = b.querySelector('[data-act="regen"]');
     if (regen) regen.hidden = busy || b !== lastAgent;
   }
@@ -964,6 +967,54 @@ async function redo(newText) {
   }
 }
 
+// "Voltar até aqui": asked inline under the message. The turn and what came after go, the files
+// return to how they were before it (Código mode), and the message goes back to the box to edit.
+function askRewind(bar) {
+  const open = bar.nextElementSibling?.classList.contains("msg-ask");
+  if (open) bar.nextElementSibling.remove();
+  bar.classList.toggle("asking", !open);
+  if (open) return;
+  const ask = make("div", "msg-ask");
+  ask.append(make("span", "", codeState.mode === "code"
+    ? "Voltar para antes desta mensagem? Ela e o que veio depois somem, e os arquivos do projeto voltam ao que eram."
+    : "Voltar para antes desta mensagem? Ela e o que veio depois somem."));
+  const yes = make("button", "btn sm danger", "Voltar");
+  const no = make("button", "btn sm", "Cancelar");
+  yes.type = no.type = "button";
+  no.addEventListener("click", () => askRewind(bar));
+  yes.addEventListener("click", () => rewind(bar.msg));
+  ask.append(yes, no);
+  bar.after(ask);
+  no.focus({ preventScroll: true });
+}
+
+async function rewind(msg) {
+  const id = openId;
+  if (!id || busy || redoing) return;
+  redoing = true;
+  try {
+    const index = [...thread.querySelectorAll(".msg.user")].indexOf(msg);
+    const { messages } = await invoke("conv_get", { id });
+    const target = messages.filter((m) => m.role === "user")[index];
+    if (!target) return;
+    const done = await invoke("conv_rewind", { id, from: target.id });
+    if (id !== openId) return;
+    while (msg.nextSibling) msg.nextSibling.remove();
+    msg.remove();
+    draft.value = target.content;
+    autosize();
+    draft.focus();
+    refreshActions();
+    invoke("conv_get", { id }).then((d) => id === openId && setTotals(d.totals));
+    addNotice(`${done.files ? "Mensagens e arquivos voltaram" : "As mensagens voltaram"} ao ponto escolhido. O agente recomeça sem lembrar do que veio antes.`);
+    dockRefresh();
+  } catch (e) {
+    toast(`Não foi possível voltar: ${e}`);
+  } finally {
+    redoing = false;
+  }
+}
+
 function startEdit(msg) {
   if (busy || msg.classList.contains("editing")) return;
   const bubble = msg.querySelector(".bubble");
@@ -1018,6 +1069,7 @@ thread.addEventListener("click", (e) => {
   if (btn.dataset.act === "copy") copyWithToast(raw.get(msg) ?? "");
   else if (btn.dataset.act === "regen") redo();
   else if (btn.dataset.act === "edit") startEdit(msg);
+  else if (btn.dataset.act === "rewind") askRewind(btn.parentElement);
 });
 
 function copyLastReply() {

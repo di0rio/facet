@@ -807,6 +807,13 @@ html[data-mascot="off"] .mascot { display: none; }
 .msg:hover + .msg-actions, .msg-actions:hover, .msg-actions:focus-within { opacity: 1; }
 .msg-actions .icon-btn { width: 28px; height: 28px; border-radius: 8px; }
 .msg-actions [hidden] { display: none; }
+.msg-actions.asking { opacity: 1; margin-bottom: 6px; }
+.msg-ask {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
+  width: min(780px, 100%); margin: 0 auto 22px; font-size: 12px; color: var(--fg-3);
+  animation: rise var(--t-enter) var(--ease) both;
+}
+.msg-ask span { flex: 1 1 260px; text-align: right; }
 .msg-edit { width: 100%; max-width: 100%; }
 .msg-edit textarea {
   display: block; width: 100%; min-height: 72px; padding: 9px 15px; border-radius: 18px; resize: vertical;

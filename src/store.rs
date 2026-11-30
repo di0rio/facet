@@ -56,6 +56,9 @@ const MIGRATIONS: &[&str] = &[
     // The agent account (accounts.rs) the conversation was started with: the agent's session
     // lives inside that account's home, so resuming has to use the same one. NULL = principal.
     "ALTER TABLE conversations ADD COLUMN account TEXT;",
+    // Código mode: the commit that holds the working tree as it was before a user message,
+    // so "Voltar até aqui" can put the files back (see snapshot.rs). NULL = nothing to restore.
+    "ALTER TABLE messages ADD COLUMN snapshot TEXT;",
 ];
 
 const TITLE_MAX: usize = 60;
@@ -239,6 +242,7 @@ impl Store {
         usage: Option<TurnUsage>,
     ) -> rusqlite::Result<()> {
         self.insert_message(conv_id, role, content, usage, None, None)
+            .map(drop)
     }
 
     pub fn add_user_message(
@@ -247,7 +251,7 @@ impl Store {
         content: &str,
         attachments: &[AttachmentMeta],
         skills: &[String],
-    ) -> rusqlite::Result<()> {
+    ) -> rusqlite::Result<i64> {
         let json = (!attachments.is_empty())
             .then(|| serde_json::to_string(attachments).unwrap_or_default());
         let skills =
@@ -281,7 +285,7 @@ impl Store {
         usage: Option<TurnUsage>,
         attachments: Option<String>,
         skills: Option<String>,
-    ) -> rusqlite::Result<()> {
+    ) -> rusqlite::Result<i64> {
         let now = now_ms();
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -302,11 +306,34 @@ impl Store {
                 skills,
             ],
         )?;
+        let id = tx.last_insert_rowid();
         tx.execute(
             "UPDATE conversations SET updated_at = ?2 WHERE id = ?1",
             params![conv_id, now],
         )?;
-        tx.commit()
+        tx.commit()?;
+        Ok(id)
+    }
+
+    pub fn set_snapshot(&self, message_id: i64, sha: &str) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE messages SET snapshot = ?2 WHERE id = ?1",
+            params![message_id, sha],
+        )?;
+        Ok(())
+    }
+
+    pub fn snapshot_of(&self, conv_id: &str, message_id: i64) -> Option<String> {
+        self.db()
+            .query_row(
+                "SELECT snapshot FROM messages WHERE conv_id = ?1 AND id = ?2",
+                params![conv_id, message_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .flatten()
     }
 
     pub fn set_model(&self, conv_id: &str, model: Option<&str>) -> rusqlite::Result<()> {
