@@ -570,8 +570,8 @@ function renderChips() {
     chip.append(x);
     return chip;
   });
-  chipsEl.replaceChildren(...picked, ...chipList(attached, true).children);
-  chipsEl.hidden = attached.length === 0 && picked.length === 0;
+  chipsEl.replaceChildren(...picked, ...mentionChips(), ...chipList(attached, true).children);
+  chipsEl.hidden = attached.length === 0 && picked.length === 0 && mentions.length === 0;
   updateSend();
 }
 
@@ -579,6 +579,7 @@ function renderChips() {
 // installed ones; a pick becomes a chip, and only then does its text go to the agent, once per
 // conversation. Until used they cost no tokens.
 const pickedSkills = [];
+const mentions = []; // @files picked from the project (mention.js): { path, size, big }
 const skillMenu = $("#skill-menu");
 let skillList = [];
 let skillShown = [];
@@ -774,7 +775,7 @@ function patch(el, md, streaming) {
 function updateSend() {
   const empty = draft.value.trim() === "";
   const stop = busy && empty;
-  sendBtn.setAttribute("aria-disabled", String(!busy && empty && !attached.length));
+  sendBtn.setAttribute("aria-disabled", String(!busy && empty && !attached.length && !mentions.length));
   sendBtn.setAttribute("aria-label", stop ? "Parar" : busy ? "Pôr na fila" : "Enviar");
   sendBtn.querySelector("use").setAttribute("href", stop ? "#i-stop" : "#i-arrow-up");
 }
@@ -1146,8 +1147,8 @@ function finish(error, usage) {
 
 async function send(queued) {
   const text = queued ?? draft.value.trim();
-  if (!text && !(queued === undefined && attached.length)) return;
-  if (busy && queued === undefined && pickedSkills.length) return attachError("Espere a resposta terminar para usar skills.");
+  if (!text && !(queued === undefined && (attached.length || mentions.length))) return;
+  if (busy && queued === undefined && (pickedSkills.length || mentions.length)) return attachError("Espere a resposta terminar para usar skills ou mencionar arquivos.");
   if (busy) {
     // Only text waits in the queue; files stay in the tray until the reply ends.
     if (!text) return attachError("Espere a resposta terminar para enviar anexos.");
@@ -1166,8 +1167,10 @@ async function send(queued) {
   } : undefined);
   const files = queued === undefined ? attached.splice(0) : [];
   const skills = queued === undefined ? pickedSkills.splice(0) : [];
+  const ments = queued === undefined ? mentions.splice(0) : [];
   renderChips();
-  addMessage("user", text, false, files, skills);
+  const shown = [...files, ...ments.filter((m) => !m.big).map((m) => ({ name: m.path, size: m.size, kind: "text" }))];
+  addMessage("user", text, false, shown, skills);
   reply = { el: addMessage("assistant", ""), text: "" };
   reply.el.classList.add("streaming");
   // The thread is a live region: while streaming, announce once when done, not every frame.
@@ -1182,7 +1185,9 @@ async function send(queued) {
   try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const mine = conv;
-  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, terse, rtk, lean, mcps, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments, code: codeArgs() } })
+  const code = codeArgs();
+  sending = readMentions(ments)
+    .then((extra) => invoke("send", { conv, agent, text, model, opts: { autocompact, terse, rtk, lean, mcps, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
     .then((id) => {
       if (conv !== mine) return; // the user moved on to another conversation meanwhile
       openId = id;
@@ -1321,6 +1326,7 @@ function resetThread() {
   queue.length = 0;
   attached.length = 0;
   pickedSkills.length = 0;
+  mentions.length = 0;
   renderChips();
   renderQueue();
   thread.replaceChildren();
