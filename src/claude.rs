@@ -600,7 +600,7 @@ fn model_event(id: &str) -> ChatEvent {
     if !version.is_empty() {
         name = format!("{name} {}", version.join("."));
     }
-    let value = ["opus", "sonnet", "haiku"]
+    let value = ["fable", "opus", "sonnet", "haiku"]
         .into_iter()
         .find(|alias| family == *alias)
         .unwrap_or("")

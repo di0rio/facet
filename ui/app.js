@@ -246,6 +246,37 @@ const efforts = {
   cursor: { real: null, options: [] },
   opencode: { real: null, options: [] },
 };
+// Claude's lineup with real names ("Fable 5.2"), from the catalog Claude Code keeps locally
+// (src/catalog.rs). Aliases stay the values, so "Opus" keeps following the newest Opus; older
+// versions go by full id. Without the catalog the menu keeps the bare aliases above.
+const CLAUDE_ALIASES = models.claude.options;
+function applyClaudeCatalog(c) {
+  if (!c) {
+    models.claude.options = CLAUDE_ALIASES;
+    return;
+  }
+  const byId = new Map(c.models.map((m) => [m.id, m]));
+  const aliasOf = new Map(c.aliases.map(([alias, id]) => [id, alias]));
+  const fmt = new Intl.NumberFormat(LOCALE_TAG, { notation: "compact" });
+  const sub = (m) => [m.description, m.context && t.app.context({ n: fmt.format(m.context) })].filter(Boolean).join(" · ");
+  const def = byId.get(c.default);
+  models.claude.options = [
+    def
+      ? { value: "", name: t.app.defaultIs({ name: def.name }), chip: def.name, sub: t.app.defaultSub, tip: def.id }
+      : { value: "", name: t.common.default },
+    ...c.models.filter((m) => m.main).map((m) => ({ value: aliasOf.get(m.id) ?? m.id, name: m.name, sub: sub(m), tip: m.id })),
+    ...c.models.filter((m) => !m.main).map((m) => ({ value: m.id, name: m.name, older: true, tip: m.id })),
+  ];
+}
+async function loadClaudeCatalog() {
+  try {
+    applyClaudeCatalog(await invoke("claude_catalog", { account: pickedAccount("claude") }));
+  } catch {
+    applyClaudeCatalog(null);
+  }
+  if (currentAgent() === "claude") renderModel();
+}
+
 const readCache = (key) => {
   try { return JSON.parse(store.get(key) ?? "[]"); } catch { return []; }
 };
@@ -269,6 +300,7 @@ async function loadAccounts() {
   }
   renderModel();
   document.dispatchEvent(new Event("facet:accounts"));
+  loadClaudeCatalog(); // after the accounts: the catalog is per account
 }
 
 const modelChip = $("#model-chip");
@@ -283,7 +315,7 @@ function renderModel() {
   const m = models[agent];
   const picked = pickedModel(agent);
   const option = m.options.find((o) => o.value === picked);
-  const label = m.name ?? option?.name ?? t.common.defaultModel;
+  const label = m.name ?? option?.chip ?? option?.name ?? t.common.defaultModel;
   $("#model-name").textContent = label;
   modelChip.dataset.label = label;
   modelChip.querySelector("use").setAttribute("href", `#g-${agent}`);
@@ -330,14 +362,21 @@ function buildMenuItems() {
       item.dataset.value = o.value;
       // One line, cut with an ellipsis: ACP model names can be long ("Claude Sonnet 4.6 (Thinking)").
       const label = make("span", "mi-label", o.name);
-      label.title = o.name;
-      item.append(label);
+      if (o.sub) {
+        const text = make("span", "mi-text");
+        text.append(label, make("span", "mi-sub", o.sub));
+        item.append(text);
+        item.classList.add("two-line");
+      } else item.append(label);
+      if (o.tip) item.dataset.tip = o.tip;
+      else label.title = o.name;
       item.insertAdjacentHTML("beforeend", '<svg class="tick"><use href="#i-check"/></svg>');
       return item;
     })];
   };
   modelMenu.replaceChildren(
-    ...section("model", t.app.model, models[agent].options),
+    ...section("model", t.app.model, models[agent].options.filter((o) => !o.older)),
+    ...section("model", t.app.olderVersions, models[agent].options.filter((o) => o.older)),
     // Only worth a section when there is a choice.
     ...section("account", t.app.account, accountsOf(agent).length > 1 ? accountsOf(agent).map((a) => ({ value: a.id, name: a.label })) : []),
   );
@@ -391,6 +430,7 @@ function pickAccount(agent, id) {
   renderUsage();
   refreshUsage(agent);
   refreshStatus(true);
+  if (agent === "claude") loadClaudeCatalog();
 }
 
 // ---------- Plan usage (only what the agent reports; "—" until then)
