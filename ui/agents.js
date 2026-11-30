@@ -357,8 +357,9 @@ function bindSwitch(sel, key, apply) {
   });
   sync();
 }
-bindSwitch("#sw-glyphs", "glyphs", (v) => (root.dataset.glyphs = v));
-bindSwitch("#sw-mascot", "mascot", (v) => (root.dataset.mascot = v));
+// A split pane never draws them: the main pane has the only ones in the window.
+bindSwitch("#sw-glyphs", "glyphs", (v) => (root.dataset.glyphs = window.facetPane ? "off" : v));
+bindSwitch("#sw-mascot", "mascot", (v) => (root.dataset.mascot = window.facetPane ? "off" : v));
 // Read at send time (app.js); the switch only has to persist the choice.
 bindSwitch("#sw-compact", "autocompact", () => {});
 bindSwitch("#sw-terse", "terse", () => {});

@@ -302,13 +302,11 @@ impl Drop for Session {
 const MAX_LIVE: usize = 4;
 
 /// Sessions by conversation (its row in the history). A session lives only while its
-/// conversation is in use; `history` outlives them, so an opened conversation knows its row
-/// before anything is sent.
+/// conversation is in use. Which conversation a view shows is the view's business: with split
+/// panes several are on screen, so every command names its conversation.
 #[derive(Default)]
 struct Inner {
     sessions: HashMap<String, Session>,
-    /// The conversation on screen; `None` until its first message.
-    history: Option<String>,
     /// Conversations whose next fresh session gets the surviving messages as context (set by
     /// `conv_truncate`).
     seeds: HashSet<String>,
@@ -446,6 +444,8 @@ fn yes() -> bool {
 pub async fn send(
     app: AppHandle,
     conv: u64,
+    // The conversation the view shows; `None` until its first message creates it.
+    id: Option<String>,
     agent: String,
     text: String,
     model: Option<String>,
@@ -461,7 +461,7 @@ pub async fn send(
     let mut chat = chat.0.lock().await;
     // Set when this message creates a worktree that has a setup script to run.
     let mut setup_run = None;
-    let db = match chat.history.clone() {
+    let db = match id {
         Some(id) => id,
         None => {
             // The worktree is made first: if it fails there is no half-created conversation.
@@ -486,7 +486,6 @@ pub async fn send(
                     .set_code(&id, &s.project, s.worktree.as_deref(), s.branch.as_deref())
                     .map_err(|e| e.to_string())?;
             }
-            chat.history = Some(id.clone());
             id
         }
     };
@@ -579,23 +578,16 @@ pub async fn send(
 }
 
 #[tauri::command]
-pub async fn cancel(chat: State<'_, Chat>, perms: State<'_, Permissions>) -> Result<(), ()> {
-    // Stops the conversation on screen. Its open questions are answered with "cancelled", or the
-    // agent would wait for them.
-    let chat = chat.0.lock().await;
-    if let Some(db) = &chat.history {
-        perms.clear_for(db);
-        if let Some(s) = chat.sessions.get(db) {
-            let _ = s.tx.send(Command::Cancel);
-        }
+pub async fn cancel(
+    chat: State<'_, Chat>,
+    perms: State<'_, Permissions>,
+    id: String,
+) -> Result<(), ()> {
+    // Its open questions are answered with "cancelled", or the agent would wait for them.
+    perms.clear_for(&id);
+    if let Some(s) = chat.0.lock().await.sessions.get(&id) {
+        let _ = s.tx.send(Command::Cancel);
     }
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn reset(chat: State<'_, Chat>) -> Result<(), ()> {
-    // Only the view changes: the conversation just left keeps running if it was.
-    chat.0.lock().await.history = None;
     Ok(())
 }
 
@@ -603,9 +595,6 @@ impl Chat {
     /// Ends the live session of conversation `id`, if it has one.
     pub async fn leave(&self, id: &str) {
         let mut inner = self.0.lock().await;
-        if inner.history.as_deref() == Some(id) {
-            inner.history = None;
-        }
         inner.seeds.remove(id);
         if let Some(old) = inner.sessions.remove(id) {
             old.shutdown().await;
@@ -645,9 +634,7 @@ pub async fn conv_open(
     store
         .agent_of(&id)
         .ok_or_else(|| "chat not found".to_owned())?;
-    let mut chat = chat.0.lock().await;
-    chat.seeds.remove(&id);
-    chat.history = Some(id);
+    chat.0.lock().await.seeds.remove(&id);
     Ok(())
 }
 

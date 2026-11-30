@@ -1,0 +1,58 @@
+# DESIGN.md · Facet
+
+> If this file and the code disagree, the code wins until the person decides. Note the conflict under Open questions.
+
+## Product
+
+Desktop client (Tauri: Linux, Windows, macOS best effort) that replaces the Claude desktop app for daily use. One window to chat with Claude, Codex, Gemini, Grok, Cursor and OpenCode through their official CLIs, each on its owner's paid plan. Used at a desk, in long sessions, often next to an editor.
+
+Main job of the most-used screen: talk to an agent and read its answer, in Chat (lean, cheap context) or Código (agent works in a project folder and asks before running tools).
+
+Next feature: **split view**, several conversations visible on the same screen, so Facet becomes a drop-in replacement for running several agent sessions side by side in a tiled terminal.
+
+## Audience and voice
+
+Developers who already use agent CLIs (the owner and friends). Comfortable with branches, worktrees, tokens and plan limits. UI is English by default, Brazilian Portuguese in Settings; short, plain labels, no marketing tone. Dates and numbers follow `LOCALE_TAG` (`ui/i18n.js`).
+
+## Mood
+
+Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in these words). Never like: "feio, longe do prism" (the egui version); a raw terminal (monospace everywhere, flat colours); a generic chat app.
+
+## Brand
+
+- Look: as close as possible to [obsidian-prism](https://github.com/RMvdesi/obsidian-prism). Values only (prism is GPL-3.0); measurements in `docs/ANALISE-PRISM.md`.
+- Logo: "CD" mark (`icons/`).
+- Colour: dark only, tinted per agent through `data-agent` (`--bg`, `--primary`, `--rim-*`, registered with `@property`, 400 ms fade). Tokens derived with `color-mix` (`--fg-2/3/4`, `--hover`).
+- Material: glass `blur(16px) saturate(140%)`, 1 px borders with inner highlight, prism rim on the composer (135°, blue/purple/red) with a light that follows the mouse.
+- Type: Inter (UI, 14px/1.45 body), Instrument Serif (greeting and headings).
+- Motion: `--ease` `cubic-bezier(.22,1,.36,1)`, `--spring` `cubic-bezier(.34,1.4,.64,1)`, press `scale(.92/.985)`.
+- Character: glyph field background (`ui/glyphs.js`) on the home screen, one pixel-art mascot per agent (`ui/mascot.js`).
+
+## References
+
+- **obsidian-prism** — take: palettes, glass, thin borders, radii, the vial, motion curves, mascots; avoid: copying its code or sprites (GPL).
+- **Tiled terminal with 4 Claude Code sessions** (friend's screenshot, 2×2) — take: free splits (split any pane horizontally or vertically, drag the divider to resize); a status bar per pane (model, context, effort, 5h usage, branch, cost); terminal density (more conversation per pane); a title per pane with agent and folder; avoid: the raw terminal look (keep glass, prism rim and Inter).
+- **Claude desktop split** (drag "New session" onto a conversation, a blue drop zone shows where it lands) — take: drag-to-split inside the chat; avoid: the fixed right side panel (Environment, Context, Changes) per pane: that information goes in the pane's status bar.
+
+## Constraints
+
+- Webview is WebKitGTK on Linux: test every effect in the real app, not only in a browser.
+- CSP `default-src 'self'`: no inline `<style>`, `style="..."` or inline scripts; dynamic styles only via `element.style`.
+- No bundler, no npm: plain HTML/CSS/JS in `ui/`.
+- `prefers-reduced-motion` respected (glyphs static, no springs).
+- Never show invented data: no agent, empty state; no collector, "—".
+- Split view: one glyph field and one mascot per window at most (CPU), each pane tinted by its own agent.
+
+## Decisions log
+
+- 2026-11-30 — Split view tints each pane with its own agent's colour instead of one theme for the window — four agents side by side must stay recognisable.
+- 2026-11-30 — Split view shows pane info in a status bar, not in a side panel — keeps panes narrow enough for a 2×2 grid.
+- 2026-11-30 — Split view adds no agent calls: status data comes from what the CLIs already report — splitting must not cost tokens by itself.
+- 2026-11-30 — Split view: at most 4 panes; the sidebar opens a chat in the focused pane and dragging a chat onto a pane's edge splits it — the same gesture as the Claude desktop reference.
+- 2026-11-30 — Only the main pane draws the glyph field and the mascot; panes use 13px text and tighter padding — CPU, and more conversation per pane.
+
+## Open questions
+
+- The window background follows the main pane's agent, not the focused one. Change it?
+- Do layouts persist between launches? (not today)
+- The main pane cannot be closed; only the extra panes can.

@@ -79,7 +79,6 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             chat::send,
             chat::cancel,
-            chat::reset,
             chat::conv_open,
             chat::conv_truncate,
             chat::conv_rewind,

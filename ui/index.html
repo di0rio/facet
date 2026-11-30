@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="code.css">
   <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="dock.css">
+  <link rel="stylesheet" href="split.css">
+  <script src="pane.js"></script>
   <script src="theme.js"></script>
 </head>
 <body>
@@ -44,6 +46,8 @@
       <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 6.5 4.5 11 9 15.5M5 11h8.5a5 5 0 0 1 0 10H11"/></symbol>
       <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M7 4.5h10a1 1 0 0 1 1 1V20l-6-4-6 4V5.5a1 1 0 0 1 1-1z"/></symbol>
       <symbol id="i-effort" viewBox="0 0 24 24"><path d="M6 19v-4M12 19v-8M18 19V5"/></symbol>
+      <symbol id="i-split" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M12 4.5v15"/></symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="m7.5 9.5 3 2.5-3 2.5M12.5 15h4"/></symbol>
       <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M14.5 4.5v15"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M10 7V4.5h4V7M6.5 7l.8 12.5h9.4L17.5 7M10.5 11v5.5M13.5 11v5.5"/></symbol>
       <!-- Agent logos: the vendors' official marks, from LobeHub Icons (MIT), used only to
@@ -70,8 +74,10 @@
     <span class="tb-title" data-tauri-drag-region>New chat</span>
     <span class="tb-project" id="tb-project" hidden></span>
     <span class="tb-usage" id="tb-usage" data-tauri-drag-region hidden></span>
-    <button class="icon-btn" type="button" id="dock-toggle" hidden aria-label="Open side panel" aria-expanded="false" aria-controls="dock" data-tip="Side panel (files and changes)"><svg><use href="#i-panel"/></svg></button>
+    <button class="icon-btn" type="button" id="dock-toggle" hidden aria-label="Open side panel" aria-expanded="false" aria-controls="dock" data-tip="Terminal, files and changes"><svg><use href="#i-terminal"/></svg></button>
+    <button class="icon-btn" type="button" id="split-btn" aria-label="Split right" data-tip="Split right (Ctrl+\, down: Ctrl+Shift+\)"><svg><use href="#i-split"/></svg></button>
     <button class="icon-btn" type="button" id="tb-more" hidden aria-label="More chat actions" aria-haspopup="menu" aria-expanded="false" data-tip="More actions"><svg><use href="#i-more"/></svg></button>
+    <button class="icon-btn" type="button" id="pane-close" hidden aria-label="Close pane" data-tip="Close pane (Ctrl+W)"><svg><use href="#w-close"/></svg></button>
     <div class="win-ctl">
       <button class="win-btn" type="button" id="win-min" aria-label="Minimize"><svg><use href="#w-min"/></svg></button>
       <button class="win-btn" type="button" id="win-max" aria-label="Maximize"><svg class="ic-max"><use href="#w-max"/></svg><svg class="ic-restore"><use href="#w-restore"/></svg></button>
@@ -99,7 +105,9 @@
       </button>
     </aside>
 
+    <div class="split" id="split">
     <main class="main">
+      <div class="pane-head" aria-hidden="true"><span class="ph-title"></span><span class="ph-project"></span></div>
       <canvas id="glyphs" class="aura" aria-hidden="true"></canvas>
       <section class="settings" id="settings" hidden aria-labelledby="settings-title">
         <div class="settings-inner">
@@ -278,6 +286,7 @@
 
       </section>
     </main>
+    </div>
 
     <aside class="dock" id="dock" hidden aria-label="Side panel">
       <div class="dock-resize" id="dock-resize" role="separator" aria-orientation="vertical" aria-label="Resize panel" tabindex="0"></div>
@@ -330,5 +339,6 @@
   <script src="mention.js"></script>
   <script src="effort.js"></script>
   <script src="prompts.js"></script>
+  <script src="split.js"></script>
 </body>
 </html>

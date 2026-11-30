@@ -211,6 +211,12 @@ const MESSAGES = {
     denied: { en: "Denied: {title}", pt: "Negado: {title}" },
     noAnswer: { en: "No answer", pt: "Sem resposta" },
   },
+  split: {
+    openHere: { en: "Open here", pt: "Abrir aqui" },
+    split: { en: "Split", pt: "Dividir" },
+    full: { en: "Up to 4 panes. Close one to split again.", pt: "No máximo 4 painéis. Feche um para dividir de novo." },
+    resize: { en: "Resize panes", pt: "Redimensionar painéis" },
+  },
   dock: {
     mentionTip: { en: "{path}\nClick to mention it in the message", pt: "{path}\nClique para mencionar na mensagem" },
     noFiles: { en: "No files found.", pt: "Nenhum arquivo encontrado." },
@@ -276,11 +282,15 @@ const MESSAGES = {
 // Static markup in index.html is English; these are its Portuguese texts and labels.
 const MARKUP_PT = new Map([
   ["Collapse sidebar", "Recolher barra lateral"],
+  ["Split right", "Dividir à direita"],
+  ["Split right (Ctrl+\\, down: Ctrl+Shift+\\)", "Dividir à direita (Ctrl+\\, abaixo: Ctrl+Shift+\\)"],
+  ["Close pane", "Fechar painel"],
+  ["Close pane (Ctrl+W)", "Fechar painel (Ctrl+W)"],
   ["Search chats", "Buscar conversas"],
   ["Search chats (Ctrl+K)", "Buscar conversas (Ctrl+K)"],
   ["New chat", "Nova conversa"],
   ["Open side panel", "Abrir painel lateral"],
-  ["Side panel (files and changes)", "Painel lateral (arquivos e mudanças)"],
+  ["Terminal, files and changes", "Terminal, arquivos e mudanças"],
   ["More chat actions", "Mais ações da conversa"],
   ["More actions", "Mais ações"],
   ["Minimize", "Minimizar"],

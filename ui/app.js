@@ -563,8 +563,10 @@ loadAccounts();
 const main = $(".main");
 const thread = $("#thread");
 const sendBtn = $("#send");
-let conv = 1; // the view on screen: events of any other are background (see `bg`)
-let convSeq = 1; // source of fresh `conv` values; a conversation kept running in the background keeps its own
+// The view on screen: events of any other are background (see `bg`). Every split pane is its own
+// page listening to the same events, so each one counts from its own range.
+let conv = (window.facetPane?.index ?? 0) * 1e6 + 1;
+let convSeq = conv; // source of fresh `conv` values; a conversation kept running in the background keeps its own
 let convAgent = null;
 let busy = false;
 let stopping = false;
@@ -1367,9 +1369,10 @@ async function send(queued) {
   try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const mine = conv;
+  const mineId = openId; // read now: the user may open another conversation while mentions load
   const code = codeArgs();
   sending = readMentions(ments)
-    .then((extra) => invoke("send", { conv, agent, text, model, opts: { autocompact, terse, rtk, lean, mcps, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
+    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, mcps, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
     .then((id) => {
       if (conv !== mine) {
         // The user moved on before the conversation had an id; it runs in the background now.
@@ -1454,12 +1457,12 @@ async function stopReply() {
   stopping = true;
   // The stop must reach the agent after the prompt it stops, not before.
   await sending;
-  invoke("cancel");
+  if (openId) invoke("cancel", { id: openId });
 }
 
 // Only when the window is in the background: in front, the reply itself is the notice.
 async function notifyDone(agent, text) {
-  if (store.get("facet.notify") === "off" || document.hasFocus()) return;
+  if (store.get("facet.notify") === "off" || top.document.hasFocus()) return;
   const body = text.replace(/[`*_#>~[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
   try {
     const n = window.__TAURI__.notification;
@@ -1560,7 +1563,6 @@ async function newChat() {
     autosize();
   });
   draft.focus();
-  await invoke("reset");
 }
 $("#new-chat").addEventListener("click", newChat);
 
