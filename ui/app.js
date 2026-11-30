@@ -18,11 +18,18 @@ const store = {
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   hideTip();
+  const tbOpen = tbMenu.hasAttribute("data-open");
+  if (tbOpen) {
+    setTbMenu(false);
+    tbMore.focus();
+  }
   if (menuRow) setConvMenu(false);
   if (menuOpen()) {
     setModelMenu(false);
     modelChip.focus();
   }
+  // Esc stops a streaming reply, but only when it has nothing else to close first.
+  if (!tbOpen && !menuRow && !menuOpen() && busy && !main.classList.contains("settings") && searchBox.hidden) stopReply();
 });
 
 // ---------- Sidebar
@@ -165,6 +172,7 @@ function setAgent(name) {
   store.set("facet.agent", name);
   renderModel();
   renderUsage();
+  refreshUsage(name);
   document.dispatchEvent(new Event("facet:agent")); // agents.js: the setup card follows the agent
 }
 
@@ -286,7 +294,77 @@ document.addEventListener("click", (e) => {
 // ---------- Plan usage (only what the agent reports; "—" until then)
 const usage = {};
 const usageEl = $("#usage");
-const fmtReset = (secs) => new Date(secs * 1000).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+// "renova às 14:30" within a day, "em 3 dias" beyond it.
+function fmtReset(secs) {
+  const ms = secs * 1000 - Date.now();
+  if (ms <= 0) return "agora";
+  if (ms < 864e5) return `às ${new Date(secs * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+  const days = Math.round(ms / 864e5);
+  return `em ${days} ${days === 1 ? "dia" : "dias"}`;
+}
+
+// "Nov 29, 4:20pm" (as `claude /usage` prints it) to unix seconds, or undefined for any other text.
+function parseResetText(t) {
+  const m = /^([A-Za-z]{3}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i.exec(t ?? "");
+  if (!m) return undefined;
+  const month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(m[1].toLowerCase());
+  if (month < 0) return undefined;
+  let hour = Number(m[3]) % 12;
+  if (m[5].toLowerCase() === "pm") hour += 12;
+  const now = new Date();
+  let d = new Date(now.getFullYear(), month, Number(m[2]), hour, Number(m[4] ?? 0));
+  if (d.getTime() < now.getTime() - 36e5 * 36) d = new Date(now.getFullYear() + 1, month, Number(m[2]), hour, Number(m[4] ?? 0));
+  return Math.floor(d.getTime() / 1000);
+}
+
+const normWindows = (ws) => (ws ?? []).map((w) => ({ ...w, resetsAt: w.resetsAt ?? parseResetText(w.resetsText) }));
+
+// Last result per agent, so the vial has a value right at startup. A window past its reset
+// describes a period that is over, so it is never shown; one with no known reset expires after 6h.
+const usageAt = {}; // agent -> ms of the last successful read
+function loadCachedUsage(agent) {
+  try {
+    const c = JSON.parse(store.get(`facet.usage.${agent}`) ?? "null");
+    if (!c) return;
+    const now = Date.now();
+    const live = c.windows.filter((w) => (w.resetsAt ? w.resetsAt * 1000 > now : now - c.at < 6 * 36e5));
+    if (live.length) {
+      usage[agent] = live;
+      usageAt[agent] = c.at;
+    }
+  } catch { /* no cache */ }
+}
+function setUsage(agent, windows) {
+  usage[agent] = windows;
+  usageAt[agent] = Date.now();
+  store.set(`facet.usage.${agent}`, JSON.stringify({ at: usageAt[agent], windows }));
+}
+
+// Read on demand by Rust from the CLI itself (no model tokens; see src/usage.rs). At most once
+// per 2 minutes per agent. Claude also gets live windows from its stream (usage event).
+const lastFetch = {};
+async function refreshUsage(agent) {
+  if (Date.now() - (lastFetch[agent] ?? 0) < 12e4) return;
+  lastFetch[agent] = Date.now();
+  try {
+    const found = await window.__TAURI__.core.invoke("plan_usage", { agent });
+    if (found?.windows?.length) setUsage(agent, normWindows(found.windows));
+  } catch { /* keep what we had */ }
+  if (agent === currentAgent()) renderUsage();
+  document.dispatchEvent(new Event("facet:usage"));
+}
+for (const a of ["claude", "codex", "gemini", "grok"]) loadCachedUsage(a);
+
+const NO_USAGE = {
+  claude: "O uso do plano aparece depois que o Facet consulta o Claude.",
+  codex: "O uso do plano aparece depois que o Facet consulta o Codex.",
+  gemini: "O Antigravity ainda não informa o uso do plano ao Facet.",
+  grok: "O Grok ainda não informa o uso do plano ao Facet.",
+};
+const ago = (ms) => {
+  const min = Math.max(0, Math.round((Date.now() - ms) / 6e4));
+  return min < 1 ? "atualizado agora" : min < 60 ? `atualizado há ${min} min` : `atualizado há ${Math.round(min / 60)} h`;
+};
 
 function renderUsage() {
   const agent = currentAgent();
@@ -297,9 +375,7 @@ function renderUsage() {
     ring.style.strokeDashoffset = "100";
     usageEl.className = "usage";
     usageEl.setAttribute("aria-label", "Uso do plano: sem dados");
-    usageEl.dataset.tip = agent === "claude"
-      ? "O uso do plano aparece depois da primeira resposta do Claude."
-      : `O ${AGENT_NAMES[agent]} ainda não informa o uso do plano ao Facet.`;
+    usageEl.dataset.tip = NO_USAGE[agent] ?? "Sem dados do plano.";
     return;
   }
   const top = windows.reduce((a, b) => (b.used > a.used ? b : a));
@@ -329,6 +405,109 @@ let reply = null; // the assistant message being streamed: { el, text }
 // like Claude Code's queue. Arrow up pulls them back into the draft to edit.
 const queue = [];
 const queueEl = $("#queue");
+
+// ---------- Attachments: { name, mime, size, data (base64), kind }. They only live until the
+// message is sent; the agent gets them as content blocks (see src/attach.rs).
+const MB = 1024 * 1024;
+const MAX_FILES = 10;
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const TEXT_EXT = new Set(["txt", "md", "json", "csv", "tsv", "log", "xml", "yaml", "yml", "toml", "ini", "html", "css",
+  "js", "mjs", "ts", "tsx", "jsx", "py", "rs", "go", "java", "c", "h", "cpp", "hpp", "cs", "rb", "php", "sh", "sql", "swift", "kt"]);
+const attached = [];
+const chipsEl = $("#chips");
+const attachErr = $("#attach-error");
+const fileInput = $("#file");
+let attachErrTimer = 0;
+
+function attachError(msg) {
+  attachErr.textContent = msg;
+  attachErr.hidden = false;
+  clearTimeout(attachErrTimer);
+  attachErrTimer = setTimeout(() => (attachErr.hidden = true), 6000);
+}
+
+const fmtSize = (n) => (n < 1024 ? `${n} B` : n < MB ? `${Math.round(n / 1024)} KB` : `${(n / MB).toFixed(1)} MB`);
+
+// Returns the kind and size limit for a file, or null when its type is not accepted.
+function classify(file) {
+  const ext = file.name.split(".").pop().toLowerCase();
+  if (IMAGE_TYPES.includes(file.type)) return { kind: "image", max: 5 * MB };
+  if (file.type === "application/pdf" || ext === "pdf") return { kind: "pdf", max: 10 * MB };
+  if (file.type.startsWith("text/") || file.type === "application/json" || TEXT_EXT.has(ext)) return { kind: "text", max: MB };
+  return null;
+}
+
+// `removable` chips (the tray) have the × button; the ones on a sent bubble do not.
+function chipList(files, removable) {
+  const list = document.createElement("div");
+  list.className = "chips";
+  files.forEach((f, i) => {
+    const chip = document.createElement("div");
+    chip.className = f.kind === "image" && f.data ? "chip" : "chip file";
+    if (f.kind === "image" && f.data) {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.src = `data:${f.mime};base64,${f.data}`;
+      chip.append(img);
+    }
+    const name = document.createElement("span");
+    name.className = "chip-name";
+    name.textContent = f.name;
+    const size = document.createElement("span");
+    size.className = "chip-size";
+    size.textContent = fmtSize(f.size);
+    chip.append(name, size);
+    if (removable) {
+      const x = document.createElement("button");
+      x.type = "button";
+      x.className = "chip-x";
+      x.textContent = "×";
+      x.setAttribute("aria-label", `Remover ${f.name}`);
+      x.addEventListener("click", () => {
+        attached.splice(i, 1);
+        renderChips();
+        draft.focus();
+      });
+      chip.append(x);
+    }
+    list.append(chip);
+  });
+  return list;
+}
+
+function renderChips() {
+  chipsEl.replaceChildren(...chipList(attached, true).children);
+  chipsEl.hidden = attached.length === 0;
+  updateSend();
+}
+
+const readBase64 = (file) =>
+  new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+
+async function addFiles(files) {
+  const errors = [];
+  for (const file of files) {
+    const c = classify(file);
+    if (attached.length >= MAX_FILES) errors.push(`No máximo ${MAX_FILES} anexos por mensagem.`);
+    else if (!c) errors.push(`${file.name}: tipo não aceito. Use imagens (png, jpeg, gif, webp), PDF ou arquivos de texto.`);
+    else if (file.size > c.max) errors.push(`${file.name}: passa de ${c.max / MB} MB.`);
+    else {
+      try {
+        const mime = c.kind === "text" ? file.type || "text/plain" : c.kind === "pdf" ? "application/pdf" : file.type;
+        attached.push({ name: file.name || "colado", mime, size: file.size, data: await readBase64(file), kind: c.kind });
+      } catch {
+        errors.push(`${file.name}: não consegui ler o arquivo.`);
+      }
+    }
+  }
+  renderChips();
+  if (errors.length) attachError([...new Set(errors)].join(" "));
+}
 let renderQueued = false;
 
 const chatting = () => main.classList.contains("chatting");
@@ -337,15 +516,56 @@ const chatting = () => main.classList.contains("chatting");
 // forms, inputs, ids or classes: nothing that could submit, navigate, or pass for app UI.
 const PURIFY = {
   FORBID_TAGS: ["form", "input", "button", "textarea", "select", "style", "img"],
-  FORBID_ATTR: ["style", "id", "class"],
+  FORBID_ATTR: ["style", "id"],
 };
+// The one class that survives is `language-xxx` on <code>: it only names the highlighter.
+DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
+  if (data.attrName === "class" && !(node.nodeName === "CODE" && /^language-[\w+#.-]+$/.test(data.attrValue))) data.keepAttr = false;
+});
 const render = (md) => DOMPurify.sanitize(marked.parse(md, { breaks: true }), PURIFY);
+
+// Highlighting runs on the already sanitized tree, and on identical input gives identical
+// output, so the block diff in patch() still sees unchanged blocks as equal.
+const hlCache = new Map();
+function highlight(code) {
+  const lang = /(?:^|\s)language-([\w+#.-]+)/.exec(code.className)?.[1]?.toLowerCase();
+  if (!lang || !hljs.getLanguage(lang)) return;
+  const src = code.textContent;
+  const key = `${lang}\0${src}`;
+  let html = hlCache.get(key);
+  if (html === undefined) {
+    try { html = hljs.highlight(src, { language: lang, ignoreIllegals: true }).value; } catch { return; }
+    if (hlCache.size > 200) hlCache.clear();
+    hlCache.set(key, html);
+  }
+  code.innerHTML = html; // hljs escapes the source; the result only adds <span class="hljs-*">
+  code.classList.add("hljs");
+}
+
+// Wraps each block with its copy button and highlights it. While streaming, a block that is
+// still the last node may be unfinished, so it stays plain until something follows it.
+function decorate(root, streaming) {
+  const pres = [...root.querySelectorAll("pre")];
+  for (const pre of pres) {
+    const code = pre.querySelector("code");
+    const open = streaming && pre === pres.at(-1) && root.lastElementChild.contains(pre);
+    if (code && !open) highlight(code);
+    const box = make("div", "code");
+    const btn = make("button", "code-copy");
+    btn.type = "button";
+    btn.setAttribute("aria-label", "Copiar código");
+    btn.innerHTML = '<svg><use href="#i-copy"/></svg>';
+    pre.replaceWith(box);
+    box.append(pre, btn);
+  }
+}
 
 // Re-render into `el` by block: unchanged top-level nodes stay put (so a text selection in
 // earlier paragraphs survives the stream) and only the changed or new ones are swapped in.
-function patch(el, md) {
+function patch(el, md, streaming) {
   const tpl = document.createElement("template");
   tpl.innerHTML = render(md);
+  decorate(tpl.content, streaming);
   const next = [...tpl.content.childNodes];
   next.forEach((node, i) => {
     const old = el.childNodes[i];
@@ -358,7 +578,7 @@ function patch(el, md) {
 function updateSend() {
   const empty = draft.value.trim() === "";
   const stop = busy && empty;
-  sendBtn.setAttribute("aria-disabled", String(!busy && empty));
+  sendBtn.setAttribute("aria-disabled", String(!busy && empty && !attached.length));
   sendBtn.setAttribute("aria-label", stop ? "Parar" : busy ? "Pôr na fila" : "Enviar");
   sendBtn.querySelector("use").setAttribute("href", stop ? "#i-stop" : "#i-arrow-up");
 }
@@ -369,6 +589,7 @@ function setBusy(on) {
   composer.classList.toggle("busy", on);
   mascot.setReading(on);
   updateSend();
+  refreshActions();
 }
 
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -423,24 +644,184 @@ function setChatting(on, also, instant) {
     });
   }
   seg.setAttribute("aria-disabled", String(on));
+  codeLock(on);
   if (on) seg.dataset.tip = "O agente fica fixo na conversa. Abra uma nova conversa para trocar.";
   else delete seg.dataset.tip;
 }
 
 const nearBottom = () => thread.scrollHeight - thread.scrollTop - thread.clientHeight < 40;
 
-function addMessage(role, text, restored) {
+function addMessage(role, text, restored, files = []) {
   const el = document.createElement("div");
   el.className = `msg ${role}${restored ? " restored" : ""}`;
   if (role === "user") {
     const bubble = document.createElement("div");
     bubble.className = "bubble";
-    bubble.textContent = text;
+    if (files.length) bubble.append(chipList(files, false));
+    if (text) bubble.append(text);
     el.append(bubble);
+    raw.set(el, text);
   }
   thread.append(el);
+  if (role === "user") addActions(el, "user");
   thread.scrollTop = thread.scrollHeight;
   return el;
+}
+
+// ---------- Message actions. The toolbar is a sibling under the message, not a child: patch()
+// rewrites the message's own children on every frame of a stream.
+const raw = new WeakMap(); // message element -> its source text (markdown for the agent)
+
+function actBtn(act, label, icon) {
+  const b = make("button", "icon-btn");
+  b.type = "button";
+  b.dataset.act = act;
+  b.setAttribute("aria-label", label);
+  b.dataset.tip = label;
+  b.innerHTML = `<svg><use href="#${icon}"/></svg>`;
+  return b;
+}
+
+function addActions(el, role) {
+  const bar = make("div", `msg-actions ${role}`);
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "Ações da mensagem");
+  bar.msg = el;
+  bar.append(actBtn("copy", "Copiar", "i-copy"));
+  bar.append(role === "user" ? actBtn("edit", "Editar", "i-edit") : actBtn("regen", "Regenerar", "i-refresh"));
+  el.after(bar);
+  refreshActions();
+}
+
+// Edit and regenerate only apply to the last turn, and not while an answer is streaming.
+function refreshActions() {
+  const bars = [...thread.querySelectorAll(".msg-actions")];
+  const lastUser = bars.findLast((b) => b.classList.contains("user"));
+  const lastAgent = bars.findLast((b) => b.classList.contains("assistant"));
+  for (const b of bars) {
+    b.querySelector('[data-act="copy"]').hidden = !raw.get(b.msg);
+    const edit = b.querySelector('[data-act="edit"]');
+    if (edit) edit.hidden = busy || b !== lastUser;
+    const regen = b.querySelector('[data-act="regen"]');
+    if (regen) regen.hidden = busy || b !== lastAgent;
+  }
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch { /* no clipboard permission in this webview: fall back below */ }
+  const ta = make("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.append(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { /* ok stays false */ }
+  ta.remove();
+  return ok;
+}
+
+const toastEl = $("#toast");
+let toastTimer = 0;
+function toast(text) {
+  toastEl.textContent = text;
+  toastEl.setAttribute("data-open", "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.removeAttribute("data-open"), 2800);
+}
+
+async function copyWithToast(text) {
+  toast((await copyText(text)) ? "Copiado" : "Não foi possível copiar");
+}
+
+// Regenerate and edit both redo the last turn: the history from the last user message on is
+// dropped (Rust also resets the agent's session, see conv_truncate) and the text is sent again.
+let redoing = false;
+async function redo(newText) {
+  const id = openId;
+  if (!id || busy || redoing) return;
+  redoing = true;
+  try {
+    const { messages } = await invoke("conv_get", { id });
+    const last = messages.findLast((m) => m.role === "user");
+    if (!last) return;
+    await invoke("conv_truncate", { id, from: last.id });
+    if (id !== openId) return;
+    const users = thread.querySelectorAll(".msg.user");
+    const first = users[users.length - 1];
+    while (first.nextSibling) first.nextSibling.remove();
+    first.remove();
+    refreshActions();
+    send(newText ?? last.content);
+  } catch (e) {
+    toast(`Não foi possível refazer: ${e}`);
+  } finally {
+    redoing = false;
+  }
+}
+
+function startEdit(msg) {
+  if (busy || msg.classList.contains("editing")) return;
+  const bubble = msg.querySelector(".bubble");
+  const box = make("div", "msg-edit");
+  const ta = make("textarea");
+  ta.value = raw.get(msg);
+  ta.setAttribute("aria-label", "Editar mensagem");
+  const bar = make("div", "msg-edit-bar");
+  const cancel = make("button", "btn", "Cancelar");
+  const save = make("button", "btn primary", "Salvar e regenerar");
+  cancel.type = save.type = "button";
+  bar.append(cancel, save);
+  box.append(ta, bar);
+  msg.classList.add("editing");
+  bubble.hidden = true;
+  msg.append(box);
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+  const close = () => {
+    box.remove();
+    bubble.hidden = false;
+    msg.classList.remove("editing");
+  };
+  const commit = () => {
+    const v = ta.value.trim();
+    if (!v) return;
+    close();
+    redo(v);
+  };
+  cancel.addEventListener("click", close);
+  save.addEventListener("click", commit);
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); commit(); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+  });
+}
+
+thread.addEventListener("click", (e) => {
+  const codeBtn = e.target.closest(".code-copy");
+  if (codeBtn) {
+    const code = codeBtn.parentElement.querySelector("pre");
+    copyText(code.textContent).then((ok) => {
+      if (!ok) return toast("Não foi possível copiar");
+      codeBtn.dataset.done = "";
+      setTimeout(() => delete codeBtn.dataset.done, 1200);
+    });
+    return;
+  }
+  const btn = e.target.closest(".msg-actions [data-act]");
+  if (!btn) return;
+  const msg = btn.parentElement.msg;
+  if (btn.dataset.act === "copy") copyWithToast(raw.get(msg) ?? "");
+  else if (btn.dataset.act === "regen") redo();
+  else if (btn.dataset.act === "edit") startEdit(msg);
+});
+
+function copyLastReply() {
+  const last = [...thread.querySelectorAll(".msg.assistant")].findLast((m) => raw.get(m));
+  if (last) copyWithToast(raw.get(last));
 }
 
 function addError(el, message) {
@@ -466,7 +847,7 @@ function queueRender() {
     renderQueued = false;
     if (!reply) return;
     const stick = nearBottom();
-    patch(reply.el, reply.text);
+    patch(reply.el, reply.text, true);
     if (stick) thread.scrollTop = thread.scrollHeight;
   });
 }
@@ -534,7 +915,13 @@ function finish(error, usage) {
     );
   }
   if (error) addError(el, error);
+  if (text || error) {
+    raw.set(el, text);
+    addActions(el, "assistant");
+  }
+  expirePermissions();
   setBusy(false);
+  refreshUsage(currentAgent()); // the turn just wrote fresh limits to the CLI's own log
   // After a stop or a failure the user decides what happens to the queue; otherwise it goes.
   if (queue.length && (stopping || error)) editQueue();
   else if (queue.length) send(queue.splice(0).join("\n\n"));
@@ -544,21 +931,26 @@ function finish(error, usage) {
 
 async function send(queued) {
   const text = queued ?? draft.value.trim();
-  if (!text) return;
+  if (!text && !(queued === undefined && attached.length)) return;
   if (busy) {
+    // Only text waits in the queue; files stay in the tray until the reply ends.
+    if (!text) return attachError("Espere a resposta terminar para enviar anexos.");
     queue.push(text);
     renderQueue();
     draft.value = "";
     autosize();
     return;
   }
+  if (!codeReady()) return;
   const agent = convAgent ?? currentAgent();
   convAgent = agent;
   setChatting(true, queued === undefined ? () => {
     draft.value = "";
     autosize();
   } : undefined);
-  addMessage("user", text);
+  const files = queued === undefined ? attached.splice(0) : [];
+  renderChips();
+  addMessage("user", text, false, files);
   reply = { el: addMessage("assistant", ""), text: "" };
   reply.el.classList.add("streaming");
   // The thread is a live region: while streaming, announce once when done, not every frame.
@@ -566,8 +958,9 @@ async function send(queued) {
   setBusy(true);
   const model = pickedModel(agent) || null;
   const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
+  const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const mine = conv;
-  sending = invoke("send", { conv, agent, text, model, autocompact })
+  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, attachments, code: codeArgs() } })
     .then((id) => {
       if (conv !== mine) return; // the user moved on to another conversation meanwhile
       openId = id;
@@ -589,30 +982,57 @@ listen("chat", ({ payload }) => {
       break;
     case "model":
       models[agent].name = payload.name;
-      if (payload.options.length) models[agent].options = payload.options;
+      if (payload.options.length) {
+        models[agent].options = payload.options;
+        store.set(`facet.modelopts.${agent}`, JSON.stringify(payload.options)); // for the Settings default
+      }
       if (agent === currentAgent()) renderModel();
       break;
     case "usage":
-      usage[agent] = payload.windows;
+      setUsage(agent, normWindows(payload.windows));
       if (agent === currentAgent()) renderUsage();
+      document.dispatchEvent(new Event("facet:usage"));
       break;
     case "notice":
       addNotice(payload.text);
       break;
-    default:
+    case "tool":
+    case "permission":
+      codeEvent(payload);
+      break;
+    default: {
+      const text = reply?.text ?? "";
+      const stopped = stopping;
       finish(payload.kind === "error" ? payload.message : null, payload.usage);
-      if (payload.kind !== "error") pulseRim();
-      else if (payload.auth) document.dispatchEvent(new CustomEvent("facet:auth", { detail: agent }));
+      if (payload.kind !== "error") {
+        pulseRim();
+        if (!stopped) notifyDone(agent, text);
+      } else if (payload.auth) document.dispatchEvent(new CustomEvent("facet:auth", { detail: agent }));
+    }
   }
 });
 
-sendBtn.addEventListener("click", async () => {
-  if (busy && draft.value.trim() === "") {
-    stopping = true;
-    // The stop must reach the agent after the prompt it stops, not before.
-    await sending;
-    invoke("cancel");
-  } else send();
+async function stopReply() {
+  stopping = true;
+  // The stop must reach the agent after the prompt it stops, not before.
+  await sending;
+  invoke("cancel");
+}
+
+// Only when the window is in the background: in front, the reply itself is the notice.
+async function notifyDone(agent, text) {
+  if (store.get("facet.notify") === "off" || document.hasFocus()) return;
+  const body = text.replace(/[`*_#>~[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
+  try {
+    const n = window.__TAURI__.notification;
+    if (!(await n.isPermissionGranted()) && (await n.requestPermission()) !== "granted") return;
+    n.sendNotification({ title: AGENT_NAMES[agent], body: body || "Resposta pronta" });
+  } catch { /* a missing notification service must not affect the chat */ }
+}
+
+sendBtn.addEventListener("click", () => {
+  if (busy && draft.value.trim() === "") stopReply();
+  else send();
 });
 draft.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -622,6 +1042,34 @@ draft.addEventListener("keydown", (e) => {
     e.preventDefault();
     editQueue();
   }
+});
+
+$("#attach").addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", () => {
+  addFiles([...fileInput.files]);
+  fileInput.value = ""; // so picking the same file again still fires `change`
+});
+draft.addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files ?? [])];
+  if (!files.length) return; // plain text pastes normally
+  e.preventDefault();
+  addFiles(files);
+});
+// Native file drops are off in tauri.conf.json (dragDropEnabled), so the page gets them.
+composer.addEventListener("dragover", (e) => {
+  if (![...e.dataTransfer.types].includes("Files")) return;
+  e.preventDefault();
+  composer.classList.add("drop");
+});
+composer.addEventListener("dragleave", (e) => {
+  if (!composer.contains(e.relatedTarget)) composer.classList.remove("drop");
+});
+// A file dropped anywhere else would otherwise make the webview navigate to it.
+for (const t of ["dragover", "drop"]) window.addEventListener(t, (e) => e.preventDefault());
+composer.addEventListener("drop", (e) => {
+  e.preventDefault();
+  composer.classList.remove("drop");
+  addFiles([...e.dataTransfer.files]);
 });
 
 // Links must not navigate the app's only window away from the chat.
@@ -638,8 +1086,11 @@ function resetThread() {
   thread.setAttribute("aria-busy", "false");
   stopping = false;
   queue.length = 0;
+  attached.length = 0;
+  renderChips();
   renderQueue();
   thread.replaceChildren();
+  resetCode();
   setBusy(false);
   setTitle(null);
   setTotals(null);
@@ -670,6 +1121,8 @@ const searchBox = $("#sb-search");
 const searchInput = $("#sb-q");
 const convMenu = $("#conv-menu");
 const tbTitle = $(".tb-title");
+const tbMore = $("#tb-more");
+const tbMenu = $("#tb-menu");
 let openId = null; // history id of the open conversation; null until its first message
 let openTitle = null;
 let convs = [];
@@ -699,6 +1152,7 @@ async function syncTitle() {
 }
 
 function markActive() {
+  tbMore.hidden = !openId;
   for (const row of convListEl.querySelectorAll(".conv")) {
     const on = row.dataset.id === openId;
     row.classList.toggle("active", on);
@@ -723,6 +1177,7 @@ function groupOf(ms) {
 function convRow(c, enter) {
   const row = make("div", enter ? "conv enter" : "conv");
   row.dataset.id = c.id;
+  if (c.worktree) row.dataset.worktree = "1";
   const agent = AGENT_NAMES[c.agent] ? c.agent : "claude";
   const main = make("button", "conv-main");
   main.type = "button";
@@ -864,6 +1319,7 @@ async function openConv(id) {
   store.set(`facet.model.${c.agent}`, c.model ?? "");
   models[c.agent].name = null;
   setAgent(c.agent);
+  restoreCode(c);
   setTitle(c.title);
   thread.setAttribute("aria-busy", "true"); // one announcement for the whole history, not per message
   renderHistory(messages);
@@ -879,14 +1335,21 @@ function renderHistory(messages) {
   let lastReply = null; // an error right after a reply belongs under it, as it did live
   for (const m of messages) {
     if (m.role === "user") {
-      addMessage("user", m.content, true);
+      addMessage("user", m.content, true, m.attachments ?? []);
       lastReply = null;
     } else if (m.role === "agent") {
       lastReply = addMessage("assistant", "", true);
       patch(lastReply, m.content);
+      raw.set(lastReply, m.content);
+      addActions(lastReply, "assistant");
       addUsage(lastReply, m.usage);
     } else {
-      addError(lastReply ?? addMessage("assistant", "", true), m.content);
+      let el = lastReply;
+      if (!el) {
+        el = addMessage("assistant", "", true);
+        addActions(el, "assistant");
+      }
+      addError(el, m.content);
       lastReply = null;
     }
   }
@@ -931,6 +1394,7 @@ function setConvMenu(open, row, x, y) {
   }
   menuRow = row;
   row.classList.add("menu-open");
+  convMenu.querySelector('[data-act="worktree"]').hidden = !row.dataset.worktree;
   const w = convMenu.offsetWidth, h = convMenu.offsetHeight;
   convMenu.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`;
   convMenu.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`;
@@ -948,10 +1412,12 @@ convMenu.addEventListener("click", (e) => {
   if (!act || !row) return;
   setConvMenu(false);
   if (act === "rename") startRename(row);
+  else if (act === "export") exportConv(row.dataset.id);
+  else if (act === "worktree") removeWorktree(row.dataset.id);
   else startConfirm(row);
 });
 convMenu.addEventListener("keydown", (e) => {
-  const items = [...convMenu.querySelectorAll(".menu-item")];
+  const items = [...convMenu.querySelectorAll(".menu-item:not([hidden])")];
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
   if (step) {
     e.preventDefault();
@@ -1010,6 +1476,53 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
     e.preventDefault();
     openSearch();
+  }
+});
+
+// ---------- Export (Rust writes <title>.md to Downloads) and the title bar's "…" menu
+async function exportConv(id) {
+  try {
+    toast(`Salvo em ${await invoke("conv_export", { id })}`);
+  } catch (e) {
+    toast(`Não foi possível exportar: ${e}`);
+  }
+}
+
+function setTbMenu(open) {
+  tbMenu.toggleAttribute("data-open", open);
+  tbMore.setAttribute("aria-expanded", String(open));
+  if (!open) return;
+  const r = tbMore.getBoundingClientRect();
+  const w = tbMenu.offsetWidth;
+  tbMenu.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+  tbMenu.style.top = `${r.bottom + 6}px`;
+  tbMenu.querySelector(".menu-item").focus({ preventScroll: true });
+}
+tbMore.addEventListener("click", () => setTbMenu(!tbMenu.hasAttribute("data-open")));
+tbMenu.addEventListener("click", () => {
+  setTbMenu(false);
+  if (openId) exportConv(openId);
+});
+document.addEventListener("pointerdown", (e) => {
+  if (tbMenu.hasAttribute("data-open") && !tbMenu.contains(e.target) && !tbMore.contains(e.target)) setTbMenu(false);
+});
+addEventListener("blur", () => setTbMenu(false));
+
+// ---------- Shortcuts (listed in Settings; Ctrl+K lives with the search above)
+const AGENT_ORDER = ["claude", "codex", "gemini", "grok"];
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (e.shiftKey) {
+    if (k === "c") { e.preventDefault(); copyLastReply(); }
+    return;
+  }
+  if (k === "n") { e.preventDefault(); $("#new-chat").click(); }
+  else if (k === "b") { e.preventDefault(); setCollapsed(!app.classList.contains("collapsed")); }
+  else if (k === ",") { e.preventDefault(); openSettings(); }
+  else if (k >= "1" && k <= "4") {
+    e.preventDefault();
+    if (!chatting()) setAgent(AGENT_ORDER[Number(k) - 1]);
   }
 });
 

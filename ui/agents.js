@@ -42,11 +42,12 @@ async function copyText(text, btn) {
 }
 
 // ---------- Status
-async function refreshStatus() {
+// `force` skips the 10-minute cache of the Antigravity login probe.
+async function refreshStatus(force) {
   const before = JSON.stringify(agentStatus);
   await Promise.all(AGENT_IDS.map(async (a) => {
     try {
-      agentStatus[a] = await invoke("agent_status", { agent: a });
+      agentStatus[a] = await invoke("agent_status", { agent: a, force: force === true });
     } catch { /* keep the last known status */ }
   }));
   // Rebuilding the controls would drop keyboard focus; only do it when something changed.
@@ -139,11 +140,21 @@ for (const a of AGENT_IDS) {
   const pill = el("span", "pill");
   const actions = el("div", "agent-actions");
   head.append(logo, el("span", "agent-name", AGENT_NAMES[a]), pill, el("span", "grow"), actions);
+  if (a === "gemini") head.querySelector(".agent-name").dataset.tip = "via Antigravity";
   const hint = el("p", "agent-hint");
   const box = makeLoginBox();
-  row.append(head, hint, box);
+  const pref = el("label", "agent-model");
+  const prefSelect = el("select");
+  prefSelect.setAttribute("aria-label", `Modelo padrão do ${AGENT_NAMES[a]}`);
+  prefSelect.addEventListener("change", () => {
+    store.set(`facet.model.${a}`, prefSelect.value);
+    models[a].name = null;
+    renderModel();
+  });
+  pref.append(el("span", "", "Modelo padrão"), prefSelect);
+  row.append(head, hint, box, pref);
   $("#agent-rows").append(row);
-  rows[a] = { pill, actions, hint, box };
+  rows[a] = { pill, actions, hint, box, pref: prefSelect };
 }
 
 const PILLS = {
@@ -173,7 +184,7 @@ function actionsFor(agent) {
       }
     }
   }
-  out.push(button("Verificar de novo", refreshStatus, { cls: "link" }));
+  out.push(button("Verificar de novo", () => refreshStatus(true), { cls: "link" }));
   return out;
 }
 
@@ -185,9 +196,34 @@ function hintFor(agent) {
   return null;
 }
 
+// ACP agents only know their models after a session; the last list is cached for this.
+function modelChoices(agent) {
+  let opts = models[agent].options;
+  if (!opts.length) {
+    try { opts = JSON.parse(store.get(`facet.modelopts.${agent}`) ?? "[]"); } catch { opts = []; }
+  }
+  return [{ value: "", name: "Padrão" }, ...opts.filter((o) => o.value !== "")];
+}
+
+function renderModelPref(agent) {
+  const sel = rows[agent].pref;
+  const choices = modelChoices(agent);
+  const sig = JSON.stringify(choices);
+  if (sel.dataset.sig !== sig) {
+    sel.dataset.sig = sig;
+    sel.replaceChildren(...choices.map((o) => {
+      const opt = el("option", "", o.name);
+      opt.value = o.value;
+      return opt;
+    }));
+  }
+  sel.value = choices.some((o) => o.value === pickedModel(agent)) ? pickedModel(agent) : "";
+}
+
 function renderRows() {
   for (const a of AGENT_IDS) {
     const r = rows[a];
+    renderModelPref(a);
     const [label, cls] = PILLS[stateOf(a)];
     r.pill.textContent = label;
     r.pill.className = `pill ${cls}`;
@@ -321,6 +357,7 @@ bindSwitch("#sw-glyphs", "glyphs", (v) => (root.dataset.glyphs = v));
 bindSwitch("#sw-mascot", "mascot", (v) => (root.dataset.mascot = v));
 // Read at send time (app.js); the switch only has to persist the choice.
 bindSwitch("#sw-compact", "autocompact", () => {});
+bindSwitch("#sw-notify", "notify", () => {});
 
 window.__TAURI__.app.getVersion().then((v) => {
   $("#app-version").textContent = `v${v}`;
@@ -336,3 +373,6 @@ document.addEventListener("facet:auth", (e) => {
 // The login happens outside the app (browser, terminal): look again when the user comes back.
 addEventListener("focus", refreshStatus);
 refreshStatus();
+
+// updater.js loads after this file, so its mount waits for the page to finish loading.
+window.addEventListener("load", () => window.facetUpdater?.mount($("#about-update")));

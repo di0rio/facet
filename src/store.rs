@@ -8,7 +8,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 
 /// One entry per schema version; `PRAGMA user_version` says how many already ran. Add a new
@@ -41,6 +41,15 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE messages ADD COLUMN cache_read  INTEGER;
     ALTER TABLE messages ADD COLUMN tokens_out  INTEGER;
 ",
+    // What was attached to a user message (name, mime, size as JSON; never the bytes).
+    "ALTER TABLE messages ADD COLUMN attachments TEXT;",
+    // Código mode: the folder the agent works in, and the worktree made for the conversation.
+    "
+    ALTER TABLE conversations ADD COLUMN mode             TEXT NOT NULL DEFAULT 'chat';
+    ALTER TABLE conversations ADD COLUMN project_dir      TEXT;
+    ALTER TABLE conversations ADD COLUMN worktree_dir     TEXT;
+    ALTER TABLE conversations ADD COLUMN worktree_branch  TEXT;
+",
 ];
 
 const TITLE_MAX: usize = 60;
@@ -52,6 +61,8 @@ pub struct ConvSummary {
     pub agent: String,
     pub title: String,
     pub updated_at: i64,
+    /// Has a worktree that still exists, so the menu can offer to remove it.
+    pub worktree: bool,
 }
 
 /// Tokens one turn spent, as the agent reported them. `tokens_in` is the uncached input;
@@ -65,13 +76,23 @@ pub struct TurnUsage {
     pub tokens_out: u64,
 }
 
+/// An attachment as the history remembers it: enough for a chip, never the file itself.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct AttachmentMeta {
+    pub name: String,
+    pub mime: String,
+    pub size: u64,
+}
+
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
+    pub id: i64,
     pub role: String,
     pub content: String,
     pub created_at: i64,
     pub usage: Option<TurnUsage>,
+    pub attachments: Vec<AttachmentMeta>,
 }
 
 #[derive(Serialize, Debug)]
@@ -90,6 +111,19 @@ pub struct Conv {
     pub model: Option<String>,
     pub title: String,
     pub updated_at: i64,
+    /// `chat` or `code`.
+    pub mode: String,
+    pub project: Option<String>,
+    pub worktree: Option<String>,
+    pub branch: Option<String>,
+}
+
+/// Where a Código conversation runs.
+#[derive(Debug, PartialEq)]
+pub struct CodeInfo {
+    pub project: String,
+    pub worktree: Option<String>,
+    pub branch: Option<String>,
 }
 
 /// The volume is tiny (a person typing), so one connection behind a plain mutex is enough.
@@ -107,6 +141,11 @@ fn now_ms() -> i64 {
 fn new_id() -> String {
     let random = RandomState::new().build_hasher().finish();
     format!("{:011x}{random:016x}", now_ms())
+}
+
+/// Eight random hex digits, for names a person sees (worktree folder and branch).
+pub fn short_id() -> String {
+    new_id()[11..19].to_owned()
 }
 
 /// First user message as a title: whitespace collapsed, cut on a word boundary.
@@ -190,13 +229,35 @@ impl Store {
         content: &str,
         usage: Option<TurnUsage>,
     ) -> rusqlite::Result<()> {
+        self.insert_message(conv_id, role, content, usage, None)
+    }
+
+    pub fn add_user_message(
+        &self,
+        conv_id: &str,
+        content: &str,
+        attachments: &[AttachmentMeta],
+    ) -> rusqlite::Result<()> {
+        let json = (!attachments.is_empty())
+            .then(|| serde_json::to_string(attachments).unwrap_or_default());
+        self.insert_message(conv_id, "user", content, None, json)
+    }
+
+    fn insert_message(
+        &self,
+        conv_id: &str,
+        role: &str,
+        content: &str,
+        usage: Option<TurnUsage>,
+        attachments: Option<String>,
+    ) -> rusqlite::Result<()> {
         let now = now_ms();
         let mut db = self.db();
         let tx = db.transaction()?;
         tx.execute(
             "INSERT INTO messages
-                 (conv_id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (conv_id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out, attachments)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 conv_id,
                 role,
@@ -206,6 +267,7 @@ impl Store {
                 usage.map(|u| u.cache_write),
                 usage.map(|u| u.cache_read),
                 usage.map(|u| u.tokens_out),
+                attachments,
             ],
         )?;
         tx.execute(
@@ -244,6 +306,42 @@ impl Store {
             .flatten()
     }
 
+    pub fn set_code(
+        &self,
+        conv_id: &str,
+        project: &str,
+        worktree: Option<&str>,
+        branch: Option<&str>,
+    ) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations
+             SET mode = 'code', project_dir = ?2, worktree_dir = ?3, worktree_branch = ?4
+             WHERE id = ?1",
+            params![conv_id, project, worktree, branch],
+        )?;
+        Ok(())
+    }
+
+    /// `None` for a plain chat.
+    pub fn code_of(&self, conv_id: &str) -> Option<CodeInfo> {
+        self.db()
+            .query_row(
+                "SELECT project_dir, worktree_dir, worktree_branch FROM conversations
+                 WHERE id = ?1 AND mode = 'code' AND project_dir IS NOT NULL",
+                [conv_id],
+                |r| {
+                    Ok(CodeInfo {
+                        project: r.get(0)?,
+                        worktree: r.get(1)?,
+                        branch: r.get(2)?,
+                    })
+                },
+            )
+            .optional()
+            .ok()
+            .flatten()
+    }
+
     pub fn agent_of(&self, conv_id: &str) -> Option<String> {
         self.db()
             .query_row(
@@ -263,7 +361,7 @@ impl Store {
             .map(like_pattern);
         let db = self.db();
         let mut stmt = db.prepare(
-            "SELECT c.id, c.agent, c.title, c.updated_at FROM conversations c
+            "SELECT c.id, c.agent, c.title, c.updated_at, c.worktree_dir FROM conversations c
              WHERE ?1 IS NULL
                 OR c.title LIKE ?1 ESCAPE '\\'
                 OR EXISTS (SELECT 1 FROM messages m
@@ -276,6 +374,9 @@ impl Store {
                 agent: r.get(1)?,
                 title: r.get(2)?,
                 updated_at: r.get(3)?,
+                worktree: r
+                    .get::<_, Option<String>>(4)?
+                    .is_some_and(|w| Path::new(&w).is_dir()),
             })
         })?
         .collect()
@@ -285,7 +386,9 @@ impl Store {
         let db = self.db();
         let conv = db
             .query_row(
-                "SELECT id, agent, model, title, updated_at FROM conversations WHERE id = ?1",
+                "SELECT id, agent, model, title, updated_at, mode, project_dir, worktree_dir,
+                        worktree_branch
+                 FROM conversations WHERE id = ?1",
                 [id],
                 |r| {
                     Ok(Conv {
@@ -294,6 +397,10 @@ impl Store {
                         model: r.get(2)?,
                         title: r.get(3)?,
                         updated_at: r.get(4)?,
+                        mode: r.get(5)?,
+                        project: r.get(6)?,
+                        worktree: r.get(7)?,
+                        branch: r.get(8)?,
                     })
                 },
             )
@@ -303,11 +410,11 @@ impl Store {
         };
         let messages = db
             .prepare(
-                "SELECT role, content, created_at, tokens_in, cache_write, cache_read, tokens_out
+                "SELECT id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out, attachments
                  FROM messages WHERE conv_id = ?1 ORDER BY id",
             )?
             .query_map([id], |r| {
-                let usage = match (r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?) {
+                let usage = match (r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?) {
                     (Some(tokens_in), Some(cache_write), Some(cache_read), Some(tokens_out)) => {
                         Some(TurnUsage {
                             tokens_in,
@@ -319,10 +426,15 @@ impl Store {
                     _ => None,
                 };
                 Ok(Message {
-                    role: r.get(0)?,
-                    content: r.get(1)?,
-                    created_at: r.get(2)?,
+                    id: r.get(0)?,
+                    role: r.get(1)?,
+                    content: r.get(2)?,
+                    created_at: r.get(3)?,
                     usage,
+                    attachments: r
+                        .get::<_, Option<String>>(8)?
+                        .and_then(|j| serde_json::from_str(&j).ok())
+                        .unwrap_or_default(),
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -342,6 +454,70 @@ impl Store {
         }))
     }
 
+    /// User messages per local day. `days` limits the range to today and the `days - 1`
+    /// before it; `None` means everything.
+    pub fn activity(&self, days: Option<u32>) -> rusqlite::Result<Activity> {
+        let since = days.map(|d| format!("-{} days", d.saturating_sub(1)));
+        let db = self.db();
+        // `?1 IS NULL` keeps one statement for both cases.
+        let mut stmt = db.prepare(
+            "SELECT date(created_at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*)
+             FROM messages
+             WHERE role = 'user'
+               AND (?1 IS NULL OR day >= date('now', 'localtime', ?1))
+             GROUP BY day ORDER BY day",
+        )?;
+        let days: Vec<DayCount> = stmt
+            .query_map([since.as_deref()], |r| {
+                Ok(DayCount {
+                    date: r.get(0)?,
+                    count: r.get(1)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        let conversations = db.query_row(
+            "SELECT COUNT(DISTINCT conv_id) FROM messages
+             WHERE role = 'user'
+               AND (?1 IS NULL
+                    OR date(created_at / 1000, 'unixepoch', 'localtime') >= date('now', 'localtime', ?1))",
+            [since.as_deref()],
+            |r| r.get(0),
+        )?;
+        let tokens = db.query_row(
+            "SELECT COALESCE(SUM(COALESCE(tokens_in, 0) + COALESCE(cache_write, 0)
+                                 + COALESCE(cache_read, 0) + COALESCE(tokens_out, 0)), 0)
+             FROM messages
+             WHERE role = 'agent'
+               AND (?1 IS NULL
+                    OR date(created_at / 1000, 'unixepoch', 'localtime') >= date('now', 'localtime', ?1))",
+            [since.as_deref()],
+            |r| r.get(0),
+        )?;
+        Ok(Activity {
+            tokens,
+            messages: days.iter().map(|d| d.count).sum(),
+            days,
+            conversations,
+        })
+    }
+
+    /// Drops the message `from_id` and everything after it (regenerate and edit redo a turn).
+    /// The agent's own session still holds the dropped turns, so its id is forgotten too: the
+    /// next prompt starts a fresh session instead of resuming one that disagrees with the history.
+    pub fn truncate(&self, conv_id: &str, from_id: i64) -> rusqlite::Result<()> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        tx.execute(
+            "DELETE FROM messages WHERE conv_id = ?1 AND id >= ?2",
+            params![conv_id, from_id],
+        )?;
+        tx.execute(
+            "UPDATE conversations SET agent_session = NULL WHERE id = ?1",
+            [conv_id],
+        )?;
+        tx.commit()
+    }
+
     pub fn rename(&self, id: &str, title: &str) -> rusqlite::Result<()> {
         self.db().execute(
             "UPDATE conversations SET title = ?2 WHERE id = ?1",
@@ -357,6 +533,23 @@ impl Store {
     }
 }
 
+#[derive(Serialize, Debug, PartialEq)]
+pub struct DayCount {
+    /// Local calendar date, `YYYY-MM-DD`.
+    pub date: String,
+    pub count: i64,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Activity {
+    /// Only days with at least one message; the UI fills the gaps.
+    pub days: Vec<DayCount>,
+    pub messages: i64,
+    pub conversations: i64,
+    /// Every token the agents reported in the range (input, cache and output).
+    pub tokens: i64,
+}
+
 /// Tells the sidebar to reload its list.
 pub fn changed(app: &AppHandle) {
     // Only fails if the window is gone, and then there is no sidebar to refresh.
@@ -369,6 +562,16 @@ pub fn conv_list(
     query: Option<String>,
 ) -> Result<Vec<ConvSummary>, String> {
     store.list(query.as_deref()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn activity(store: State<'_, Store>, range: String) -> Result<Activity, String> {
+    let days = match range.as_str() {
+        "7" => Some(7),
+        "30" => Some(30),
+        _ => None,
+    };
+    store.activity(days).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -401,6 +604,65 @@ pub fn conv_delete(app: AppHandle, store: State<'_, Store>, id: String) -> Resul
     store.delete(&id).map_err(|e| e.to_string())?;
     changed(&app);
     Ok(())
+}
+
+fn export_markdown(d: &ConvDetail) -> String {
+    let mut out = format!("# {}\n", d.conv.title);
+    for m in &d.messages {
+        let who = match m.role.as_str() {
+            "user" => "Você",
+            "agent" => "Assistente",
+            _ => "Erro",
+        };
+        out.push_str(&format!("\n## {who}\n\n{}\n", m.content.trim_end()));
+    }
+    out
+}
+
+/// A file name Windows accepts: no reserved characters, no trailing dots or spaces.
+fn safe_name(title: &str) -> String {
+    let name: String = title
+        .chars()
+        .map(|c| {
+            if "\\/:*?\"<>|".contains(c) || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let name = name.trim().trim_end_matches('.').trim();
+    if name.is_empty() {
+        "conversa".into()
+    } else {
+        name.chars().take(80).collect()
+    }
+}
+
+/// Writes `<title>.md` to the user's Downloads folder and returns the path. Done here rather
+/// than with a browser download, whose behaviour differs between WebView2 and WebKitGTK.
+#[tauri::command]
+pub fn conv_export(store: State<'_, Store>, id: String) -> Result<String, String> {
+    let detail = store
+        .get(&id)
+        .map_err(|e| e.to_string())?
+        .ok_or("conversa não encontrada")?;
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .ok_or("pasta de Downloads não encontrada")?;
+    let dir = std::path::Path::new(&home).join("Downloads");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let base = safe_name(&detail.conv.title);
+    // Never overwrite an earlier export.
+    let mut path = dir.join(format!("{base}.md"));
+    for n in 2.. {
+        if !path.exists() {
+            break;
+        }
+        path = dir.join(format!("{base} ({n}).md"));
+    }
+    std::fs::write(&path, export_markdown(&detail)).map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
 }
 
 #[cfg(test)]
@@ -514,6 +776,36 @@ mod tests {
     }
 
     #[test]
+    fn truncate_drops_from_message_and_forgets_session() {
+        let s = mem();
+        let a = s.create_conv("claude", None, "t").unwrap();
+        let b = s.create_conv("claude", None, "u").unwrap();
+        for (c, role) in [
+            (&a, "user"),
+            (&a, "agent"),
+            (&a, "user"),
+            (&a, "agent"),
+            (&b, "user"),
+        ] {
+            s.add_message(c, role, "x", None).unwrap();
+        }
+        s.set_agent_session(&a, "sess").unwrap();
+        let ids: Vec<i64> = s
+            .get(&a)
+            .unwrap()
+            .unwrap()
+            .messages
+            .iter()
+            .map(|m| m.id)
+            .collect();
+        s.truncate(&a, ids[2]).unwrap();
+        assert_eq!(s.get(&a).unwrap().unwrap().messages.len(), 2);
+        assert_eq!(s.agent_session(&a), None);
+        // Other conversations are untouched, even with higher ids.
+        assert_eq!(s.get(&b).unwrap().unwrap().messages.len(), 1);
+    }
+
+    #[test]
     fn titles_cut_on_word_boundary() {
         assert_eq!(make_title("  oi \n  mundo "), "oi mundo");
         let long = "palavra ".repeat(20);
@@ -526,7 +818,88 @@ mod tests {
     }
 
     #[test]
+    fn export_and_file_names() {
+        assert_eq!(safe_name(" a/b:c? . "), "a_b_c_");
+        assert_eq!(safe_name("..."), "conversa");
+        let s = mem();
+        let a = s.create_conv("claude", None, "Oi").unwrap();
+        s.add_message(&a, "user", "ola", None).unwrap();
+        s.add_message(&a, "agent", "mundo\n", None).unwrap();
+        let md = export_markdown(&s.get(&a).unwrap().unwrap());
+        assert_eq!(md, "# Oi\n\n## Você\n\nola\n\n## Assistente\n\nmundo\n");
+    }
+
+    #[test]
+    fn attachments_roundtrip_without_bytes() {
+        let s = mem();
+        let a = s.create_conv("claude", None, "t").unwrap();
+        let meta = AttachmentMeta {
+            name: "a.png".into(),
+            mime: "image/png".into(),
+            size: 12,
+        };
+        s.add_user_message(&a, "oi", std::slice::from_ref(&meta))
+            .unwrap();
+        s.add_message(
+            &a,
+            "agent",
+            "ok",
+            Some(TurnUsage {
+                tokens_in: 1,
+                cache_write: 2,
+                cache_read: 3,
+                tokens_out: 4,
+            }),
+        )
+        .unwrap();
+        let got = s.get(&a).unwrap().unwrap();
+        assert_eq!(got.messages[0].attachments, [meta]);
+        assert!(got.messages[1].attachments.is_empty());
+        assert_eq!(s.activity(None).unwrap().tokens, 10);
+    }
+
+    #[test]
     fn ids_are_unique() {
         assert_ne!(new_id(), new_id());
+    }
+
+    #[test]
+    fn activity_counts_user_messages_per_local_day() {
+        let s = mem();
+        let a = s.create_conv("claude", None, "a").unwrap();
+        let b = s.create_conv("codex", None, "b").unwrap();
+        s.add_message(&a, "user", "um", None).unwrap();
+        s.add_message(&a, "agent", "resposta", None).unwrap();
+        s.add_message(&a, "user", "dois", None).unwrap();
+        s.add_message(&b, "user", "tres", None).unwrap();
+        // 40 days old, so only the "all" range sees it.
+        let old = s.create_conv("grok", None, "old").unwrap();
+        s.add_message(&old, "user", "antiga", None).unwrap();
+        s.db()
+            .execute(
+                "UPDATE messages SET created_at = created_at - 40 * 86400000 WHERE content = 'antiga'",
+                [],
+            )
+            .unwrap();
+
+        let today: String = s
+            .db()
+            .query_row("SELECT date('now', 'localtime')", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(
+            s.activity(Some(7)).unwrap(),
+            Activity {
+                days: vec![DayCount {
+                    date: today,
+                    count: 3
+                }],
+                messages: 3,
+                conversations: 2,
+                tokens: 0,
+            }
+        );
+        assert_eq!(s.activity(Some(30)).unwrap().messages, 3);
+        let all = s.activity(None).unwrap();
+        assert_eq!((all.messages, all.conversations, all.days.len()), (4, 3, 2));
     }
 }

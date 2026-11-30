@@ -37,6 +37,8 @@ A fonte Inter em `ui/fonts/` é OFL 1.1 e vai embutida no binário. Se o binári
 Os logos do Claude, Codex, Gemini e Grok em `ui/index.html` vêm do [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT). As marcas são das respectivas empresas e aparecem só para identificar cada serviço. Antes de publicar o Facet, confira as regras de uso de marca de cada uma.
 
 
+O realce de sintaxe dos blocos de código usa o [highlight.js](https://github.com/highlightjs/highlight.js) 11.9.0 (BSD-3-Clause, build "common" do cdnjs), vendorizado em `ui/vendor/highlight.js` com a licença em `highlight.LICENSE`. As cores em `ui/vendor/hljs-facet.css` são do Facet.
+
 As cores, o vidro, as sombras, o gradiente da borda e as curvas de animação em `ui/style.css` vêm do `style.css` do obsidian-prism, que é GPL-3.0. Os valores foram reaproveitados; o HTML, as regras de CSS e o JS são do Facet. Se este repo um dia for publicado com código do prism (JS, CSS, shaders, sprites), ele inteiro precisa ser GPL-3.0.
 
 

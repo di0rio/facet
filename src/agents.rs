@@ -7,7 +7,9 @@ use std::process::Stdio;
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::ConnectionTo;
-use agent_client_protocol::v1::schema::{AuthMethod, AuthenticateRequest, InitializeRequest};
+use agent_client_protocol::v1::schema::{
+    AuthMethod, AuthenticateRequest, ErrorCode, InitializeRequest, NewSessionRequest,
+};
 use agent_client_protocol::{Agent, Client};
 use serde::Serialize;
 use tauri::async_runtime::JoinHandle;
@@ -50,6 +52,9 @@ pub fn resolve(name: &str) -> Option<PathBuf> {
     if let Some(h) = home() {
         dirs.extend([".grok/bin", ".bun/bin", ".local/bin"].map(|d| h.join(d)));
     }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        dirs.push(PathBuf::from(local).join("agy").join("bin"));
+    }
     if let Some(appdata) = std::env::var_os("APPDATA") {
         dirs.push(PathBuf::from(appdata).join("npm"));
     }
@@ -76,11 +81,18 @@ fn status(agent: &str) -> Result<Status, String> {
             },
             "claude",
         ),
+        // Antigravity keeps its login in the OS keyring, so there is no file to look for:
+        // `logged_in` comes from a probe (see `agy_logged_in`). The non-Windows install
+        // command follows the same URL pattern as the Windows one and is unverified.
         "gemini" => (
-            &["gemini"],
-            ".gemini/oauth_creds.json",
-            "npm i -g @google/gemini-cli",
-            "gemini",
+            &["agy"],
+            "",
+            if cfg!(windows) {
+                "irm https://antigravity.google/cli/install.ps1 | iex"
+            } else {
+                "curl -fsSL https://antigravity.google/cli/install.sh | bash"
+            },
+            "agy acp --login",
         ),
         // `codex` runs the login; `codex-acp` is what the chat talks to.
         "codex" => (
@@ -108,7 +120,7 @@ fn status(agent: &str) -> Result<Status, String> {
         && if agent == "claude" && cfg!(target_os = "macos") {
             true
         } else {
-            home().is_some_and(|h| h.join(cred).exists())
+            !cred.is_empty() && home().is_some_and(|h| h.join(cred).exists())
         };
     Ok(Status {
         installed,
@@ -118,9 +130,61 @@ fn status(agent: &str) -> Result<Status, String> {
     })
 }
 
+/// Result of the last Antigravity login probe and when it ran.
+static AGY_LOGIN: std::sync::Mutex<Option<(std::time::Instant, bool)>> =
+    std::sync::Mutex::new(None);
+const AGY_TTL: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// Starts `agy acp`, opens a session in a temp folder and closes it: "authentication
+/// required" means no login. Any other failure says nothing about the login, so it is not cached.
+async fn agy_probe() -> Option<bool> {
+    let (agent, _tree) = acp::launch(&["agy", "acp"], &[]).ok()?;
+    let run = Client
+        .v1()
+        .connect_with(agent, async move |cx: ConnectionTo<Agent>| {
+            cx.send_request(InitializeRequest::new(ProtocolVersion::V1))
+                .block_task()
+                .await?;
+            let r = cx
+                .send_request(NewSessionRequest::new(std::env::temp_dir()))
+                .block_task()
+                .await;
+            Ok(match r {
+                Ok(_) => Some(true),
+                Err(e) if e.code == ErrorCode::AuthRequired => Some(false),
+                Err(_) => None,
+            })
+        });
+    tokio::time::timeout(std::time::Duration::from_secs(25), run)
+        .await
+        .ok()?
+        .ok()?
+}
+
+async fn agy_logged_in(force: bool) -> bool {
+    let cached = *AGY_LOGIN.lock().expect("agy login lock");
+    if let Some((at, ok)) = cached
+        && !force
+        && at.elapsed() < AGY_TTL
+    {
+        return ok;
+    }
+    match agy_probe().await {
+        Some(ok) => {
+            *AGY_LOGIN.lock().expect("agy login lock") = Some((std::time::Instant::now(), ok));
+            ok
+        }
+        None => cached.is_some_and(|(_, ok)| ok),
+    }
+}
+
 #[tauri::command]
-pub fn agent_status(agent: String) -> Result<Status, String> {
-    status(&agent)
+pub async fn agent_status(agent: String, force: Option<bool>) -> Result<Status, String> {
+    let mut s = status(&agent)?;
+    if agent == "gemini" && s.installed {
+        s.logged_in = agy_logged_in(force.unwrap_or(false)).await;
+    }
+    Ok(s)
 }
 
 #[derive(Clone, Serialize)]
@@ -163,8 +227,13 @@ pub async fn agent_login(
             "grok" => cli_login(&app, &agent, &["grok", "login"]).await,
             _ => gemini_login(&app, &agent).await,
         };
+        let logged_in = if agent == "gemini" {
+            agy_logged_in(true).await
+        } else {
+            status(&agent).is_ok_and(|s| s.logged_in)
+        };
         match result {
-            Ok(()) if status(&agent).is_ok_and(|s| s.logged_in) => emit(&app, &agent, "done", None),
+            Ok(()) if logged_in => emit(&app, &agent, "done", None),
             Ok(()) => emit(
                 &app,
                 &agent,
@@ -268,11 +337,18 @@ fn pump<R: AsyncRead + Unpin + Send + 'static>(pipe: R, tx: mpsc::UnboundedSende
     });
 }
 
-/// Gemini has no login subcommand: its ACP server advertises auth methods, and calling
-/// `authenticate` with the Google one opens the browser and writes the credential.
+/// `agy acp --login` logs in with Google interactively and exits; its output lines carry
+/// the URL when the browser does not open. If that fails, the ACP `authenticate` call with
+/// the Google method does the same through the running server.
 async fn gemini_login(app: &AppHandle, agent: &str) -> Result<(), String> {
+    if cli_login(app, agent, &["agy", "acp", "--login"])
+        .await
+        .is_ok()
+    {
+        return Ok(());
+    }
     // `_tree` outlives the connection and kills the CLI (and what it started) when done.
-    let (acp_agent, _tree) = acp::launch(&["gemini", "--acp"], &[])?;
+    let (acp_agent, _tree) = acp::launch(&["agy", "acp"], &[])?;
     let app = app.clone();
     let name = agent.to_owned();
     Client
