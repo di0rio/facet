@@ -4,7 +4,7 @@ Facet updates itself with `tauri-plugin-updater`, reading `latest.json` from the
 
 **The repository must be public.** The updater downloads `latest.json` and the packages without signing in, so a private repo answers 404 and the app never sees an update.
 
-Platforms: Windows (NSIS/MSI) and Linux (AppImage, plus `.deb`/`.rpm`). The AppImage is the Linux package the updater is known to replace; check the `tauri-plugin-updater` docs before relying on it for `.deb`/`.rpm` installs. macOS is built on a best-effort basis: unsigned and not notarized, so Gatekeeper warns on first launch, and a failed macOS build does not block the release.
+Platforms: Windows (NSIS/MSI), Linux (AppImage, plus `.deb`/`.rpm`) and macOS (Apple Silicon and Intel `.dmg`). The AppImage is the Linux package the updater is known to replace; check the `tauri-plugin-updater` docs before relying on it for `.deb`/`.rpm` installs. macOS builds are ad-hoc signed (`bundle.macOS.signingIdentity: "-"`), not notarized: there is no Apple Developer ID, so Gatekeeper asks once on first launch. Every platform is required: a failed build keeps the release a draft.
 
 ## One-time setup
 
@@ -31,7 +31,7 @@ Platforms: Windows (NSIS/MSI) and Linux (AppImage, plus `.deb`/`.rpm`). The AppI
    git tag v0.2.0
    git push && git push origin v0.2.0
    ```
-3. `release.yml` creates a draft release, builds Windows, Linux and macOS in parallel, signs them and uploads the packages and `latest.json`. Once Windows and Linux are up, it publishes the release, and from then on installed apps see it.
+3. `release.yml` creates a draft release, builds Windows, Linux and macOS in parallel, signs them and uploads the packages and `latest.json`. Once Windows and Linux are up, `scripts/release-notes.sh` writes a "Download" section above the generated notes (direct links per OS, built from the files actually uploaded, with install steps), then the release is published, and from then on installed apps see it. To redo the section on an existing release: `scripts/release-notes.sh di0rio/facet <release id>` (`DRY_RUN=1` only prints it).
 
 `ci.yml` runs fmt, clippy, the tests and a syntax check of `ui/*.js` on every pull request and push to `main`, on Linux and Windows.
 

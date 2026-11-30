@@ -32,7 +32,33 @@ fn updater_configured(app: tauri::AppHandle) -> bool {
         .is_some_and(|k| !k.is_empty() && k != "REPLACE_WITH_PUBLIC_KEY")
 }
 
+/// macOS starts an app from Finder or the Dock with only /usr/bin:/bin:/usr/sbin:/sbin, so the
+/// CLIs (Homebrew, npm) and the `node` their scripts need are not found. The login shell knows
+/// the user's real PATH; it is read once, before any thread exists.
+#[cfg(target_os = "macos")]
+fn login_path() {
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    let out = std::process::Command::new(shell)
+        .args(["-ilc", "printf '%s' \"$PATH\""])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output();
+    let found = out
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .filter(|p| !p.is_empty());
+    let path = found.unwrap_or_else(|| {
+        let now = std::env::var("PATH").unwrap_or_default();
+        format!("/opt/homebrew/bin:/usr/local/bin:{now}")
+    });
+    // SAFETY: called first thing in main, before Tauri or tokio start any thread.
+    unsafe { std::env::set_var("PATH", path) };
+}
+
 fn main() {
+    #[cfg(target_os = "macos")]
+    login_path();
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {

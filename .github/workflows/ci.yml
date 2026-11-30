@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        os: [ubuntu-22.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -24,8 +24,8 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       # tauri-build checks that bundle.resources exist, so the rtk binary is fetched like in a release.
-      - name: Fetch rtk (Linux)
-        if: runner.os == 'Linux'
+      - name: Fetch rtk (Linux and macOS)
+        if: runner.os != 'Windows'
         run: bash scripts/fetch-rtk.sh
       - name: Fetch rtk (Windows)
         if: runner.os == 'Windows'
