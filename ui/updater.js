@@ -64,6 +64,8 @@
     if (!pending || busy) return;
     busy = true;
     bannerBtn.disabled = true;
+    // Closing would only hide it: the download goes on and the app restarts out of nowhere.
+    bannerClose.hidden = true;
     let total = 0, done = 0;
     try {
       await pending.downloadAndInstall((ev) => {
@@ -79,6 +81,7 @@
       console.warn("updater:", e);
       busy = false;
       bannerBtn.disabled = false;
+      bannerClose.hidden = false;
       bannerText.textContent = t.updater.failed;
       emit(t.updater.installFailed);
     }

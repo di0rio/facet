@@ -970,6 +970,7 @@ kbd {
 .update-banner button:disabled { opacity: .5; cursor: default; }
 .update-banner .update-x { display: grid; place-items: center; width: 22px; height: 22px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; color: var(--fg-3); }
 .update-banner .update-x:hover { background: var(--hover); color: var(--fg); }
+.update-banner .update-x[hidden] { display: none; }
 .update-banner .update-x svg { width: 8px; height: 8px; stroke-width: 1.4; }
 
 /* Settings: default model per agent, notes under a card, the Sobre update row */
