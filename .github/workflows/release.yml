@@ -91,6 +91,27 @@ jobs:
             jq -e --arg p "$p" '.platforms | keys | any(startswith($p))' latest.json > /dev/null || { echo "no $p in latest.json"; exit 1; }
           done
           if grep -q untagged latest.json; then echo "latest.json points at draft URLs"; exit 1; fi
+      # A .deb or .rpm install looks for linux-x86_64-deb / -rpm first and falls back to
+      # linux-x86_64, the AppImage, which dpkg and rpm refuse ("not a valid deb package").
+      # tauri-action writes only the AppImage entry and the bundler signs no .deb/.rpm, so sign
+      # them here and add their entries next to the AppImage URL.
+      - name: Add deb and rpm to latest.json
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          base=$(jq -r '.platforms["linux-x86_64"].url | sub("[^/]+$"; "")' latest.json)
+          for kind in deb rpm; do
+            asset=$(gh api "$RELEASE/assets" --jq ".[] | select(.name | endswith(\".$kind\")) | \"\(.id) \(.name)\"")
+            test -n "$asset" || { echo "no .$kind asset"; exit 1; }
+            id=${asset%% *} name=${asset#* }
+            gh api -H "Accept: application/octet-stream" "repos/${{ github.repository }}/releases/assets/$id" > "$name"
+            npx --yes @tauri-apps/cli@2 signer sign "$name"
+            jq --arg k "linux-x86_64-$kind" --arg url "$base$name" --rawfile sig "$name.sig" \
+              '.platforms[$k] = {signature: $sig, url: $url}' latest.json > tmp.json && mv tmp.json latest.json
+          done
+          cat latest.json
+          gh release upload "${{ github.ref_name }}" latest.json --clobber -R "${{ github.repository }}"
       - uses: actions/checkout@v4
       - name: Download section in the notes
         run: scripts/release-notes.sh "${{ github.repository }}" "${{ needs.draft.outputs.id }}"
