@@ -196,6 +196,24 @@
             <button class="btn" type="button" id="setup-open">Abrir configurações</button>
           </div>
         </div>
+        <div class="cards" id="home-cards">
+          <section class="card glass" aria-labelledby="act-title">
+            <div class="card-head">
+              <h3 id="act-title">Atividade</h3>
+              <div class="mini-tabs" role="tablist" aria-label="Período" id="act-tabs">
+                <button type="button" role="tab" aria-selected="false" data-range="7">7 dias</button>
+                <button type="button" role="tab" aria-selected="true" data-range="30">30 dias</button>
+                <button type="button" role="tab" aria-selected="false" data-range="all">tudo</button>
+              </div>
+            </div>
+            <div class="heat" id="heat" role="img" aria-label="Mensagens por dia"></div>
+            <p class="card-foot" id="act-totals">—</p>
+          </section>
+          <section class="card glass quota-card" id="quota-card" aria-labelledby="quota-title">
+            <div class="card-head"><h3 id="quota-title">Uso</h3><button class="icon-btn quota-toggle" type="button" id="quota-toggle" aria-expanded="false" aria-controls="quota" aria-label="Expandir uso" data-tip="Expandir"><svg><use href="#i-panel"/></svg></button></div>
+            <div class="quota" id="quota"></div>
+          </section>
+        </div>
         <div class="queue" id="queue" hidden aria-label="Mensagens na fila"></div>
         <div class="composer" id="composer">
           <div class="menu glass skill-menu" id="skill-menu" role="listbox" aria-label="Skills"></div>
@@ -228,7 +246,11 @@
             <div class="model-wrap" id="effort-wrap" hidden>
               <button class="model-chip effort-chip" type="button" id="effort-chip" aria-haspopup="dialog" aria-expanded="false" aria-controls="effort-menu" data-tip="Esforço de raciocínio"><svg class="glyph"><use href="#i-effort"/></svg><span id="effort-name">Padrão</span></button>
               <div class="menu glass effort-menu" id="effort-menu" role="dialog" aria-label="Esforço de raciocínio">
-                <div class="effort-head"><span>Esforço</span><b id="effort-value">Padrão</b></div>
+                <button class="icon-btn effort-reset" type="button" id="effort-reset" aria-label="Voltar ao padrão" data-tip="Voltar ao padrão"><svg><use href="#i-undo"/></svg></button>
+                <div class="effort-head">
+                  <b id="effort-value">Padrão</b>
+                  <button class="effort-model" type="button" id="effort-model" aria-label="Trocar de modelo"><span id="effort-model-name"></span><svg class="chev"><use href="#i-chevron"/></svg></button>
+                </div>
                 <div class="effort-track" id="effort-track" role="slider" tabindex="0" aria-label="Esforço de raciocínio">
                   <div class="effort-rail"><div class="effort-fill" id="effort-fill"></div></div>
                   <div class="effort-stops" id="effort-stops" aria-hidden="true"></div>
@@ -245,24 +267,6 @@
           </div>
         </div>
 
-        <div class="cards" id="home-cards">
-          <section class="card glass" aria-labelledby="act-title">
-            <div class="card-head">
-              <h3 id="act-title">Atividade</h3>
-              <div class="mini-tabs" role="tablist" aria-label="Período" id="act-tabs">
-                <button type="button" role="tab" aria-selected="false" data-range="7">7 dias</button>
-                <button type="button" role="tab" aria-selected="true" data-range="30">30 dias</button>
-                <button type="button" role="tab" aria-selected="false" data-range="all">tudo</button>
-              </div>
-            </div>
-            <div class="heat" id="heat" role="img" aria-label="Mensagens por dia"></div>
-            <p class="card-foot" id="act-totals">—</p>
-          </section>
-          <section class="card glass" aria-labelledby="quota-title">
-            <div class="card-head"><h3 id="quota-title">Cota</h3></div>
-            <div class="quota" id="quota"></div>
-          </section>
-        </div>
       </section>
     </main>
 

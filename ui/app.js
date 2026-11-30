@@ -232,7 +232,7 @@ const models = {
   gemini: { name: null, options: [] },
   grok: { name: null, options: [] },
 };
-const EFFORT_NAMES = { low: "Baixo", medium: "Médio", high: "Alto", xhigh: "Muito alto", max: "Máximo" };
+const EFFORT_NAMES = { low: "Baixo", medium: "Médio", high: "Alto", xhigh: "Muito alto", max: "Ultracode" };
 const efforts = {
   claude: {
     real: null,

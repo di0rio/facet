@@ -8,6 +8,8 @@ const effortChip = $("#effort-chip");
 const effortMenu = $("#effort-menu");
 const effortTrack = $("#effort-track");
 const effortStopsEl = $("#effort-stops");
+const effortReset = $("#effort-reset");
+const KNOB = 24; // px, keep in sync with .effort-knob: stops run between the knob's centers
 
 const effortOpen = () => effortMenu.hasAttribute("data-open");
 const effortOptions = () => efforts[currentAgent()].options;
@@ -37,7 +39,14 @@ function renderEffort() {
   $("#effort-name").textContent = shown;
   effortChip.dataset.tip = `Esforço de raciocínio: ${shown}`;
   $("#effort-value").textContent = real ? `${label} (${real})` : label;
-  effortTrack.style.setProperty("--p", `${(i / Math.max(1, opts.length - 1)) * 100}%`);
+  $("#effort-model-name").textContent = $("#model-name").textContent;
+  effortReset.hidden = !opts.some((o) => o.value === "") || pickedEffort(agent) === "";
+  // Ultracode (Claude's `max`) gets the rainbow: pill, slider and the composer rim.
+  const ultra = (real ? efforts[agent].real : opts[i].value) === "max";
+  effortChip.classList.toggle("ultra", ultra);
+  effortMenu.classList.toggle("ultra", ultra);
+  root.toggleAttribute("data-ultra", ultra);
+  effortTrack.style.setProperty("--t", String(i / Math.max(1, opts.length - 1)));
   effortTrack.setAttribute("aria-valuemin", "0");
   effortTrack.setAttribute("aria-valuemax", String(opts.length - 1));
   effortTrack.setAttribute("aria-valuenow", String(i));
@@ -47,7 +56,7 @@ function renderEffort() {
     stopsSig = sig;
     effortStopsEl.replaceChildren(...opts.map((_, k) => {
       const dot = document.createElement("i");
-      dot.style.left = `${(k / Math.max(1, opts.length - 1)) * 100}%`;
+      dot.style.setProperty("--k", String(k / Math.max(1, opts.length - 1)));
       return dot;
     }));
   }
@@ -77,6 +86,16 @@ effortChip.addEventListener("click", (e) => {
   setEffortMenu(!effortOpen());
 });
 modelChip.addEventListener("click", () => setEffortMenu(false));
+effortReset.addEventListener("click", () => {
+  setEffortIndex(effortOptions().findIndex((o) => o.value === ""));
+  effortTrack.focus({ preventScroll: true });
+});
+// The model line under the level opens the model menu, like the reference picker.
+$("#effort-model").addEventListener("click", (e) => {
+  e.stopPropagation();
+  setEffortMenu(false);
+  if (modelChip.getAttribute("aria-disabled") !== "true") setModelMenu(true);
+});
 document.addEventListener("click", (e) => {
   if (effortOpen() && !effortMenu.contains(e.target)) setEffortMenu(false);
 });
@@ -91,7 +110,7 @@ document.addEventListener("keydown", (e) => {
 // ---------- The track: click or drag to a stop, arrows to move
 const stopAt = (clientX) => {
   const r = effortTrack.getBoundingClientRect();
-  const t = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
+  const t = Math.min(1, Math.max(0, (clientX - r.left - KNOB / 2) / (r.width - KNOB)));
   return Math.round(t * (effortOptions().length - 1));
 };
 effortTrack.addEventListener("pointerdown", (e) => {

@@ -78,6 +78,21 @@ for (const t of actTabs.children) t.setAttribute("aria-selected", String(t.datas
 
 // ---------- Quota
 const quotaEl = $("#quota");
+const quotaCard = $("#quota-card");
+const quotaToggle = $("#quota-toggle");
+let quotaWide = store.get("facet.quotaWide") === "1";
+
+function setQuotaWide(wide) {
+  quotaWide = wide;
+  store.set("facet.quotaWide", wide ? "1" : "0");
+  quotaCard.toggleAttribute("data-wide", wide);
+  quotaToggle.setAttribute("aria-expanded", String(wide));
+  const label = wide ? "Recolher" : "Expandir";
+  quotaToggle.setAttribute("aria-label", `${label} uso`);
+  quotaToggle.dataset.tip = label;
+  renderQuota();
+}
+quotaToggle.addEventListener("click", () => setQuotaWide(!quotaWide));
 
 function renderQuota() {
   const rows = [];
@@ -95,11 +110,13 @@ function renderQuota() {
       none.textContent = "—";
       row.append(none);
     }
-    for (const w of windows || []) {
+    // Narrow column: only the tightest window, which is the one that can block the agent.
+    const shown = quotaWide || !windows?.length ? windows || [] : [windows.reduce((a, b) => (b.used > a.used ? b : a))];
+    for (const w of shown) {
       const pct = Math.round(w.used * 100);
       const win = document.createElement("div");
       win.className = `q-win${w.used >= 0.9 ? " high" : w.used >= 0.7 ? " warn" : ""}`;
-      win.dataset.tip = `${pct}% usado${w.resetsAt ? `, renova ${fmtReset(w.resetsAt)}` : w.resetsText ? `, renova ${w.resetsText}` : ""}`;
+      win.dataset.tip = `${w.name}: ${pct}% usado${w.resetsAt ? `, renova ${fmtReset(w.resetsAt)}` : w.resetsText ? `, renova ${w.resetsText}` : ""}`;
       const label = document.createElement("span");
       label.textContent = w.name;
       const bar = document.createElement("span");
@@ -118,7 +135,7 @@ function renderQuota() {
 }
 
 document.addEventListener("facet:usage", renderQuota);
-renderQuota();
+setQuotaWide(quotaWide);
 // Claude only reports its windows during a turn, so it stays "—" until the first reply.
 // Each read can start a CLI process, so the first ones are spread out after launch.
 Object.keys(AGENT_NAMES).forEach((agent, i) => setTimeout(() => refreshUsage(agent), 4000 + i * 4000));
