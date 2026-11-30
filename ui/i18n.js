@@ -134,6 +134,11 @@ const MESSAGES = {
   },
   accounts: {
     main: { en: "Main account", pt: "Conta principal" },
+    sameLogin: {
+      en: "Same login as {other}: both share one limit, so switching does not help. Sign out of claude.ai in the browser (or use a private window), then sign in again with the other account.",
+      pt: "Mesmo login da {other}: as duas dividem o mesmo limite, então trocar não adianta. Saia do claude.ai no navegador (ou use uma janela anônima) e entre de novo com a outra conta.",
+    },
+    signInAgain: { en: "Sign in again", pt: "Entrar de novo" },
     name: { en: "Account name", pt: "Nome da conta" },
     clickRename: { en: "Click to rename", pt: "Clique para renomear" },
     inUse: { en: "In use", pt: "Em uso" },

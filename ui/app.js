@@ -1409,6 +1409,8 @@ function sharedEvent(agent, payload) {
       if (agent === currentAgent()) renderModel();
       return true;
     case "usage":
+      // Each account has its own limits: only the picked one's go in the bar.
+      if (payload.account && payload.account !== pickedAccount(agent)) return true;
       setUsage(agent, normWindows(payload.windows));
       if (agent === currentAgent()) renderUsage();
       document.dispatchEvent(new Event("facet:usage"));

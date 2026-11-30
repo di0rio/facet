@@ -56,6 +56,9 @@ pub enum ChatEvent {
     /// Plan usage as reported by the agent itself, never estimated.
     Usage {
         windows: Vec<UsageWindow>,
+        /// The account whose limits these are (`main` for the principal), filled in by `Out`:
+        /// a conversation on another account must not move the bar of the one picked.
+        account: Option<String>,
     },
     /// A muted line in the thread. Not part of the history.
     Notice {
@@ -162,6 +165,18 @@ pub struct Out {
 
 impl Out {
     pub fn emit(&self, event: ChatEvent) {
+        let event = match event {
+            ChatEvent::Usage { windows, .. } => ChatEvent::Usage {
+                windows,
+                account: Some(
+                    self.app
+                        .state::<Store>()
+                        .account_of(&self.db)
+                        .unwrap_or_else(|| accounts::MAIN.to_owned()),
+                ),
+            },
+            e => e,
+        };
         match &event {
             ChatEvent::Delta { text } => self.reply.lock().expect("reply lock").push_str(text),
             ChatEvent::Done { usage } => {
