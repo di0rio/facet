@@ -269,7 +269,7 @@ pub enum Command {
         /// "Código enxuto" and the MCP servers ticked for it; read once, on the first prompt.
         lean: bool,
         mcps: Vec<String>,
-        /// "Sem subagentes" (Código enxuto): no `Task` tool and no `--agents`.
+        /// The "Subagentes" switch off (Código enxuto): no `Task` tool and no `--agents`.
         no_subagents: bool,
         attachments: Vec<Attachment>,
         /// Código mode: Claude's auto mode (a classifier approves safe actions, so fewer asks).
@@ -439,7 +439,7 @@ pub struct SendOpts {
     lean: bool,
     #[serde(default)]
     mcps: Vec<String>,
-    #[serde(default = "yes")]
+    #[serde(default)]
     no_subagents: bool,
     /// The account the composer shows for this agent; `None` is the active one.
     account: Option<String>,

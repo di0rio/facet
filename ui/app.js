@@ -1492,7 +1492,7 @@ const autocompact = store.get("facet.autocompact") === "off" ? null : "200000";
   const rtk = store.get("facet.rtk") !== "off";
   const lean = store.get("facet.leanCode") !== "off";
   const auto = store.get("facet.autoMode") !== "off";
-  const noSubagents = store.get("facet.noSubagents") !== "off";
+  const noSubagents = store.get("facet.subagents") === "off";
   let mcps = [];
   try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));

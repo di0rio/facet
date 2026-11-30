@@ -70,7 +70,7 @@ Sonnet, 3 prompts seguidos no mesmo projeto: refatorar em módulos, criar 4 coma
 | Facet, Código enxuto com subagentes | US$ 0,74 | não: idem |
 | Facet, Código enxuto sem subagentes | **US$ 0,53** | sim, 20 testes passando |
 
-Cada subagente começa do zero, com o próprio prompt e as próprias ferramentas gravados de novo no cache: um só gravou de 41 a 66 mil tokens. Por isso "Sem subagentes" vem ligado.
+Cada subagente começa do zero, com o próprio prompt e as próprias ferramentas gravados de novo no cache: um só gravou de 41 a 66 mil tokens. Mesmo assim os subagentes vêm ligados: rodando num modelo mais barato (um `coder` no Sonnet com o principal no Opus, por exemplo), eles compensam. Quem quiser cortar esse custo desliga "Subagentes" em Configurações.
 
 ### Por que o Orca gasta mais que o terminal
 
