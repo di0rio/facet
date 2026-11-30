@@ -153,8 +153,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .app {
   display: grid;
   --sb-w: 264px; /* set from app.js when the user drags the sidebar edge */
-  grid-template-columns: var(--sb-w) 1fr;
-  flex: 1; min-height: 0;
+  grid-template-columns: var(--sb-w) minmax(0, 1fr) auto;
+  flex: 1; min-height: 0; position: relative;
 }
 .app.resizing, .app.resizing * { cursor: col-resize !important; user-select: none; }
 
@@ -177,7 +177,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .win-btn:focus-visible { outline-offset: -2px; }
 /* The grid switches at once (animating columns reflows the window every frame); the sidebar
    overflows its 0-width column and slides, so only a transform animates. */
-.app.collapsed { grid-template-columns: 0 1fr; }
+.app.collapsed { grid-template-columns: 0 minmax(0, 1fr) auto; }
 
 /* ---------- Sidebar */
 .sidebar {

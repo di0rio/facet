@@ -1135,6 +1135,7 @@ function finish(error, usage) {
   }
   expirePermissions();
   setBusy(false);
+  dockRefresh();
   refreshUsage(currentAgent()); // the turn just wrote fresh limits to the CLI's own log
   // After a stop or a failure the user decides what happens to the queue; otherwise it goes.
   if (queue.length && (stopping || error)) editQueue();
@@ -1187,6 +1188,8 @@ async function send(queued) {
       openId = id;
       markActive();
       syncTitle();
+      // A worktree is made on the first message; the panel needs to read from it.
+      if (codeState.mode === "code") invoke("ws_dir", { id }).then((d) => { if (d && conv === mine) { codeState.dir = d; dockSync(); } });
     })
     .catch((e) => finish(String(e)));
   await sending;

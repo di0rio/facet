@@ -11,6 +11,7 @@ mod skills;
 mod store;
 mod tree;
 mod usage;
+mod workspace;
 
 use tauri::Manager;
 
@@ -52,6 +53,12 @@ fn main() {
             code::project_info,
             code::project_pick,
             code::worktree_remove,
+            workspace::ws_dir,
+            workspace::ws_files,
+            workspace::ws_status,
+            workspace::ws_diff,
+            workspace::ws_stat,
+            workspace::ws_read,
             store::conv_list,
             store::conv_get,
             store::conv_rename,

@@ -9,6 +9,7 @@ const codeState = {
   project: null, // { path, name, git }
   worktree: false, // the box in the project menu, for a conversation not started yet
   locked: null, // { project, branch } of the open conversation, once it has one
+  dir: null, // where the agent works: the chosen folder, or the conversation's worktree
 };
 
 const modeSeg = $("#mode");
@@ -92,6 +93,7 @@ function renderProject() {
   tbProject.hidden = !(code && p);
   tbProject.textContent = branch ? `${p?.name} · ${branch}` : (p?.name ?? "");
   tbProject.dataset.tip = p?.path ?? "";
+  dockSync();
 }
 
 const projectOpen = () => projectMenu.hasAttribute("data-open");
@@ -150,6 +152,7 @@ async function useProject(path) {
   try {
     const info = await invoke("project_info", { path });
     codeState.project = info;
+    codeState.dir = info.path;
     remember(info);
     if (!info.git) codeState.worktree = false;
   } catch (e) {
@@ -169,6 +172,7 @@ async function pickProject() {
   }
   if (!info) return;
   codeState.project = info;
+  codeState.dir = info.path;
   if (!info.git) codeState.worktree = false;
   remember(info);
   renderProject();
@@ -220,6 +224,7 @@ function codeArgs() {
 // A new conversation starts in Chat again, with the folder remembered in the picker.
 function resetCode() {
   codeState.locked = null;
+  codeState.dir = codeState.project?.path ?? null;
   pending.length = 0;
   tools.clear();
   setMode("chat");
@@ -230,6 +235,7 @@ function restoreCode(c) {
   const code = c.mode === "code";
   codeState.locked = code ? { project: c.project, branch: c.worktree ? c.branch : null } : null;
   if (code) codeState.project = { path: c.project, name: baseName(c.project), git: !!c.worktree };
+  codeState.dir = code ? (c.worktree ?? c.project) : null;
   codeState.worktree = false;
   setMode(code ? "code" : "chat");
 }
@@ -471,7 +477,10 @@ document.addEventListener("keydown", (e) => {
 
 // Called by app.js for the events only Código mode produces.
 function codeEvent(ev) {
-  if (ev.kind === "tool") toolEvent(ev);
+  if (ev.kind === "tool") {
+    toolEvent(ev);
+    if (ev.status === "done" || ev.status === "failed") dockRefresh();
+  }
   else if (ev.kind === "permission") permissionEvent(ev);
 }
 
