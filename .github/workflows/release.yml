@@ -101,4 +101,6 @@ jobs:
         run: scripts/updater-json.sh "${{ github.repository }}" "${{ needs.draft.outputs.id }}"
       - name: Download section in the notes
         run: scripts/release-notes.sh "${{ github.repository }}" "${{ needs.draft.outputs.id }}"
-      - run: gh api "$RELEASE" -X PATCH -F draft=false
+      # The tag is sent again: v0.3.2 came out as "untagged-…" after a rerun, which breaks the
+      # updater's /releases/download/<tag>/ URLs.
+      - run: gh api "$RELEASE" -X PATCH -F draft=false -f tag_name="${{ github.ref_name }}"
