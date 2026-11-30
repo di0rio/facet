@@ -51,6 +51,8 @@ On Linux, Tauri needs WebKitGTK and its libraries (`webkit2gtk-4.1`, `libsoup-3.
 cargo run
 ```
 
+On Linux, `scripts/install-desktop.sh` registers the built binary with the desktop, so the dock and Alt+Tab show Facet's logo (GNOME on Wayland only takes the icon from a `.desktop` entry).
+
 Before committing (CI runs the same):
 
 ```bash
