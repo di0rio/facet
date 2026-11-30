@@ -32,7 +32,7 @@ cargo fmt && cargo clippy --all-targets -- -D warnings && cargo build
 
 O código do Facet é MIT (veja [LICENSE](LICENSE)). As exceções estão abaixo.
 
-A fonte Inter em `ui/fonts/` é OFL 1.1 e vai embutida no binário. Se o binário for distribuído, o arquivo `Inter-LICENSE.txt` precisa ir junto.
+A fonte Inter em `ui/fonts/` é OFL 1.1 e vai embutida no binário. Se o binário for distribuído, o arquivo `Inter-LICENSE.txt` precisa ir junto. O mesmo vale para a Instrument Serif (OFL 1.1, saudação e títulos), com `InstrumentSerif-LICENSE.txt`.
 
 Os logos do Claude, Codex, Gemini e Grok em `ui/index.html` vêm do [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT). As marcas são das respectivas empresas e aparecem só para identificar cada serviço. Antes de publicar o Facet, confira as regras de uso de marca de cada uma.
 
