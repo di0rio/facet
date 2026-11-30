@@ -1464,11 +1464,24 @@ fileInput.addEventListener("change", () => {
   addFiles([...fileInput.files]);
   fileInput.value = ""; // so picking the same file again still fires `change`
 });
-draft.addEventListener("paste", (e) => {
-  const files = [...(e.clipboardData?.files ?? [])];
-  if (!files.length) return; // plain text pastes normally
+draft.addEventListener("paste", async (e) => {
+  const d = e.clipboardData;
+  // Some webviews list a pasted image only among the items, not in `files`.
+  const files = [...(d?.files ?? [])];
+  if (!files.length) {
+    for (const item of d?.items ?? []) if (item.kind === "file" && item.getAsFile()) files.push(item.getAsFile());
+  }
+  if (files.length) {
+    e.preventDefault();
+    return addFiles(files);
+  }
+  if (d?.getData("text/plain")) return; // plain text pastes normally
+  // WebKitGTK passes no image at all: a paste with nothing in it may be a screenshot (src/clip.rs).
   e.preventDefault();
-  addFiles(files);
+  const png = await invoke("clipboard_image").catch(() => null);
+  if (!png) return;
+  const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+  addFiles([new File([bytes], `${t.app.pasted}.png`, { type: "image/png" })]);
 });
 // Native file drops are off in tauri.conf.json (dragDropEnabled), so the page gets them.
 composer.addEventListener("dragover", (e) => {
