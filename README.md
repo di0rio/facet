@@ -6,6 +6,18 @@ O Facet não chama as APIs dos modelos. Ele roda as CLIs oficiais (`claude`, `co
 
 Projeto pessoal e de código aberto (licença MIT, veja [LICENSE](LICENSE)).
 
+## Quanto ele economiza
+
+Seu plano tem limite de uso por 5 horas e por semana, e todo token que vai para o modelo conta. O Facet manda só o que a conversa precisa. Medido com as CLIs oficiais:
+
+| | Terminal (`claude`) | Orca | Facet |
+|---|---|---|---|
+| Chat, contexto fixo por turno (Opus) | ~61.500 | não medido | **~1.900** |
+| Código, 1º turno (Haiku) | 166.832 | 178.505 | **118.221** |
+| Código, 2º turno (Haiku) | 60.059 | 61.895 | **40.113** |
+
+O método, os números do Codex e do Gemini e o motivo de cada diferença estão em [docs/COMPARATIVO.md](docs/COMPARATIVO.md).
+
 ![Prévia antiga, com as 4 paletas (substituídas pelo tema por agente)](docs/preview.png)
 
 ## Estado
