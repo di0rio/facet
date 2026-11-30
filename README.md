@@ -36,6 +36,7 @@ A fonte Inter em `ui/fonts/` é OFL 1.1 e vai embutida no binário. Se o binári
 
 Os logos do Claude, Codex, Gemini e Grok em `ui/index.html` vêm do [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT). As marcas são das respectivas empresas e aparecem só para identificar cada serviço. Antes de publicar o Facet, confira as regras de uso de marca de cada uma.
 
+O [rtk-oss](https://github.com/rtk-ai/rtk) 1.2.1 (Apache-2.0, build `rtk-oss`, não a `rtk` BUSL) comprime a saída dos comandos de shell no modo Código com o Claude. O binário é baixado por `scripts/fetch-rtk.ps1` ou `scripts/fetch-rtk.sh` (com SHA256 conferido), fica em `binaries/` (fora do git) e vai dentro do app em `rtk/`, junto de `LICENSE-rtk`. Sem o binário o Facet roda normalmente e só pula o rtk.
 
 O realce de sintaxe dos blocos de código usa o [highlight.js](https://github.com/highlightjs/highlight.js) 11.9.0 (BSD-3-Clause, build "common" do cdnjs), vendorizado em `ui/vendor/highlight.js` com a licença em `highlight.LICENSE`. As cores em `ui/vendor/hljs-facet.css` são do Facet.
 

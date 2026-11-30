@@ -1174,9 +1174,11 @@ async function send(queued) {
   setBusy(true);
   const model = pickedModel(agent) || null;
   const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
+  const terse = store.get("facet.terse") !== "off";
+  const rtk = store.get("facet.rtk") !== "off";
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const mine = conv;
-  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments, code: codeArgs() } })
+  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, terse, rtk, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments, code: codeArgs() } })
     .then((id) => {
       if (conv !== mine) return; // the user moved on to another conversation meanwhile
       openId = id;

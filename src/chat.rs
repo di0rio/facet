@@ -14,6 +14,7 @@ use tokio::sync::{Mutex, mpsc};
 use crate::accounts::{self, Accounts};
 use crate::attach::Attachment;
 use crate::code::{self, CodeStart, Permissions, Prompt};
+use crate::rtk::Rtk;
 use crate::store::{self, Store, TurnUsage};
 use crate::{acp, claude, skills};
 
@@ -203,6 +204,10 @@ pub enum Command {
         /// Reasoning effort: Claude's `--effort` value, or an ACP effort option's; `None`
         /// leaves the agent's own default.
         effort: Option<String>,
+        /// The "Respostas curtas" switch: the agent is told to answer tersely.
+        terse: bool,
+        /// The "Comprimir saída de comandos" switch (Código mode, when rtk is bundled).
+        rtk: bool,
         attachments: Vec<Attachment>,
     },
     Cancel,
@@ -291,6 +296,13 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
         .state::<Store>()
         .account_of(db)
         .and_then(|id| app.state::<Accounts>().dir(agent, Some(&id)));
+    // rtk only wraps shell commands, which only Código mode runs. Only Claude can take its
+    // hook without touching the user's own config.
+    let rtk = if code && agent == "claude" {
+        Rtk::locate(app)
+    } else {
+        None
+    };
     let (tx, rx) = mpsc::unbounded_channel();
     let out = Out {
         app: app.clone(),
@@ -300,7 +312,7 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
     };
     let task = match agent {
         "claude" => {
-            tauri::async_runtime::spawn(claude::run(out.clone(), cwd, home, resume, code, rx))
+            tauri::async_runtime::spawn(claude::run(out.clone(), cwd, home, resume, code, rtk, rx))
         }
         "gemini" => tauri::async_runtime::spawn(acp::run(
             out.clone(),
@@ -346,6 +358,10 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
 pub struct SendOpts {
     autocompact: Option<String>,
     effort: Option<String>,
+    #[serde(default = "yes")]
+    terse: bool,
+    #[serde(default = "yes")]
+    rtk: bool,
     /// The account the composer shows for this agent; `None` is the active one.
     account: Option<String>,
     #[serde(default)]
@@ -354,6 +370,10 @@ pub struct SendOpts {
     #[serde(default)]
     skills: Vec<String>,
     code: Option<CodeStart>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[tauri::command]
@@ -451,6 +471,8 @@ pub async fn send(
         model,
         autocompact: opts.autocompact,
         effort: opts.effort,
+        terse: opts.terse,
+        rtk: opts.rtk,
         attachments: opts.attachments,
     })
     .map_err(|_| "o agente encerrou; envie de novo".to_owned())?;

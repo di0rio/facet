@@ -358,6 +358,16 @@ bindSwitch("#sw-glyphs", "glyphs", (v) => (root.dataset.glyphs = v));
 bindSwitch("#sw-mascot", "mascot", (v) => (root.dataset.mascot = v));
 // Read at send time (app.js); the switch only has to persist the choice.
 bindSwitch("#sw-compact", "autocompact", () => {});
+bindSwitch("#sw-terse", "terse", () => {});
+bindSwitch("#sw-rtk", "rtk", () => {});
+// Without the bundled binary there is nothing to switch on: say so instead of pretending.
+window.__TAURI__.core.invoke("rtk_available").then((ok) => {
+  if (ok) return;
+  const sw = $("#sw-rtk");
+  sw.disabled = true;
+  sw.setAttribute("aria-checked", "false");
+  $("#rtk-sub").textContent = "Indisponível: o rtk não está incluído nesta instalação.";
+}).catch(() => {});
 bindSwitch("#sw-notify", "notify", () => {});
 
 window.__TAURI__.app.getVersion().then((v) => {

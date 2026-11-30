@@ -17,6 +17,7 @@ use tokio::sync::mpsc;
 
 use crate::chat::{ChatEvent, Command, Out, UsageWindow, clip};
 use crate::code::{DiffView, PermOption, Prompt};
+use crate::rtk::Rtk;
 use crate::store::TurnUsage;
 
 /// Keeps a console window from flashing up when a GUI app starts a console program.
@@ -84,20 +85,29 @@ impl Proc {
 /// would break the cache.
 const CHAT_PROMPT: &str = "Você é um assistente de conversa. Responda em português do Brasil, a menos que o usuário use outro idioma. Use markdown quando ajudar.";
 
+/// Our own wording for "Respostas curtas": cuts filler, keeps what must stay exact. Stable, so
+/// it keeps the cached prefix intact.
+pub const TERSE: &str = "Responda curto e direto: sem preâmbulo, enrolação, gentilezas nem resumo do que acabou de fazer; frases fragmentadas servem. Código, comandos e erros ficam exatos. Responda no idioma do usuário.";
+
 /// Chat mode runs `claude` bare: without these it inherits the user's whole Claude Code setup
 /// (plugins and their hooks, MCP servers, skills, agents, coding tools), which measured about
 /// 61k tokens on turn 1 and again, cached, on every later one. Código mode skips them: there
 /// the agent is meant to have its tools and the user's own setup.
-fn chat_args() -> [&'static str; 8] {
+fn chat_args(terse: bool) -> [String; 8] {
+    let prompt = if terse {
+        format!("{CHAT_PROMPT} {TERSE}")
+    } else {
+        CHAT_PROMPT.to_owned()
+    };
     [
-        "--strict-mcp-config",
-        "--setting-sources",
-        "project",
-        "--disable-slash-commands",
-        "--tools",
-        "",
-        "--system-prompt",
-        CHAT_PROMPT,
+        "--strict-mcp-config".to_owned(),
+        "--setting-sources".to_owned(),
+        "project".to_owned(),
+        "--disable-slash-commands".to_owned(),
+        "--tools".to_owned(),
+        String::new(),
+        "--system-prompt".to_owned(),
+        prompt,
     ]
 }
 
@@ -108,17 +118,30 @@ fn effort_level(wanted: &str) -> Option<&'static str> {
         .find(|l| *l == wanted)
 }
 
+/// What the user picked that is fixed for the life of one `claude` process.
+struct Pick<'a> {
+    model: Option<&'a str>,
+    autocompact: Option<&'a str>,
+    effort: Option<&'a str>,
+    terse: bool,
+}
+
 /// Every start goes through here (first prompt, new model, restart after a crash, a conversation
 /// reopened from the history), so each one gets the same arguments for the mode.
 fn spawn(
     cwd: &Path,
     resume: Option<&str>,
-    model: Option<&str>,
-    autocompact: Option<&str>,
-    effort: Option<&str>,
+    pick: Pick<'_>,
     code: bool,
     home: Option<&Path>,
+    rtk: Option<&Rtk>,
 ) -> Result<Proc, String> {
+    let Pick {
+        model,
+        autocompact,
+        effort,
+        terse,
+    } = pick;
     // Resolved like the ACP agents: a `claude` outside this process's PATH still starts.
     let argv = crate::acp::argv(&["claude"]);
     let mut cmd = Process::new(&argv[0]);
@@ -136,8 +159,15 @@ fn spawn(
         // Permission requests come to Facet as `can_use_tool` control requests on stdout, and
         // the answer goes back on stdin, instead of being decided by the CLI alone.
         cmd.args(["--permission-prompt-tool", "stdio"]);
+        if terse {
+            cmd.args(["--append-system-prompt", TERSE]);
+        }
+        // Extra settings for this process only; the user's own are merged, not replaced.
+        if let Some(f) = rtk.and_then(Rtk::claude_settings) {
+            cmd.arg("--settings").arg(f);
+        }
     } else {
-        cmd.args(chat_args());
+        cmd.args(chat_args(terse));
     }
     if let Some(id) = resume {
         cmd.args(["--resume", id]);
@@ -153,6 +183,9 @@ fn spawn(
     }
     // An extra account is a separate config dir: its login and its sessions live there.
     cmd.envs(crate::accounts::env("claude", home));
+    if let Some(r) = rtk {
+        cmd.envs(r.env());
+    }
     // Own group: terminal and job-control signals aimed at Facet's group don't reach the
     // agent, and the agent's don't reach Facet.
     #[cfg(unix)]
@@ -578,6 +611,7 @@ pub async fn run(
     home: Option<PathBuf>,
     resume: Option<String>,
     code: bool,
+    rtk: Option<Rtk>,
     mut rx: mpsc::UnboundedReceiver<Command>,
 ) {
     let (answers, mut answers_rx) = mpsc::unbounded_channel();
@@ -586,6 +620,8 @@ pub async fn run(
     let mut model: Option<String> = None;
     let mut autocompact: Option<String> = None;
     let mut effort: Option<String> = None;
+    let mut terse = true;
+    let mut rtk_on = false;
     let mut proc: Option<Proc> = None;
 
     while let Some(cmd) = rx.recv().await {
@@ -594,6 +630,8 @@ pub async fn run(
             model: wanted,
             autocompact: wanted_compact,
             effort: wanted_effort,
+            terse: wanted_terse,
+            rtk: wanted_rtk,
             attachments,
         } = cmd
         else {
@@ -601,10 +639,19 @@ pub async fn run(
         };
         // `--model`, `--effort` and `--autocompact` are fixed per process: restart it, and
         // `--resume` keeps the conversation.
-        if wanted != model || wanted_compact != autocompact || wanted_effort != effort {
+        // The terse prompt and the rtk hook are fixed per process the same way.
+        let wanted_rtk = wanted_rtk && rtk.is_some();
+        if wanted != model
+            || wanted_compact != autocompact
+            || wanted_effort != effort
+            || wanted_terse != terse
+            || wanted_rtk != rtk_on
+        {
             model = wanted;
             autocompact = wanted_compact;
             effort = wanted_effort;
+            terse = wanted_terse;
+            rtk_on = wanted_rtk;
             proc = None;
         }
 
@@ -627,11 +674,15 @@ pub async fn run(
                 match spawn(
                     &ctx.cwd,
                     session_id.as_deref(),
-                    model.as_deref(),
-                    autocompact.as_deref(),
-                    effort.as_deref(),
+                    Pick {
+                        model: model.as_deref(),
+                        autocompact: autocompact.as_deref(),
+                        effort: effort.as_deref(),
+                        terse,
+                    },
                     code,
                     home.as_deref(),
+                    rtk.as_ref().filter(|_| rtk_on),
                 ) {
                     Ok(p) => proc = Some(p),
                     Err(message) => {

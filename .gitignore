@@ -1,3 +1,5 @@
 /target
 /gen/schemas
 /.claude/
+/binaries/*
+!/binaries/LICENSE-rtk

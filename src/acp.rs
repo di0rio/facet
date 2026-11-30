@@ -25,6 +25,7 @@ use tokio_util::compat::{Compat, TokioAsyncReadCompatExt, TokioAsyncWriteCompatE
 
 use crate::attach::{Attachment, Part, parts};
 use crate::chat::{ChatEvent, Command, ModelOption, Out};
+use crate::claude::TERSE;
 use crate::code::{DiffView, PermOption, Prompt};
 use crate::store::TurnUsage;
 use crate::tree::Tree;
@@ -528,6 +529,7 @@ pub async fn run(
                 }
                 _ => None,
             };
+            let mut fresh = loaded.is_none();
             let (session, options) = if let Some(loaded) = loaded {
                 loaded
             } else {
@@ -556,27 +558,35 @@ pub async fn run(
                         None => break,
                     },
                 };
-                let (text, model, effort, attachments) = match cmd {
+                let (text, model, effort, terse, attachments) = match cmd {
                     Command::Prompt {
                         text,
                         model,
                         effort,
+                        terse,
                         attachments,
                         ..
-                    } => (text, model, effort, attachments),
+                    } => (text, model, effort, terse, attachments),
                     Command::Close => {
                         close_session(&cx, &session, can_close).await;
                         return Ok(());
                     }
                     Command::Cancel => continue,
                 };
-                let blocks = match prompt_blocks(&text, &attachments, caps) {
+                let mut blocks = match prompt_blocks(&text, &attachments, caps) {
                     Ok(b) => b,
                     Err(message) => {
                         out.emit(ChatEvent::Error { message, auth: false });
                         continue;
                     }
                 };
+                // No system prompt over ACP: the instruction rides along with the first prompt of a
+                // new session (a resumed one already has it in its context). It is only in what
+                // is sent; the history keeps the user's own text.
+                if fresh && terse {
+                    blocks.insert(0, ContentBlock::Text(TextContent::new(TERSE)));
+                    fresh = false;
+                }
                 // If a switch fails the agent keeps what it had, and the chip keeps showing the
                 // real one; the prompt still goes out. The model goes first: its choices can
                 // bring a different list of efforts.

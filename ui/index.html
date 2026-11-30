@@ -121,6 +121,14 @@
               <button class="switch" type="button" role="switch" id="sw-compact" aria-checked="true" aria-label="Resumir conversas longas automaticamente"></button>
             </div>
             <div class="s-row">
+              <div><div class="s-name">Respostas curtas</div><div class="s-sub">Pede aos agentes respostas diretas, sem enrolação, para gastar menos tokens. Vale a partir da próxima mensagem (no Claude, reinicia o processo).</div></div>
+              <button class="switch" type="button" role="switch" id="sw-terse" aria-checked="true" aria-label="Respostas curtas"></button>
+            </div>
+            <div class="s-row">
+              <div><div class="s-name">Comprimir saída de comandos (rtk)</div><div class="s-sub" id="rtk-sub">Só no modo Código, só no Claude. Encurta o que git, testes e builds imprimem antes de o modelo ler.</div></div>
+              <button class="switch" type="button" role="switch" id="sw-rtk" aria-checked="true" aria-label="Comprimir saída de comandos (rtk)"></button>
+            </div>
+            <div class="s-row">
               <div><div class="s-name">Custo por modelo</div><div class="s-sub">O Opus gasta mais do seu plano que o Sonnet e o Haiku. Troque o modelo no campo de mensagem.</div></div>
             </div>
           </div>

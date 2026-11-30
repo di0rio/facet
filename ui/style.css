@@ -740,6 +740,7 @@ textarea:focus-visible { outline: none; }
   background: var(--fg-2); transition: translate var(--t-fast) var(--ease), background-color var(--t-fast) var(--hover-ease);
 }
 .switch[aria-checked="true"] { background: color-mix(in srgb, var(--primary) 55%, transparent); }
+.switch:disabled { opacity: .4; cursor: default; }
 .switch[aria-checked="true"]::after { translate: 16px 0; background: var(--fg); }
 
 /* The mascot setting (settings view). */
