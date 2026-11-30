@@ -246,6 +246,11 @@ const MESSAGES = {
   },
   term: {
     ended: { en: "[the terminal has ended]", pt: "[o terminal foi encerrado]" },
+    tabs: { en: "Terminals", pt: "Terminais" },
+    tab: { en: "Terminal {n}", pt: "Terminal {n}" },
+    add: { en: "New terminal", pt: "Novo terminal" },
+    close: { en: "Close terminal {n}", pt: "Fechar terminal {n}" },
+    closeTip: { en: "Close", pt: "Fechar" },
   },
   updater: {
     notConfigured: { en: "Updates aren't set up yet (see docs/RELEASE.md).", pt: "Atualizações ainda não configuradas (veja docs/RELEASE.md)." },
