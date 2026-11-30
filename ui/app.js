@@ -492,11 +492,19 @@ async function refreshUsage(agent) {
   try {
     const found = await window.__TAURI__.core.invoke("plan_usage", { agent, account: pickedAccount(agent) });
     if (found?.windows?.length) setUsage(agent, normWindows(found.windows));
+    if (found?.spend) spend[agent] = found.spend;
   } catch { /* keep what we had */ }
   if (agent === currentAgent()) renderUsage();
   document.dispatchEvent(new Event("facet:usage"));
 }
 for (const a of Object.keys(AGENT_NAMES)) loadCachedUsage(a);
+// Agents with no plan limit report what they spent instead (OpenCode): { tokens, costUsd, days }.
+const spend = {};
+const fmtSpend = (s) => t.app.spend({
+  tokens: new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: 1 }).format(s.tokens),
+  cost: new Intl.NumberFormat(LOCALE_TAG, { style: "currency", currency: "USD" }).format(s.costUsd),
+  days: s.days,
+});
 
 const NO_USAGE = {
   claude: t.app.usageClaude,
@@ -515,6 +523,19 @@ function renderUsage() {
   const agent = currentAgent();
   const windows = usage[agent];
   const ring = usageEl.querySelector(".ring-fill");
+  if (!windows?.length && spend[agent]) {
+    // No limit to fill, so the ring stays empty and the text is the week's spend.
+    const s = spend[agent];
+    usageEl.querySelector(".usage-text").textContent = t.app.spendShort({
+      days: s.days,
+      tokens: new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: 1 }).format(s.tokens),
+    });
+    ring.style.strokeDashoffset = "100";
+    usageEl.className = "usage";
+    usageEl.setAttribute("aria-label", fmtSpend(s));
+    usageEl.dataset.tip = `${fmtSpend(s)}\n${t.app.usageOpencode}`;
+    return;
+  }
   if (!windows?.length) {
     usageEl.querySelector(".usage-text").textContent = "—";
     ring.style.strokeDashoffset = "100";

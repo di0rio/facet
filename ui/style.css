@@ -840,6 +840,7 @@ html[data-mascot="off"] .mascot { display: none; }
 .q-agent { display: flex; align-items: center; gap: 6px; color: var(--fg-2); }
 .q-agent .glyph { width: 13px; height: 13px; }
 .q-agent .grow { flex: 1; }
+.q-spend { font-variant-numeric: tabular-nums; line-height: 1.35; }
 .q-win { display: grid; grid-template-columns: 22px 1fr 34px; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .q-bar { height: 5px; border-radius: 99px; background: color-mix(in srgb, var(--fg) 10%, transparent); overflow: hidden; }
 .q-bar b { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width 600ms var(--ease); }

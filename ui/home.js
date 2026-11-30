@@ -110,7 +110,15 @@ function renderQuota() {
     row.append(head);
     const windows = usage[agent];
     // The narrow column lists only agents with data; expanding shows the rest as "—".
-    if (!wide && !windows?.length) continue;
+    if (!wide && !windows?.length && !spend[agent]) continue;
+    if (!windows?.length && spend[agent]) {
+      const line = document.createElement("div");
+      line.className = "q-spend";
+      line.textContent = fmtSpend(spend[agent]);
+      row.append(line);
+      rows.push(row);
+      continue;
+    }
     if (!windows?.length) {
       const none = document.createElement("div");
       none.textContent = "—";
