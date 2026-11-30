@@ -74,6 +74,16 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
   - `glyphs.js` redesenha só as células que mudaram e o brilho fica numa camada pequena: de ~140% para ~35% de CPU parado (medido no Xvfb, render por software).
   - CI (`ci.yml`) e release (`release.yml`: rascunho, build Windows/Linux/macOS, publica quando Windows e Linux sobem). `bundle.active` agora é `true`. Falta o usuário: tornar o repo público, gerar a chave e gravar os secrets (veja `docs/RELEASE.md`).
   - README em inglês (`README.md`) e em português (`README.pt-BR.md`).
+- **Split view** (2026-11-30): até 4 conversas lado a lado, divisão livre (árvore binária de splits, divisórias arrastáveis e por setas).
+  - Cada painel extra é um iframe `index.html?pane=N` (`ui/pane.js`): o mesmo app, sem sidebar, fundo de caracteres e mascote, com estado e tema de agente próprios. O painel pega emprestado o `__TAURI__` da página principal (o Tauri só injeta a ponte no frame de cima) e desliga os próprios listeners ao fechar. A página principal é o painel 0 e não fecha.
+  - `ui/split.js`: os painéis ficam em `position: absolute` calculado da árvore, porque mover um iframe no DOM recarrega ele. Arrastar uma conversa da sidebar mostra a área de soltar (bordas dividem, meio abre ali); clicar numa conversa abre no painel em foco, ou foca o painel que já a mostra. Atalhos: Ctrl+\ (direita), Ctrl+Shift+\ (abaixo), Ctrl+W fecha.
+  - Rust: `send` e `cancel` recebem o `id` da conversa; o `history` global (uma conversa na tela) e o comando `reset` saíram. O `conv` de cada painel começa em `N * 1e6` para os eventos não se misturarem.
+- **2026-11-30 (tarde):**
+  - Importar conversas (`src/import.rs`, Configurações → Importar conversas): Claude Code (`~/.claude/projects/*/*.jsonl`) e Codex (`~/.codex/sessions/**/rollout-*.jsonl`). A lista lê só o começo de cada arquivo; cada sessão vira conversa em modo Código na pasta original, com `agent_session` = id da sessão (retoma com `--resume`/`session/load`). Ficam de fora subagentes, as sessões do próprio Facet (pasta `.../chat`) e as já importadas. Mensagens: só o texto digitado (partes que começam com `<` ou `# AGENTS.md` saem) e o texto das respostas; as chamadas de ferramenta não entram. Codex `session/load` de sessão de fora do Facet não foi testado.
+  - Código enxuto roda com `--disable-slash-commands`: as skills de `~/.claude/skills` iam no prompt de todo turno (3,3 mil tokens) e a `using-superpowers` era chamada num "oi". Chat ~1,5 mil tokens por "oi"; Código ~20–27 mil é o piso do Claude Code.
+  - Contas: o evento `usage` leva a conta da conversa e a barrinha só aceita a da conta escolhida. Configurações avisa quando duas contas têm o mesmo login (mesmo e-mail no `claude auth status`), com "Entrar de novo".
+  - Terminais em abas por conversa (`ui/term.js`, chave `conversa#n`).
+  - macOS: release obrigatório para Apple Silicon e Intel, assinatura ad-hoc (`bundle.macOS.signingIdentity: "-"`), CI também no macOS, e `login_path()` no `main.rs` lê o PATH do shell de login (Finder não passa o PATH).
 - **Próximo passo:**
   1. tornar o repo público, gerar a chave do updater e testar o primeiro release;
   2. fazer login no Gemini e no Grok e testar; testar Cursor e OpenCode de ponta a ponta;

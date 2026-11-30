@@ -408,6 +408,51 @@ impl Store {
             .flatten()
     }
 
+    /// The CLI session ids already in the history for `agent`, so an import never doubles one.
+    pub fn agent_sessions(&self, agent: &str) -> std::collections::HashSet<String> {
+        let db = self.db();
+        let Ok(mut st) = db.prepare(
+            "SELECT agent_session FROM conversations WHERE agent = ?1 AND agent_session IS NOT NULL",
+        ) else {
+            return Default::default();
+        };
+        st.query_map([agent], |r| r.get(0))
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default()
+    }
+
+    /// A conversation from a CLI's own files, with its dates, in one transaction. It is a Código
+    /// conversation in its original folder when that folder still exists.
+    pub fn import_conv(&self, p: &crate::import::Parsed) -> rusqlite::Result<String> {
+        let id = new_id();
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let dir = p.cwd.as_deref().filter(|d| Path::new(d).is_dir());
+        tx.execute(
+            "INSERT INTO conversations
+                 (id, agent, title, agent_session, created_at, updated_at, mode, project_dir)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                id,
+                p.agent,
+                p.title,
+                p.session,
+                p.created,
+                p.updated,
+                if dir.is_some() { "code" } else { "chat" },
+                dir
+            ],
+        )?;
+        for (user, text, at) in &p.messages {
+            tx.execute(
+                "INSERT INTO messages (conv_id, role, content, created_at) VALUES (?1, ?2, ?3, ?4)",
+                params![id, if *user { "user" } else { "agent" }, text, at],
+            )?;
+        }
+        tx.commit()?;
+        Ok(id)
+    }
+
     pub fn set_code(
         &self,
         conv_id: &str,

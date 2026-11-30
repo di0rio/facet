@@ -1112,3 +1112,18 @@ html[data-ultra] {
   .effort-menu.ultra[data-open] .effort-fill::after, .effort-menu.ultra-enter .effort-knob::after,
   .effort-menu.ultra-enter .effort-head b, .effort-chip.ultra-enter #effort-name { animation: none; }
 }
+
+/* Settings > Import chats (import.js) */
+.imp-empty { margin: 0; font-size: 12.5px; color: var(--fg-3); }
+.imp-q { display: block; width: calc(100% - 28px); margin: 10px 14px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--fg); font: inherit; font-size: 12.5px; }
+.imp-q:focus { outline: none; border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
+.s-card > .imp-q { border-top: 1px solid var(--border); }
+.imp-list { max-height: 320px; overflow-y: auto; padding: 4px 6px; }
+.imp-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
+.imp-row:hover { background: var(--hover); }
+.imp-row input { flex: none; accent-color: var(--primary); }
+.imp-row input:disabled { opacity: .5; }
+.imp-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.imp-title { font-size: 13px; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-meta { font-size: 11.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-actions { display: flex; gap: 6px; }

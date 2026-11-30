@@ -7,6 +7,7 @@ mod chat;
 mod claude;
 mod clip;
 mod code;
+mod import;
 mod lean;
 mod rtk;
 mod setup;
@@ -78,6 +79,8 @@ fn main() {
         .manage(agents::Login::default())
         .invoke_handler(tauri::generate_handler![
             chat::send,
+            import::import_list,
+            import::import_run,
             chat::cancel,
             chat::conv_open,
             chat::conv_truncate,

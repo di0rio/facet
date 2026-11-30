@@ -221,7 +221,7 @@ fn codex(root: &Path, now: i64) -> Option<PlanUsage> {
     None
 }
 
-fn codex_home() -> Option<PathBuf> {
+pub(crate) fn codex_home() -> Option<PathBuf> {
     std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
         .or_else(|| {
