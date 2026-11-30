@@ -1581,10 +1581,13 @@ function resetThread() {
 
 async function newChat() {
   resetThread();
+  // Going back home happens many times a day (and from Ctrl+N): no composer flight and no
+  // staggered rise, only a short fade (.main.back). The full entrance is for app launch.
+  main.classList.add("back");
   setChatting(false, () => {
     draft.value = "";
     autosize();
-  });
+  }, true);
   draft.focus();
 }
 $("#new-chat").addEventListener("click", newChat);

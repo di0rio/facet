@@ -335,6 +335,7 @@ html[data-home-cards="off"] .home > .hero { margin-bottom: auto; }
   animation: rise 560ms 60ms var(--ease) both;
 }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.main.back .greet, .main.back .hero, .main.back .cards { animation: rise-fade 160ms var(--ease) both; }
 @keyframes rise-fade { from { opacity: 0; } }
 @supports not ((background-clip: text) or (-webkit-background-clip: text)) {
   .hero { background: none; color: var(--fg); }
