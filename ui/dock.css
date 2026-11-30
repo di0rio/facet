@@ -80,3 +80,15 @@
   .dock { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(var(--dock-w, 400px), 100%); box-shadow: -12px 0 32px rgba(0, 0, 0, .3); }
 }
 @media (prefers-reduced-motion: reduce) { .dock { animation: none; } }
+/* Terminal tabs: one shell per tab, all in the conversation's folder. */
+.term-bar { display: flex; align-items: center; gap: 2px; flex: none; margin: 0 0 6px -4px; overflow-x: auto; scrollbar-width: none; }
+.term-tab { display: flex; align-items: center; flex: none; height: 26px; border-radius: 7px; color: var(--fg-3); transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease); }
+.term-tab:hover { background: var(--hover); color: var(--fg-2); }
+.term-tab[aria-selected="true"] { background: var(--hover); color: var(--fg); }
+.term-pick { height: 100%; padding: 0 4px 0 9px; font-size: 12px; white-space: nowrap; }
+.term-x, .term-add { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--fg-3); }
+.term-x { margin-right: 2px; opacity: 0; }
+.term-tab:hover .term-x, .term-tab[aria-selected="true"] .term-x, .term-x:focus-visible { opacity: 1; }
+.term-x:hover, .term-add:hover { background: var(--hover); color: var(--fg); }
+.term-x svg { width: 8px; height: 8px; stroke-width: 1.4; }
+.term-add svg { width: 14px; height: 14px; }

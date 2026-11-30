@@ -12,6 +12,9 @@ let acctConfirm = null; // "agent:id" waiting for the remove confirmation
 let acctEditing = null; // "agent:id" whose label is being edited
 
 const acctKey = (agent, id) => `${agent}:${id}`;
+const hintAsking = new Set();
+// The hint is "email (plan)"; two accounts with the same email are one login and share one limit.
+const hintEmail = (k) => acctHint[k]?.split(" (")[0] || null;
 
 async function refreshAccountStatus() {
   const jobs = [];
@@ -20,9 +23,11 @@ async function refreshAccountStatus() {
       const k = acctKey(agent, a.id);
       jobs.push(invoke("agent_status", { agent, force: false, account: a.id })
         .then((s) => (acctStatus[k] = s)).catch(() => {}));
-      if (agent === "claude" && !(k in acctHint)) {
-        acctHint[k] = null;
-        jobs.push(invoke("account_hint", { agent, account: a.id }).then((h) => (acctHint[k] = h)).catch(() => {}));
+      // Asked again until it answers: an account made a moment ago is still logging in.
+      if (agent === "claude" && !acctHint[k] && !hintAsking.has(k)) {
+        hintAsking.add(k);
+        jobs.push(invoke("account_hint", { agent, account: a.id })
+          .then((h) => (acctHint[k] = h)).catch(() => {}).finally(() => hintAsking.delete(k)));
       }
     }
   }
@@ -133,6 +138,15 @@ function accountRow(agent, a) {
   row.append(head);
 
   if (acctHint[k]) row.append(el("p", "acct-sub", acctHint[k]));
+  const twin = a.principal ? null : accountsOf(agent).find((o) => o.id !== a.id && hintEmail(acctKey(agent, o.id)) && hintEmail(acctKey(agent, o.id)) === hintEmail(k));
+  if (twin) {
+    const warn = el("p", "acct-sub acct-warn", t.accounts.sameLogin({ other: twin.principal ? t.accounts.main : twin.label }));
+    warn.append(" ", button(t.accounts.signInAgain, () => {
+      delete acctHint[k];
+      startLogin(agent, false, a.id);
+    }, { cls: "sm link" }));
+    row.append(warn);
+  }
   const u = acctUsage[k];
   if (Array.isArray(u)) row.append(usageBar(u));
   else if (u) row.append(el("p", "acct-sub", u === "…" ? t.accounts.checking : t.accounts.unavailable));

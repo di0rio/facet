@@ -1,12 +1,31 @@
-// The terminal tab: xterm.js in front of a shell that Rust runs in a pseudo-terminal
-// (src/term.rs), one per conversation. It is the user's own shell and no agent sees it.
+// The terminal tab: xterm.js in front of shells that Rust runs in pseudo-terminals
+// (src/term.rs). Each conversation has its own terminals, as tabs, opened in its folder (home in
+// Chat mode). They are the user's own shells and no agent sees them.
 // Uses globals from app.js and dock.js.
 "use strict";
 
 const termPane = $("#pane-term");
-const terms = new Map(); // key -> { term, fit, host, dead }
+const terms = new Map(); // shell key ("<conversation>#<n>") -> { term, fit, host, dead, key }
+const termSets = new Map(); // conversation key -> { ids: [n...], active: n, next }
+const termBar = make("div", "term-bar");
+termBar.setAttribute("role", "tablist");
+termBar.setAttribute("aria-label", t.term.tabs);
+termPane.prepend(termBar);
 
 const termKey = () => openId ?? "draft";
+const shellKey = (conv, n) => `${conv}#${n}`;
+
+function termSet(conv = termKey()) {
+  let s = termSets.get(conv);
+  if (!s) {
+    s = { ids: [1], active: 1, next: 2 };
+    termSets.set(conv, s);
+  }
+  return s;
+}
+
+// The shell on screen for the conversation on screen.
+const currentShell = () => shellKey(termKey(), termSet().active);
 
 function termTheme() {
   const css = getComputedStyle(root);
@@ -37,7 +56,7 @@ function makeTerm(key) {
   // The DOM renderer injects <style> elements, which the app's CSP refuses; the canvas one draws
   // without them.
   term.loadAddon(new CanvasAddon.CanvasAddon());
-  // `key` can change once, when a new conversation gets its id (termRekey).
+  // `key` changes once, when a new conversation gets its id (termRekey).
   const entry = { term, fit, host, dead: false, key };
   term.onData((data) => { if (!entry.dead) invoke("term_write", { key: entry.key, data }); });
   term.onResize(({ cols, rows }) => invoke("term_resize", { key: entry.key, cols, rows }));
@@ -55,9 +74,40 @@ function makeTerm(key) {
   return entry;
 }
 
+function renderTermBar() {
+  const s = termSet();
+  const kids = s.ids.map((n, i) => {
+    const tab = make("div", "term-tab");
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", String(n === s.active));
+    const pick = make("button", "term-pick", t.term.tab({ n: i + 1 }));
+    pick.type = "button";
+    pick.addEventListener("click", () => {
+      s.active = n;
+      showTerm(true);
+    });
+    const close = make("button", "term-x");
+    close.type = "button";
+    close.setAttribute("aria-label", t.term.close({ n: i + 1 }));
+    close.dataset.tip = t.term.closeTip;
+    close.innerHTML = '<svg><use href="#w-close"/></svg>';
+    close.addEventListener("click", () => closeTerm(n));
+    tab.append(pick, close);
+    return tab;
+  });
+  const add = make("button", "term-add");
+  add.type = "button";
+  add.setAttribute("aria-label", t.term.add);
+  add.dataset.tip = t.term.add;
+  add.innerHTML = '<svg><use href="#i-plus"/></svg>';
+  add.addEventListener("click", addTerm);
+  termBar.replaceChildren(...kids, add);
+}
+
 function showTerm(focus = false) {
-  const key = termKey();
-  for (const [k, t] of terms) t.host.hidden = k !== key;
+  const key = currentShell();
+  for (const [k, e] of terms) e.host.hidden = k !== key;
+  renderTermBar();
   let entry = terms.get(key);
   const fresh = !entry;
   entry ??= makeTerm(key);
@@ -78,28 +128,64 @@ function showTerm(focus = false) {
   if (focus) entry.term.focus();
 }
 
-function hideTerms() {
-  for (const t of terms.values()) t.host.hidden = true;
+function addTerm() {
+  const s = termSet();
+  s.ids.push(s.next);
+  s.active = s.next++;
+  showTerm(true);
 }
 
-// Closing a conversation, or a new chat that never started, ends its shell.
-function termDrop(key) {
-  const t = terms.get(key);
-  if (!t) return;
-  t.term.dispose();
-  t.host.remove();
-  terms.delete(key);
+function dropShell(key) {
+  const e = terms.get(key);
+  if (e) {
+    e.term.dispose();
+    e.host.remove();
+    terms.delete(key);
+  }
   invoke("term_close", { key }).catch(() => {});
 }
 
-// The first message gives a new conversation its id; its terminal follows.
+// Closing the last tab leaves a fresh shell: the tab is still the terminal.
+function closeTerm(n) {
+  const conv = termKey();
+  const s = termSet(conv);
+  const i = s.ids.indexOf(n);
+  if (i < 0) return;
+  dropShell(shellKey(conv, n));
+  s.ids.splice(i, 1);
+  if (!s.ids.length) s.ids.push(s.next++);
+  if (s.active === n) s.active = s.ids[Math.min(i, s.ids.length - 1)];
+  showTerm(true);
+}
+
+function hideTerms() {
+  for (const e of terms.values()) e.host.hidden = true;
+}
+
+// Closing a conversation, or a new chat that never started, ends its shells.
+function termDrop(conv) {
+  const s = termSets.get(conv);
+  if (!s) return;
+  for (const n of s.ids) dropShell(shellKey(conv, n));
+  termSets.delete(conv);
+}
+
+// The first message gives a new conversation its id; its terminals follow.
 function termRekey(to) {
-  const t = terms.get("draft");
-  if (!t || terms.has(to)) return;
-  terms.delete("draft");
-  terms.set(to, t);
-  t.key = to;
-  invoke("term_rekey", { from: "draft", to }).catch(() => {});
+  const s = termSets.get("draft");
+  if (!s || termSets.has(to)) return;
+  termSets.delete("draft");
+  termSets.set(to, s);
+  for (const n of s.ids) {
+    const from = shellKey("draft", n);
+    const key = shellKey(to, n);
+    const e = terms.get(from);
+    if (!e) continue;
+    terms.delete(from);
+    terms.set(key, e);
+    e.key = key;
+    invoke("term_rekey", { from, to: key }).catch(() => {});
+  }
 }
 
 listen("term", ({ payload }) => terms.get(payload.key)?.term.write(decode(payload.data)));
@@ -108,13 +194,13 @@ listen("term-exit", ({ payload }) => {
   if (!entry) return;
   entry.dead = true;
   entry.term.write(`\r\n\x1b[2m${t.term.ended}\x1b[0m\r\n`);
-  if (payload === termKey() && dockState.tab === "term") termPane.classList.add("ended");
+  if (payload === currentShell() && dockState.tab === "term") termPane.classList.add("ended");
 });
 
 $("#term-restart").addEventListener("click", () => showTerm(true));
 new ResizeObserver(() => {
-  const t = terms.get(termKey());
-  if (t && !t.host.hidden && termPane.offsetWidth) t.fit.fit();
+  const e = terms.get(currentShell());
+  if (e && !e.host.hidden && termPane.offsetWidth) e.fit.fit();
 }).observe(termPane);
 
 // Keys typed in the terminal belong to the shell: the app's shortcuts (Esc stops a reply, Ctrl+B

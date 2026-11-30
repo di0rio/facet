@@ -535,7 +535,10 @@ fn handle(
                         })
                     })
                     .collect();
-                out.emit(ChatEvent::Usage { windows });
+                out.emit(ChatEvent::Usage {
+                    windows,
+                    account: None,
+                });
             }
             Line::Continue
         }

@@ -253,7 +253,7 @@ document.addEventListener("keydown", (e) => {
   }
   store.set("facet.dock", dockState.wanted ? "open" : "closed");
   dockSync();
-  if (dockVisible()) terms.get(termKey())?.term.focus();
+  if (dockVisible()) terms.get(currentShell())?.term.focus();
 });
 dock.querySelector(".dock-tabs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tab]");

@@ -563,8 +563,10 @@ loadAccounts();
 const main = $(".main");
 const thread = $("#thread");
 const sendBtn = $("#send");
-let conv = 1; // the view on screen: events of any other are background (see `bg`)
-let convSeq = 1; // source of fresh `conv` values; a conversation kept running in the background keeps its own
+// The view on screen: events of any other are background (see `bg`). Every split pane is its own
+// page listening to the same events, so each one counts from its own range.
+let conv = (window.facetPane?.index ?? 0) * 1e6 + 1;
+let convSeq = conv; // source of fresh `conv` values; a conversation kept running in the background keeps its own
 let convAgent = null;
 let busy = false;
 let stopping = false;
@@ -607,6 +609,51 @@ function classify(file) {
 }
 
 // `removable` chips (the tray) have the × button; the ones on a sent bubble do not.
+// Full-window view of an attached image. Esc and clicks close it; Esc must not reach the
+// composer, where it would stop the reply.
+function openImage(src, name) {
+  const back = document.activeElement;
+  const box = document.createElement("div");
+  box.className = "lightbox";
+  box.tabIndex = -1;
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-label", name);
+  const img = new Image();
+  img.alt = name;
+  img.addEventListener("load", () => {
+    // A tiny paste would be a dot on screen: draw it larger, with crisp pixels.
+    const k = Math.floor(240 / Math.max(img.naturalWidth, img.naturalHeight, 1));
+    if (k > 1) {
+      img.style.width = `${img.naturalWidth * k}px`;
+      img.classList.add("pixelated");
+    }
+  });
+  img.src = src;
+  const cap = document.createElement("div");
+  cap.className = "lightbox-cap";
+  cap.textContent = name;
+  box.append(img, cap);
+  document.body.append(box);
+  box.focus();
+  requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("open")));
+  const close = () => {
+    removeEventListener("keydown", onKey, true);
+    box.classList.remove("open");
+    box.classList.add("closing");
+    setTimeout(() => box.remove(), 160);
+    back?.focus?.({ preventScroll: true });
+  };
+  const onKey = (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    close();
+  };
+  addEventListener("keydown", onKey, true);
+  box.addEventListener("click", close);
+}
+
 function chipList(files, removable) {
   const list = document.createElement("div");
   list.className = "chips";
@@ -618,6 +665,18 @@ function chipList(files, removable) {
       img.alt = "";
       img.src = `data:${f.mime};base64,${f.data}`;
       chip.append(img);
+      // Clicking the chip shows the image big, to check it is the right one before sending.
+      chip.classList.add("zoomable");
+      chip.tabIndex = 0;
+      chip.setAttribute("role", "button");
+      chip.setAttribute("aria-label", t.app.viewImage({ name: f.name }));
+      chip.addEventListener("click", (e) => { if (!e.target.closest(".chip-x")) openImage(img.src, f.name); });
+      chip.addEventListener("keydown", (e) => {
+        if ((e.key === "Enter" || e.key === " ") && e.target === chip) {
+          e.preventDefault();
+          openImage(img.src, f.name);
+        }
+      });
     }
     const name = document.createElement("span");
     name.className = "chip-name";
@@ -693,11 +752,8 @@ function setSkillMenu(open) {
 }
 
 function renderSkillMenu() {
-  let last = null;
   skillMenu.replaceChildren(...skillShown.flatMap((sk, i) => {
-    const kind = sk.prompt ? t.app.savedPrompts : "Skills";
-    const label = kind === last ? [] : [make("div", "menu-label", kind)];
-    last = kind;
+    const label = i === 0 ? [make("div", "menu-label", "Skills")] : [];
     const item = document.createElement("button");
     item.type = "button";
     item.className = "menu-item skill-item";
@@ -706,7 +762,7 @@ function renderSkillMenu() {
     item.dataset.i = String(i);
     const name = document.createElement("span");
     name.className = "skill-name";
-    name.textContent = sk.prompt ? sk.name : `/${sk.name}`;
+    name.textContent = `/${sk.name}`;
     const desc = document.createElement("span");
     desc.className = "skill-desc";
     desc.textContent = sk.description;
@@ -722,23 +778,6 @@ function renderSkillMenu() {
   skillMenu.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
 }
 
-// Saved prompts (Settings > Prompts salvos) share the "/" menu, under their own label, and the
-// composer's bookmark button lists only them.
-let promptList = [];
-async function loadPrompts() {
-  try { promptList = await invoke("prompt_list"); } catch { promptList = []; }
-}
-const promptItems = () => promptList.map((p) => ({ name: p.name, description: p.body, prompt: true, body: p.body }));
-
-function insertPrompt(body) {
-  const empty = !draft.value.trim() || /^\/\S*$/.test(draft.value);
-  draft.value = empty ? body : `${draft.value.replace(/\s+$/, "")}\n\n${body}`;
-  autosize();
-  setSkillMenu(false);
-  draft.focus();
-  draft.setSelectionRange(draft.value.length, draft.value.length);
-}
-
 let skillsLoaded = false;
 async function updateSkillMenu() {
   const m = /^\/(\S*)$/.exec(draft.value);
@@ -751,7 +790,7 @@ async function updateSkillMenu() {
   const q = m[1].toLowerCase();
   const rank = (a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q));
   const match = (sk) => sk.name.toLowerCase().includes(q) || sk.description.toLowerCase().includes(q);
-  skillShown = [...skillList.filter(match).sort(rank), ...promptItems().filter(match).sort(rank)];
+  skillShown = skillList.filter(match).sort(rank);
   skillActive = 0;
   if (!/^\/(\S*)$/.test(draft.value) || !skillShown.length) return setSkillMenu(false);
   renderSkillMenu();
@@ -759,7 +798,6 @@ async function updateSkillMenu() {
 }
 
 function pickSkill(sk) {
-  if (sk.prompt) return insertPrompt(sk.body);
   const name = sk.name;
   if (!pickedSkills.includes(name)) pickedSkills.push(name);
   draft.value = "";
@@ -792,19 +830,6 @@ skillMenu.addEventListener("click", (e) => {
   if (item) pickSkill(skillShown[Number(item.dataset.i)]);
 });
 draft.addEventListener("blur", () => setSkillMenu(false));
-
-// The bookmark button: only the saved prompts, whatever is in the box.
-const promptsBtn = $("#prompts-btn");
-promptsBtn.addEventListener("mousedown", (e) => e.preventDefault()); // the draft keeps focus
-promptsBtn.addEventListener("click", () => {
-  if (skillOpen()) return setSkillMenu(false);
-  skillShown = promptItems();
-  if (!skillShown.length) return toast(t.app.noPrompts);
-  skillActive = 0;
-  draft.focus();
-  renderSkillMenu();
-  setSkillMenu(true);
-});
 
 const readBase64 = (file) =>
   new Promise((resolve, reject) => {
@@ -1367,9 +1392,10 @@ async function send(queued) {
   try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const mine = conv;
+  const mineId = openId; // read now: the user may open another conversation while mentions load
   const code = codeArgs();
   sending = readMentions(ments)
-    .then((extra) => invoke("send", { conv, agent, text, model, opts: { autocompact, terse, rtk, lean, mcps, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
+    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, mcps, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
     .then((id) => {
       if (conv !== mine) {
         // The user moved on before the conversation had an id; it runs in the background now.
@@ -1409,6 +1435,8 @@ function sharedEvent(agent, payload) {
       if (agent === currentAgent()) renderModel();
       return true;
     case "usage":
+      // Each account has its own limits: only the picked one's go in the bar.
+      if (payload.account && payload.account !== pickedAccount(agent)) return true;
       setUsage(agent, normWindows(payload.windows));
       if (agent === currentAgent()) renderUsage();
       document.dispatchEvent(new Event("facet:usage"));
@@ -1452,12 +1480,12 @@ async function stopReply() {
   stopping = true;
   // The stop must reach the agent after the prompt it stops, not before.
   await sending;
-  invoke("cancel");
+  if (openId) invoke("cancel", { id: openId });
 }
 
 // Only when the window is in the background: in front, the reply itself is the notice.
 async function notifyDone(agent, text) {
-  if (store.get("facet.notify") === "off" || document.hasFocus()) return;
+  if (store.get("facet.notify") === "off" || top.document.hasFocus()) return;
   const body = text.replace(/[`*_#>~[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
   try {
     const n = window.__TAURI__.notification;
@@ -1553,12 +1581,14 @@ function resetThread() {
 
 async function newChat() {
   resetThread();
+  // Going back home happens many times a day (and from Ctrl+N): no composer flight and no
+  // staggered rise, only a short fade (.main.back). The full entrance is for app launch.
+  main.classList.add("back");
   setChatting(false, () => {
     draft.value = "";
     autosize();
-  });
+  }, true);
   draft.focus();
-  await invoke("reset");
 }
 $("#new-chat").addEventListener("click", newChat);
 
@@ -2121,15 +2151,26 @@ document.fonts.ready.then(() => {
 // The thumb's spring must not chase a window being resized: place it without the slide, and
 // turn the slide back on once the new position has painted (two frames).
 let readyGen = 0;
-addEventListener("resize", () => {
-  // Crossing into a narrow window folds the sidebar away; widening again leaves it to the user.
-  const narrow = innerWidth < NARROW;
-  if (narrow && !wasNarrow) setCollapsed(true, true);
-  wasNarrow = narrow;
+function snapThumb() {
   const gen = ++readyGen;
   seg.classList.remove("ready");
   placeThumb();
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (gen === readyGen) seg.classList.add("ready");
   }));
+}
+addEventListener("resize", () => {
+  // Crossing into a narrow window folds the sidebar away; widening again leaves it to the user.
+  const narrow = innerWidth < NARROW;
+  if (narrow && !wasNarrow) setCollapsed(true, true);
+  wasNarrow = narrow;
 });
+// The composer also narrows without the window changing (sidebar, side panel, split panes), and
+// the agent names fold into icons: the thumb follows the selector's own size.
+let segWidth = 0;
+new ResizeObserver(([e]) => {
+  const w = Math.round(e.contentRect.width);
+  if (w === segWidth) return;
+  segWidth = w;
+  if (seg.classList.contains("ready") || readyGen) snapThumb();
+}).observe(seg);

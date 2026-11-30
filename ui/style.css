@@ -295,7 +295,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .menu-item {
   display: flex; align-items: center; gap: 10px;
   width: 100%; height: 32px; padding: 0 8px; border-radius: 8px;
-  color: var(--fg-2);
+  color: var(--fg-2); white-space: nowrap;
   transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease), transform var(--t-press) var(--press);
 }
 .menu-item:active { transform: scale(.985); }
@@ -335,6 +335,7 @@ html[data-home-cards="off"] .home > .hero { margin-bottom: auto; }
   animation: rise 560ms 60ms var(--ease) both;
 }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.main.back .greet, .main.back .hero, .main.back .cards { animation: rise-fade 160ms var(--ease) both; }
 @keyframes rise-fade { from { opacity: 0; } }
 @supports not ((background-clip: text) or (-webkit-background-clip: text)) {
   .hero { background: none; color: var(--fg); }
@@ -818,7 +819,7 @@ html[data-mascot="off"] .mascot { display: none; }
 .card-head h3 { margin: 0; font-size: 12px; font-weight: 500; letter-spacing: .02em; color: var(--fg-3); }
 .card-foot { margin: 10px 0 0; font-size: 11.5px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 
-.mini-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--hover); }
+.mini-tabs { display: inline-flex; flex: none; gap: 2px; white-space: nowrap; padding: 2px; border-radius: 8px; background: var(--hover); }
 .mini-tabs button {
   padding: 3px 8px; border: 0; border-radius: 6px; background: none; cursor: pointer;
   font: 500 11px/1.2 inherit; color: var(--fg-3);
@@ -827,13 +828,14 @@ html[data-mascot="off"] .mascot { display: none; }
 .mini-tabs button:hover { color: var(--fg-2); }
 .mini-tabs button[aria-selected="true"] { background: var(--active); color: var(--fg); }
 
-.heat { display: grid; grid-template-rows: repeat(7, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 18px); gap: 4px; max-width: 100%; }
+.heat { display: grid; grid-template-rows: repeat(7, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; width: 100%; }
 .heat i { aspect-ratio: 1; border-radius: 4px; background: color-mix(in srgb, var(--fg) 7%, transparent); }
 .heat i[data-l="1"] { background: color-mix(in srgb, var(--primary) 30%, transparent); }
 .heat i[data-l="2"] { background: color-mix(in srgb, var(--primary) 50%, transparent); }
 .heat i[data-l="3"] { background: color-mix(in srgb, var(--primary) 75%, transparent); }
 .heat i[data-l="4"] { background: var(--primary); }
 .heat i[data-future] { visibility: hidden; }
+.heat i[data-out] { opacity: .45; }
 
 .quota { display: grid; gap: 11px; }
 .q-row { display: grid; gap: 5px; font-size: 11.5px; color: var(--fg-3); }
@@ -955,20 +957,6 @@ kbd {
 .skill-desc { color: var(--fg-3); font-size: 11.5px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .skill-hint { flex-basis: 100%; color: var(--warn); font-size: 11px; }
 
-/* Saved prompts in Settings */
-.prompt-item + .prompt-item { border-top: 1px solid var(--border); }
-.prompt-text { min-width: 0; flex: 1; }
-.prompt-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prompt-acts { display: flex; gap: 6px; flex: none; }
-.prompt-empty { color: var(--fg-3); font-size: 12.5px; }
-.prompt-edit { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 12px; }
-.prompt-edit input, .prompt-edit textarea {
-  width: 100%; padding: 7px 10px; border-radius: 8px; font: inherit; font-size: 13px; color: var(--fg);
-  background: var(--hover); border: 1px solid var(--border); resize: vertical;
-}
-.prompt-edit input:focus-visible, .prompt-edit textarea:focus-visible { outline: none; border-color: color-mix(in srgb, var(--primary) 60%, var(--border)); }
-.prompt-edit-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.prompt-err { flex: 1; font-size: 12px; color: var(--danger); }
 .composer.drop { border-color: var(--primary); }
 .bubble .chips { padding: 0 0 6px; }
 .bubble .chip { background: color-mix(in srgb, var(--fg) 8%, transparent); }
@@ -983,10 +971,42 @@ kbd {
 
 /* Settings: default model per agent, notes under a card, the Sobre update row */
 .agent-model { display: flex; align-items: center; gap: 10px; margin: 8px 0 0 28px; font-size: 12px; color: var(--fg-3); }
-.agent-model select, .s-select {
-  height: 26px; padding: 0 8px; border-radius: 8px; font: inherit; font-size: 12px; color: var(--fg-2);
+/* Selects (select.js): the native <select> stays for its value, hidden; the button shows it. */
+.fsel-wrap { display: inline-flex; }
+.fsel-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.fsel {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 8px 0 10px; border-radius: 8px;
+  font-size: 12.5px; color: var(--fg-2);
   background: var(--hover); border: 1px solid var(--border);
+  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease), border-color var(--t-fast) var(--hover-ease), transform var(--t-press) var(--press);
 }
+.fsel:hover, .fsel[aria-expanded="true"] { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 18%, transparent); }
+.fsel:active:not([disabled]) { transform: scale(.97); }
+.fsel[disabled] { opacity: .5; cursor: default; }
+.fsel .chev { width: 14px; height: 14px; color: var(--fg-3); transition: rotate var(--t-fast) var(--ease); }
+.fsel[aria-expanded="true"] .chev { rotate: 180deg; }
+.fsel-menu { position: fixed; right: auto; bottom: auto; z-index: 40; width: max-content; max-height: min(320px, 60vh); }
+.fsel-menu .tick { width: 14px; height: 14px; }
+
+/* Checkboxes: the app's own box instead of the toolkit's. */
+input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; flex: none; display: inline-grid; place-items: center;
+  width: 16px; height: 16px; margin: 0; border-radius: 5px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--fg) 30%, transparent); background: transparent;
+  transition: background-color 140ms var(--ease), border-color 140ms var(--ease), transform var(--t-press) var(--press);
+}
+input[type="checkbox"]::before {
+  content: ""; width: 8px; height: 4px; margin-top: -2px;
+  border: solid var(--bg); border-width: 0 0 1.8px 1.8px;
+  rotate: -45deg; scale: .5; opacity: 0;
+  transition: scale 160ms var(--ease), opacity 120ms var(--ease);
+}
+input[type="checkbox"]:hover:not(:disabled) { border-color: color-mix(in srgb, var(--fg) 50%, transparent); }
+input[type="checkbox"]:checked { background: var(--primary); border-color: transparent; }
+input[type="checkbox"]:checked::before { scale: 1; opacity: 1; }
+input[type="checkbox"]:active:not(:disabled) { transform: scale(.9); }
+input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 .s-note { margin: 8px 4px 0; font-size: 12px; color: var(--fg-3); }
 #about-update { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--fg-3); }
 #about-update:empty { display: none; }
@@ -999,6 +1019,7 @@ kbd {
 .acct-name { font-size: 12.5px; color: var(--fg); }
 .acct-name[tabindex] { cursor: text; }
 .acct-sub { margin: 4px 0 0; font-size: 11.5px; color: var(--fg-3); overflow-wrap: anywhere; }
+.acct-warn { color: var(--warn); }
 .acct-ask { font-size: 11.5px; color: var(--fg-3); }
 .acct-input {
   height: 24px; padding: 0 8px; min-width: 0; flex: 1; max-width: 240px; border-radius: 8px;
@@ -1110,3 +1131,43 @@ html[data-ultra] {
   .effort-menu.ultra[data-open] .effort-fill::after, .effort-menu.ultra-enter .effort-knob::after,
   .effort-menu.ultra-enter .effort-head b, .effort-chip.ultra-enter #effort-name { animation: none; }
 }
+
+/* Settings > Import chats (import.js) */
+.imp-empty { margin: 0; font-size: 12.5px; color: var(--fg-3); }
+.imp-q { display: block; width: calc(100% - 28px); margin: 10px 14px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--fg); font: inherit; font-size: 12.5px; }
+.imp-q:focus { outline: none; border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
+.s-card > .imp-q { border-top: 1px solid var(--border); }
+.imp-list { max-height: 320px; overflow-y: auto; padding: 4px 6px; }
+.imp-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
+.imp-row:hover { background: var(--hover); }
+.imp-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.imp-title { font-size: 13px; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-meta { font-size: 11.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-actions { display: flex; gap: 6px; }
+
+/* Attached image, full window (openImage in app.js). Enters a little slower than it leaves. */
+.chip.zoomable { cursor: zoom-in; }
+.lightbox {
+  position: fixed; inset: 0; z-index: 60;
+  display: grid; place-items: center; align-content: center; gap: 12px; padding: 48px;
+  background: color-mix(in srgb, #000 62%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  opacity: 0; cursor: zoom-out; outline: none;
+  transition: opacity 200ms var(--ease);
+}
+.lightbox.open { opacity: 1; }
+.lightbox.closing { transition-duration: 140ms; }
+.lightbox img {
+  max-width: 100%; max-height: calc(100vh - 140px); object-fit: contain; border-radius: 12px;
+  box-shadow: var(--menu-shadow); scale: .96;
+  transition: scale 220ms var(--ease);
+}
+.lightbox.open img { scale: 1; }
+.lightbox.closing img { scale: .98; transition-duration: 140ms; }
+.lightbox img.pixelated { image-rendering: pixelated; }
+.lightbox-cap { font-size: 12.5px; color: rgba(255, 255, 255, .72); }
+@media (prefers-reduced-motion: reduce) {
+  .lightbox img, .lightbox.open img { transition: none; scale: 1; }
+}
+/* Opened by click: the focused option is highlighted like a hover, not ringed. */
+.fsel-menu .menu-item:focus-visible { outline: none; background: var(--hover); color: var(--fg); }

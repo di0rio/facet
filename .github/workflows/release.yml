@@ -1,9 +1,9 @@
 name: release
 
 # Push a tag like v0.2.0 (same version in Cargo.toml and tauri.conf.json). The release stays a
-# draft until Windows and Linux are uploaded, so the updater endpoint (releases/latest) never
-# points at a half-filled release. macOS is best effort: unsigned, and its failure does not
-# block the release.
+# draft until every platform is uploaded, so the updater endpoint (releases/latest) never points
+# at a half-filled release. macOS is built for Apple Silicon and Intel, ad-hoc signed (there is no
+# Apple Developer ID), so Gatekeeper asks once on first launch.
 # No workflow_dispatch: run on a branch, ref_name would be "main" and the release would carry
 # that as its tag.
 on:
@@ -35,13 +35,12 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            required: true
           - os: ubuntu-22.04
-            required: true
           - os: macos-latest
-            required: false
+            target: aarch64-apple-darwin
+          - os: macos-latest
+            target: x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ !matrix.required }}
     steps:
       - uses: actions/checkout@v4
       - name: Linux deps
@@ -50,6 +49,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
@@ -60,7 +61,7 @@ jobs:
         run: scripts/fetch-rtk.ps1
       - name: Fetch rtk
         if: runner.os != 'Windows'
-        run: bash scripts/fetch-rtk.sh
+        run: bash scripts/fetch-rtk.sh ${{ matrix.target }}
       - uses: tauri-apps/tauri-action@v0.5.20
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -69,6 +70,7 @@ jobs:
         with:
           releaseId: ${{ needs.draft.outputs.id }}
           includeUpdaterJson: true
+          args: ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
 
   publish:
     needs: [draft, build]
@@ -77,7 +79,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       RELEASE: repos/${{ github.repository }}/releases/${{ needs.draft.outputs.id }}
     steps:
-      # The three builds write latest.json in parallel, and a draft's asset URLs can differ from
+      # The builds write latest.json in parallel, and a draft's asset URLs can differ from
       # the published ones: check what installed apps will read before making it public.
       - name: Check latest.json
         run: |
@@ -85,8 +87,11 @@ jobs:
           test -n "$asset" || { echo "latest.json was not uploaded"; exit 1; }
           gh api -H "Accept: application/octet-stream" "repos/${{ github.repository }}/releases/assets/$asset" > latest.json
           cat latest.json
-          for p in windows-x86_64 linux-x86_64; do
+          for p in windows-x86_64 linux-x86_64 darwin-aarch64 darwin-x86_64; do
             jq -e --arg p "$p" '.platforms | keys | any(startswith($p))' latest.json > /dev/null || { echo "no $p in latest.json"; exit 1; }
           done
           if grep -q untagged latest.json; then echo "latest.json points at draft URLs"; exit 1; fi
+      - uses: actions/checkout@v4
+      - name: Download section in the notes
+        run: scripts/release-notes.sh "${{ github.repository }}" "${{ needs.draft.outputs.id }}"
       - run: gh api "$RELEASE" -X PATCH -F draft=false

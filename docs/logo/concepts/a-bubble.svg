@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><title>Facet A - bolha facetada</title>
-<g stroke="#fff" stroke-width="12" stroke-linejoin="round">
-<path fill="#555" d="M140 112 76 30 36 70 36 158 76 198Z"/>
-<path fill="#000" d="M140 112 76 30H180L220 70Z"/>
-<path fill="#333" d="M140 112 220 70V158Z"/>
-<path fill="#111" d="M140 112 220 158 180 198H118L60 238 76 198Z"/>
-</g></svg>

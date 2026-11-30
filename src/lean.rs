@@ -119,9 +119,17 @@ fn instructions(dir: &Path) -> String {
 /// their content depends only on the user's setup, never on the turn, so the prompt prefix
 /// stays the same for every respawn.
 pub fn args(out: &Path, home: Option<&Path>, mcps: &[String], terse: Option<&str>) -> Vec<String> {
-    let mut a: Vec<String> = ["--strict-mcp-config", "--setting-sources", "project"]
-        .map(String::from)
-        .into();
+    // Without --disable-slash-commands every skill in ~/.claude/skills is listed in each turn
+    // (measured: 3.3k tokens), and one that says "use before any reply" gets called on a plain
+    // "oi". Skills the user attaches still work: Facet sends their text itself (skills.rs).
+    let mut a: Vec<String> = [
+        "--strict-mcp-config",
+        "--setting-sources",
+        "project",
+        "--disable-slash-commands",
+    ]
+    .map(String::from)
+    .into();
     if std::fs::create_dir_all(out).is_err() {
         return a;
     }
