@@ -2,6 +2,8 @@
 
 **English** · [Português (Brasil)](README.pt-BR.md)
 
+![Facet: home screen with activity, plan usage and the composer](docs/screenshots/home.png)
+
 A desktop client in Rust (Tauri) to chat with Claude, Codex, Gemini, Grok, Cursor and OpenCode in one window, as a replacement for the Claude desktop app. The look follows [obsidian-prism](https://github.com/RMvdesi/obsidian-prism).
 
 Facet never calls the model APIs. It runs each vendor's official CLI as a child process and talks to it over ACP (Agent Client Protocol), or over `claude`'s headless stream-json. Each agent uses its owner's own paid plan, the way each vendor's terms allow. The reasoning is in [docs/PLANO.md](docs/PLANO.md) (Portuguese).
@@ -26,10 +28,37 @@ Settings shows which CLIs are installed and signed in, with the install command 
 - **Chat** with lean defaults: in Chat mode the agents run without your MCP servers, plugins and project files, so each turn costs a fraction of the tokens.
 - **Code mode**: the agent works in a folder you pick, optionally in its own git worktree, and asks before running tools (with a diff for edits). Side panel with files, changes and a terminal.
 - **History** in SQLite, with search, rename, export to Markdown and rewind to a message.
-- **Plan usage** for Claude (5h and 7d windows) and Codex, read from what the CLIs report locally. Facet never reads tokens.
+- **Plan usage** for Claude and Codex (5h and 7d windows), and OpenCode's weekly tokens and cost, read from what the CLIs report locally. Facet never reads your auth tokens.
 - **Model and reasoning effort** per agent. Claude's top level is **Ultracode** (`--effort max`).
 - **English or Brazilian Portuguese** UI (Settings → Interface → Language).
 - **Auto-update** from GitHub Releases on Windows and Linux (see [docs/RELEASE.md](docs/RELEASE.md)).
+
+## A quick tour
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/chat.png" alt="A chat with Claude"></td>
+<td width="50%"><img src="docs/screenshots/models.png" alt="Model picker with real names"></td>
+</tr>
+<tr>
+<td><b>Chat that costs little.</b> This whole exchange used 1.1K tokens: the title bar keeps the total, and each reply shows its own.</td>
+<td><b>Real model names.</b> "Default · Opus 5.5", Fable 5.2, older versions: read from Claude Code's local catalog, no tokens spent.</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/ultracode.png" alt="Ultracode effort level"></td>
+<td><img src="docs/screenshots/cursor.png" alt="Cursor theme"></td>
+</tr>
+<tr>
+<td><b>Ultracode.</b> Claude's top reasoning level (<code>--effort max</code>), one drag away.</td>
+<td><b>One theme per agent.</b> Switch to Cursor and the whole window, mascot included, follows.</td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/screenshots/settings.png" alt="Settings: agents, sign-in status and accounts"></td>
+</tr>
+<tr>
+<td colspan="2"><b>Settings.</b> Which CLIs are installed and signed in, the install command for the missing ones, several accounts per agent, and the language.</td>
+</tr>
+</table>
 
 ## How much it saves
 

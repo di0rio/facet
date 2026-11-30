@@ -2,6 +2,8 @@
 
 [English](README.md) · **Português (Brasil)**
 
+![Facet: tela inicial com atividade, uso do plano e o campo de mensagem](docs/screenshots/home.png)
+
 Cliente desktop em Rust (Tauri) para conversar com Claude, Codex, Gemini, Grok, Cursor e OpenCode numa janela só, no lugar do Claude desktop. O visual segue o [obsidian-prism](https://github.com/RMvdesi/obsidian-prism).
 
 O Facet não chama as APIs dos modelos. Ele roda a CLI oficial de cada empresa como processo filho e conversa com ela pelo ACP (Agent Client Protocol), ou pelo stream-json do `claude` em modo headless. Cada agente usa o plano pago do próprio usuário, do jeito que os termos de cada empresa permitem. O motivo está em [docs/PLANO.md](docs/PLANO.md).
@@ -26,10 +28,39 @@ As Configurações mostram quais CLIs estão instaladas e com login, e o comando
 - **Chat** enxuto: no modo Chat os agentes rodam sem os seus servidores MCP, plugins e arquivos de projeto, então cada turno gasta uma fração dos tokens.
 - **Modo Código**: o agente trabalha numa pasta que você escolhe, opcionalmente numa worktree git própria, e pede permissão antes de usar ferramentas (com diff nas edições). Painel lateral com arquivos, mudanças e terminal.
 - **Histórico** em SQLite, com busca, renomear, exportar em Markdown e voltar até uma mensagem.
-- **Uso do plano** do Claude (janelas de 5h e 7d) e do Codex, lido do que as CLIs informam localmente. O Facet nunca lê tokens.
+- **Uso do plano** do Claude e do Codex (janelas de 5h e 7d) e os tokens e o custo da semana do OpenCode, lidos do que as CLIs informam localmente. O Facet nunca lê os seus tokens de login.
 - **Modelo e esforço de raciocínio** por agente. O nível mais alto do Claude é o **Ultracode** (`--effort max`).
 - Interface em **inglês ou português do Brasil** (Configurações → Interface → Idioma).
 - **Atualização automática** pelos GitHub Releases no Windows e no Linux (veja [docs/RELEASE.md](docs/RELEASE.md)).
+
+## Um tour rápido
+
+As capturas estão com a interface em inglês, que é o padrão; o português fica em Configurações → Interface → Idioma.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/chat.png" alt="Uma conversa com o Claude"></td>
+<td width="50%"><img src="docs/screenshots/models.png" alt="Seletor de modelo com os nomes reais"></td>
+</tr>
+<tr>
+<td><b>Chat que gasta pouco.</b> Essa conversa inteira usou 1,1 mil tokens: a barra de título soma o total e cada resposta mostra o dela.</td>
+<td><b>Nome real dos modelos.</b> "Default · Opus 5.5", Fable 5.2, versões anteriores: lidos do catálogo local do Claude Code, sem gastar token.</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/ultracode.png" alt="Nível de esforço Ultracode"></td>
+<td><img src="docs/screenshots/cursor.png" alt="Tema do Cursor"></td>
+</tr>
+<tr>
+<td><b>Ultracode.</b> O nível mais alto de raciocínio do Claude (<code>--effort max</code>), a um arrastar de distância.</td>
+<td><b>Um tema por agente.</b> Troque para o Cursor e a janela inteira, mascote incluído, acompanha.</td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/screenshots/settings.png" alt="Configurações: agentes, login e contas"></td>
+</tr>
+<tr>
+<td colspan="2"><b>Configurações.</b> Quais CLIs estão instaladas e com login, o comando de instalação das que faltam, várias contas por agente e o idioma.</td>
+</tr>
+</table>
 
 ## Quanto ele economiza
 
