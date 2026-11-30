@@ -23,8 +23,11 @@ asset="rtk-oss-${triple}.${ext}"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL "$BASE/checksums.txt" -o "$tmp/checksums.txt"
-curl -fsSL "$BASE/$asset" -o "$tmp/$asset"
+# GitHub's download CDN sometimes answers a one-off error (a 618 once failed a release build);
+# the checksum below still guards what finally arrives.
+get() { curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 "$1" -o "$2"; }
+get "$BASE/checksums.txt" "$tmp/checksums.txt"
+get "$BASE/$asset" "$tmp/$asset"
 
 want="$(awk -v a="$asset" '$2 == a { print $1 }' "$tmp/checksums.txt")"
 [ -n "$want" ] || { echo "$asset is not in checksums.txt" >&2; exit 1; }
