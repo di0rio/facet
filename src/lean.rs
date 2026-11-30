@@ -118,7 +118,13 @@ fn instructions(dir: &Path) -> String {
 /// The extra `claude` arguments of one conversation. Files go to `out` (Facet's folder), and
 /// their content depends only on the user's setup, never on the turn, so the prompt prefix
 /// stays the same for every respawn.
-pub fn args(out: &Path, home: Option<&Path>, mcps: &[String], terse: Option<&str>) -> Vec<String> {
+pub fn args(
+    out: &Path,
+    home: Option<&Path>,
+    mcps: &[String],
+    subagents: bool,
+    terse: Option<&str>,
+) -> Vec<String> {
     // Without --disable-slash-commands every skill in ~/.claude/skills is listed in each turn
     // (measured: 3.3k tokens), and one that says "use before any reply" gets called on a plain
     // "oi". Skills the user attaches still work: Facet sends their text itself (skills.rs).
@@ -148,7 +154,12 @@ pub fn args(out: &Path, home: Option<&Path>, mcps: &[String], terse: Option<&str
         a.extend(["--mcp-config".into(), f]);
     }
     let dir = config_dir(home);
-    if let Some(dir) = &dir {
+    // Each subagent starts from zero: its own system prompt, tools and instructions, written to
+    // the cache again (measured: 41k to 66k tokens for one). Off, the tool is gone, so a global
+    // CLAUDE.md that says "delegate" can't make every task pay for that.
+    if !subagents {
+        a.extend(["--disallowedTools".into(), "Task".into()]);
+    } else if let Some(dir) = &dir {
         let ag = agents(dir);
         if !ag.is_empty()
             && let Some(f) = put("agents.json", &Value::Object(ag).to_string())

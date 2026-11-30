@@ -1387,13 +1387,17 @@ function editQueue() {
 // Compact in the UI locale: 1900 reads "1.9K" (en) or "1,9 mil" (pt-BR). Only what the agent
 // reported is shown.
 const tokenFmt = new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: 1 });
-// The headline leaves cache reads out: the CLI rereads the whole context from cache on every
-// model call (a tool-using turn makes several), at about a tenth of the cost of new tokens.
-// Counted in, a normal coding turn read "200K tokens" and looked far worse than the terminal.
-const usageTotal = (u) => u.tokensIn + u.cacheWrite + u.tokensOut;
-const usageLine = (u) =>
-  t.app.tokens({ n: tokenFmt.format(usageTotal(u)) }) +
-  (u.cacheRead ? t.app.fromCache({ n: tokenFmt.format(u.cacheRead) }) : "");
+// One number for what the turn cost the plan: cache reads weigh a tenth, as they are priced.
+// The CLI rereads the whole context from cache on every model call (a tool-using turn makes
+// several), so counted in full a normal coding turn read "200K tokens". The split stays in the
+// tooltip.
+const usageTotal = (u) => u.tokensIn + u.cacheWrite + u.tokensOut + Math.round(u.cacheRead / 10);
+const usageLine = (u) => t.app.tokens({ n: tokenFmt.format(usageTotal(u)) });
+const usageTip = (u) => t.app.usageTip({
+  fresh: tokenFmt.format(u.tokensIn + u.cacheWrite),
+  out: tokenFmt.format(u.tokensOut),
+  cache: tokenFmt.format(u.cacheRead),
+});
 
 let convTotals = null; // sum of the open conversation's reported usage, or null
 const ctxById = new Map(); // conversation id -> its last context report, for this run of the app
@@ -1402,9 +1406,13 @@ function setTotals(u) {
   const tb = $("#tb-usage");
   tb.hidden = !u;
   tb.textContent = u ? t.app.chatTokens({ n: tokenFmt.format(usageTotal(u)) }) : "";
+  tb.title = u ? usageTip(u) : "";
 }
 function addUsage(el, u) {
-  if (u) el.append(make("div", "msg-usage", usageLine(u)));
+  if (!u) return;
+  const line = make("div", "msg-usage", usageLine(u));
+  line.title = usageTip(u);
+  el.append(line);
 }
 
 function finish(error, usage) {
@@ -1484,6 +1492,7 @@ const autocompact = store.get("facet.autocompact") === "off" ? null : "200000";
   const rtk = store.get("facet.rtk") !== "off";
   const lean = store.get("facet.leanCode") !== "off";
   const auto = store.get("facet.autoMode") !== "off";
+  const noSubagents = store.get("facet.noSubagents") !== "off";
   let mcps = [];
   try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
@@ -1491,7 +1500,7 @@ const autocompact = store.get("facet.autocompact") === "off" ? null : "200000";
   const mineId = openId; // read now: the user may open another conversation while mentions load
   const code = codeArgs();
   sending = readMentions(ments)
-    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, auto, mcps, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
+    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, auto, mcps, noSubagents, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
     .then((id) => {
       if (conv !== mine) {
         // The user moved on before the conversation had an id; it runs in the background now.

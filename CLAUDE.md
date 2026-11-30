@@ -116,6 +116,7 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
 - Mensagens de commit em inglês, no padrão Conventional Commits (`feat:`, `fix:`, `chore:`...), no imperativo e curtas.
 - KISS e YAGNI: a menor solução correta. Não adicionar dependência antes da fase que precisa dela.
 - Comentários explicam o porquê, não o que o código faz.
+- **Toda mudança que vai para os usuários sobe a versão** (`Cargo.toml` e `tauri.conf.json`, mesmo número; patch para correção, minor para recurso) no próprio PR. Depois do merge, a tag `vX.Y.Z` dispara o `release.yml`, e o auto update entrega a versão nova: ninguém precisa baixar o instalador de novo. Sem versão nova, o updater não vê nada.
 - Antes de dar uma tarefa por concluída:
 
 ```bash

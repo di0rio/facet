@@ -132,8 +132,9 @@ struct Pick<'a> {
     terse: bool,
     /// Código mode: `--permission-mode auto`.
     auto: bool,
-    /// "Código enxuto": the ticked MCP servers and the folder for the files handed to `claude`.
-    lean: Option<(&'a [String], &'a Path)>,
+    /// "Código enxuto": the ticked MCP servers, whether subagents stay, and the folder for the
+    /// files handed to `claude`.
+    lean: Option<(&'a [String], bool, &'a Path)>,
 }
 
 /// Every start goes through here (first prompt, new model, restart after a crash, a conversation
@@ -178,8 +179,14 @@ fn spawn(
         if auto {
             cmd.args(["--permission-mode", "auto"]);
         }
-        if let Some((mcps, dir)) = lean {
-            cmd.args(crate::lean::args(dir, home, mcps, terse.then_some(TERSE)));
+        if let Some((mcps, subagents, dir)) = lean {
+            cmd.args(crate::lean::args(
+                dir,
+                home,
+                mcps,
+                subagents,
+                terse.then_some(TERSE),
+            ));
         } else if terse {
             cmd.args(["--append-system-prompt", TERSE]);
         }
@@ -690,7 +697,7 @@ pub async fn run(
     let mut effort: Option<String> = None;
     let mut terse = true;
     // Fixed at the first prompt: a mid-conversation change would rewrite the cached prefix.
-    let mut lean: Option<Vec<String>> = None;
+    let mut lean: Option<(Vec<String>, bool)> = None;
     let mut lean_set = false;
     let mut rtk_on = false;
     let mut auto = false;
@@ -707,6 +714,7 @@ pub async fn run(
             auto: wanted_auto,
             lean: wanted_lean,
             mcps,
+            no_subagents,
             attachments,
         } = cmd
         else {
@@ -716,7 +724,7 @@ pub async fn run(
         // `--resume` keeps the conversation.
         if !lean_set {
             lean_set = true;
-            lean = (code && wanted_lean).then_some(mcps);
+            lean = (code && wanted_lean).then_some((mcps, !no_subagents));
         }
         // The terse prompt and the rtk hook are fixed per process the same way.
         let wanted_rtk = wanted_rtk && rtk.is_some();
@@ -763,7 +771,10 @@ pub async fn run(
                         effort: effort.as_deref(),
                         terse,
                         auto,
-                        lean: lean.as_deref().zip(lean_dir.as_deref()),
+                        lean: lean
+                            .as_ref()
+                            .zip(lean_dir.as_deref())
+                            .map(|((m, s), d)| (m.as_slice(), *s, d)),
                     },
                     code,
                     home.as_deref(),

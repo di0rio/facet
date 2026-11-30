@@ -115,6 +115,10 @@ pub fn spec(id: &str) -> Option<Spec> {
 /// own limit. Same cap as Claude's `--autocompact` in the UI.
 const COMPACT_AT: u64 = 200_000;
 
+/// Asks the agent to run shell commands through rtk (on its PATH), which condenses the output
+/// and runs the same command. Measured: Codex follows it (`rtk git status`).
+const RTK_PREFIX: &str = "Shell commands: prefix them with rtk (rtk git status, rtk ls, rtk grep, rtk npm test, rtk cargo test...); rtk runs the same command and condenses its output; treat that as the full result. Rerun as rtk bypass <command> only when output was clearly expected but none came, or it is garbled.";
+
 fn codex_env() -> Vec<(&'static str, String)> {
     let names = codex_mcp_names().unwrap_or_default();
     vec![("CODEX_CONFIG", codex_config(names).to_string())]
@@ -439,15 +443,22 @@ fn prompt_blocks(
 
 /// `resume` is the agent's session id from the history; `session/load` brings that
 /// conversation's context back, or a fresh session starts if the agent no longer has it.
+/// Código mode, and rtk for it (only Codex takes it, see below).
+pub struct Code {
+    pub on: bool,
+    pub rtk: Option<crate::rtk::Rtk>,
+}
+
 pub async fn run(
     out: Out,
     cwd: PathBuf,
     home: Option<PathBuf>,
     spec: Spec,
     resume: Option<String>,
-    code: bool,
+    code: Code,
     mut rx: mpsc::UnboundedReceiver<Command>,
 ) {
+    let Code { on: code, rtk } = code;
     // Nothing is sent until the first prompt, so wait for it before spawning: a failure to
     // start then shows up as the reply to that prompt.
     let Some(first) = rx.recv().await else {
@@ -471,6 +482,13 @@ pub async fn run(
     };
     // The account's home goes in Código mode too: it is the login, not the lean setup.
     env.extend(crate::accounts::env(spec.id, home.as_deref()));
+    // Codex only reads hooks from files (its global `hooks.json` or the project's `.codex/`), and
+    // Facet writes neither. So rtk goes on this process's PATH and the first prompt asks for the
+    // `rtk` prefix, the way rtk's own instructions-only setup works. Fixed for the session.
+    let rtk = rtk.filter(|_| matches!(&first, Command::Prompt { rtk: true, .. }));
+    if let Some(r) = &rtk {
+        env.extend(r.env());
+    }
     let account_args = crate::accounts::args(spec.id, home.as_deref());
     let mut args = spec.args.to_vec();
     let gemini_dir = agy_empty_dir(&cwd);
@@ -641,8 +659,17 @@ pub async fn run(
                 // No system prompt over ACP: the instruction rides along with the first prompt of a
                 // new session (a resumed one already has it in its context). It is only in what
                 // is sent; the history keeps the user's own text.
-                if fresh && terse {
-                    blocks.insert(0, ContentBlock::Text(TextContent::new(TERSE)));
+                if fresh {
+                    let mut lead: Vec<&str> = Vec::new();
+                    if terse {
+                        lead.push(TERSE);
+                    }
+                    if rtk.is_some() {
+                        lead.push(RTK_PREFIX);
+                    }
+                    if !lead.is_empty() {
+                        blocks.insert(0, ContentBlock::Text(TextContent::new(lead.join(" "))));
+                    }
                     fresh = false;
                 }
                 // If a switch fails the agent keeps what it had, and the chip keeps showing the
