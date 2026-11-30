@@ -1,4 +1,5 @@
-//! Agents that speak ACP over stdio: Gemini and Grok natively, Codex through `codex-acp`.
+//! Agents that speak ACP over stdio: Gemini, Grok, Cursor and OpenCode natively, Codex through
+//! `codex-acp`.
 //! One connection and one session per conversation; prompts arrive over `rx`.
 
 use std::path::PathBuf;
@@ -31,7 +32,7 @@ use crate::store::TurnUsage;
 use crate::tree::Tree;
 
 pub struct Spec {
-    /// The agent's id in the UI (`claude`, `codex`, `gemini`, `grok`).
+    /// The agent's id in the UI (`codex`, `gemini`, `grok`, `cursor`, `opencode`).
     pub id: &'static str,
     pub args: &'static [&'static str],
     /// Extra flags that keep the user's extensions and MCP servers out of a plain chat.
@@ -73,6 +74,36 @@ pub const GROK: Spec = Spec {
     env: no_env,
     login: "grok login",
 };
+
+/// Cursor's agent CLI has its own ACP server. The binary is `cursor-agent`: the shorter
+/// `agent` alias collides with Grok's `~/.grok/bin/agent`.
+pub const CURSOR: Spec = Spec {
+    id: "cursor",
+    args: &["cursor-agent", "acp"],
+    lean: &[],
+    env: no_env,
+    login: "cursor-agent login",
+};
+/// OpenCode answers ACP with the model providers the user configured in it.
+pub const OPENCODE: Spec = Spec {
+    id: "opencode",
+    args: &["opencode", "acp"],
+    lean: &[],
+    env: no_env,
+    login: "opencode auth login",
+};
+
+/// The ACP agents by UI id; Claude is not one (it runs headless, see `claude.rs`).
+pub fn spec(id: &str) -> Option<Spec> {
+    match id {
+        "gemini" => Some(GEMINI),
+        "codex" => Some(CODEX),
+        "grok" => Some(GROK),
+        "cursor" => Some(CURSOR),
+        "opencode" => Some(OPENCODE),
+        _ => None,
+    }
+}
 
 /// `codex-acp` hands `CODEX_CONFIG` to Codex as config overrides. Overrides merge into the
 /// user's tables, so `mcp_servers = {}` removes nothing: each configured server has to be

@@ -52,7 +52,7 @@ pub fn resolve(name: &str) -> Option<PathBuf> {
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();
     if let Some(h) = home() {
-        dirs.extend([".grok/bin", ".bun/bin", ".local/bin"].map(|d| h.join(d)));
+        dirs.extend([".grok/bin", ".bun/bin", ".local/bin", ".opencode/bin"].map(|d| h.join(d)));
     }
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         dirs.push(PathBuf::from(local).join("agy").join("bin"));
@@ -109,13 +109,36 @@ fn status(agent: &str, home_dir: Option<&Path>) -> Result<Status, String> {
             },
             "grok login",
         ),
+        // Cursor's login file moves between systems, and OpenCode works without one (its free
+        // models): `installed` is as much as can be said, and a missing login comes back from
+        // the agent as "authentication required".
+        "cursor" => (
+            &["cursor-agent"],
+            if cfg!(windows) {
+                "irm 'https://cursor.com/install?win32=true' | iex"
+            } else {
+                "curl https://cursor.com/install -fsS | bash"
+            },
+            "cursor-agent login",
+        ),
+        "opencode" => (
+            &["opencode"],
+            if cfg!(windows) {
+                "npm i -g opencode-ai"
+            } else {
+                "curl -fsSL https://opencode.ai/install | bash"
+            },
+            "opencode auth login",
+        ),
         other => return Err(format!("agente desconhecido: {other}")),
     };
     let installed = bins.iter().all(|b| resolve(b).is_some());
     // macOS keeps Claude's login in the Keychain, so there is no file to look for; `claude`
     // handles its own login there, so installed is as much as can be said.
     let logged_in = installed
-        && if agent == "claude" && cfg!(target_os = "macos") && home_dir.is_none() {
+        && if matches!(agent, "cursor" | "opencode")
+            || agent == "claude" && cfg!(target_os = "macos") && home_dir.is_none()
+        {
             true
         } else {
             accounts::credential(agent, home_dir).is_some_and(|c| c.exists())
@@ -447,7 +470,7 @@ mod tests {
 
     #[test]
     fn every_agent_has_a_status() {
-        for a in ["claude", "gemini", "codex", "grok"] {
+        for a in ["claude", "gemini", "codex", "grok", "cursor", "opencode"] {
             assert!(status(a, None).is_ok());
         }
         assert!(status("nope", None).is_err());

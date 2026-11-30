@@ -3,7 +3,9 @@
 // "logged in" and the CLI's own output lines (a URL, a code). Uses globals from app.js.
 "use strict";
 
-const AGENT_IDS = ["claude", "codex", "gemini", "grok"];
+const AGENT_IDS = ["claude", "codex", "gemini", "grok", "cursor", "opencode"];
+// These log in from their own terminal: Facet shows the command instead of running it.
+const TERMINAL_LOGIN = ["claude", "cursor", "opencode"];
 const agentStatus = {}; // agent -> { installed, logged_in, install_cmd, login_hint }
 // The single login in flight, or the last one's outcome until it is replaced or fades.
 let loginRun = null; // { agent, running, failed, msg, lines }
@@ -176,8 +178,8 @@ function actionsFor(agent) {
   if (state === "missing") {
     out.push(button("Copiar comando", (b) => copyText(s.install_cmd, b), { tip: s.install_cmd }));
   } else if (state === "login") {
-    if (agent === "claude") {
-      out.push(button("Copiar comando", (b) => copyText(s.login_hint, b), { tip: "Rode no terminal e use /login." }));
+    if (TERMINAL_LOGIN.includes(agent)) {
+      out.push(button("Copiar comando", (b) => copyText(s.login_hint, b), { tip: agent === "claude" ? "Rode no terminal e use /login." : "Rode no terminal." }));
     } else {
       out.push(button("Entrar", () => startLogin(agent), { cls: "primary", disabled: busy }));
       if (agent === "grok") {
@@ -194,6 +196,7 @@ function hintFor(agent) {
   const state = stateOf(agent);
   if (state === "missing") return ["Instale com: ", s.install_cmd];
   if (state === "login" && agent === "claude") return ["Rode ", s.login_hint, " no terminal e use /login."];
+  if (state === "login" && TERMINAL_LOGIN.includes(agent)) return ["Rode ", s.login_hint, " no terminal."];
   return null;
 }
 

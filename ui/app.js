@@ -153,7 +153,7 @@ composer.addEventListener("mousedown", (e) => {
 // ---------- Agent switch
 const seg = $("#agents");
 const thumb = seg.querySelector(".seg-thumb");
-const AGENT_NAMES = { claude: "Claude", codex: "Codex", gemini: "Gemini", grok: "Grok" };
+const AGENT_NAMES = { claude: "Claude", codex: "Codex", gemini: "Gemini", grok: "Grok", cursor: "Cursor", opencode: "OpenCode" };
 
 function placeThumb() {
   const active = seg.querySelector('[aria-checked="true"]');
@@ -231,6 +231,8 @@ const models = {
   codex: { name: null, options: [] },
   gemini: { name: null, options: [] },
   grok: { name: null, options: [] },
+  cursor: { name: null, options: [] },
+  opencode: { name: null, options: [] },
 };
 const EFFORT_NAMES = { low: "Baixo", medium: "Médio", high: "Alto", xhigh: "Muito alto", max: "Ultracode" };
 const efforts = {
@@ -241,11 +243,13 @@ const efforts = {
   codex: { real: null, options: [] },
   gemini: { real: null, options: [] },
   grok: { real: null, options: [] },
+  cursor: { real: null, options: [] },
+  opencode: { real: null, options: [] },
 };
 const readCache = (key) => {
   try { return JSON.parse(store.get(key) ?? "[]"); } catch { return []; }
 };
-for (const a of ["codex", "gemini", "grok"]) {
+for (const a of ["codex", "gemini", "grok", "cursor", "opencode"]) {
   models[a].options = readCache(`facet.modelopts.${a}`);
   efforts[a].options = readCache(`facet.effortopts.${a}`);
 }
@@ -449,13 +453,15 @@ async function refreshUsage(agent) {
   if (agent === currentAgent()) renderUsage();
   document.dispatchEvent(new Event("facet:usage"));
 }
-for (const a of ["claude", "codex", "gemini", "grok"]) loadCachedUsage(a);
+for (const a of Object.keys(AGENT_NAMES)) loadCachedUsage(a);
 
 const NO_USAGE = {
   claude: "O uso do plano aparece depois que o Facet consulta o Claude.",
   codex: "O uso do plano aparece depois que o Facet consulta o Codex.",
   gemini: "O Antigravity ainda não informa o uso do plano ao Facet.",
   grok: "O Grok ainda não informa o uso do plano ao Facet.",
+  cursor: "O Cursor ainda não informa o uso do plano ao Facet.",
+  opencode: "O OpenCode usa os provedores configurados nele: não há um plano para mostrar.",
 };
 const ago = (ms) => {
   const min = Math.max(0, Math.round((Date.now() - ms) / 6e4));
@@ -1957,7 +1963,7 @@ document.addEventListener("pointerdown", (e) => {
 addEventListener("blur", () => setTbMenu(false));
 
 // ---------- Shortcuts (listed in Settings; Ctrl+K lives with the search above)
-const AGENT_ORDER = ["claude", "codex", "gemini", "grok"];
+const AGENT_ORDER = Object.keys(AGENT_NAMES);
 document.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase();
@@ -1968,7 +1974,7 @@ document.addEventListener("keydown", (e) => {
   if (k === "n") { e.preventDefault(); $("#new-chat").click(); }
   else if (k === "b") { e.preventDefault(); setCollapsed(!app.classList.contains("collapsed")); }
   else if (k === ",") { e.preventDefault(); openSettings(); }
-  else if (k >= "1" && k <= "4") {
+  else if (k >= "1" && k <= String(AGENT_ORDER.length)) {
     e.preventDefault();
     if (!chatting()) setAgent(AGENT_ORDER[Number(k) - 1]);
   }
@@ -2027,7 +2033,7 @@ setCollapsed(store.get("facet.sidebar") === "closed" || wasNarrow, wasNarrow);
 const savedAgent = store.get("facet.agent");
 // Place the thumb once Inter has loaded, or its width is measured with the fallback font.
 document.fonts.ready.then(() => {
-  setAgent(["claude", "codex", "gemini", "grok"].includes(savedAgent) ? savedAgent : "claude");
+  setAgent(AGENT_ORDER.includes(savedAgent) ? savedAgent : "claude");
   // Enable the slide only after the first placement, so it doesn't animate in from 0.
   requestAnimationFrame(() => {
     seg.classList.add("ready");

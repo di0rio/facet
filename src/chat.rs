@@ -377,34 +377,18 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
             Extras { rtk, lean_dir },
             rx,
         )),
-        "gemini" => tauri::async_runtime::spawn(acp::run(
-            out.clone(),
-            cwd,
-            home,
-            acp::GEMINI,
-            resume,
-            code,
-            rx,
-        )),
-        "codex" => tauri::async_runtime::spawn(acp::run(
-            out.clone(),
-            cwd,
-            home,
-            acp::CODEX,
-            resume,
-            code,
-            rx,
-        )),
-        "grok" => tauri::async_runtime::spawn(acp::run(
-            out.clone(),
-            cwd,
-            home,
-            acp::GROK,
-            resume,
-            code,
-            rx,
-        )),
-        other => return Err(format!("agente desconhecido: {other}")),
+        other => match acp::spec(other) {
+            Some(spec) => tauri::async_runtime::spawn(acp::run(
+                out.clone(),
+                cwd,
+                home,
+                spec,
+                resume,
+                code,
+                rx,
+            )),
+            None => return Err(format!("agente desconhecido: {other}")),
+        },
     };
     Ok(Session {
         agent: agent.to_owned(),
@@ -453,7 +437,7 @@ pub async fn send(
     opts: SendOpts,
 ) -> Result<String, String> {
     // Checked before a history row is created for it.
-    if !["claude", "gemini", "codex", "grok"].contains(&agent.as_str()) {
+    if agent != "claude" && acp::spec(&agent).is_none() {
         return Err(format!("agente desconhecido: {agent}"));
     }
     // Fetched here instead of as parameters to stay under clippy's argument limit.
