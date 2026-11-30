@@ -4,7 +4,7 @@ Facet updates itself with `tauri-plugin-updater`, reading `latest.json` from the
 
 **The repository must be public.** The updater downloads `latest.json` and the packages without signing in, so a private repo answers 404 and the app never sees an update.
 
-Platforms: Windows (NSIS/MSI) and Linux (AppImage; `.deb`/`.rpm` are built too, but the updater only replaces an AppImage). macOS is built on a best-effort basis: unsigned and not notarized, so Gatekeeper warns on first launch, and a failed macOS build does not block the release.
+Platforms: Windows (NSIS/MSI) and Linux (AppImage, plus `.deb`/`.rpm`). The AppImage is the Linux package the updater is known to replace; check the `tauri-plugin-updater` docs before relying on it for `.deb`/`.rpm` installs. macOS is built on a best-effort basis: unsigned and not notarized, so Gatekeeper warns on first launch, and a failed macOS build does not block the release.
 
 ## One-time setup
 
