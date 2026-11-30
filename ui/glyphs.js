@@ -9,7 +9,7 @@
   const CLOUD_SCALE = 100, CLOUD_SPEED = 8; // px, px/s
   const BREATH_PERIOD = 10.5, BREATH_DEPTH = 0.24;
   const RIPPLE_SPEED = 600, RIPPLE_LIFE = 1.6, RIPPLE_WIDTH = 30;
-  const IDLE_FRAME_MS = 50;         // 20fps is plenty for 2Hz glyph changes and slow drift
+  const IDLE_FRAME_MS = 100;
   const CLOUD_REFRESH = 0.25;       // s between cloud-mask recomputes (drift is 8px/s)
   const FADE_MS = 400;              // matches the CSS theme crossfade
   const CHARS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -29,6 +29,18 @@
   let colors = { base: [255, 255, 255], primary: [217, 119, 87], rim: [[217, 119, 87]] };
   let ripples = [];
   let raf = 0, last = 0, clock = 0, lastNow = 0;
+  // A full redraw of every cell at 20fps cost ~140% CPU in WebKitGTK, where canvas 2D runs on
+  // the CPU. Now each frame only touches the cells whose glyph, tint or alpha step changed
+  // (~10% of them), and the smooth glow lives on a small layer redrawn with the cloud.
+  const GLOW_DOWN = 4;              // glow layer resolution divisor: gradients have no detail
+  const ALPHA_STEPS = 128;          // alpha resolution of the change check, below what the eye sees
+  let glowA = null, phase = null, drawn = null; // per cell: glow weight, tick phase, key on screen
+  let redrawAll = true;
+  const glowCv = document.createElement("canvas");
+  glowCv.className = "aura";
+  glowCv.setAttribute("aria-hidden", "true");
+  canvas.before(glowCv);
+  const gctx = glowCv.getContext("2d");
 
   // ---------- helpers
   function hash(a, b, c) {
@@ -111,6 +123,8 @@
     const a = atlas.getContext("2d");
     a.clearRect(0, 0, aw, ah);
     atlasDirty = false;
+    redrawAll = true;
+    cloudT = -Infinity; // the glow layer carries the same tint, so it is redrawn on the next frame
     a.font = `${10 * dpr}px ui-monospace, "Cascadia Mono", Menlo, monospace`;
     a.textAlign = "center";
     a.textBaseline = "middle";
@@ -135,6 +149,10 @@
     const W = Math.max(1, Math.round(w * ndpr)), H = Math.max(1, Math.round(h * ndpr));
     if (canvas.width !== W) canvas.width = W;
     if (canvas.height !== H) canvas.height = H;
+    const GW = Math.ceil(W / GLOW_DOWN), GH = Math.ceil(H / GLOW_DOWN);
+    if (glowCv.width !== GW) glowCv.width = GW;
+    if (glowCv.height !== GH) glowCv.height = GH;
+    redrawAll = true;
     const ncw = Math.round(CW * ndpr), nch = Math.round(CH * ndpr);
     if (ndpr !== dpr || ncw !== cw || nch !== ch) atlasDirty = true;
     dpr = ndpr; cw = ncw; ch = nch;
@@ -146,93 +164,127 @@
   }
 
   // ---------- drawing
-  function frame(now, force) {
-    const t = clock;
-    const W = canvas.width, H = canvas.height;
-    ctx.clearRect(0, 0, W, H);
-    const [pr, pg, pb] = colors.primary;
-
-    // Horizon glow: vertical gradient plus slowly drifting lobes.
-    const hz = H * 0.35;
-    const g = ctx.createLinearGradient(0, H - hz, 0, H);
-    g.addColorStop(0, `rgba(${pr},${pg},${pb},0)`);
-    g.addColorStop(1, `rgba(${pr},${pg},${pb},0.14)`);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, H - hz, W, hz);
-    const lobes = [0, 1, 2].map((i) => ({
+  // Horizon glow lobes drift over minutes, so they are sampled with the cloud, not per frame.
+  function lobesAt(t, W, H) {
+    return [0, 1, 2].map((i) => ({
       x: W * (0.2 + 0.3 * i) + Math.sin(t * 0.05 + i * 2.1) * W * 0.08,
       y: H * (1.02 + 0.03 * Math.sin(t * 0.07 + i)),
       r: Math.max(W, H) * (0.28 + 0.05 * i),
     }));
+  }
+
+  function drawGlow(lobes, W, H, hz) {
+    const [pr, pg, pb] = colors.primary;
+    gctx.setTransform(1 / GLOW_DOWN, 0, 0, 1 / GLOW_DOWN, 0, 0);
+    gctx.clearRect(0, 0, W, H);
+    const g = gctx.createLinearGradient(0, H - hz, 0, H);
+    g.addColorStop(0, `rgba(${pr},${pg},${pb},0)`);
+    g.addColorStop(1, `rgba(${pr},${pg},${pb},0.14)`);
+    gctx.fillStyle = g;
+    gctx.fillRect(0, H - hz, W, hz);
     for (const l of lobes) {
-      const rg = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r);
+      const rg = gctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r);
       rg.addColorStop(0, `rgba(${pr},${pg},${pb},0.13)`);
       rg.addColorStop(1, `rgba(${pr},${pg},${pb},0)`);
-      ctx.fillStyle = rg;
-      ctx.fillRect(l.x - l.r, l.y - l.r, l.r * 2, l.r * 2);
+      gctx.fillStyle = rg;
+      gctx.fillRect(l.x - l.r, l.y - l.r, l.r * 2, l.r * 2);
     }
+  }
 
-    ripples = ripples.filter((r) => t - r.t0 < RIPPLE_LIFE);
-    const breath = 1 - BREATH_DEPTH * 0.5 * (1 + Math.sin((2 * Math.PI * t) / BREATH_PERIOD));
+  // Cloud mask and glow weight per cell: the costliest per-cell math, refreshed every CLOUD_REFRESH.
+  function sampleSlow(t, W, H, hz) {
+    const n = cols * rows;
+    if (!cloud || cloud.length !== n) { cloud = new Float32Array(n); glowA = new Float32Array(n); }
+    cloudT = t;
     const drift = t * CLOUD_SPEED;
     const cs = CLOUD_SCALE * dpr;
-
-    // Cloud drift is slow, so the noise (the costliest per-cell part) is cached.
-    if (!cloud || cloud.length !== cols * rows || t - cloudT >= CLOUD_REFRESH || t < cloudT) {
-      cloud = new Float32Array(cols * rows);
-      cloudT = t;
-      for (let r = 0; r < rows; r++) {
-        const y = r * ch + ch / 2;
-        for (let c = 0; c < cols; c++) {
-          const x = c * cw + cw / 2;
-          // Thresholded noise leaves real gaps between clouds; a plain fbm reads as uniform static.
-          const n = fbm((x + drift * dpr) / cs, (y + drift * 0.4 * dpr) / cs);
-          cloud[r * cols + c] = smooth(Math.min(1, Math.max(0, (n - 0.42) / 0.26)));
-        }
-      }
-    }
-
+    const lobes = lobesAt(t, W, H);
     for (let r = 0; r < rows; r++) {
       const y = r * ch + ch / 2;
-      const hzK = Math.max(0, (y - (H - hz)) / hz);       // 0 above horizon band, 1 at bottom
-      const hzA = hzK * hzK;
+      const hzK = Math.max(0, (y - (H - hz)) / hz); // 0 above the horizon band, 1 at the bottom
       for (let c = 0; c < cols; c++) {
         const x = c * cw + cw / 2;
-        let a = IDLE * (0.12 + 1.15 * cloud[r * cols + c]) * breath;
-        let row = 0;
-
-        // Lobes add to the horizon band's accent weight.
-        let glow = hzA;
+        const i = r * cols + c;
+        // Thresholded noise leaves real gaps between clouds; a plain fbm reads as uniform static.
+        const v = fbm((x + drift * dpr) / cs, (y + drift * 0.4 * dpr) / cs);
+        cloud[i] = smooth(Math.min(1, Math.max(0, (v - 0.42) / 0.26)));
+        let glow = hzK * hzK;
         for (const l of lobes) {
           const d = Math.hypot(x - l.x, y - l.y) / l.r;
           if (d < 1) glow += (1 - d) * (1 - d) * 0.6;
         }
+        glowA[i] = glow;
+      }
+    }
+    drawGlow(lobes, W, H, hz);
+  }
+
+  function frame(now, force) {
+    const t = clock;
+    const W = canvas.width, H = canvas.height, n = cols * rows;
+    const hz = H * 0.35;
+    if (!phase || phase.length !== n) {
+      phase = new Float32Array(n);
+      drawn = new Int32Array(n);
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) phase[r * cols + c] = hash(c, r, 1);
+      redrawAll = true;
+    }
+    if (!cloud || cloud.length !== n || t - cloudT >= CLOUD_REFRESH || t < cloudT) sampleSlow(t, W, H, hz);
+    if (force || redrawAll) {
+      ctx.clearRect(0, 0, W, H);
+      drawn.fill(-1);
+      redrawAll = false;
+    }
+
+    ripples = ripples.filter((r) => t - r.t0 < RIPPLE_LIFE);
+    const breath = 1 - BREATH_DEPTH * 0.5 * (1 + Math.sin((2 * Math.PI * t) / BREATH_PERIOD));
+
+    for (let r = 0; r < rows; r++) {
+      const y = r * ch + ch / 2;
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        let a = IDLE * (0.12 + 1.15 * cloud[i]) * breath;
+        let row = 0;
+        const glow = glowA[i];
         if (glow > 0.05) {
           a += glow * 0.2;
           if (glow > 0.3) row = 1;
         }
 
-        let ring = 0, tint = 0;
-        for (const rp of ripples) {
-          const age = t - rp.t0;
-          const d = Math.hypot(x - rp.x * dpr, y - rp.y * dpr) / dpr;
-          const k = (d - age * RIPPLE_SPEED) / RIPPLE_WIDTH;
-          if (k > -3 && k < 3) {
-            const v = Math.exp(-k * k) * (1 - age / RIPPLE_LIFE) * rp.amp;
-            if (v > ring) { ring = v; tint = d / 140 + age; }
+        if (ripples.length) {
+          const x = c * cw + cw / 2;
+          let ring = 0, tint = 0;
+          for (const rp of ripples) {
+            const age = t - rp.t0;
+            const d = Math.hypot(x - rp.x * dpr, y - rp.y * dpr) / dpr;
+            const k = (d - age * RIPPLE_SPEED) / RIPPLE_WIDTH;
+            if (k > -3 && k < 3) {
+              const v = Math.exp(-k * k) * (1 - age / RIPPLE_LIFE) * rp.amp;
+              if (v > ring) { ring = v; tint = d / 140 + age; }
+            }
+          }
+          if (ring > 0.01) {
+            a += ring * 0.85;
+            row = 2 + (Math.floor(tint * 2) % 4 + 4) % 4;
           }
         }
-        if (ring > 0.01) {
-          a += ring * 0.85;
-          row = 2 + (Math.floor(tint * 2) % 4 + 4) % 4;
-        }
 
-        if (a < 0.015) continue;
-        const tick = Math.floor(t * CHANGE_HZ + hash(c, r, 1));
-        const h1 = hash(c, r, tick + 11), h2 = hash(c, r, tick + 97);
-        const gi = h1 < 0.3 ? Math.floor(h2 * 10) : 10 + Math.floor(h2 * (NGLYPH - 10));
-        ctx.globalAlpha = a > 1 ? 1 : a;
-        ctx.drawImage(atlas, gi * cw, row * ch, cw, ch, c * cw, r * ch, cw, ch);
+        // Key = what the cell shows (glyph, tint row, alpha step); -1 is empty.
+        let key = -1, gi = 0, q = 0;
+        if (a >= 0.015) {
+          const tick = Math.floor(t * CHANGE_HZ + phase[i]);
+          const h1 = hash(c, r, tick + 11), h2 = hash(c, r, tick + 97);
+          gi = h1 < 0.3 ? Math.floor(h2 * 10) : 10 + Math.floor(h2 * (NGLYPH - 10));
+          q = Math.min(ALPHA_STEPS, Math.round(a * ALPHA_STEPS));
+          key = gi | (row << 6) | (q << 9);
+        }
+        if (key === drawn[i]) continue;
+        drawn[i] = key;
+        const x0 = c * cw, y0 = r * ch;
+        ctx.clearRect(x0, y0, cw, ch);
+        if (key < 0) continue;
+        ctx.globalAlpha = q / ALPHA_STEPS;
+        ctx.drawImage(atlas, gi * cw, row * ch, cw, ch, x0, y0, cw, ch);
       }
     }
     ctx.globalAlpha = 1;
@@ -297,6 +349,9 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.restore();
+      gctx.setTransform(1, 0, 0, 1, 0, 0);
+      gctx.clearRect(0, 0, glowCv.width, glowCv.height);
+      cloud = null;
       return;
     }
     if (stale) resize();
