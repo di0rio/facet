@@ -1057,20 +1057,45 @@ kbd {
 .effort-track.dragging .effort-fill, .effort-track.dragging .effort-knob { transition: none; }
 .effort-track.dragging .effort-knob { scale: 1.08; }
 
-/* Ultracode: the rainbow. Animated only where the eye is (open menu, hovered pill), so the
-   composer at rest repaints nothing. */
-:root { --rainbow: linear-gradient(90deg, #ff6b6b, #ffb347, #ffe66d, #5ee39a, #4fc3f7, #8b7bff, #f472d0, #ff6b6b); }
-html[data-ultra] { --rim-1: rgba(255, 107, 107, .85); --rim-2: rgba(255, 230, 109, .8); --rim-3: rgba(79, 195, 247, .8); --rim-4: rgba(139, 123, 255, .75); }
-.effort-chip.ultra #effort-name, .effort-menu.ultra .effort-head b {
-  background: var(--rainbow); background-size: 200% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+/* Ultracode: Claude's `max`, in purple. Rarely picked, so the moment it is picked gets the
+   delight (ultra-enter: label sharpens in, knob rings, composer rim flares once). At rest nothing
+   loops except a sheen on the fill while the menu is open; it moves by transform only. */
+:root { --ultra-text: linear-gradient(90deg, #C4B5FD, #8B5CF6 25%, #E9D5FF 50%, #8B5CF6 75%, #C4B5FD); }
+html[data-ultra] {
+  --rim-1: rgba(167, 139, 250, .85); --rim-2: rgba(192, 132, 252, .7); --rim-3: rgba(109, 40, 217, .5);
+  --rim-4: rgba(217, 70, 239, .22); --rim-spot: rgba(167, 139, 250, .85);
 }
-.effort-chip.ultra .glyph { color: #ffb347; }
-.effort-chip.ultra:hover #effort-name, .effort-menu.ultra .effort-head b, .effort-menu.ultra .effort-fill { animation: rainbow 3s linear infinite; }
-.effort-menu.ultra .effort-fill { background: var(--rainbow); background-size: 200% 100%; }
-.effort-menu.ultra .effort-knob { box-shadow: 0 1px 6px rgba(0, 0, 0, .45), 0 0 14px rgba(244, 114, 208, .55), 0 0 26px rgba(79, 195, 247, .35); }
-@keyframes rainbow { to { background-position: -200% 0; } }
+.effort-chip.ultra #effort-name, .effort-menu.ultra .effort-head b {
+  background: var(--ultra-text); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  transition: background-position 700ms cubic-bezier(.23, 1, .32, 1);
+}
+.effort-chip.ultra .glyph { color: #A78BFA; filter: drop-shadow(0 0 4px rgba(139, 92, 246, .7)); }
+@media (hover: hover) and (pointer: fine) {
+  .effort-chip.ultra:hover #effort-name { background-position: 100% 0; }
+}
+.effort-menu.ultra .effort-fill { background: linear-gradient(90deg, #4C1D95, #7C3AED 55%, #C084FC); }
+/* The fill's clip-path also clips this, so the sheen only crosses the filled part. */
+.effort-fill::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .32), transparent);
+  transform: translateX(-120%);
+}
+.effort-menu.ultra[data-open] .effort-fill::after { opacity: 1; animation: ultra-sheen 2.6s cubic-bezier(.77, 0, .175, 1) infinite; }
+@keyframes ultra-sheen { 0% { transform: translateX(-120%); } 55%, 100% { transform: translateX(260%); } }
+.effort-menu.ultra .effort-track:focus-visible { outline-color: rgba(139, 92, 246, .7); }
+.effort-menu.ultra .effort-knob { box-shadow: 0 1px 6px rgba(0, 0, 0, .45), 0 0 0 3px rgba(139, 92, 246, .35), 0 0 18px rgba(139, 92, 246, .6); }
+.effort-knob::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; opacity: 0;
+  box-shadow: 0 0 0 2px #A78BFA; pointer-events: none;
+}
+.effort-menu.ultra-enter .effort-knob::after { animation: ultra-ring 620ms cubic-bezier(.23, 1, .32, 1); }
+.effort-menu.ultra-enter .effort-head b, .effort-chip.ultra-enter #effort-name { animation: ultra-in 420ms cubic-bezier(.23, 1, .32, 1); }
+@keyframes ultra-ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(2.1); } }
+@keyframes ultra-in { from { opacity: .35; filter: blur(4px); transform: scale(.94); } }
+#effort-name { display: inline-block; }
 @media (prefers-reduced-motion: reduce) {
   .effort-fill, .effort-knob { transition: none; }
-  .effort-chip.ultra #effort-name, .effort-menu.ultra .effort-head b, .effort-menu.ultra .effort-fill { animation: none; }
+  .effort-menu.ultra[data-open] .effort-fill::after, .effort-menu.ultra-enter .effort-knob::after,
+  .effort-menu.ultra-enter .effort-head b, .effort-chip.ultra-enter #effort-name { animation: none; }
 }

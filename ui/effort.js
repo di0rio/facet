@@ -41,7 +41,7 @@ function renderEffort() {
   $("#effort-value").textContent = real ? `${label} (${real})` : label;
   $("#effort-model-name").textContent = $("#model-name").textContent;
   effortReset.hidden = !opts.some((o) => o.value === "") || pickedEffort(agent) === "";
-  // Ultracode (Claude's `max`) gets the rainbow: pill, slider and the composer rim.
+  // Ultracode (Claude's `max`) turns purple: pill, slider and the composer rim.
   const ultra = (real ? efforts[agent].real : opts[i].value) === "max";
   effortChip.classList.toggle("ultra", ultra);
   effortMenu.classList.toggle("ultra", ultra);
@@ -70,6 +70,24 @@ function setEffortIndex(i) {
   // Until the agent confirms on the next message, show the pick, not the old one.
   efforts[agent].real = null;
   renderModel();
+  if (o.value === "max") ultraEnter();
+}
+
+// Only on the user's own pick, never when a saved Ultracode is restored at launch.
+let ultraTimer = 0;
+function ultraEnter() {
+  if (reduceMotion()) return;
+  for (const el of [effortMenu, effortChip]) {
+    el.classList.remove("ultra-enter");
+    void el.offsetWidth; // restart if the previous one is still playing
+    el.classList.add("ultra-enter");
+  }
+  clearTimeout(ultraTimer);
+  ultraTimer = setTimeout(() => {
+    effortMenu.classList.remove("ultra-enter");
+    effortChip.classList.remove("ultra-enter");
+  }, 700);
+  pulseRim();
 }
 
 function setEffortMenu(open) {
