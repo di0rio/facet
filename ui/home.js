@@ -105,6 +105,8 @@ function renderQuota() {
     head.append(AGENT_NAMES[agent]);
     row.append(head);
     const windows = usage[agent];
+    // The narrow column lists only agents with data; expanding shows the rest as "—".
+    if (!quotaWide && !windows?.length) continue;
     if (!windows?.length) {
       const none = document.createElement("div");
       none.textContent = "—";
@@ -130,6 +132,12 @@ function renderQuota() {
       row.append(win);
     }
     rows.push(row);
+  }
+  if (!rows.length) {
+    const none = document.createElement("div");
+    none.className = "q-row";
+    none.textContent = "—";
+    rows.push(none);
   }
   quotaEl.replaceChildren(...rows);
 }
