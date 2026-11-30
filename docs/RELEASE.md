@@ -1,30 +1,37 @@
-# Releases e atualização automática
+# Releases and auto-update
 
-O Facet se atualiza pelo `tauri-plugin-updater`, lendo o `latest.json` do último GitHub Release de `di0rio/facet` (o repo precisa ser público, senão o download anônimo dá 404). Cada pacote é assinado (minisign); sem a chave certa, o app recusa a atualização.
+Facet updates itself with `tauri-plugin-updater`, reading `latest.json` from the latest GitHub Release of `di0rio/facet`. Every package is signed (minisign); without the right key the app refuses the update.
 
-## Configuração única
+**The repository must be public.** The updater downloads `latest.json` and the packages without signing in, so a private repo answers 404 and the app never sees an update.
 
-1. Gerar o par de chaves (a chave privada **nunca** vai para o repo):
+Platforms: Windows (NSIS/MSI) and Linux (AppImage; `.deb`/`.rpm` are built too, but the updater only replaces an AppImage). macOS is built on a best-effort basis: unsigned and not notarized, so Gatekeeper warns on first launch, and a failed macOS build does not block the release.
+
+## One-time setup
+
+1. Generate the key pair (the private key **never** goes into the repo):
    ```
-   npx @tauri-apps/cli signer generate -w %USERPROFILE%\.tauri\facet.key
+   npx @tauri-apps/cli signer generate -w ~/.tauri/facet.key
    ```
-2. Guardar os segredos no GitHub:
+2. Store the secrets in GitHub:
    ```
-   gh secret set TAURI_SIGNING_PRIVATE_KEY < %USERPROFILE%\.tauri\facet.key
+   gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/facet.key
    gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD
    ```
-3. Colar o conteúdo de `facet.key.pub` em `plugins.updater.pubkey` no `tauri.conf.json` (hoje é `REPLACE_WITH_PUBLIC_KEY`; enquanto for esse valor, o app pula a checagem e a tela Sobre avisa que não está configurado).
-4. Fazer backup da chave privada: se perdê-la, os apps instalados não aceitam mais atualizações.
+3. Paste the contents of `~/.tauri/facet.key.pub` into `plugins.updater.pubkey` in `tauri.conf.json` (today `REPLACE_WITH_PUBLIC_KEY`; while it has that value, the app skips the check and Settings → About says updates are not set up).
+4. Back up the private key: if it is lost, installed apps no longer accept updates.
+5. Make the repository public (`gh repo edit di0rio/facet --visibility public --accept-visibility-change-consequences`).
 
-## Publicar uma versão
+## Publish a version
 
-1. Subir a versão em `Cargo.toml` e `tauri.conf.json` (mesmo número, ex.: `0.2.0`).
-2. Commit, tag e push:
+1. Bump the version in `Cargo.toml` and `tauri.conf.json` (same number, e.g. `0.2.0`).
+2. Commit, tag and push:
    ```
    git commit -am "chore: release v0.2.0"
    git tag v0.2.0
    git push && git push origin v0.2.0
    ```
-3. O workflow `release.yml` builda no Windows (obrigatório) e em Linux e macOS (opcionais, podem falhar sem bloquear), assina e publica o release com o `latest.json`.
+3. `release.yml` creates a draft release, builds Windows, Linux and macOS in parallel, signs them and uploads the packages and `latest.json`. Once Windows and Linux are up, it publishes the release, and from then on installed apps see it.
 
-O app confere sozinho uma vez por dia (`localStorage` `facet.updateCheckedAt`) e pelo botão "Procurar atualizações" da tela Sobre (`facetUpdater.mount(el)` em `ui/updater.js`).
+`ci.yml` runs fmt, clippy, the tests and a syntax check of `ui/*.js` on every pull request and push to `main`, on Linux and Windows.
+
+The app checks by itself once a day (`localStorage` `facet.updateCheckedAt`) and from the "Check for updates" button in Settings → About (`facetUpdater.mount(el)` in `ui/updater.js`).

@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      # tauri-build checks that bundle.resources exist, so the rtk binary is fetched like in a release.
+      - name: Fetch rtk (Linux)
+        if: runner.os == 'Linux'
+        run: bash scripts/fetch-rtk.sh
+      - name: Fetch rtk (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/fetch-rtk.ps1
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - name: UI syntax
+        if: runner.os == 'Linux'
+        run: for f in ui/*.js; do node --check "$f"; done

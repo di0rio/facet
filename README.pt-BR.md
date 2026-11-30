@@ -1,0 +1,68 @@
+# Facet
+
+[English](README.md) · **Português (Brasil)**
+
+Cliente desktop em Rust (Tauri) para conversar com Claude, Codex, Gemini, Grok, Cursor e OpenCode numa janela só, no lugar do Claude desktop. O visual segue o [obsidian-prism](https://github.com/RMvdesi/obsidian-prism).
+
+O Facet não chama as APIs dos modelos. Ele roda a CLI oficial de cada empresa como processo filho e conversa com ela pelo ACP (Agent Client Protocol), ou pelo stream-json do `claude` em modo headless. Cada agente usa o plano pago do próprio usuário, do jeito que os termos de cada empresa permitem. O motivo está em [docs/PLANO.md](docs/PLANO.md).
+
+Projeto pessoal e de código aberto (licença MIT, veja [LICENSE](LICENSE)). O Facet não é afiliado à Anthropic, à OpenAI, ao Google, à xAI, à Anysphere nem ao time do OpenCode. Cada pessoa usa as próprias contas e segue os termos de cada serviço.
+
+## Agentes
+
+| Agente | Como o Facet roda | Login |
+|---|---|---|
+| Claude | `claude -p` (stream-json) | `claude` e depois `/login` |
+| Codex | `codex-acp` | `codex login` |
+| Gemini | `agy acp` (CLI do Antigravity) | `agy acp --login` |
+| Grok | `grok agent stdio` | `grok login` |
+| Cursor | `cursor-agent acp` | `cursor-agent login` |
+| OpenCode | `opencode acp` | `opencode auth login` (opcional: tem modelos grátis) |
+
+As Configurações mostram quais CLIs estão instaladas e com login, e o comando de instalação das que faltam.
+
+## O que ele faz
+
+- **Chat** enxuto: no modo Chat os agentes rodam sem os seus servidores MCP, plugins e arquivos de projeto, então cada turno gasta uma fração dos tokens.
+- **Modo Código**: o agente trabalha numa pasta que você escolhe, opcionalmente numa worktree git própria, e pede permissão antes de usar ferramentas (com diff nas edições). Painel lateral com arquivos, mudanças e terminal.
+- **Histórico** em SQLite, com busca, renomear, exportar em Markdown e voltar até uma mensagem.
+- **Uso do plano** do Claude (janelas de 5h e 7d) e do Codex, lido do que as CLIs informam localmente. O Facet nunca lê tokens.
+- **Modelo e esforço de raciocínio** por agente. O nível mais alto do Claude é o **Ultracode** (`--effort max`).
+- Interface em **inglês ou português do Brasil** (Configurações → Interface → Idioma).
+- **Atualização automática** pelos GitHub Releases no Windows e no Linux (veja [docs/RELEASE.md](docs/RELEASE.md)).
+
+## Quanto ele economiza
+
+Seu plano tem limite de uso por 5 horas e por semana, e todo token que vai para o modelo conta. O Facet manda só o que a conversa precisa. Medido com as CLIs oficiais:
+
+| | Terminal (`claude`) | Orca | Facet |
+|---|---|---|---|
+| Chat, contexto fixo por turno (Opus) | ~61.500 | não medido | **~1.900** |
+| Código, 1º turno (Haiku) | 166.832 | 178.505 | **118.221** |
+| Código, 2º turno (Haiku) | 60.059 | 61.895 | **40.113** |
+
+O método, os números do Codex e do Gemini e o motivo de cada diferença estão em [docs/COMPARATIVO.md](docs/COMPARATIVO.md).
+
+## Rodar
+
+No Linux, o Tauri precisa do WebKitGTK e das bibliotecas dele (`webkit2gtk-4.1`, `libsoup-3.0`, `gtk+-3.0`, `librsvg`). Confira a lista atual na documentação do Tauri 2. O primeiro build leva alguns minutos.
+
+```bash
+cargo run
+```
+
+Antes de commitar (o CI roda o mesmo):
+
+```bash
+cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
+```
+
+## Licenças
+
+O código do Facet é MIT (veja [LICENSE](LICENSE)). As exceções:
+
+- A fonte Inter em `ui/fonts/` é OFL 1.1 e vai embutida no binário, então o `Inter-LICENSE.txt` precisa ir junto. O mesmo vale para a Instrument Serif (OFL 1.1, saudação e títulos), com `InstrumentSerif-LICENSE.txt`.
+- Os logos do Claude, Codex, Gemini e Grok em `ui/index.html` vêm do [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT). Os ícones do Cursor e do OpenCode são desenhos do Facet. As marcas são das respectivas empresas e aparecem só para identificar cada serviço.
+- O [rtk-oss](https://github.com/rtk-ai/rtk) 1.2.1 (Apache-2.0, build `rtk-oss`, não a `rtk` BUSL) comprime a saída dos comandos de shell no modo Código com o Claude. `scripts/fetch-rtk.ps1` ou `scripts/fetch-rtk.sh` baixam o binário (com SHA256 conferido) para `binaries/` (fora do git), e ele vai dentro do app em `rtk/`, junto de `LICENSE-rtk`. Sem ele o Facet roda normalmente e só pula o rtk.
+- O realce de sintaxe usa o [highlight.js](https://github.com/highlightjs/highlight.js) 11.9.0 (BSD-3-Clause), vendorizado em `ui/vendor/highlight.js` com `highlight.LICENSE`. As cores em `ui/vendor/hljs-facet.css` são do Facet.
+- As cores, o vidro, as sombras, o gradiente da borda e as curvas de animação em `ui/style.css` vêm do `style.css` do obsidian-prism, que é GPL-3.0. Só os valores foram reaproveitados; o HTML, as regras de CSS e o JS são do Facet. Se este repo um dia tiver código do prism (JS, CSS, shaders, sprites), ele inteiro precisa virar GPL-3.0.
