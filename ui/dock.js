@@ -11,7 +11,9 @@ const changesCount = $("#changes-count");
 const panes = { files: $("#pane-files"), changes: $("#pane-changes"), term: $("#pane-term") };
 
 const dockState = {
-  wanted: store.get("facet.dock") === "open", // the user's choice; the panel also needs a folder
+  // The user's choice; the panel also needs a folder. It floats over the chat on narrow windows (see
+  // dock.css), so it does not start open there.
+  wanted: store.get("facet.dock") === "open" && innerWidth > 860,
   tab: store.get("facet.dockTab") ?? "files",
   expanded: new Set(), // folders open in the tree
   openDiffs: new Set(), // changed files whose diff is showing

@@ -11,6 +11,7 @@ let mentionSeq = 0;
 
 const mentionOpen = () => mentionMenu.hasAttribute("data-open");
 function setMentionMenu(open) {
+  if (open) placeMenu(mentionMenu, composer, null, 280);
   mentionMenu.toggleAttribute("data-open", open);
   draft.setAttribute("aria-expanded", String(open || skillOpen()));
 }

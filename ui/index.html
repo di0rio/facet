@@ -43,6 +43,7 @@
       <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0 4.9 4.9L10 20.8a2.1 2.1 0 0 1-3-3z"/></symbol>
       <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 6.5 4.5 11 9 15.5M5 11h8.5a5 5 0 0 1 0 10H11"/></symbol>
       <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M7 4.5h10a1 1 0 0 1 1 1V20l-6-4-6 4V5.5a1 1 0 0 1 1-1z"/></symbol>
+      <symbol id="i-effort" viewBox="0 0 24 24"><path d="M6 19v-4M12 19v-8M18 19V5"/></symbol>
       <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M14.5 4.5v15"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M10 7V4.5h4V7M6.5 7l.8 12.5h9.4L17.5 7M10.5 11v5.5M13.5 11v5.5"/></symbol>
       <!-- Agent logos: the vendors' official marks, from LobeHub Icons (MIT), used only to
@@ -212,23 +213,35 @@
             <button class="icon-btn round" type="button" id="prompts-btn" aria-label="Prompts salvos" aria-haspopup="listbox" data-tip="Prompts salvos"><svg><use href="#i-bookmark"/></svg></button>
             <div class="seg" role="radiogroup" aria-label="Agente" id="agents">
               <span class="seg-thumb" aria-hidden="true"></span>
-              <button role="radio" type="button" aria-checked="true" data-agent="claude"><svg class="glyph"><use href="#g-claude"/></svg>Claude<i class="dot" aria-hidden="true"></i></button>
-              <button role="radio" type="button" aria-checked="false" data-agent="codex"><svg class="glyph"><use href="#g-codex"/></svg>Codex<i class="dot" aria-hidden="true"></i></button>
-              <button role="radio" type="button" aria-checked="false" data-agent="gemini"><svg class="glyph"><use href="#g-gemini"/></svg>Gemini<i class="dot" aria-hidden="true"></i></button>
-              <button role="radio" type="button" aria-checked="false" data-agent="grok"><svg class="glyph"><use href="#g-grok"/></svg>Grok<i class="dot" aria-hidden="true"></i></button>
+              <button role="radio" type="button" aria-checked="true" data-agent="claude"><svg class="glyph"><use href="#g-claude"/></svg><span class="lbl">Claude</span><i class="dot" aria-hidden="true"></i></button>
+              <button role="radio" type="button" aria-checked="false" data-agent="codex"><svg class="glyph"><use href="#g-codex"/></svg><span class="lbl">Codex</span><i class="dot" aria-hidden="true"></i></button>
+              <button role="radio" type="button" aria-checked="false" data-agent="gemini"><svg class="glyph"><use href="#g-gemini"/></svg><span class="lbl">Gemini</span><i class="dot" aria-hidden="true"></i></button>
+              <button role="radio" type="button" aria-checked="false" data-agent="grok"><svg class="glyph"><use href="#g-grok"/></svg><span class="lbl">Grok</span><i class="dot" aria-hidden="true"></i></button>
             </div>
             <div class="seg mode" role="radiogroup" aria-label="Modo" id="mode">
               <span class="seg-thumb" aria-hidden="true"></span>
               <button role="radio" type="button" aria-checked="true" data-mode="chat">Chat</button>
               <button role="radio" type="button" aria-checked="false" data-mode="code" data-tip="O agente trabalha numa pasta do seu computador: lê, edita e roda comandos, e pede permissão antes.">Código</button>
             </div>
-            <span class="grow"></span>
+            <div class="bar-right">
             <div class="usage" id="usage" tabindex="0" role="img" aria-label="Uso do plano: sem dados"><svg class="ring" viewBox="0 0 20 20"><circle class="ring-track" cx="10" cy="10" r="7"/><circle class="ring-fill" cx="10" cy="10" r="7" pathLength="100"/></svg><span class="usage-text">—</span></div>
+            <div class="model-wrap" id="effort-wrap" hidden>
+              <button class="model-chip effort-chip" type="button" id="effort-chip" aria-haspopup="dialog" aria-expanded="false" aria-controls="effort-menu" data-tip="Esforço de raciocínio"><svg class="glyph"><use href="#i-effort"/></svg><span id="effort-name">Padrão</span></button>
+              <div class="menu glass effort-menu" id="effort-menu" role="dialog" aria-label="Esforço de raciocínio">
+                <div class="effort-head"><span>Esforço</span><b id="effort-value">Padrão</b></div>
+                <div class="effort-track" id="effort-track" role="slider" tabindex="0" aria-label="Esforço de raciocínio">
+                  <div class="effort-rail"><div class="effort-fill" id="effort-fill"></div></div>
+                  <div class="effort-stops" id="effort-stops" aria-hidden="true"></div>
+                  <i class="effort-knob" id="effort-knob" aria-hidden="true"></i>
+                </div>
+              </div>
+            </div>
             <div class="model-wrap">
               <button class="model-chip" type="button" id="model-chip" aria-haspopup="menu" aria-expanded="false" aria-controls="model-menu"><svg class="glyph"><use href="#g-claude"/></svg><span id="model-name">Modelo padrão</span><svg class="chev"><use href="#i-chevron"/></svg></button>
               <div class="menu glass model-menu" id="model-menu"></div>
             </div>
             <button class="send" type="button" id="send" aria-disabled="true" aria-label="Enviar"><svg><use href="#i-arrow-up"/></svg></button>
+            </div>
           </div>
         </div>
 
@@ -301,6 +314,7 @@
   <script src="dock.js"></script>
   <script src="term.js"></script>
   <script src="mention.js"></script>
+  <script src="effort.js"></script>
   <script src="prompts.js"></script>
 </body>
 </html>

@@ -194,7 +194,7 @@ function fillWtBox() {
 function setProjectMenu(open) {
   if (open) {
     buildProjectMenu();
-    projectMenu.style.transformOrigin = `${projectChip.offsetLeft + projectChip.offsetWidth / 2 - projectMenu.offsetLeft}px 100%`;
+    placeMenu(projectMenu, projectChip.parentElement, projectChip);
     loadWtSetup();
   }
   projectMenu.toggleAttribute("data-open", open);

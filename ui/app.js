@@ -33,11 +33,12 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- Sidebar
-function setCollapsed(collapsed) {
+// `auto`: collapsed because the window is narrow, which is not the user's choice and is not remembered.
+function setCollapsed(collapsed, auto = false) {
   app.classList.toggle("collapsed", collapsed);
   // Hidden sidebar must not keep keyboard focus targets.
   $("#sidebar").inert = collapsed;
-  store.set("facet.sidebar", collapsed ? "closed" : "open");
+  if (!auto) store.set("facet.sidebar", collapsed ? "closed" : "open");
   const toggle = $("#sidebar-toggle");
   const label = collapsed ? "Abrir barra lateral" : "Recolher barra lateral";
   toggle.setAttribute("aria-label", label);
@@ -194,6 +195,23 @@ seg.addEventListener("keydown", (e) => {
 
 const currentAgent = () => seg.querySelector('[aria-checked="true"]').dataset.agent;
 
+// Opens a popover above or below its control, wherever there is more room, and never taller than
+// that room: a long list scrolls inside the menu instead of running off the window. `wrap` is the
+// menu's positioned parent; `trigger` (optional) is where it grows from.
+function placeMenu(menu, wrap, trigger, cap = 360) {
+  const r = wrap.getBoundingClientRect();
+  const above = r.top - 14;
+  const below = innerHeight - r.bottom - 14;
+  const up = menu.scrollHeight + 2 <= above || above >= below;
+  menu.classList.toggle("down", !up);
+  menu.style.maxHeight = `${Math.max(96, Math.min(cap, (up ? above : below) - 10))}px`;
+  // Sideways too: a menu anchored to a control near the window's edge is nudged back inside.
+  const left = r.left + menu.offsetLeft;
+  const dx = Math.max(8 - left, Math.min(0, innerWidth - 8 - (left + menu.offsetWidth)));
+  menu.style.translate = dx ? `${dx}px 0` : "";
+  if (trigger) menu.style.transformOrigin = `${trigger.offsetLeft + trigger.offsetWidth / 2 - menu.offsetLeft - dx}px ${up ? 100 : 0}%`;
+}
+
 // ---------- Model and effort picker
 // Claude's choices are the `--model` aliases and `--effort` levels of Claude Code. The other
 // agents list their own over ACP once a session exists; the last list is cached so the chip
@@ -215,7 +233,6 @@ const models = {
   grok: { name: null, options: [] },
 };
 const EFFORT_NAMES = { low: "Baixo", medium: "Médio", high: "Alto", xhigh: "Muito alto", max: "Máximo" };
-const EFFORT_SHORT = { ...EFFORT_NAMES, max: "Máx" };
 const efforts = {
   claude: {
     real: null,
@@ -259,18 +276,19 @@ function renderModel() {
   const m = models[agent];
   const picked = pickedModel(agent);
   const option = m.options.find((o) => o.value === picked);
-  const effort = pickedEffort(agent) || efforts[agent].real;
-  const short = effort ? (EFFORT_SHORT[effort] ?? efforts[agent].options.find((o) => o.value === effort)?.name) : null;
   const label = m.name ?? option?.name ?? "Modelo padrão";
-  $("#model-name").textContent = short ? `${label} · ${short}` : label;
+  $("#model-name").textContent = label;
+  modelChip.dataset.label = label;
   modelChip.querySelector("use").setAttribute("href", `#g-${agent}`);
-  const empty = m.options.length === 0 && efforts[agent].options.length === 0;
+  // Effort has its own pill (effort.js); this menu lists models, and accounts when there are several.
+  if (typeof renderEffort === "function") renderEffort();
+  const empty = m.options.length === 0 && accountsOf(agent).length <= 1;
   modelChip.setAttribute("aria-disabled", String(empty));
   if (empty) modelChip.dataset.tip = `A lista de modelos do ${AGENT_NAMES[agent]} aparece depois da primeira mensagem.`;
-  else delete modelChip.dataset.tip;
+  else modelChip.dataset.tip = label; // a long name is cut on a narrow composer
   // Rebuilding items while the menu fades out would visibly change them mid-exit: only the
   // pressed mark updates in place, and a new list waits for the close transition.
-  const sig = agent + JSON.stringify([m.options, efforts[agent].options, accountsOf(agent)]);
+  const sig = agent + JSON.stringify([m.options, accountsOf(agent)]);
   if (sig !== menuSig) {
     menuSig = sig;
     if (getComputedStyle(modelMenu).visibility === "visible") menuStale = true;
@@ -281,7 +299,7 @@ function renderModel() {
 
 function markPressed() {
   const agent = currentAgent();
-  const picked = { model: pickedModel(agent), effort: pickedEffort(agent), account: pickedAccount(agent) };
+  const picked = { model: pickedModel(agent), account: pickedAccount(agent) };
   for (const item of modelMenu.querySelectorAll(".menu-item")) {
     item.setAttribute("aria-pressed", String(item.dataset.value === picked[item.dataset.kind]));
   }
@@ -303,14 +321,16 @@ function buildMenuItems() {
       item.className = "menu-item";
       item.dataset.kind = kind;
       item.dataset.value = o.value;
-      item.innerHTML = '<span class="grow"></span><svg class="tick"><use href="#i-check"/></svg>';
-      item.prepend(kind === "effort" ? effortName(o) : o.name);
+      // One line, cut with an ellipsis: ACP model names can be long ("Claude Sonnet 4.6 (Thinking)").
+      const label = make("span", "mi-label", o.name);
+      label.title = o.name;
+      item.append(label);
+      item.insertAdjacentHTML("beforeend", '<svg class="tick"><use href="#i-check"/></svg>');
       return item;
     })];
   };
   modelMenu.replaceChildren(
     ...section("model", "Modelo", models[agent].options),
-    ...section("effort", "Esforço", efforts[agent].options),
     // Only worth a section when there is a choice.
     ...section("account", "Conta", accountsOf(agent).length > 1 ? accountsOf(agent).map((a) => ({ value: a.id, name: a.label })) : []),
   );
@@ -327,7 +347,7 @@ function setModelMenu(open) {
     if (menuStale) buildMenuItems();
     // Grow from the chip, not from a fixed corner. offset* ignore the menu's closed scale (.96),
     // which would skew getBoundingClientRect; both share .model-wrap as offsetParent.
-    modelMenu.style.transformOrigin = `${modelChip.offsetLeft + modelChip.offsetWidth / 2 - modelMenu.offsetLeft}px 100%`;
+    placeMenu(modelMenu, modelChip.parentElement, modelChip);
   }
   modelMenu.toggleAttribute("data-open", open);
   modelChip.setAttribute("aria-expanded", String(open));
@@ -344,8 +364,7 @@ modelMenu.addEventListener("click", (e) => {
   if (item.dataset.kind === "account") return pickAccount(agent, item.dataset.value);
   store.set(`facet.${item.dataset.kind}.${agent}`, item.dataset.value);
   // Until the agent confirms on the next message, show the pick, not the old one.
-  if (item.dataset.kind === "model") models[agent].name = null;
-  else efforts[agent].real = null;
+  models[agent].name = null;
   setModelMenu(false);
   renderModel();
 });
@@ -598,6 +617,7 @@ function skillChip(name) {
 
 const skillOpen = () => skillMenu.hasAttribute("data-open");
 function setSkillMenu(open) {
+  if (open) placeMenu(skillMenu, composer, null, 280);
   skillMenu.toggleAttribute("data-open", open);
   draft.setAttribute("aria-expanded", String(open));
 }
@@ -2001,7 +2021,9 @@ document.addEventListener("mouseleave", hideTip);
 document.addEventListener("mousedown", hideTip);
 
 // ---------- Start
-setCollapsed(store.get("facet.sidebar") === "closed");
+const NARROW = 720;
+let wasNarrow = innerWidth < NARROW;
+setCollapsed(store.get("facet.sidebar") === "closed" || wasNarrow, wasNarrow);
 const savedAgent = store.get("facet.agent");
 // Place the thumb once Inter has loaded, or its width is measured with the fallback font.
 document.fonts.ready.then(() => {
@@ -2016,6 +2038,10 @@ document.fonts.ready.then(() => {
 // turn the slide back on once the new position has painted (two frames).
 let readyGen = 0;
 addEventListener("resize", () => {
+  // Crossing into a narrow window folds the sidebar away; widening again leaves it to the user.
+  const narrow = innerWidth < NARROW;
+  if (narrow && !wasNarrow) setCollapsed(true, true);
+  wasNarrow = narrow;
   const gen = ++readyGen;
   seg.classList.remove("ready");
   placeThumb();
