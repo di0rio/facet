@@ -42,6 +42,7 @@
       <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17"/></symbol>
       <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0 4.9 4.9L10 20.8a2.1 2.1 0 0 1-3-3z"/></symbol>
       <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 6.5 4.5 11 9 15.5M5 11h8.5a5 5 0 0 1 0 10H11"/></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M7 4.5h10a1 1 0 0 1 1 1V20l-6-4-6 4V5.5a1 1 0 0 1 1-1z"/></symbol>
       <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M14.5 4.5v15"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M10 7V4.5h4V7M6.5 7l.8 12.5h9.4L17.5 7M10.5 11v5.5M13.5 11v5.5"/></symbol>
       <!-- Agent logos: the vendors' official marks, from LobeHub Icons (MIT), used only to
@@ -145,6 +146,10 @@
             </div>
           </div>
 
+          <h3 class="s-label">Prompts salvos</h3>
+          <div class="s-card glass" id="prompt-rows"></div>
+          <p class="s-note">Textos prontos para a caixa de mensagem. Abra pelo botão de marcador ou digitando <kbd>/</kbd>; só vão para o agente quando você enviar.</p>
+
           <h3 class="s-label">Notificações</h3>
           <div class="s-card glass">
             <div class="s-row">
@@ -204,6 +209,7 @@
           <textarea id="draft" rows="1" placeholder="Pergunte qualquer coisa…" aria-label="Mensagem"></textarea>
           <div class="composer-bar">
             <button class="icon-btn round" type="button" id="attach" aria-label="Anexar arquivos"><svg><use href="#i-plus"/></svg></button>
+            <button class="icon-btn round" type="button" id="prompts-btn" aria-label="Prompts salvos" aria-haspopup="listbox" data-tip="Prompts salvos"><svg><use href="#i-bookmark"/></svg></button>
             <div class="seg" role="radiogroup" aria-label="Agente" id="agents">
               <span class="seg-thumb" aria-hidden="true"></span>
               <button role="radio" type="button" aria-checked="true" data-agent="claude"><svg class="glyph"><use href="#g-claude"/></svg>Claude<i class="dot" aria-hidden="true"></i></button>
@@ -295,5 +301,6 @@
   <script src="dock.js"></script>
   <script src="term.js"></script>
   <script src="mention.js"></script>
+  <script src="prompts.js"></script>
 </body>
 </html>

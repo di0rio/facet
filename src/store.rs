@@ -59,9 +59,29 @@ const MIGRATIONS: &[&str] = &[
     // Código mode: the commit that holds the working tree as it was before a user message,
     // so "Voltar até aqui" can put the files back (see snapshot.rs). NULL = nothing to restore.
     "ALTER TABLE messages ADD COLUMN snapshot TEXT;",
+    // Saved prompts: text the user inserts in the message box, with three to start from. They
+    // live in the table, so deleting one sticks (this migration runs only once).
+    "
+    CREATE TABLE prompts (
+        id   INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        body TEXT NOT NULL
+    );
+    INSERT INTO prompts (name, body) VALUES
+        ('Revisar mudanças', 'Revise as mudanças que fiz neste projeto. Aponte bugs, riscos e trechos que podem ficar mais simples, do mais grave ao menos grave.'),
+        ('Escrever testes', 'Escreva testes para o código em que acabamos de mexer. Cubra o caminho normal, os casos de borda e os erros, no estilo dos testes que já existem aqui.'),
+        ('Explicar código', 'Explique como este código funciona, passo a passo e em linguagem simples. Diga onde ele é usado e o que pode dar errado.');
+",
 ];
 
 const TITLE_MAX: usize = 60;
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Prompt {
+    pub id: i64,
+    pub name: String,
+    pub body: String,
+}
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -605,6 +625,46 @@ impl Store {
         tx.commit()
     }
 
+    pub fn prompts(&self) -> rusqlite::Result<Vec<Prompt>> {
+        let db = self.db();
+        let mut stmt = db.prepare("SELECT id, name, body FROM prompts ORDER BY id")?;
+        stmt.query_map([], |r| {
+            Ok(Prompt {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                body: r.get(2)?,
+            })
+        })?
+        .collect()
+    }
+
+    /// Updates prompt `id`, or adds a new one when there is none.
+    pub fn save_prompt(&self, id: Option<i64>, name: &str, body: &str) -> rusqlite::Result<i64> {
+        let db = self.db();
+        match id {
+            Some(id) => {
+                db.execute(
+                    "UPDATE prompts SET name = ?2, body = ?3 WHERE id = ?1",
+                    params![id, name, body],
+                )?;
+                Ok(id)
+            }
+            None => {
+                db.execute(
+                    "INSERT INTO prompts (name, body) VALUES (?1, ?2)",
+                    params![name, body],
+                )?;
+                Ok(db.last_insert_rowid())
+            }
+        }
+    }
+
+    pub fn delete_prompt(&self, id: i64) -> rusqlite::Result<()> {
+        self.db()
+            .execute("DELETE FROM prompts WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
     pub fn rename(&self, id: &str, title: &str) -> rusqlite::Result<()> {
         self.db().execute(
             "UPDATE conversations SET title = ?2 WHERE id = ?1",
@@ -699,6 +759,32 @@ pub async fn conv_delete(
     app.state::<crate::term::Terms>().close(&id);
     changed(&app);
     Ok(())
+}
+
+#[tauri::command]
+pub fn prompt_list(store: State<'_, Store>) -> Result<Vec<Prompt>, String> {
+    store.prompts().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn prompt_save(
+    store: State<'_, Store>,
+    id: Option<i64>,
+    name: String,
+    body: String,
+) -> Result<i64, String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() || body.trim().is_empty() {
+        return Err("Dê um nome e escreva o texto do prompt.".to_owned());
+    }
+    store
+        .save_prompt(id, &name, body.trim())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn prompt_delete(store: State<'_, Store>, id: i64) -> Result<(), String> {
+    store.delete_prompt(id).map_err(|e| e.to_string())
 }
 
 fn export_markdown(d: &ConvDetail) -> String {
@@ -898,6 +984,34 @@ mod tests {
         assert_eq!(s.agent_session(&a), None);
         // Other conversations are untouched, even with higher ids.
         assert_eq!(s.get(&b).unwrap().unwrap().messages.len(), 1);
+    }
+
+    #[test]
+    fn saved_prompts_start_with_defaults_and_can_be_edited_and_deleted() {
+        let s = mem();
+        let list = s.prompts().unwrap();
+        assert_eq!(list.len(), 3);
+        assert_eq!(list[0].name, "Revisar mudanças");
+        let new = s.save_prompt(None, "Meu", "texto").unwrap();
+        s.save_prompt(Some(list[0].id), "Revisar", "novo corpo")
+            .unwrap();
+        s.delete_prompt(list[1].id).unwrap();
+        let now = s.prompts().unwrap();
+        assert_eq!(now.len(), 3);
+        assert_eq!(
+            (now[0].name.as_str(), now[0].body.as_str()),
+            ("Revisar", "novo corpo")
+        );
+        assert_eq!(
+            now[2],
+            Prompt {
+                id: new,
+                name: "Meu".into(),
+                body: "texto".into()
+            }
+        );
+        // The defaults are only inserted by the migration, so a deleted one does not come back.
+        assert!(now.iter().all(|p| p.name != "Escrever testes"));
     }
 
     #[test]

@@ -603,16 +603,20 @@ function setSkillMenu(open) {
 }
 
 function renderSkillMenu() {
-  skillMenu.replaceChildren(...skillShown.map((sk, i) => {
+  let last = null;
+  skillMenu.replaceChildren(...skillShown.flatMap((sk, i) => {
+    const kind = sk.prompt ? "Prompts salvos" : "Skills";
+    const label = kind === last ? [] : [make("div", "menu-label", kind)];
+    last = kind;
     const item = document.createElement("button");
     item.type = "button";
     item.className = "menu-item skill-item";
     item.setAttribute("role", "option");
     item.setAttribute("aria-selected", String(i === skillActive));
-    item.dataset.name = sk.name;
+    item.dataset.i = String(i);
     const name = document.createElement("span");
     name.className = "skill-name";
-    name.textContent = `/${sk.name}`;
+    name.textContent = sk.prompt ? sk.name : `/${sk.name}`;
     const desc = document.createElement("span");
     desc.className = "skill-desc";
     desc.textContent = sk.description;
@@ -623,9 +627,26 @@ function renderSkillMenu() {
       hint.textContent = "usa arquivos — funciona melhor no modo Código";
       item.append(hint);
     }
-    return item;
+    return [...label, item];
   }));
   skillMenu.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+}
+
+// Saved prompts (Settings > Prompts salvos) share the "/" menu, under their own label, and the
+// composer's bookmark button lists only them.
+let promptList = [];
+async function loadPrompts() {
+  try { promptList = await invoke("prompt_list"); } catch { promptList = []; }
+}
+const promptItems = () => promptList.map((p) => ({ name: p.name, description: p.body, prompt: true, body: p.body }));
+
+function insertPrompt(body) {
+  const empty = !draft.value.trim() || /^\/\S*$/.test(draft.value);
+  draft.value = empty ? body : `${draft.value.replace(/\s+$/, "")}\n\n${body}`;
+  autosize();
+  setSkillMenu(false);
+  draft.focus();
+  draft.setSelectionRange(draft.value.length, draft.value.length);
 }
 
 let skillsLoaded = false;
@@ -638,15 +659,18 @@ async function updateSkillMenu() {
     setTimeout(() => (skillsLoaded = false), 5000); // new installs show up without a restart
   }
   const q = m[1].toLowerCase();
-  skillShown = skillList.filter((sk) => sk.name.toLowerCase().includes(q) || sk.description.toLowerCase().includes(q))
-    .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)));
+  const rank = (a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q));
+  const match = (sk) => sk.name.toLowerCase().includes(q) || sk.description.toLowerCase().includes(q);
+  skillShown = [...skillList.filter(match).sort(rank), ...promptItems().filter(match).sort(rank)];
   skillActive = 0;
   if (!/^\/(\S*)$/.test(draft.value) || !skillShown.length) return setSkillMenu(false);
   renderSkillMenu();
   setSkillMenu(true);
 }
 
-function pickSkill(name) {
+function pickSkill(sk) {
+  if (sk.prompt) return insertPrompt(sk.body);
+  const name = sk.name;
   if (!pickedSkills.includes(name)) pickedSkills.push(name);
   draft.value = "";
   autosize();
@@ -665,7 +689,7 @@ draft.addEventListener("keydown", (e) => {
   };
   if (e.key === "ArrowDown") move(1);
   else if (e.key === "ArrowUp") move(-1);
-  else if ((e.key === "Enter" || e.key === "Tab") && !e.isComposing) pickSkill(skillShown[skillActive].name);
+  else if ((e.key === "Enter" || e.key === "Tab") && !e.isComposing) pickSkill(skillShown[skillActive]);
   else if (e.key === "Escape") setSkillMenu(false);
   else return;
   e.preventDefault();
@@ -675,9 +699,22 @@ draft.addEventListener("keydown", (e) => {
 skillMenu.addEventListener("mousedown", (e) => e.preventDefault()); // the draft keeps focus
 skillMenu.addEventListener("click", (e) => {
   const item = e.target.closest(".skill-item");
-  if (item) pickSkill(item.dataset.name);
+  if (item) pickSkill(skillShown[Number(item.dataset.i)]);
 });
 draft.addEventListener("blur", () => setSkillMenu(false));
+
+// The bookmark button: only the saved prompts, whatever is in the box.
+const promptsBtn = $("#prompts-btn");
+promptsBtn.addEventListener("mousedown", (e) => e.preventDefault()); // the draft keeps focus
+promptsBtn.addEventListener("click", () => {
+  if (skillOpen()) return setSkillMenu(false);
+  skillShown = promptItems();
+  if (!skillShown.length) return toast("Nenhum prompt salvo. Crie em Configurações.");
+  skillActive = 0;
+  draft.focus();
+  renderSkillMenu();
+  setSkillMenu(true);
+});
 
 const readBase64 = (file) =>
   new Promise((resolve, reject) => {
