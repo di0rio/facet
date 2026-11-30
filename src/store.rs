@@ -68,9 +68,9 @@ const MIGRATIONS: &[&str] = &[
         body TEXT NOT NULL
     );
     INSERT INTO prompts (name, body) VALUES
-        ('Revisar mudanças', 'Revise as mudanças que fiz neste projeto. Aponte bugs, riscos e trechos que podem ficar mais simples, do mais grave ao menos grave.'),
-        ('Escrever testes', 'Escreva testes para o código em que acabamos de mexer. Cubra o caminho normal, os casos de borda e os erros, no estilo dos testes que já existem aqui.'),
-        ('Explicar código', 'Explique como este código funciona, passo a passo e em linguagem simples. Diga onde ele é usado e o que pode dar errado.');
+        ('Review changes', 'Review the changes I made in this project. Point out bugs, risks and parts that could be simpler, from most to least serious.'),
+        ('Write tests', 'Write tests for the code we just touched. Cover the normal path, the edge cases and the errors, in the style of the tests already here.'),
+        ('Explain code', 'Explain how this code works, step by step and in plain language. Say where it is used and what can go wrong.');
 ",
 ];
 
@@ -793,7 +793,7 @@ fn export_markdown(d: &ConvDetail) -> String {
         let who = match m.role.as_str() {
             "user" => "You",
             "agent" => "Assistant",
-            _ => "Erro",
+            _ => "Error",
         };
         out.push_str(&format!("\n## {who}\n\n{}\n", m.content.trim_end()));
     }
@@ -991,7 +991,7 @@ mod tests {
         let s = mem();
         let list = s.prompts().unwrap();
         assert_eq!(list.len(), 3);
-        assert_eq!(list[0].name, "Revisar mudanças");
+        assert_eq!(list[0].name, "Review changes");
         let new = s.save_prompt(None, "Meu", "texto").unwrap();
         s.save_prompt(Some(list[0].id), "Revisar", "novo corpo")
             .unwrap();
@@ -1011,7 +1011,7 @@ mod tests {
             }
         );
         // The defaults are only inserted by the migration, so a deleted one does not come back.
-        assert!(now.iter().all(|p| p.name != "Escrever testes"));
+        assert!(now.iter().all(|p| p.name != "Write tests"));
     }
 
     #[test]

@@ -688,9 +688,9 @@ pub async fn run(
     if let Err(e) = result {
         let name = spec.args[0];
         out.emit(ChatEvent::error(format!(
-            "o `{name}` não respondeu: {e}
+            "`{name}` did not respond: {e}
 
-Se ainda não fez login, rode `{}` no terminal e envie de novo.",
+If you have not signed in yet, run `{}` in a terminal and send again.",
             spec.login
         )));
     }

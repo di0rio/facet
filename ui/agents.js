@@ -33,7 +33,7 @@ function button(label, onClick, { cls = "", tip = "", disabled = false } = {}) {
 }
 
 // Confirmation is the button's own label for a moment; renderAll puts the real one back.
-async function copyText(text, btn) {
+async function copyToButton(text, btn) {
   try {
     await navigator.clipboard.writeText(text);
     btn.textContent = t.common.copied;
@@ -118,7 +118,7 @@ function makeLoginBox() {
   const msg = el("p", "login-msg");
   const code = el("div", "login-code");
   const pre = el("pre");
-  const copy = button(t.common.copy, () => copyText(loginRun.lines.join("\n"), copy), { cls: "sm" });
+  const copy = button(t.common.copy, () => copyToButton(loginRun.lines.join("\n"), copy), { cls: "sm" });
   code.append(pre, copy);
   box.append(msg, code);
   box.update = (agent) => {
@@ -176,10 +176,10 @@ function actionsFor(agent) {
   const busy = loggingIn();
   const state = stateOf(agent);
   if (state === "missing") {
-    out.push(button(t.common.copyCommand, (b) => copyText(s.install_cmd, b), { tip: s.install_cmd }));
+    out.push(button(t.common.copyCommand, (b) => copyToButton(s.install_cmd, b), { tip: s.install_cmd }));
   } else if (state === "login") {
     if (TERMINAL_LOGIN.includes(agent)) {
-      out.push(button(t.common.copyCommand, (b) => copyText(s.login_hint, b), { tip: agent === "claude" ? t.common.runInTerminalLogin : t.common.runInTerminal }));
+      out.push(button(t.common.copyCommand, (b) => copyToButton(s.login_hint, b), { tip: agent === "claude" ? t.common.runInTerminalLogin : t.common.runInTerminal }));
     } else {
       out.push(button(t.common.signIn, () => startLogin(agent), { cls: "primary", disabled: busy }));
       if (agent === "grok") {
@@ -262,8 +262,8 @@ setupMain.addEventListener("click", () => {
   if (!s) return;
   const act = setupMain.dataset.act;
   if (act === "cancel") cancelLogin();
-  else if (act === "install") copyText(s.install_cmd, setupMain);
-  else if (act === "command") copyText(s.login_hint, setupMain);
+  else if (act === "install") copyToButton(s.install_cmd, setupMain);
+  else if (act === "command") copyToButton(s.login_hint, setupMain);
   else if (act === "login" && !loggingIn()) startLogin(agent);
 });
 

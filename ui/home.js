@@ -81,6 +81,9 @@ const quotaEl = $("#quota");
 const quotaCard = $("#quota-card");
 const quotaToggle = $("#quota-toggle");
 let quotaWide = store.get("facet.quotaWide") === "1";
+// Below this width the card has no room to expand (style.css hides the toggle there too).
+const roomToExpand = matchMedia("(min-width: 901px)");
+roomToExpand.addEventListener("change", () => renderQuota());
 
 function setQuotaWide(wide) {
   quotaWide = wide;
@@ -95,6 +98,7 @@ function setQuotaWide(wide) {
 quotaToggle.addEventListener("click", () => setQuotaWide(!quotaWide));
 
 function renderQuota() {
+  const wide = quotaWide && roomToExpand.matches;
   const rows = [];
   for (const agent of Object.keys(AGENT_NAMES)) {
     const row = document.createElement("div");
@@ -106,14 +110,14 @@ function renderQuota() {
     row.append(head);
     const windows = usage[agent];
     // The narrow column lists only agents with data; expanding shows the rest as "—".
-    if (!quotaWide && !windows?.length) continue;
+    if (!wide && !windows?.length) continue;
     if (!windows?.length) {
       const none = document.createElement("div");
       none.textContent = "—";
       row.append(none);
     }
     // Narrow column: only the tightest window, which is the one that can block the agent.
-    const shown = quotaWide || !windows?.length ? windows || [] : [windows.reduce((a, b) => (b.used > a.used ? b : a))];
+    const shown = wide || !windows?.length ? windows || [] : [windows.reduce((a, b) => (b.used > a.used ? b : a))];
     for (const w of shown) {
       const pct = Math.round(w.used * 100);
       const win = document.createElement("div");

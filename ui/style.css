@@ -856,7 +856,13 @@ html[data-mascot="off"] .mascot { display: none; }
 .quota-card:not([data-wide]) .q-win { grid-template-columns: 1fr 30px; }
 .quota-card:not([data-wide]) .q-win > span:first-child { display: none; }
 
-@media (max-width: 900px) { .quota-card, .quota-card[data-wide] { width: 168px; } }
+/* Too narrow to expand: the card stays compact even when it was left expanded. */
+@media (max-width: 900px) {
+  .quota-card, .quota-card[data-wide] { width: 168px; }
+  .quota-card .q-win { grid-template-columns: 1fr 30px; }
+  .quota-card .q-win > span:first-child { display: none; }
+  .quota-toggle { display: none; }
+}
 @media (max-width: 640px), (max-height: 640px) { .cards { display: none; } .home > .hero { margin-bottom: auto; } }
 @media (prefers-reduced-motion: reduce) {
   .cards { animation: rise-fade 200ms linear both !important; }

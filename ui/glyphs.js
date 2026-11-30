@@ -352,6 +352,7 @@
       gctx.setTransform(1, 0, 0, 1, 0, 0);
       gctx.clearRect(0, 0, glowCv.width, glowCv.height);
       cloud = null;
+      redrawAll = true; // drawn[] still lists the wiped cells
       return;
     }
     if (stale) resize();

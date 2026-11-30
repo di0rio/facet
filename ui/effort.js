@@ -28,7 +28,11 @@ function renderEffort() {
   const agent = currentAgent();
   const opts = efforts[agent].options;
   effortWrap.hidden = opts.length === 0;
-  if (!opts.length) return setEffortMenu(false);
+  if (!opts.length) {
+    // An agent with no levels (yet) has no Ultracode either: the purple rim goes.
+    root.removeAttribute("data-ultra");
+    return setEffortMenu(false);
+  }
   const i = effortIndex(agent);
   const label = effortName(opts[i]);
   // On "Padrão" the agent's own level is what really runs, so the pill says that.
@@ -40,7 +44,8 @@ function renderEffort() {
   effortChip.dataset.tip = t.effort.label({ level: shown });
   $("#effort-value").textContent = real ? `${label} (${real})` : label;
   $("#effort-model-name").textContent = $("#model-name").textContent;
-  effortReset.hidden = !opts.some((o) => o.value === "") || pickedEffort(agent) === "";
+  // A saved level the agent no longer lists already shows as the default: nothing to reset.
+  effortReset.hidden = !opts.some((o) => o.value === "") || !opts.some((o) => o.value !== "" && o.value === pickedEffort(agent));
   // Ultracode (Claude's `max`) turns purple: pill, slider and the composer rim.
   const ultra = (real ? efforts[agent].real : opts[i].value) === "max";
   effortChip.classList.toggle("ultra", ultra);
