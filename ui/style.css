@@ -346,8 +346,8 @@ html[data-home-cards="off"] .home > .hero { margin-bottom: auto; }
   position: relative;
   width: min(780px, 100%);
   /* Controls sit close to the rim, like prism's; the text gets its own inset below. */
-  padding: 10px 6px 6px;
-  border-radius: 24px;
+  padding: 8px 6px 6px;
+  border-radius: 22px;
   /* A touch lighter than the card so it reads as raised over the aura, like prism's. */
   background: color-mix(in srgb, color-mix(in srgb, var(--card), var(--fg) var(--raise)) 88%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(1.35);
@@ -382,7 +382,7 @@ html[data-home-cards="off"] .home > .hero { margin-bottom: auto; }
 
 textarea {
   display: block; width: 100%;
-  min-height: 46px; max-height: 200px;
+  min-height: 24px; max-height: 200px;
   resize: none; border: 0; outline: 0; padding: 0 8px;
   background: transparent; color: var(--fg);
   caret-color: var(--primary);
@@ -393,7 +393,11 @@ textarea::placeholder { color: var(--fg-4); }
 /* The composer's rim already shows focus; a ring around the text box would double it. */
 textarea:focus-visible { outline: none; }
 
-.composer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 8px; cursor: default; }
+.composer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; cursor: default; }
+/* The home composer invites a longer first message; in a chat it stays one line until needed. */
+.main:not(.chatting) textarea { min-height: 40px; }
+/* Fixed for the conversation, so not worth a row: the model chip already shows the agent. */
+.main.chatting #agents, .main.chatting #mode { display: none; }
 .grow { flex: 1; }
 /* Usage, effort, model and send stay together: when the bar wraps they move as one, to the right. */
 .bar-right { display: flex; align-items: center; gap: 6px; margin-left: auto; }

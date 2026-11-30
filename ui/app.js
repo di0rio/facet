@@ -110,6 +110,29 @@ document.addEventListener("keydown", async (e) => {
   appWindow.setFullscreen(!(await appWindow.isFullscreen()));
 });
 
+// Ctrl + / Ctrl - / Ctrl 0, like a browser, remembered across launches. The whole webview
+// zooms, split panes included. No animation: it is a keyboard action.
+const ZOOMS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5];
+const webview = window.__TAURI__.webview?.getCurrentWebview?.();
+function setZoom(z) {
+  store.set("facet.zoom", String(z));
+  webview?.setZoom(z).catch(() => {});
+}
+const savedZoom = Number(store.get("facet.zoom"));
+if (!window.facetPane && ZOOMS.includes(savedZoom) && savedZoom !== 1) setZoom(savedZoom);
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const cur = Number(store.get("facet.zoom")) || 1;
+  const i = ZOOMS.indexOf(ZOOMS.includes(cur) ? cur : 1);
+  let next;
+  if (e.key === "=" || e.key === "+") next = ZOOMS[Math.min(i + 1, ZOOMS.length - 1)];
+  else if (e.key === "-" || e.key === "_") next = ZOOMS[Math.max(i - 1, 0)];
+  else if (e.key === "0") next = 1;
+  else return;
+  e.preventDefault();
+  setZoom(next);
+});
+
 // ---------- Composer
 const composer = $("#composer");
 const draft = $("#draft");
@@ -1026,18 +1049,26 @@ composer.addEventListener("animationend", (e) => {
 // that never saw the earlier messages. `also` is layout work (clearing the draft) that must
 // land in the same FLIP, or the measured jump includes the textarea shrinking. `instant` skips
 // the FLIP.
+// In a conversation the agent and mode switches hide (they are fixed there) and the folder chip
+// moves from above the text into the bar, so the composer drops to two short rows.
+function placeProject(on) {
+  const wrap = $("#project-wrap");
+  if (on) $("#attach").after(wrap);
+  else draft.before(wrap);
+}
 function setChatting(on, also, instant) {
+  const apply = () => {
+    also?.();
+    main.classList.toggle("chatting", on);
+    placeProject(on);
+  };
   if (instant) {
     // Opening a saved conversation: the thread is already there, nothing to fly in from.
     flipAnim?.cancel();
     flipAnim = null;
-    also?.();
-    main.classList.toggle("chatting", on);
+    apply();
   } else {
-    withFlip(() => {
-      also?.();
-      main.classList.toggle("chatting", on);
-    });
+    withFlip(apply);
   }
   seg.setAttribute("aria-disabled", String(on));
   codeLock(on);

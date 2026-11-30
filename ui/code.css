@@ -4,6 +4,7 @@
 
 /* Above the message, only in Código mode: the bar is already full. */
 .composer-ctx { display: flex; margin: 0 0 4px 2px; }
+.composer-bar > .composer-ctx { margin: 0; min-width: 0; }
 .composer-ctx[hidden] { display: none; }
 .seg.mode .seg-thumb { top: 3px; }
 .seg.mode[aria-disabled="true"] button { cursor: default; }
