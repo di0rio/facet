@@ -458,6 +458,12 @@ fn handle(
         *session_id = Some(id.to_owned());
         out.session(id);
     }
+    if v["type"] == "system"
+        && let Some(ev) = agent_event(&v)
+    {
+        out.emit(ev);
+        return Line::Continue;
+    }
     // Subagents stream their own messages; only the main conversation goes to the chat.
     if !v["parent_tool_use_id"].is_null() {
         return Line::Continue;
@@ -635,6 +641,40 @@ fn context(out: &Out, result: &Value) {
     }
 }
 
+/// Claude's `task_*` system events about subagents, as `Agent` events. Background shell tasks
+/// send the same events with another `task_type`; only agents are shown.
+fn agent_event(v: &Value) -> Option<ChatEvent> {
+    let text = |k: &str| v[k].as_str().map(str::to_owned);
+    let u = &v["usage"];
+    let (started, progress) = match v["subtype"].as_str()? {
+        "task_started" if v["task_type"].as_str().is_none_or(|t| t == "local_agent") => {
+            (true, false)
+        }
+        "task_progress" => (false, true),
+        "task_updated" | "task_notification" => (false, false),
+        _ => return None,
+    };
+    let status = if started {
+        Some("running".to_owned())
+    } else {
+        v["patch"]["status"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| text("status"))
+    };
+    Some(ChatEvent::Agent {
+        id: text("task_id")?,
+        title: started.then(|| text("description")).flatten(),
+        role: started.then(|| text("subagent_type")).flatten(),
+        background: started.then(|| v["is_backgrounded"].as_bool()).flatten(),
+        activity: progress.then(|| text("description")).flatten(),
+        tokens: u["total_tokens"].as_u64(),
+        tools: u["tool_uses"].as_u64(),
+        ms: u["duration_ms"].as_u64(),
+        status,
+    })
+}
+
 /// The turn's token counts, when the result carries them.
 fn done(result: &Value) -> ChatEvent {
     let u = &result["usage"];
@@ -703,7 +743,37 @@ pub async fn run(
     let mut auto = false;
     let mut proc: Option<Proc> = None;
 
-    while let Some(cmd) = rx.recv().await {
+    loop {
+        // Between turns the process keeps talking when a background subagent runs: its progress,
+        // its permission requests, and the turn Claude starts by itself when it finishes. Read
+        // here, or it would pile up and be taken for the reply to the next prompt.
+        let cmd = match proc.as_mut() {
+            Some(p) => tokio::select! {
+                cmd = rx.recv() => cmd,
+                line = p.lines.next_line() => {
+                    match line {
+                        Ok(Some(line)) => {
+                            let mut idle = Turn::default();
+                            if let Line::End(ev) = handle(&out, &line, &mut idle, &mut session_id, &ctx) {
+                                out.emit(ev);
+                            }
+                        }
+                        _ => proc = None,
+                    }
+                    continue;
+                }
+                Some(reply) = answers_rx.recv() => {
+                    if p.send(&reply).await.is_err() {
+                        proc = None;
+                    }
+                    continue;
+                }
+            },
+            None => rx.recv().await,
+        };
+        let Some(cmd) = cmd else {
+            return;
+        };
         let Command::Prompt {
             text,
             model: wanted,

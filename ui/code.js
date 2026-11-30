@@ -281,6 +281,8 @@ function resetCode() {
   codeState.dir = codeState.project?.path ?? null;
   pending.length = 0;
   tools.clear();
+  agents.clear();
+  renderAgents();
   setMode("chat");
 }
 
@@ -545,9 +547,70 @@ document.addEventListener("keydown", (e) => {
   }
 }, true);
 
+// ---------- Subagents: one card each where Claude started it, with what it does now and for how
+// long; the pill above the composer counts the ones still running.
+const agents = new Map(); // task id -> { card, start, end, ev }
+let agentTick = null;
+const fmtElapsed = (ms) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+const agentsPill = make("button", "agents-pill");
+agentsPill.type = "button";
+agentsPill.hidden = true;
+agentsPill.addEventListener("click", () => {
+  const first = [...agents.values()].find((a) => !a.end) ?? [...agents.values()].at(-1);
+  first?.card.scrollIntoView({ behavior: "smooth", block: "center" });
+});
+$("#composer").before(agentsPill);
+
+function renderAgents() {
+  const now = Date.now();
+  let running = 0;
+  for (const a of agents.values()) {
+    if (!a.end) running++;
+    a.card.querySelector(".agent-time").textContent = fmtElapsed((a.end ?? now) - a.start);
+  }
+  agentsPill.hidden = running === 0;
+  agentsPill.textContent = t.code.agentsRunning({ n: running, total: agents.size });
+  if (!running && agentTick) {
+    clearInterval(agentTick);
+    agentTick = null;
+  } else if (running && !agentTick) agentTick = setInterval(renderAgents, 1000);
+}
+
+function agentEvent(ev) {
+  let a = agents.get(ev.id);
+  if (!a) {
+    if (!ev.title) return; // progress of a task this view never saw start (a shell task)
+    const card = make("div", "agent");
+    const head = make("div", "agent-head");
+    head.append(icon("i-agent"), make("span", "agent-role", ev.role ?? "agent"),
+      make("span", "agent-title", ev.title), make("span", "agent-time", "0s"), make("i", "tool-dot"));
+    card.append(head, make("div", "agent-meta", ""));
+    if (ev.background) card.classList.add("bg");
+    a = { card, start: Date.now() - (ev.ms ?? 0), end: null, ev: {} };
+    agents.set(ev.id, a);
+    insertBlock(card);
+  }
+  Object.assign(a.ev, Object.fromEntries(Object.entries(ev).filter(([, v]) => v != null)));
+  const { activity, tokens, tools: used, status, background } = a.ev;
+  if (ev.ms != null && !a.end) a.start = Date.now() - ev.ms;
+  a.card.dataset.status = status === "running" || !status ? "running" : status === "completed" ? "done" : "failed";
+  if (a.card.dataset.status !== "running" && !a.end) a.end = Date.now();
+  const bits = [];
+  if (a.card.dataset.status === "running" && activity) bits.push(activity);
+  if (used) bits.push(t.code.agentTools({ n: used }));
+  if (tokens) bits.push(t.code.agentTokens({ n: tokenFmt.format(tokens) }));
+  if (background) bits.push(t.code.agentBg);
+  a.card.querySelector(".agent-meta").textContent = bits.join(" · ");
+  renderAgents();
+}
+
 // Called by app.js for the events only Código mode produces.
 function codeEvent(ev) {
-  if (ev.kind === "setup") setupEvent(ev);
+  if (ev.kind === "agent") agentEvent(ev);
+  else if (ev.kind === "setup") setupEvent(ev);
   else if (ev.kind === "tool") {
     toolEvent(ev);
     if (ev.status === "done" || ev.status === "failed") dockRefresh();

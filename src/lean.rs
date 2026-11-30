@@ -158,7 +158,8 @@ pub fn args(
     // the cache again (measured: 41k to 66k tokens for one). Off, the tool is gone, so a global
     // CLAUDE.md that says "delegate" can't make every task pay for that.
     if !subagents {
-        a.extend(["--disallowedTools".into(), "Task".into()]);
+        // The tool is `Agent` in tool calls and `Task` in the init list (2.1.332): both go.
+        a.extend(["--disallowedTools".into(), "Agent Task".into()]);
     } else if let Some(dir) = &dir {
         let ag = agents(dir);
         if !ag.is_empty()

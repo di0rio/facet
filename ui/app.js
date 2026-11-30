@@ -1570,6 +1570,7 @@ listen("chat", ({ payload }) => {
       setContext(payload);
       break;
     case "tool":
+    case "agent":
       thinkEnd();
       codeEvent(payload);
       break;
