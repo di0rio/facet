@@ -33,8 +33,10 @@ tokio-util = { version = "0.7", features = ["compat"] }
 # has no system library to find (Windows has none) and the same file format everywhere.
 rusqlite = { version = "0.37", features = ["bundled"] }
 # Código mode: the native folder picker for the project. The webview cannot open one (and
-# a path typed by hand is worse), and this is Tauri's official plugin for it.
-tauri-plugin-dialog = "2.8.4"
+# a path typed by hand is worse), and this is Tauri's official plugin for it. On Linux it asks
+# the desktop's file chooser through xdg-desktop-portal (GNOME shows its Files-style one) instead
+# of drawing the classic GTK dialog; only pick_folder is used, so no message box needs zenity.
+tauri-plugin-dialog = { version = "2.8.4", default-features = false, features = ["xdg-portal"] }
 # The embedded terminal: a real pseudo-terminal (ConPTY on Windows, openpty elsewhere), which a
 # plain piped process cannot give a shell. One crate for both, from the wezterm authors.
 portable-pty = "0.9"
