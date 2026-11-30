@@ -72,7 +72,7 @@ trap 'rm -f "$out"' EXIT
     echo
     echo '### Linux (64-bit, x86_64)'
     echo
-    echo "**$(link "$appimage")** ← works on any distro and updates itself"
+    echo "**$(link "$appimage")** ← works on any distro"
     echo
     echo '```bash'
     echo 'cd ~/Downloads'
@@ -83,7 +83,7 @@ trap 'rm -f "$out"' EXIT
     echo 'If it does not open on Ubuntu 22.04 or newer, install FUSE 2: `sudo apt install libfuse2` (on 24.04 and later: `libfuse2t64`).'
     if [[ -n $deb || -n $rpm ]]; then
       echo
-      echo 'Prefer your package manager? These install Facet like any other app, but to update you download the new file and install it again:'
+      echo 'Prefer your package manager? These install Facet like any other app and update themselves too (asking for your password):'
       echo
       [[ -z $deb ]] || echo "- Ubuntu, Debian, Mint, Pop!_OS: $(link "$deb"), then \`sudo apt install ./$deb\`"
       [[ -z $rpm ]] || echo "- Fedora, openSUSE: $(link "$rpm"), then \`sudo dnf install ./$rpm\`"

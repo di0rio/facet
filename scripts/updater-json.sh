@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Adds one latest.json entry per installer (`{os}-{arch}-{installer}`) to a draft release.
+#
+#   scripts/updater-json.sh <owner/repo> <release id>
+#
+# The updater looks up `{os}-{arch}-{installer}` for the way the app was installed and falls back
+# to `{os}-{arch}`. tauri-action writes only the fallback, with one file per OS (AppImage, MSI),
+# so a .deb or .rpm install gets the AppImage and dpkg/rpm refuse it, and an NSIS install gets
+# the MSI, which installs a second copy next to it. The bundler signs no .deb/.rpm: those are
+# signed here with TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD).
+#
+# Needs gh (signed in, or GH_TOKEN), jq and npx. DRY_RUN=1 prints latest.json instead of uploading.
+set -euo pipefail
+
+repo=$1
+release="repos/$repo/releases/$2"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+
+json=$(gh api "$release")
+tag=$(jq -r .tag_name <<<"$json")
+download() { gh api -H "Accept: application/octet-stream" "repos/$repo/releases/assets/$1" >"$2"; }
+asset_id() { jq -r --arg n "$1" '.assets[] | select(.name == $n) | .id' <<<"$json"; }
+
+download "$(asset_id latest.json)" latest.json
+# Same URL scheme tauri-action chose for its entries.
+base=$(jq -r '[.platforms[].url][0] | sub("[^/]+$"; "")' latest.json)
+
+for name in $(jq -r '.assets[].name' <<<"$json"); do
+  case $name in
+    *_amd64.AppImage) key=linux-x86_64-appimage ;;
+    *_amd64.deb) key=linux-x86_64-deb ;;
+    *.x86_64.rpm) key=linux-x86_64-rpm ;;
+    *_x64_*.msi) key=windows-x86_64-msi ;;
+    *_x64-setup.exe) key=windows-x86_64-nsis ;;
+    *_aarch64.app.tar.gz) key=darwin-aarch64-app ;;
+    *_x64.app.tar.gz) key=darwin-x86_64-app ;;
+    *) continue ;;
+  esac
+  sig_id=$(asset_id "$name.sig")
+  if [[ -n $sig_id ]]; then
+    download "$sig_id" "$name.sig"
+  else
+    download "$(asset_id "$name")" "$name"
+    npx --yes @tauri-apps/cli@2 signer sign "$name" >/dev/null
+  fi
+  jq --arg k "$key" --arg url "$base$name" --rawfile sig "$name.sig" \
+    '.platforms[$k] = {signature: $sig, url: $url}' latest.json >tmp.json
+  mv tmp.json latest.json
+done
+
+jq '.platforms | map_values(.url)' latest.json
+if [[ -z ${DRY_RUN:-} ]]; then
+  gh release upload "$tag" latest.json --clobber -R "$repo"
+fi

@@ -1,10 +1,12 @@
 // Auto-update via GitHub Releases. Never blocks the app: every failure ends in a message.
 (() => {
   const T = window.__TAURI__;
-  const DAY = 864e5;
-  const KEY = "facet.updateCheckedAt";
+  // A once-a-day check missed releases published right after it (the draft is not "latest" yet),
+  // so check on every launch and again every few hours while the app stays open.
+  const RECHECK = 6 * 36e5;
   const NOT_CONFIGURED = t.updater.notConfigured;
   let pending = null; // Update found by check()
+  let dismissed = null; // version the user closed the banner for; not shown again this session
   let busy = false;
   let notice = null; // last status, replayed when the Sobre panel mounts
 
@@ -16,7 +18,17 @@
   const bannerBtn = document.createElement("button");
   bannerBtn.type = "button";
   bannerBtn.textContent = t.updater.restart;
-  banner.append(bannerText, bannerBtn);
+  const bannerClose = document.createElement("button");
+  bannerClose.type = "button";
+  bannerClose.className = "update-x";
+  bannerClose.setAttribute("aria-label", t.updater.later);
+  bannerClose.dataset.tip = t.updater.later;
+  bannerClose.innerHTML = '<svg><use href="#w-close"/></svg>';
+  bannerClose.addEventListener("click", () => {
+    dismissed = pending?.version ?? null;
+    banner.hidden = true;
+  });
+  banner.append(bannerText, bannerBtn, bannerClose);
   document.body.append(banner);
 
   const listeners = new Set();
@@ -33,13 +45,13 @@
       if (!silent) emit(NOT_CONFIGURED);
       return;
     }
-    try { localStorage.setItem(KEY, String(Date.now())); } catch {}
     try {
       if (!silent) emit(t.updater.checking);
       pending = await T.updater.check();
       if (pending) {
         bannerText.textContent = t.updater.available({ version: pending.version });
-        banner.hidden = false;
+        // A manual check always shows it; the timer respects a close.
+        if (!silent || pending.version !== dismissed) banner.hidden = false;
         emit(`${t.updater.available({ version: pending.version })}.`);
       } else if (!silent) emit(t.updater.latest);
     } catch (e) {
@@ -89,8 +101,10 @@
   }
   window.facetUpdater = { check, mount };
 
-  // Silent check at most once a day, a few seconds after launch so it never competes with startup.
-  let last = 0;
-  try { last = Number(localStorage.getItem(KEY)) || 0; } catch {}
-  if (Date.now() - last > DAY) setTimeout(() => check({ silent: true }), 5000);
+  // A few seconds after launch so it never competes with startup. Panes (iframes) skip it: the
+  // main window already shows the banner.
+  if (window.top === window) {
+    setTimeout(() => check({ silent: true }), 5000);
+    setInterval(() => { if (!busy) check({ silent: true }); }, RECHECK);
+  }
 })();

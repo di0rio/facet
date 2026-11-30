@@ -964,10 +964,13 @@ kbd {
 .attach-error[hidden] { display: none; }
 
 /* Update banner (ui/updater.js) */
-.update-banner { position: fixed; right: 16px; bottom: 16px; z-index: 50; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; font-size: 12.5px; }
+.update-banner { position: fixed; right: 16px; top: 52px; z-index: 50; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; font-size: 12.5px; }
 .update-banner[hidden] { display: none; }
 .update-banner button { font: inherit; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--primary); background: transparent; color: var(--primary); cursor: pointer; }
 .update-banner button:disabled { opacity: .5; cursor: default; }
+.update-banner .update-x { display: grid; place-items: center; width: 22px; height: 22px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; color: var(--fg-3); }
+.update-banner .update-x:hover { background: var(--hover); color: var(--fg); }
+.update-banner .update-x svg { width: 8px; height: 8px; stroke-width: 1.4; }
 
 /* Settings: default model per agent, notes under a card, the Sobre update row */
 .agent-model { display: flex; align-items: center; gap: 10px; margin: 8px 0 0 28px; font-size: 12px; color: var(--fg-3); }

@@ -270,6 +270,7 @@ const MESSAGES = {
   updater: {
     notConfigured: { en: "Updates aren't set up yet (see docs/RELEASE.md).", pt: "Atualizações ainda não configuradas (veja docs/RELEASE.md)." },
     restart: { en: "Update and restart", pt: "Atualizar e reiniciar" },
+    later: { en: "Not now", pt: "Agora não" },
     checking: { en: "Checking for updates...", pt: "Procurando atualizações..." },
     available: { en: "Version {version} available", pt: "Versão {version} disponível" },
     latest: { en: "You're on the latest version.", pt: "Você já está na versão mais recente." },
