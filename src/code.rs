@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::oneshot;
 
@@ -244,8 +244,10 @@ pub async fn worktree_remove(
         .code_of(&id)
         .and_then(|c| c.worktree.map(|w| (c.project, w)))
         .ok_or_else(|| "essa conversa não tem worktree".to_owned())?;
-    // The agent's process has the folder as its cwd, and Windows will not delete that.
+    // The agent's process has the folder as its cwd, and Windows will not delete that. Nor
+    // the terminal's.
     chat.leave(&id).await;
+    app.state::<crate::term::Terms>().close(&id);
     tokio::task::spawn_blocking(move || remove_blocking(Path::new(&info.0), Path::new(&info.1)))
         .await
         .map_err(|e| e.to_string())??;

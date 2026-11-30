@@ -1243,6 +1243,7 @@ async function send(queued) {
     .then((id) => {
       if (conv !== mine) return; // the user moved on to another conversation meanwhile
       openId = id;
+      termRekey(id);
       markActive();
       syncTitle();
       // A worktree is made on the first message; the panel needs to read from it.
@@ -1373,6 +1374,7 @@ function resetThread() {
   conv++;
   convAgent = null;
   openId = null;
+  termDrop("draft"); // a new chat never inherits the last new chat's shell
   reply = null;
   thread.setAttribute("aria-busy", "false");
   stopping = false;

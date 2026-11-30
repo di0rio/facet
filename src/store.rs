@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 /// One entry per schema version; `PRAGMA user_version` says how many already ran. Add a new
 /// string at the end to evolve the schema, and never edit an old one.
@@ -689,6 +689,7 @@ pub fn conv_rename(
 #[tauri::command]
 pub fn conv_delete(app: AppHandle, store: State<'_, Store>, id: String) -> Result<(), String> {
     store.delete(&id).map_err(|e| e.to_string())?;
+    app.state::<crate::term::Terms>().close(&id);
     changed(&app);
     Ok(())
 }

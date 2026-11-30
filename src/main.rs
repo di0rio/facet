@@ -11,6 +11,7 @@ mod setup;
 mod skills;
 mod snapshot;
 mod store;
+mod term;
 mod tree;
 mod usage;
 mod workspace;
@@ -44,6 +45,7 @@ fn main() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(chat::Chat::default())
+        .manage(term::Terms::default())
         .manage(code::Permissions::default())
         .manage(agents::Login::default())
         .invoke_handler(tauri::generate_handler![
@@ -57,6 +59,11 @@ fn main() {
             code::project_info,
             code::project_pick,
             code::worktree_remove,
+            term::term_open,
+            term::term_write,
+            term::term_resize,
+            term::term_close,
+            term::term_rekey,
             workspace::ws_dir,
             workspace::ws_files,
             workspace::ws_status,
@@ -90,6 +97,7 @@ fn main() {
         .expect("failed to start Facet")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                app.state::<term::Terms>().clear();
                 tauri::async_runtime::block_on(app.state::<chat::Chat>().shutdown());
             }
         });

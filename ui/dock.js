@@ -8,7 +8,7 @@ const filesTree = $("#files-tree");
 const filesQ = $("#files-q");
 const changesList = $("#changes-list");
 const changesCount = $("#changes-count");
-const panes = { files: $("#pane-files"), changes: $("#pane-changes") };
+const panes = { files: $("#pane-files"), changes: $("#pane-changes"), term: $("#pane-term") };
 
 const dockState = {
   wanted: store.get("facet.dock") === "open", // the user's choice; the panel also needs a folder
@@ -19,7 +19,7 @@ const dockState = {
 
 // Folder the panel reads: the worktree or project of the conversation on screen.
 const dockDir = () => (codeState.mode === "code" ? codeState.dir : null);
-const tabAvailable = (tab) => (tab === "files" || tab === "changes" ? !!dockDir() : false);
+const tabAvailable = (tab) => (tab === "term" ? true : !!dockDir());
 const dockVisible = () => !dock.hidden;
 
 // ---------- Files: one list per folder, shared with the @ picker
@@ -186,16 +186,18 @@ async function loadChanges() {
 }
 
 // ---------- Panel state
-function setTab(tab) {
+function setTab(tab, focus = false) {
   dockState.tab = tab;
   store.set("facet.dockTab", tab);
   for (const b of dock.querySelectorAll(".dock-tabs [data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
   for (const [name, pane] of Object.entries(panes)) pane.hidden = name !== tab;
+  if (tab === "term") showTerm(focus);
+  else hideTerms();
   refreshNow();
 }
 
 function refreshNow() {
-  if (!dockVisible()) return;
+  if (!dockVisible() || dockState.tab === "term") return;
   filesCache = null; // the agent may have created or removed files
   if (dockState.tab === "files") loadFiles();
   else if (dockState.tab === "changes") loadChanges();
@@ -215,7 +217,7 @@ function dockRefresh() {
 let shownDir = null;
 // Called whenever the mode, the folder or the conversation changes.
 function dockSync() {
-  const tabs = ["files", "changes"].filter(tabAvailable);
+  const tabs = ["files", "changes", "term"].filter(tabAvailable);
   dockBtn.hidden = !tabs.length;
   for (const b of dock.querySelectorAll(".dock-tabs [data-tab]")) b.hidden = !tabAvailable(b.dataset.tab);
   const show = dockState.wanted && tabs.length > 0;
@@ -238,9 +240,22 @@ dockBtn.addEventListener("click", () => {
   store.set("facet.dock", dockState.wanted ? "open" : "closed");
   dockSync();
 });
+// Ctrl+` opens the terminal, or closes the panel when the terminal is what it shows.
+document.addEventListener("keydown", (e) => {
+  if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.key !== "`") return;
+  e.preventDefault();
+  if (dockVisible() && dockState.tab === "term") dockState.wanted = false;
+  else {
+    dockState.wanted = true;
+    dockState.tab = "term";
+  }
+  store.set("facet.dock", dockState.wanted ? "open" : "closed");
+  dockSync();
+  if (dockVisible()) terms.get(termKey())?.term.focus();
+});
 dock.querySelector(".dock-tabs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tab]");
-  if (b) setTab(b.dataset.tab);
+  if (b) setTab(b.dataset.tab, true);
 });
 window.addEventListener("focus", dockRefresh); // edits made outside the app
 
