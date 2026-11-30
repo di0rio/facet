@@ -2,8 +2,10 @@ mod accounts;
 mod acp;
 mod agents;
 mod attach;
+mod catalog;
 mod chat;
 mod claude;
+mod clip;
 mod code;
 mod lean;
 mod rtk;
@@ -88,6 +90,8 @@ fn main() {
             setup::setup_get,
             setup::setup_set,
             usage::plan_usage,
+            catalog::claude_catalog,
+            clip::clipboard_image,
             rtk::rtk_available,
             lean::lean_mcps,
             store::conv_export,

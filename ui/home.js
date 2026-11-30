@@ -19,7 +19,7 @@ const parseDay = (key) => {
   const [y, m, d] = key.split("-").map(Number);
   return new Date(y, m - 1, d);
 };
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const plural = (n, one, many) => (n === 1 ? one : many)({ n });
 
 function renderActivity(data) {
   const counts = new Map(data.days.map((d) => [d.date, d.count]));
@@ -47,11 +47,11 @@ function renderActivity(data) {
     const n = counts.get(dayKey(d)) || 0;
     const cell = document.createElement("i");
     if (n) cell.dataset.l = String(Math.ceil((4 * n) / max));
-    cell.dataset.tip = `${d.toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}: ${plural(n, "mensagem", "mensagens")}`;
+    cell.dataset.tip = `${d.toLocaleDateString(LOCALE_TAG, { day: "numeric", month: "short" })}: ${plural(n, t.home.message, t.home.messages)}`;
     frag.append(cell);
   }
   heat.replaceChildren(frag);
-  actTotals.textContent = `${plural(data.messages, "mensagem", "mensagens")} · ${plural(data.conversations, "conversa", "conversas")}${data.tokens ? ` · ${tokenFmt.format(data.tokens)} tokens` : ""}`;
+  actTotals.textContent = `${plural(data.messages, t.home.message, t.home.messages)} · ${plural(data.conversations, t.home.chat, t.home.chats)}${data.tokens ? ` · ${tokenFmt.format(data.tokens)} tokens` : ""}`;
 }
 
 async function loadActivity() {
@@ -78,8 +78,27 @@ for (const t of actTabs.children) t.setAttribute("aria-selected", String(t.datas
 
 // ---------- Quota
 const quotaEl = $("#quota");
+const quotaCard = $("#quota-card");
+const quotaToggle = $("#quota-toggle");
+let quotaWide = store.get("facet.quotaWide") === "1";
+// Below this width the card has no room to expand (style.css hides the toggle there too).
+const roomToExpand = matchMedia("(min-width: 901px)");
+roomToExpand.addEventListener("change", () => renderQuota());
+
+function setQuotaWide(wide) {
+  quotaWide = wide;
+  store.set("facet.quotaWide", wide ? "1" : "0");
+  quotaCard.toggleAttribute("data-wide", wide);
+  quotaToggle.setAttribute("aria-expanded", String(wide));
+  const label = wide ? t.common.collapse : t.common.expand;
+  quotaToggle.setAttribute("aria-label", t.home.usageToggle({ action: label }));
+  quotaToggle.dataset.tip = label;
+  renderQuota();
+}
+quotaToggle.addEventListener("click", () => setQuotaWide(!quotaWide));
 
 function renderQuota() {
+  const wide = quotaWide && roomToExpand.matches;
   const rows = [];
   for (const agent of Object.keys(AGENT_NAMES)) {
     const row = document.createElement("div");
@@ -90,16 +109,28 @@ function renderQuota() {
     head.append(AGENT_NAMES[agent]);
     row.append(head);
     const windows = usage[agent];
+    // The narrow column lists only agents with data; expanding shows the rest as "—".
+    if (!wide && !windows?.length && !spend[agent]) continue;
+    if (!windows?.length && spend[agent]) {
+      const line = document.createElement("div");
+      line.className = "q-spend";
+      line.textContent = fmtSpend(spend[agent]);
+      row.append(line);
+      rows.push(row);
+      continue;
+    }
     if (!windows?.length) {
       const none = document.createElement("div");
       none.textContent = "—";
       row.append(none);
     }
-    for (const w of windows || []) {
+    // Narrow column: only the tightest window, which is the one that can block the agent.
+    const shown = wide || !windows?.length ? windows || [] : [windows.reduce((a, b) => (b.used > a.used ? b : a))];
+    for (const w of shown) {
       const pct = Math.round(w.used * 100);
       const win = document.createElement("div");
       win.className = `q-win${w.used >= 0.9 ? " high" : w.used >= 0.7 ? " warn" : ""}`;
-      win.dataset.tip = `${pct}% usado${w.resetsAt ? `, renova ${fmtReset(w.resetsAt)}` : w.resetsText ? `, renova ${w.resetsText}` : ""}`;
+      win.dataset.tip = t.home.used({ window: w.name, pct }) + (w.resetsAt ? t.app.resets({ when: fmtReset(w.resetsAt) }) : w.resetsText ? t.app.resets({ when: w.resetsText }) : "");
       const label = document.createElement("span");
       label.textContent = w.name;
       const bar = document.createElement("span");
@@ -114,11 +145,17 @@ function renderQuota() {
     }
     rows.push(row);
   }
+  if (!rows.length) {
+    const none = document.createElement("div");
+    none.className = "q-row";
+    none.textContent = "—";
+    rows.push(none);
+  }
   quotaEl.replaceChildren(...rows);
 }
 
 document.addEventListener("facet:usage", renderQuota);
-renderQuota();
+setQuotaWide(quotaWide);
 // Claude only reports its windows during a turn, so it stays "—" until the first reply.
 // Each read can start a CLI process, so the first ones are spread out after launch.
 Object.keys(AGENT_NAMES).forEach((agent, i) => setTimeout(() => refreshUsage(agent), 4000 + i * 4000));

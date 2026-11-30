@@ -95,6 +95,38 @@
   --rim-4: rgba(255, 255, 255, .12);
   --rim-spot: rgba(255, 255, 255, .6);
 }
+[data-agent="cursor"] {
+  --bg: #0B0A10;
+  --sidebar: #08070C;
+  --card: #13111B;
+  --border: rgba(220, 210, 255, .06);
+  --fg: #F1EFF8;
+  --primary: #A78BFA;
+  --menu-bg: rgba(16, 14, 23, .76);
+  --menu-bd: rgba(225, 215, 255, .09);
+  --menu-shadow: inset 0 1px 0 rgba(230, 220, 255, .10), 0 20px 46px -14px rgba(0, 0, 0, .72);
+  --rim-1: rgba(167, 139, 250, .75);
+  --rim-2: rgba(236, 233, 245, .5);
+  --rim-3: rgba(124, 99, 214, .4);
+  --rim-4: rgba(167, 139, 250, .16);
+  --rim-spot: rgba(167, 139, 250, .8);
+}
+[data-agent="opencode"] {
+  --bg: #0D0C09;
+  --sidebar: #0A0907;
+  --card: #16140F;
+  --border: rgba(255, 240, 200, .06);
+  --fg: #F4F1E8;
+  --primary: #F5C451;
+  --menu-bg: rgba(20, 18, 13, .76);
+  --menu-bd: rgba(255, 240, 200, .08);
+  --menu-shadow: inset 0 1px 0 rgba(255, 240, 210, .10), 0 20px 46px -14px rgba(0, 0, 0, .72);
+  --rim-1: rgba(245, 196, 81, .75);
+  --rim-2: rgba(240, 236, 225, .5);
+  --rim-3: rgba(201, 150, 46, .4);
+  --rim-4: rgba(245, 196, 81, .16);
+  --rim-spot: rgba(245, 196, 81, .8);
+}
 /* Theme cross-fade. */
 :root {
   transition:
@@ -286,13 +318,18 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .home {
   position: relative; z-index: 1;
   flex: 1;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  padding: 0 32px 9vh;
+  display: flex; flex-direction: column; align-items: center;
+  /* Same bottom padding as in chat: the composer already sits where the conversation keeps it,
+     and the greeting and cards center in the space above. */
+  padding: 0 32px 20px;
 }
+.home > .greet { margin-top: auto; }
+.home > .cards { margin-bottom: auto; }
+html[data-home-cards="off"] .home > .hero { margin-bottom: auto; }
 .greet { display: flex; align-items: center; gap: 8px; color: var(--fg-3); font: italic 400 22px/1.3 var(--serif); animation: rise 520ms var(--ease) both; }
 .hero {
-  margin: 6px 0 30px;
-  font-family: var(--serif); font-optical-sizing: auto; text-wrap: balance; font-size: 52px; font-weight: 400; letter-spacing: -.01em; line-height: 1.1;
+  margin: 4px 0 26px;
+  font-family: var(--serif); font-optical-sizing: auto; text-wrap: balance; font-size: 42px; font-weight: 400; letter-spacing: -.01em; line-height: 1.1;
   background: linear-gradient(180deg, var(--fg) 30%, color-mix(in srgb, var(--fg) 72%, transparent));
   -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: rise 560ms 60ms var(--ease) both;
@@ -656,6 +693,10 @@ textarea:focus-visible { outline: none; }
 /* Left-aligned, one line each; the full name is the tooltip. */
 .model-menu .menu-item { justify-content: flex-start; text-align: left; }
 .mi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+/* Claude's catalog adds what each model is for under its name. */
+.model-menu .menu-item.two-line { height: auto; min-height: 32px; padding-top: 6px; padding-bottom: 6px; }
+.mi-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mi-sub { font-size: 11px; line-height: 1.3; color: var(--fg-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #model-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-chip { min-width: 0; }
 
@@ -767,8 +808,8 @@ html[data-mascot="off"] .mascot { display: none; }
 
 /* ---------- Home cards: activity heatmap and plan quota (hidden once a chat starts) */
 .cards {
-  display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px;
-  width: min(100%, 760px); margin-top: 22px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px;
+  width: min(780px, 100%); margin-bottom: 24px;
   animation: rise 560ms 140ms var(--ease) both;
 }
 .main.chatting .cards, html[data-home-cards="off"] .cards { display: none; }
@@ -786,8 +827,8 @@ html[data-mascot="off"] .mascot { display: none; }
 .mini-tabs button:hover { color: var(--fg-2); }
 .mini-tabs button[aria-selected="true"] { background: var(--active); color: var(--fg); }
 
-.heat { display: grid; grid-template-rows: repeat(7, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; max-width: 100%; }
-.heat i { aspect-ratio: 1; max-height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.heat { display: grid; grid-template-rows: repeat(7, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 18px); gap: 4px; max-width: 100%; }
+.heat i { aspect-ratio: 1; border-radius: 4px; background: color-mix(in srgb, var(--fg) 7%, transparent); }
 .heat i[data-l="1"] { background: color-mix(in srgb, var(--primary) 30%, transparent); }
 .heat i[data-l="2"] { background: color-mix(in srgb, var(--primary) 50%, transparent); }
 .heat i[data-l="3"] { background: color-mix(in srgb, var(--primary) 75%, transparent); }
@@ -799,6 +840,7 @@ html[data-mascot="off"] .mascot { display: none; }
 .q-agent { display: flex; align-items: center; gap: 6px; color: var(--fg-2); }
 .q-agent .glyph { width: 13px; height: 13px; }
 .q-agent .grow { flex: 1; }
+.q-spend { font-variant-numeric: tabular-nums; line-height: 1.35; }
 .q-win { display: grid; grid-template-columns: 22px 1fr 34px; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .q-bar { height: 5px; border-radius: 99px; background: color-mix(in srgb, var(--fg) 10%, transparent); overflow: hidden; }
 .q-bar b { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width 600ms var(--ease); }
@@ -806,8 +848,23 @@ html[data-mascot="off"] .mascot { display: none; }
 .q-win.high .q-bar b { background: var(--danger); }
 .q-win span:last-child { text-align: right; }
 
-@media (max-width: 900px) { .cards { grid-template-columns: 1fr; } }
-@media (max-width: 640px), (max-height: 640px) { .cards { display: none; } }
+/* Usage: a narrow column that expands to every window of every agent. */
+.quota-card { width: 168px; transition: width 260ms var(--ease); }
+.quota-card[data-wide] { width: 300px; }
+.quota-card .card-head { margin-bottom: 10px; }
+.quota-toggle { width: 24px; height: 24px; margin: -4px -6px -4px 0; }
+.quota-toggle svg { width: 14px; height: 14px; }
+.quota-card:not([data-wide]) .q-win { grid-template-columns: 1fr 30px; }
+.quota-card:not([data-wide]) .q-win > span:first-child { display: none; }
+
+/* Too narrow to expand: the card stays compact even when it was left expanded. */
+@media (max-width: 900px) {
+  .quota-card, .quota-card[data-wide] { width: 168px; }
+  .quota-card .q-win { grid-template-columns: 1fr 30px; }
+  .quota-card .q-win > span:first-child { display: none; }
+  .quota-toggle { display: none; }
+}
+@media (max-width: 640px), (max-height: 640px) { .cards { display: none; } .home > .hero { margin-bottom: auto; } }
 @media (prefers-reduced-motion: reduce) {
   .cards { animation: rise-fade 200ms linear both !important; }
   .q-bar b { transition: none; }
@@ -926,8 +983,8 @@ kbd {
 
 /* Settings: default model per agent, notes under a card, the Sobre update row */
 .agent-model { display: flex; align-items: center; gap: 10px; margin: 8px 0 0 28px; font-size: 12px; color: var(--fg-3); }
-.agent-model select {
-  height: 26px; padding: 0 8px; border-radius: 8px; font: inherit; color: var(--fg-2);
+.agent-model select, .s-select {
+  height: 26px; padding: 0 8px; border-radius: 8px; font: inherit; font-size: 12px; color: var(--fg-2);
   background: var(--hover); border: 1px solid var(--border);
 }
 .s-note { margin: 8px 4px 0; font-size: 12px; color: var(--fg-3); }
@@ -980,25 +1037,76 @@ kbd {
 
 /* ---------- Effort pill and its slider (effort.js) */
 .effort-chip .glyph { width: 13px; height: 13px; }
-.effort-menu { left: auto; right: 0; bottom: calc(100% + 10px); width: 260px; z-index: 3; padding: 12px 14px 14px; }
-.effort-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; font-size: 11.5px; color: var(--fg-4); letter-spacing: .02em; }
-.effort-head b { font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--fg); }
-.effort-track { position: relative; height: 22px; margin: 0 7px; cursor: pointer; touch-action: none; border-radius: 11px; }
-.effort-track:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 70%, transparent); outline-offset: 6px; }
-.effort-rail { position: absolute; left: 0; right: 0; top: 50%; height: 6px; translate: 0 -50%; border-radius: 3px; background: color-mix(in srgb, var(--fg) 12%, transparent); overflow: hidden; }
-/* The gradient spans the whole rail and the fill only reveals it, so more effort is more color. */
+.effort-menu { left: auto; right: 0; bottom: calc(100% + 10px); width: 280px; z-index: 3; padding: 14px 16px 16px; }
+.effort-reset { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; }
+.effort-reset svg { width: 14px; height: 14px; }
+.effort-head { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-bottom: 14px; }
+.effort-head b { font-size: 16px; font-weight: 600; color: var(--primary); }
+.effort-model {
+  display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border: 0; border-radius: 6px; background: none; cursor: pointer;
+  font: 400 12px/1.3 inherit; color: var(--fg-3);
+  transition: color var(--t-fast) var(--hover-ease), background-color var(--t-fast) var(--hover-ease);
+}
+.effort-model:hover { color: var(--fg); background: var(--hover); }
+.effort-model .chev { width: 11px; height: 11px; rotate: -90deg; }
+/* --t is the level from 0 to 1; the knob (24px) stays inside the rail, so stops and fill run
+   between its two end centers. Keep 24px in sync with KNOB in effort.js. */
+.effort-track { --pos: calc(12px + (100% - 24px) * var(--t, 0)); position: relative; height: 28px; cursor: pointer; touch-action: none; border-radius: 14px; }
+.effort-track:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 70%, transparent); outline-offset: 4px; }
+.effort-rail { position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, var(--fg) 10%, transparent); overflow: hidden; }
 .effort-fill {
-  position: absolute; inset: 0; border-radius: inherit;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 30%, transparent), var(--primary));
-  clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0);
+  position: absolute; inset: 0; border-radius: inherit; background: var(--primary);
+  clip-path: inset(0 calc(100% - var(--pos) - 12px) 0 0 round 14px);
   transition: clip-path 220ms var(--ease);
 }
-.effort-stops i { position: absolute; top: 50%; width: 2px; height: 2px; translate: -1px -50%; border-radius: 50%; background: color-mix(in srgb, var(--fg) 40%, transparent); }
+.effort-stops i { position: absolute; top: 50%; left: calc(12px + (100% - 24px) * var(--k, 0)); width: 4px; height: 4px; translate: -50% -50%; border-radius: 50%; background: color-mix(in srgb, var(--fg) 45%, transparent); }
 .effort-knob {
-  position: absolute; top: 50%; left: var(--p, 0%); width: 16px; height: 16px; translate: -50% -50%; border-radius: 50%;
-  background: var(--fg); box-shadow: 0 1px 6px rgba(0, 0, 0, .4), 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent);
-  transition: left 220ms var(--ease), scale var(--t-press) var(--press);
+  position: absolute; top: 50%; left: var(--pos); width: 24px; height: 24px; translate: -50% -50%; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .45);
+  transition: left 220ms var(--ease), scale var(--t-press) var(--press), box-shadow 260ms var(--ease);
 }
 .effort-track.dragging .effort-fill, .effort-track.dragging .effort-knob { transition: none; }
-.effort-track.dragging .effort-knob { scale: 1.12; }
-@media (prefers-reduced-motion: reduce) { .effort-fill, .effort-knob { transition: none; } }
+.effort-track.dragging .effort-knob { scale: 1.08; }
+
+/* Ultracode: Claude's `max`, in purple. Rarely picked, so the moment it is picked gets the
+   delight (ultra-enter: label sharpens in, knob rings, composer rim flares once). At rest nothing
+   loops except a sheen on the fill while the menu is open; it moves by transform only. */
+:root { --ultra-text: linear-gradient(90deg, #C4B5FD, #8B5CF6 25%, #E9D5FF 50%, #8B5CF6 75%, #C4B5FD); }
+html[data-ultra] {
+  --rim-1: rgba(167, 139, 250, .85); --rim-2: rgba(192, 132, 252, .7); --rim-3: rgba(109, 40, 217, .5);
+  --rim-4: rgba(217, 70, 239, .22); --rim-spot: rgba(167, 139, 250, .85);
+}
+.effort-chip.ultra #effort-name, .effort-menu.ultra .effort-head b {
+  background: var(--ultra-text); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  transition: background-position 700ms cubic-bezier(.23, 1, .32, 1);
+}
+.effort-chip.ultra .glyph { color: #A78BFA; filter: drop-shadow(0 0 4px rgba(139, 92, 246, .7)); }
+@media (hover: hover) and (pointer: fine) {
+  .effort-chip.ultra:hover #effort-name { background-position: 100% 0; }
+}
+.effort-menu.ultra .effort-fill { background: linear-gradient(90deg, #4C1D95, #7C3AED 55%, #C084FC); }
+/* The fill's clip-path also clips this, so the sheen only crosses the filled part. */
+.effort-fill::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .32), transparent);
+  transform: translateX(-120%);
+}
+.effort-menu.ultra[data-open] .effort-fill::after { opacity: 1; animation: ultra-sheen 2.6s cubic-bezier(.77, 0, .175, 1) infinite; }
+@keyframes ultra-sheen { 0% { transform: translateX(-120%); } 55%, 100% { transform: translateX(260%); } }
+.effort-menu.ultra .effort-track:focus-visible { outline-color: rgba(139, 92, 246, .7); }
+.effort-menu.ultra .effort-knob { box-shadow: 0 1px 6px rgba(0, 0, 0, .45), 0 0 0 3px rgba(139, 92, 246, .35), 0 0 18px rgba(139, 92, 246, .6); }
+.effort-knob::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; opacity: 0;
+  box-shadow: 0 0 0 2px #A78BFA; pointer-events: none;
+}
+.effort-menu.ultra-enter .effort-knob::after { animation: ultra-ring 620ms cubic-bezier(.23, 1, .32, 1); }
+.effort-menu.ultra-enter .effort-head b, .effort-chip.ultra-enter #effort-name { animation: ultra-in 420ms cubic-bezier(.23, 1, .32, 1); }
+@keyframes ultra-ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(2.1); } }
+@keyframes ultra-in { from { opacity: .35; filter: blur(4px); transform: scale(.94); } }
+#effort-name { display: inline-block; }
+@media (prefers-reduced-motion: reduce) {
+  .effort-fill, .effort-knob { transition: none; }
+  .effort-menu.ultra[data-open] .effort-fill::after, .effort-menu.ultra-enter .effort-knob::after,
+  .effort-menu.ultra-enter .effort-head b, .effort-chip.ultra-enter #effort-name { animation: none; }
+}

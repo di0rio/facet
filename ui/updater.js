@@ -1,9 +1,9 @@
-// Auto-update via GitHub Releases. Never blocks the app: every failure ends in a pt-BR message.
+// Auto-update via GitHub Releases. Never blocks the app: every failure ends in a message.
 (() => {
   const T = window.__TAURI__;
   const DAY = 864e5;
   const KEY = "facet.updateCheckedAt";
-  const NOT_CONFIGURED = "Atualizações ainda não configuradas (veja docs/RELEASE.md).";
+  const NOT_CONFIGURED = t.updater.notConfigured;
   let pending = null; // Update found by check()
   let busy = false;
   let notice = null; // last status, replayed when the Sobre panel mounts
@@ -15,7 +15,7 @@
   const bannerText = document.createElement("span");
   const bannerBtn = document.createElement("button");
   bannerBtn.type = "button";
-  bannerBtn.textContent = "Atualizar e reiniciar";
+  bannerBtn.textContent = t.updater.restart;
   banner.append(bannerText, bannerBtn);
   document.body.append(banner);
 
@@ -35,15 +35,15 @@
     }
     try { localStorage.setItem(KEY, String(Date.now())); } catch {}
     try {
-      if (!silent) emit("Procurando atualizações...");
+      if (!silent) emit(t.updater.checking);
       pending = await T.updater.check();
       if (pending) {
-        bannerText.textContent = `Versão ${pending.version} disponível`;
+        bannerText.textContent = t.updater.available({ version: pending.version });
         banner.hidden = false;
-        emit(`Versão ${pending.version} disponível.`);
-      } else if (!silent) emit("Você já está na versão mais recente.");
+        emit(`${t.updater.available({ version: pending.version })}.`);
+      } else if (!silent) emit(t.updater.latest);
     } catch (e) {
-      if (!silent) emit("Não foi possível procurar atualizações. Verifique a conexão e tente de novo.");
+      if (!silent) emit(t.updater.checkFailed);
       console.warn("updater:", e);
     }
   }
@@ -58,17 +58,17 @@
         if (ev.event === "Started") total = ev.data.contentLength || 0;
         else if (ev.event === "Progress") {
           done += ev.data.chunkLength;
-          bannerText.textContent = `Baixando atualização${total ? ` ${Math.round((done / total) * 100)}%` : ""}`;
-        } else if (ev.event === "Finished") bannerText.textContent = "Instalando...";
+          bannerText.textContent = `${t.updater.downloading}${total ? ` ${Math.round((done / total) * 100)}%` : ""}`;
+        } else if (ev.event === "Finished") bannerText.textContent = t.updater.installing;
       });
-      bannerText.textContent = "Reiniciando...";
+      bannerText.textContent = t.updater.restarting;
       await T.process.relaunch();
     } catch (e) {
       console.warn("updater:", e);
       busy = false;
       bannerBtn.disabled = false;
-      bannerText.textContent = "Falha ao atualizar. Tente de novo.";
-      emit("Falha ao instalar a atualização. Tente de novo.");
+      bannerText.textContent = t.updater.failed;
+      emit(t.updater.installFailed);
     }
   }
   bannerBtn.addEventListener("click", install);
@@ -77,7 +77,7 @@
   function mount(el) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.textContent = "Procurar atualizações";
+    btn.textContent = t.updater.check;
     const out = document.createElement("span");
     out.setAttribute("role", "status");
     el.append(btn, out);

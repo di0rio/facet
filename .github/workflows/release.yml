@@ -1,59 +1,65 @@
 name: release
 
+# Push a tag like v0.2.0 (same version in Cargo.toml and tauri.conf.json). The release stays a
+# draft until Windows and Linux are uploaded, so the updater endpoint (releases/latest) never
+# points at a half-filled release. macOS is best effort: unsigned, and its failure does not
+# block the release.
+# No workflow_dispatch: run on a branch, ref_name would be "main" and the release would carry
+# that as its tag.
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  draft:
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.create.outputs.id }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: lts/*
-      - name: Fetch rtk
-        shell: pwsh
-        run: scripts/fetch-rtk.ps1
-      - uses: tauri-apps/tauri-action@v0.5.20
+      - id: create
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Facet ${{ github.ref_name }}
-          releaseDraft: false
-          includeUpdaterJson: true
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          id=$(gh api repos/${{ github.repository }}/releases -X POST \
+            -f tag_name="${{ github.ref_name }}" -f name="Facet ${{ github.ref_name }}" \
+            -F draft=true -F generate_release_notes=true --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
-  # Optional: a failure here does not block the Windows release.
-  other:
-    runs-on: ${{ matrix.os }}
-    continue-on-error: true
-    needs: windows
+  build:
+    needs: draft
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest]
+        include:
+          - os: windows-latest
+            required: true
+          - os: ubuntu-22.04
+            required: true
+          - os: macos-latest
+            required: false
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ !matrix.required }}
     steps:
       - uses: actions/checkout@v4
       - name: Linux deps
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
+      - name: Fetch rtk (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/fetch-rtk.ps1
       - name: Fetch rtk
+        if: runner.os != 'Windows'
         run: bash scripts/fetch-rtk.sh
       - uses: tauri-apps/tauri-action@v0.5.20
         env:
@@ -61,7 +67,26 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Facet ${{ github.ref_name }}
-          releaseDraft: false
+          releaseId: ${{ needs.draft.outputs.id }}
           includeUpdaterJson: true
+
+  publish:
+    needs: [draft, build]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE: repos/${{ github.repository }}/releases/${{ needs.draft.outputs.id }}
+    steps:
+      # The three builds write latest.json in parallel, and a draft's asset URLs can differ from
+      # the published ones: check what installed apps will read before making it public.
+      - name: Check latest.json
+        run: |
+          asset=$(gh api "$RELEASE/assets" --jq '.[] | select(.name == "latest.json") | .id')
+          test -n "$asset" || { echo "latest.json was not uploaded"; exit 1; }
+          gh api -H "Accept: application/octet-stream" "repos/${{ github.repository }}/releases/assets/$asset" > latest.json
+          cat latest.json
+          for p in windows-x86_64 linux-x86_64; do
+            jq -e --arg p "$p" '.platforms | keys | any(startswith($p))' latest.json > /dev/null || { echo "no $p in latest.json"; exit 1; }
+          done
+          if grep -q untagged latest.json; then echo "latest.json points at draft URLs"; exit 1; fi
+      - run: gh api "$RELEASE" -X PATCH -F draft=false

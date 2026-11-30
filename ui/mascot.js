@@ -87,6 +87,44 @@ const mascot = (() => {
         ["...ss......ss...", "...ss......ss..."],
       ],
     },
+    // Cursor: violet cube-headed bot with an antenna.
+    cursor: {
+      colors: { g: "#A78BFA", s: "#6D52C9", o: "#1B1530", l: "#6D52C9", z: "#E9E3FF" },
+      body: [
+        ".......ss.......",
+        "..gggggggggggg..",
+        "..ggooggggoogg..",
+        "..ggooggggoogg..",
+        "..gggggggggggg..",
+        "..gggssssssggg..",
+        "..gggggggggggg..",
+        "..ssssssssssss..",
+      ],
+      shut: ["..gggggggggggg..", "..ggllggggllgg.."],
+      legs: [
+        ["...ss......ss...", "...ss......ss..."],
+        ["....ss....ss....", "....ss....ss...."],
+      ],
+    },
+    // OpenCode: amber terminal block with a prompt cursor for a mouth.
+    opencode: {
+      colors: { g: "#F5C451", s: "#B98A22", o: "#2A2110", l: "#B98A22", z: "#FFF3D1" },
+      body: [
+        ".gggggggggggggg.",
+        ".gggggggggggggg.",
+        ".ggoogggggggoog.",
+        ".ggoogggggggoog.",
+        ".gggggggggggggg.",
+        ".gggggooooggggg.",
+        ".gggggggggggggg.",
+        ".ssssssssssssss.",
+      ],
+      shut: [".gggggggggggggg.", ".ggllggggggllgg."],
+      legs: [
+        ["..ss........ss..", "..ss........ss.."],
+        ["...ss......ss...", "...ss......ss..."],
+      ],
+    },
   };
   const Z = ["zzz", ".z.", "zzz"];
 

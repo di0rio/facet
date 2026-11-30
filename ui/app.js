@@ -40,7 +40,7 @@ function setCollapsed(collapsed, auto = false) {
   $("#sidebar").inert = collapsed;
   if (!auto) store.set("facet.sidebar", collapsed ? "closed" : "open");
   const toggle = $("#sidebar-toggle");
-  const label = collapsed ? "Abrir barra lateral" : "Recolher barra lateral";
+  const label = collapsed ? t.app.openSidebar : t.app.collapseSidebar;
   toggle.setAttribute("aria-label", label);
   toggle.dataset.tip = label;
 }
@@ -96,7 +96,7 @@ const maxBtn = $("#win-max");
 async function syncMaximized() {
   const maxed = await appWindow.isMaximized();
   maxBtn.classList.toggle("maximized", maxed);
-  maxBtn.setAttribute("aria-label", maxed ? "Restaurar" : "Maximizar");
+  maxBtn.setAttribute("aria-label", maxed ? t.app.restore : t.app.maximize);
 }
 $("#win-min").addEventListener("click", () => appWindow.minimize());
 maxBtn.addEventListener("click", () => appWindow.toggleMaximize());
@@ -153,7 +153,7 @@ composer.addEventListener("mousedown", (e) => {
 // ---------- Agent switch
 const seg = $("#agents");
 const thumb = seg.querySelector(".seg-thumb");
-const AGENT_NAMES = { claude: "Claude", codex: "Codex", gemini: "Gemini", grok: "Grok" };
+const AGENT_NAMES = { claude: "Claude", codex: "Codex", gemini: "Gemini", grok: "Grok", cursor: "Cursor", opencode: "OpenCode" };
 
 function placeThumb() {
   const active = seg.querySelector('[aria-checked="true"]');
@@ -166,7 +166,7 @@ function setAgent(name) {
     b.setAttribute("aria-checked", String(b.dataset.agent === name));
     b.tabIndex = b.dataset.agent === name ? 0 : -1; // roving: arrows move inside the group
   }
-  draft.placeholder = name === "claude" ? "Pergunte qualquer coisa…" : `Pergunte ao ${AGENT_NAMES[name]}…`;
+  draft.placeholder = name === "claude" ? t.app.askAnything : t.app.askAgent({ agent: AGENT_NAMES[name] });
   root.dataset.agent = name;
   placeThumb();
   mascot.setAgent(name);
@@ -221,7 +221,7 @@ const models = {
   claude: {
     name: null,
     options: [
-      { value: "", name: "Padrão" },
+      { value: "", name: t.common.default },
       { value: "fable", name: "Fable" },
       { value: "opus", name: "Opus" },
       { value: "sonnet", name: "Sonnet" },
@@ -231,21 +231,56 @@ const models = {
   codex: { name: null, options: [] },
   gemini: { name: null, options: [] },
   grok: { name: null, options: [] },
+  cursor: { name: null, options: [] },
+  opencode: { name: null, options: [] },
 };
-const EFFORT_NAMES = { low: "Baixo", medium: "Médio", high: "Alto", xhigh: "Muito alto", max: "Máximo" };
+const EFFORT_NAMES = { low: t.effort.low, medium: t.effort.medium, high: t.effort.high, xhigh: t.effort.xhigh, max: "Ultracode" };
 const efforts = {
   claude: {
     real: null,
-    options: [{ value: "", name: "Padrão" }, ...Object.entries(EFFORT_NAMES).map(([value, name]) => ({ value, name }))],
+    options: [{ value: "", name: t.common.default }, ...Object.entries(EFFORT_NAMES).map(([value, name]) => ({ value, name }))],
   },
   codex: { real: null, options: [] },
   gemini: { real: null, options: [] },
   grok: { real: null, options: [] },
+  cursor: { real: null, options: [] },
+  opencode: { real: null, options: [] },
 };
+// Claude's lineup with real names ("Fable 5.2"), from the catalog Claude Code keeps locally
+// (src/catalog.rs). Aliases stay the values, so "Opus" keeps following the newest Opus; older
+// versions go by full id. Without the catalog the menu keeps the bare aliases above.
+const CLAUDE_ALIASES = models.claude.options;
+function applyClaudeCatalog(c) {
+  if (!c) {
+    models.claude.options = CLAUDE_ALIASES;
+    return;
+  }
+  const byId = new Map(c.models.map((m) => [m.id, m]));
+  const aliasOf = new Map(c.aliases.map(([alias, id]) => [id, alias]));
+  const fmt = new Intl.NumberFormat(LOCALE_TAG, { notation: "compact" });
+  const sub = (m) => [m.description, m.context && t.app.context({ n: fmt.format(m.context) })].filter(Boolean).join(" · ");
+  const def = byId.get(c.default);
+  models.claude.options = [
+    def
+      ? { value: "", name: t.app.defaultIs({ name: def.name }), chip: def.name, sub: t.app.defaultSub, tip: def.id }
+      : { value: "", name: t.common.default },
+    ...c.models.filter((m) => m.main).map((m) => ({ value: aliasOf.get(m.id) ?? m.id, name: m.name, sub: sub(m), tip: m.id })),
+    ...c.models.filter((m) => !m.main).map((m) => ({ value: m.id, name: m.name, older: true, tip: m.id })),
+  ];
+}
+async function loadClaudeCatalog() {
+  try {
+    applyClaudeCatalog(await invoke("claude_catalog", { account: pickedAccount("claude") }));
+  } catch {
+    applyClaudeCatalog(null);
+  }
+  if (currentAgent() === "claude") renderModel();
+}
+
 const readCache = (key) => {
   try { return JSON.parse(store.get(key) ?? "[]"); } catch { return []; }
 };
-for (const a of ["codex", "gemini", "grok"]) {
+for (const a of ["codex", "gemini", "grok", "cursor", "opencode"]) {
   models[a].options = readCache(`facet.modelopts.${a}`);
   efforts[a].options = readCache(`facet.effortopts.${a}`);
 }
@@ -258,10 +293,14 @@ const accountsOf = (agent) => accountList[agent] ?? [];
 const pickedAccount = (agent) => accountPick[agent] ?? accountsOf(agent).find((a) => a.active)?.id ?? "main";
 async function loadAccounts() {
   for (const agent of Object.keys(models)) {
-    try { accountList[agent] = await invoke("accounts_list", { agent }); } catch { /* none yet */ }
+    try {
+      // The main account's label comes from Rust in English; the UI names it in its own language.
+      accountList[agent] = (await invoke("accounts_list", { agent })).map((a) => (a.principal ? { ...a, label: t.accounts.main } : a));
+    } catch { /* none yet */ }
   }
   renderModel();
   document.dispatchEvent(new Event("facet:accounts"));
+  loadClaudeCatalog(); // after the accounts: the catalog is per account
 }
 
 const modelChip = $("#model-chip");
@@ -276,7 +315,7 @@ function renderModel() {
   const m = models[agent];
   const picked = pickedModel(agent);
   const option = m.options.find((o) => o.value === picked);
-  const label = m.name ?? option?.name ?? "Modelo padrão";
+  const label = m.name ?? option?.chip ?? option?.name ?? t.common.defaultModel;
   $("#model-name").textContent = label;
   modelChip.dataset.label = label;
   modelChip.querySelector("use").setAttribute("href", `#g-${agent}`);
@@ -284,7 +323,7 @@ function renderModel() {
   if (typeof renderEffort === "function") renderEffort();
   const empty = m.options.length === 0 && accountsOf(agent).length <= 1;
   modelChip.setAttribute("aria-disabled", String(empty));
-  if (empty) modelChip.dataset.tip = `A lista de modelos do ${AGENT_NAMES[agent]} aparece depois da primeira mensagem.`;
+  if (empty) modelChip.dataset.tip = t.app.modelsAfterFirst({ agent: AGENT_NAMES[agent] });
   else modelChip.dataset.tip = label; // a long name is cut on a narrow composer
   // Rebuilding items while the menu fades out would visibly change them mid-exit: only the
   // pressed mark updates in place, and a new list waits for the close transition.
@@ -323,16 +362,23 @@ function buildMenuItems() {
       item.dataset.value = o.value;
       // One line, cut with an ellipsis: ACP model names can be long ("Claude Sonnet 4.6 (Thinking)").
       const label = make("span", "mi-label", o.name);
-      label.title = o.name;
-      item.append(label);
+      if (o.sub) {
+        const text = make("span", "mi-text");
+        text.append(label, make("span", "mi-sub", o.sub));
+        item.append(text);
+        item.classList.add("two-line");
+      } else item.append(label);
+      if (o.tip) item.dataset.tip = o.tip;
+      else label.title = o.name;
       item.insertAdjacentHTML("beforeend", '<svg class="tick"><use href="#i-check"/></svg>');
       return item;
     })];
   };
   modelMenu.replaceChildren(
-    ...section("model", "Modelo", models[agent].options),
+    ...section("model", t.app.model, models[agent].options.filter((o) => !o.older)),
+    ...section("model", t.app.olderVersions, models[agent].options.filter((o) => o.older)),
     // Only worth a section when there is a choice.
-    ...section("account", "Conta", accountsOf(agent).length > 1 ? accountsOf(agent).map((a) => ({ value: a.id, name: a.label })) : []),
+    ...section("account", t.app.account, accountsOf(agent).length > 1 ? accountsOf(agent).map((a) => ({ value: a.id, name: a.label })) : []),
   );
   markPressed();
 }
@@ -384,18 +430,19 @@ function pickAccount(agent, id) {
   renderUsage();
   refreshUsage(agent);
   refreshStatus(true);
+  if (agent === "claude") loadClaudeCatalog();
 }
 
 // ---------- Plan usage (only what the agent reports; "—" until then)
 const usage = {};
 const usageEl = $("#usage");
-// "renova às 14:30" within a day, "em 3 dias" beyond it.
+// "at 14:30" within a day, "in 3 days" beyond it.
 function fmtReset(secs) {
   const ms = secs * 1000 - Date.now();
-  if (ms <= 0) return "agora";
-  if (ms < 864e5) return `às ${new Date(secs * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+  if (ms <= 0) return t.app.resetNow;
+  if (ms < 864e5) return t.app.resetAt({ time: new Date(secs * 1000).toLocaleTimeString(LOCALE_TAG, { hour: "2-digit", minute: "2-digit" }) });
   const days = Math.round(ms / 864e5);
-  return `em ${days} ${days === 1 ? "dia" : "dias"}`;
+  return (days === 1 ? t.app.resetInDay : t.app.resetInDays)({ n: days });
 }
 
 // "Nov 29, 4:20pm" (as `claude /usage` prints it) to unix seconds, or undefined for any other text.
@@ -445,43 +492,66 @@ async function refreshUsage(agent) {
   try {
     const found = await window.__TAURI__.core.invoke("plan_usage", { agent, account: pickedAccount(agent) });
     if (found?.windows?.length) setUsage(agent, normWindows(found.windows));
+    if (found?.spend) spend[agent] = found.spend;
   } catch { /* keep what we had */ }
   if (agent === currentAgent()) renderUsage();
   document.dispatchEvent(new Event("facet:usage"));
 }
-for (const a of ["claude", "codex", "gemini", "grok"]) loadCachedUsage(a);
+for (const a of Object.keys(AGENT_NAMES)) loadCachedUsage(a);
+// Agents with no plan limit report what they spent instead (OpenCode): { tokens, costUsd, days }.
+const spend = {};
+const fmtSpend = (s) => t.app.spend({
+  tokens: new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: 1 }).format(s.tokens),
+  cost: new Intl.NumberFormat(LOCALE_TAG, { style: "currency", currency: "USD" }).format(s.costUsd),
+  days: s.days,
+});
 
 const NO_USAGE = {
-  claude: "O uso do plano aparece depois que o Facet consulta o Claude.",
-  codex: "O uso do plano aparece depois que o Facet consulta o Codex.",
-  gemini: "O Antigravity ainda não informa o uso do plano ao Facet.",
-  grok: "O Grok ainda não informa o uso do plano ao Facet.",
+  claude: t.app.usageClaude,
+  codex: t.app.usageCodex,
+  gemini: t.app.usageGemini,
+  grok: t.app.usageGrok,
+  cursor: t.app.usageCursor,
+  opencode: t.app.usageOpencode,
 };
 const ago = (ms) => {
   const min = Math.max(0, Math.round((Date.now() - ms) / 6e4));
-  return min < 1 ? "atualizado agora" : min < 60 ? `atualizado há ${min} min` : `atualizado há ${Math.round(min / 60)} h`;
+  return min < 1 ? t.app.updatedNow : min < 60 ? t.app.updatedMin({ n: min }) : t.app.updatedHours({ n: Math.round(min / 60) });
 };
 
 function renderUsage() {
   const agent = currentAgent();
   const windows = usage[agent];
   const ring = usageEl.querySelector(".ring-fill");
+  if (!windows?.length && spend[agent]) {
+    // No limit to fill, so the ring stays empty and the text is the week's spend.
+    const s = spend[agent];
+    usageEl.querySelector(".usage-text").textContent = t.app.spendShort({
+      days: s.days,
+      tokens: new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: 1 }).format(s.tokens),
+    });
+    ring.style.strokeDashoffset = "100";
+    usageEl.className = "usage";
+    usageEl.setAttribute("aria-label", fmtSpend(s));
+    usageEl.dataset.tip = `${fmtSpend(s)}\n${t.app.usageOpencode}`;
+    return;
+  }
   if (!windows?.length) {
     usageEl.querySelector(".usage-text").textContent = "—";
     ring.style.strokeDashoffset = "100";
     usageEl.className = "usage";
-    usageEl.setAttribute("aria-label", "Uso do plano: sem dados");
-    usageEl.dataset.tip = NO_USAGE[agent] ?? "Sem dados do plano.";
+    usageEl.setAttribute("aria-label", t.app.planUsageNone);
+    usageEl.dataset.tip = NO_USAGE[agent] ?? t.app.planNoData;
     return;
   }
   const top = windows.reduce((a, b) => (b.used > a.used ? b : a));
   const pct = (w) => `${Math.round(w.used * 100)}%`;
   usageEl.querySelector(".usage-text").textContent = windows.map((w) => `${w.name} ${pct(w)}`).join(" · ");
   ring.style.strokeDashoffset = String(100 - Math.min(100, top.used * 100));
-  usageEl.setAttribute("aria-label", `Uso do plano: ${windows.map((w) => `${w.name} ${pct(w)}`).join(", ")}`);
+  usageEl.setAttribute("aria-label", t.app.planUsage({ list: windows.map((w) => `${w.name} ${pct(w)}`).join(", ") }));
   usageEl.className = `usage${top.used >= 0.9 ? " high" : top.used >= 0.7 ? " warn" : ""}`;
   usageEl.dataset.tip = windows
-    .map((w) => `Janela de ${w.name}: ${pct(w)} usado${w.resetsAt ? `, renova ${fmtReset(w.resetsAt)}` : ""}`)
+    .map((w) => t.app.windowUsed({ window: w.name, pct: pct(w) }) + (w.resetsAt ? t.app.resets({ when: fmtReset(w.resetsAt) }) : ""))
     .join("\n");
 }
 
@@ -561,7 +631,7 @@ function chipList(files, removable) {
       x.type = "button";
       x.className = "chip-x";
       x.textContent = "×";
-      x.setAttribute("aria-label", `Remover ${f.name}`);
+      x.setAttribute("aria-label", t.app.removeItem({ name: f.name }));
       x.addEventListener("click", () => {
         attached.splice(i, 1);
         renderChips();
@@ -581,7 +651,7 @@ function renderChips() {
     x.type = "button";
     x.className = "chip-x";
     x.textContent = "×";
-    x.setAttribute("aria-label", `Remover /${name}`);
+    x.setAttribute("aria-label", t.app.removeItem({ name: `/${name}` }));
     x.addEventListener("click", () => {
       pickedSkills.splice(i, 1);
       renderChips();
@@ -625,7 +695,7 @@ function setSkillMenu(open) {
 function renderSkillMenu() {
   let last = null;
   skillMenu.replaceChildren(...skillShown.flatMap((sk, i) => {
-    const kind = sk.prompt ? "Prompts salvos" : "Skills";
+    const kind = sk.prompt ? t.app.savedPrompts : "Skills";
     const label = kind === last ? [] : [make("div", "menu-label", kind)];
     last = kind;
     const item = document.createElement("button");
@@ -644,7 +714,7 @@ function renderSkillMenu() {
     if (sk.usesFiles) {
       const hint = document.createElement("span");
       hint.className = "skill-hint";
-      hint.textContent = "usa arquivos — funciona melhor no modo Código";
+      hint.textContent = t.app.usesFiles;
       item.append(hint);
     }
     return [...label, item];
@@ -729,7 +799,7 @@ promptsBtn.addEventListener("mousedown", (e) => e.preventDefault()); // the draf
 promptsBtn.addEventListener("click", () => {
   if (skillOpen()) return setSkillMenu(false);
   skillShown = promptItems();
-  if (!skillShown.length) return toast("Nenhum prompt salvo. Crie em Configurações.");
+  if (!skillShown.length) return toast(t.app.noPrompts);
   skillActive = 0;
   draft.focus();
   renderSkillMenu();
@@ -748,15 +818,15 @@ async function addFiles(files) {
   const errors = [];
   for (const file of files) {
     const c = classify(file);
-    if (attached.length >= MAX_FILES) errors.push(`No máximo ${MAX_FILES} anexos por mensagem.`);
-    else if (!c) errors.push(`${file.name}: tipo não aceito. Use imagens (png, jpeg, gif, webp), PDF ou arquivos de texto.`);
-    else if (file.size > c.max) errors.push(`${file.name}: passa de ${c.max / MB} MB.`);
+    if (attached.length >= MAX_FILES) errors.push(t.app.maxFiles({ n: MAX_FILES }));
+    else if (!c) errors.push(t.app.badType({ name: file.name }));
+    else if (file.size > c.max) errors.push(t.app.tooBig({ name: file.name, mb: c.max / MB }));
     else {
       try {
         const mime = c.kind === "text" ? file.type || "text/plain" : c.kind === "pdf" ? "application/pdf" : file.type;
-        attached.push({ name: file.name || "colado", mime, size: file.size, data: await readBase64(file), kind: c.kind });
+        attached.push({ name: file.name || t.app.pasted, mime, size: file.size, data: await readBase64(file), kind: c.kind });
       } catch {
-        errors.push(`${file.name}: não consegui ler o arquivo.`);
+        errors.push(t.app.readFailed({ name: file.name }));
       }
     }
   }
@@ -808,7 +878,7 @@ function decorate(root, streaming) {
     const box = make("div", "code");
     const btn = make("button", "code-copy");
     btn.type = "button";
-    btn.setAttribute("aria-label", "Copiar código");
+    btn.setAttribute("aria-label", t.app.copyCode);
     btn.innerHTML = '<svg><use href="#i-copy"/></svg>';
     pre.replaceWith(box);
     box.append(pre, btn);
@@ -834,7 +904,7 @@ function updateSend() {
   const empty = draft.value.trim() === "";
   const stop = busy && empty;
   sendBtn.setAttribute("aria-disabled", String(!busy && empty && !attached.length && !mentions.length));
-  sendBtn.setAttribute("aria-label", stop ? "Parar" : busy ? "Pôr na fila" : "Enviar");
+  sendBtn.setAttribute("aria-label", stop ? t.app.stop : busy ? t.app.queue : t.app.send);
   sendBtn.querySelector("use").setAttribute("href", stop ? "#i-stop" : "#i-arrow-up");
 }
 
@@ -901,7 +971,7 @@ function setChatting(on, also, instant) {
   }
   seg.setAttribute("aria-disabled", String(on));
   codeLock(on);
-  if (on) seg.dataset.tip = "O agente fica fixo na conversa. Abra uma nova conversa para trocar.";
+  if (on) seg.dataset.tip = t.app.agentFixed;
   else delete seg.dataset.tip;
 }
 
@@ -945,11 +1015,11 @@ function actBtn(act, label, icon) {
 function addActions(el, role) {
   const bar = make("div", `msg-actions ${role}`);
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Ações da mensagem");
+  bar.setAttribute("aria-label", t.app.messageActions);
   bar.msg = el;
-  bar.append(actBtn("copy", "Copiar", "i-copy"));
-  bar.append(role === "user" ? actBtn("edit", "Editar", "i-edit") : actBtn("regen", "Regenerar", "i-refresh"));
-  if (role === "user") bar.append(actBtn("rewind", "Voltar até aqui", "i-undo"));
+  bar.append(actBtn("copy", t.common.copy, "i-copy"));
+  bar.append(role === "user" ? actBtn("edit", t.common.edit, "i-edit") : actBtn("regen", t.app.regenerate, "i-refresh"));
+  if (role === "user") bar.append(actBtn("rewind", t.app.rewindHere, "i-undo"));
   el.after(bar);
   refreshActions();
 }
@@ -997,7 +1067,7 @@ function toast(text) {
 }
 
 async function copyWithToast(text) {
-  toast((await copyText(text)) ? "Copiado" : "Não foi possível copiar");
+  toast((await copyText(text)) ? t.common.copied : t.common.copyFailed);
 }
 
 // Regenerate and edit both redo the last turn: the history from the last user message on is
@@ -1020,13 +1090,13 @@ async function redo(newText) {
     refreshActions();
     send(newText ?? last.content);
   } catch (e) {
-    toast(`Não foi possível refazer: ${e}`);
+    toast(t.app.redoFailed({ error: e }));
   } finally {
     redoing = false;
   }
 }
 
-// "Voltar até aqui": asked inline under the message. The turn and what came after go, the files
+// t.app.rewindHere: asked inline under the message. The turn and what came after go, the files
 // return to how they were before it (Código mode), and the message goes back to the box to edit.
 function askRewind(bar) {
   const open = bar.nextElementSibling?.classList.contains("msg-ask");
@@ -1035,10 +1105,10 @@ function askRewind(bar) {
   if (open) return;
   const ask = make("div", "msg-ask");
   ask.append(make("span", "", codeState.mode === "code"
-    ? "Voltar para antes desta mensagem? Ela e o que veio depois somem, e os arquivos do projeto voltam ao que eram."
-    : "Voltar para antes desta mensagem? Ela e o que veio depois somem."));
-  const yes = make("button", "btn sm danger", "Voltar");
-  const no = make("button", "btn sm", "Cancelar");
+    ? t.app.rewindAskCode
+    : t.app.rewindAsk));
+  const yes = make("button", "btn sm danger", t.app.rewind);
+  const no = make("button", "btn sm", t.common.cancel);
   yes.type = no.type = "button";
   no.addEventListener("click", () => askRewind(bar));
   yes.addEventListener("click", () => rewind(bar.msg));
@@ -1065,10 +1135,10 @@ async function rewind(msg) {
     draft.focus();
     refreshActions();
     invoke("conv_get", { id }).then((d) => id === openId && setTotals(d.totals));
-    addNotice(`${done.files ? "Mensagens e arquivos voltaram" : "As mensagens voltaram"} ao ponto escolhido. O agente recomeça sem lembrar do que veio antes.`);
+    addNotice(done.files ? t.app.rewoundFiles : t.app.rewound);
     dockRefresh();
   } catch (e) {
-    toast(`Não foi possível voltar: ${e}`);
+    toast(t.app.rewindFailed({ error: e }));
   } finally {
     redoing = false;
   }
@@ -1080,10 +1150,10 @@ function startEdit(msg) {
   const box = make("div", "msg-edit");
   const ta = make("textarea");
   ta.value = raw.get(msg);
-  ta.setAttribute("aria-label", "Editar mensagem");
+  ta.setAttribute("aria-label", t.app.editMessage);
   const bar = make("div", "msg-edit-bar");
-  const cancel = make("button", "btn", "Cancelar");
-  const save = make("button", "btn primary", "Salvar e regenerar");
+  const cancel = make("button", "btn", t.common.cancel);
+  const save = make("button", "btn primary", t.app.saveRegen);
   cancel.type = save.type = "button";
   bar.append(cancel, save);
   box.append(ta, bar);
@@ -1116,7 +1186,7 @@ thread.addEventListener("click", (e) => {
   if (codeBtn) {
     const code = codeBtn.parentElement.querySelector("pre");
     copyText(code.textContent).then((ok) => {
-      if (!ok) return toast("Não foi possível copiar");
+      if (!ok) return toast(t.common.copyFailed);
       codeBtn.dataset.done = "";
       setTimeout(() => delete codeBtn.dataset.done, 1200);
     });
@@ -1146,12 +1216,12 @@ function addError(el, message) {
   const agent = convAgent ?? currentAgent();
   if (/limit|429|quota|rate/i.test(message)) {
     for (const a of accountsOf(agent).filter((x) => x.id !== pickedAccount(agent))) {
-      const b = make("button", "btn sm", `Trocar para ${a.label}`);
+      const b = make("button", "btn sm", t.app.switchTo({ name: a.label }));
       b.type = "button";
       b.addEventListener("click", () => {
         pickAccount(agent, a.id);
         b.remove();
-        addNotice(`Agora usando ${a.label}. Envie a mensagem de novo.`);
+        addNotice(t.app.nowUsing({ name: a.label }));
       });
       note.append(" ", b);
     }
@@ -1180,7 +1250,7 @@ function queueRender() {
 
 const queueHint = document.createElement("div");
 queueHint.className = "queue-hint";
-queueHint.textContent = "Pressione ↑ para editar a fila";
+queueHint.textContent = t.app.queueHint;
 
 // The queue only grows or empties, so only new items are added (and only they animate in).
 function renderQueue() {
@@ -1206,19 +1276,20 @@ function editQueue() {
   draft.setSelectionRange(draft.value.length, draft.value.length);
 }
 
-// pt-BR compact: 1900 reads "1,9 mil". Only what the agent reported is shown.
-const tokenFmt = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
+// Compact in the UI locale: 1900 reads "1.9K" (en) or "1,9 mil" (pt-BR). Only what the agent
+// reported is shown.
+const tokenFmt = new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: 1 });
 const usageTotal = (u) => u.tokensIn + u.cacheWrite + u.cacheRead + u.tokensOut;
 const usageLine = (u) =>
-  `${tokenFmt.format(usageTotal(u))} tokens` +
-  (u.cacheRead ? ` · ${tokenFmt.format(u.cacheRead)} do cache` : "");
+  t.app.tokens({ n: tokenFmt.format(usageTotal(u)) }) +
+  (u.cacheRead ? t.app.fromCache({ n: tokenFmt.format(u.cacheRead) }) : "");
 
 let convTotals = null; // sum of the open conversation's reported usage, or null
 function setTotals(u) {
   convTotals = u;
   const tb = $("#tb-usage");
   tb.hidden = !u;
-  tb.textContent = u ? `${tokenFmt.format(usageTotal(u))} tokens na conversa` : "";
+  tb.textContent = u ? t.app.chatTokens({ n: tokenFmt.format(usageTotal(u)) }) : "";
 }
 function addUsage(el, u) {
   if (u) el.append(make("div", "msg-usage", usageLine(u)));
@@ -1259,10 +1330,10 @@ function finish(error, usage) {
 async function send(queued) {
   const text = queued ?? draft.value.trim();
   if (!text && !(queued === undefined && (attached.length || mentions.length))) return;
-  if (busy && queued === undefined && (pickedSkills.length || mentions.length)) return attachError("Espere a resposta terminar para usar skills ou mencionar arquivos.");
+  if (busy && queued === undefined && (pickedSkills.length || mentions.length)) return attachError(t.app.waitSkills);
   if (busy) {
     // Only text waits in the queue; files stay in the tray until the reply ends.
-    if (!text) return attachError("Espere a resposta terminar para enviar anexos.");
+    if (!text) return attachError(t.app.waitAttach);
     queue.push(text);
     renderQueue();
     draft.value = "";
@@ -1391,7 +1462,7 @@ async function notifyDone(agent, text) {
   try {
     const n = window.__TAURI__.notification;
     if (!(await n.isPermissionGranted()) && (await n.requestPermission()) !== "granted") return;
-    n.sendNotification({ title: AGENT_NAMES[agent], body: body || "Resposta pronta" });
+    n.sendNotification({ title: AGENT_NAMES[agent], body: body || t.app.replyReady });
   } catch { /* a missing notification service must not affect the chat */ }
 }
 
@@ -1414,11 +1485,24 @@ fileInput.addEventListener("change", () => {
   addFiles([...fileInput.files]);
   fileInput.value = ""; // so picking the same file again still fires `change`
 });
-draft.addEventListener("paste", (e) => {
-  const files = [...(e.clipboardData?.files ?? [])];
-  if (!files.length) return; // plain text pastes normally
+draft.addEventListener("paste", async (e) => {
+  const d = e.clipboardData;
+  // Some webviews list a pasted image only among the items, not in `files`.
+  const files = [...(d?.files ?? [])];
+  if (!files.length) {
+    for (const item of d?.items ?? []) if (item.kind === "file" && item.getAsFile()) files.push(item.getAsFile());
+  }
+  if (files.length) {
+    e.preventDefault();
+    return addFiles(files);
+  }
+  if (d?.getData("text/plain")) return; // plain text pastes normally
+  // WebKitGTK passes no image at all: a paste with nothing in it may be a screenshot (src/clip.rs).
   e.preventDefault();
-  addFiles(files);
+  const png = await invoke("clipboard_image").catch(() => null);
+  if (!png) return;
+  const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+  addFiles([new File([bytes], `${t.app.pasted}.png`, { type: "image/png" })]);
 });
 // Native file drops are off in tauri.conf.json (dragDropEnabled), so the page gets them.
 composer.addEventListener("dragover", (e) => {
@@ -1502,7 +1586,7 @@ let listSeq = 0;
 let editing = null; // row being renamed or asked to confirm; the list waits for it to finish
 let listDirty = false;
 
-const currentTitle = () => openTitle ?? "Nova conversa";
+const currentTitle = () => openTitle ?? t.common.newChat;
 function setTitle(title) {
   openTitle = title;
   // The settings view owns the title bar while it is open (agents.js restores it).
@@ -1540,7 +1624,7 @@ function markActive() {
 // not stop it: Rust keeps its session and saves the reply. The view keeps what the answer looks
 // like so far (`bg`, by view number) to show it again, and the sidebar shows who is doing what.
 const bg = new Map(); // conv -> { conv, id, agent, text, busy, done, perms, queue }
-const STATE_TIP = { running: "Respondendo…", unread: "Resposta pronta", needs: "Esperando a sua permissão" };
+const STATE_TIP = { running: t.app.replying, unread: t.app.replyReady, needs: t.app.needsPermission };
 
 function convState(id) {
   if (id === openId) return busy ? "running" : "";
@@ -1603,10 +1687,10 @@ const dayStart = (daysAgo) => {
   return d.getTime();
 };
 function groupOf(ms) {
-  if (ms >= dayStart(0)) return "Hoje";
-  if (ms >= dayStart(1)) return "Ontem";
-  if (ms >= dayStart(7)) return "Últimos 7 dias";
-  return "Mais antigas";
+  if (ms >= dayStart(0)) return t.app.today;
+  if (ms >= dayStart(1)) return t.app.yesterday;
+  if (ms >= dayStart(7)) return t.app.last7;
+  return t.app.older;
 }
 
 function convRow(c, enter) {
@@ -1622,11 +1706,11 @@ function convRow(c, enter) {
   dot.setAttribute("role", "img");
   main.append(dot);
   const acts = make("div", "conv-actions");
-  acts.innerHTML = '<button class="icon-btn" type="button" data-act="rename" aria-label="Renomear conversa"><svg><use href="#i-edit"/></svg></button>'
-    + '<button class="icon-btn" type="button" data-act="delete" aria-label="Apagar conversa"><svg><use href="#i-trash"/></svg></button>';
+  acts.innerHTML = '<button class="icon-btn" type="button" data-act="rename" aria-label="' + t.app.renameChat + '"><svg><use href="#i-edit"/></svg></button>'
+    + '<button class="icon-btn" type="button" data-act="delete" aria-label="' + t.app.deleteChat + '"><svg><use href="#i-trash"/></svg></button>';
   const ask = make("div", "conv-confirm");
-  ask.append(make("span", "", "Apagar?"));
-  for (const [act, label] of [["yes", "Sim"], ["no", "Não"]]) {
+  ask.append(make("span", "", t.app.deleteAsk));
+  for (const [act, label] of [["yes", t.app.yes], ["no", t.app.no]]) {
     const b = make("button", act === "yes" ? "btn sm danger" : "btn sm", label);
     b.type = "button";
     b.dataset.act = act;
@@ -1641,7 +1725,7 @@ function renderConvs() {
   if (!convs.length) {
     const empty = make("div", "empty-row");
     empty.innerHTML = '<svg><use href="#i-chat"/></svg>';
-    empty.append(make("span", "", query ? "Nada encontrado" : "Nenhuma conversa ainda"));
+    empty.append(make("span", "", query ? t.app.nothingFound : t.app.noChats));
     convListEl.replaceChildren(empty);
   } else {
     const frag = document.createDocumentFragment();
@@ -1697,7 +1781,7 @@ function startRename(row) {
   input.maxLength = 120;
   input.autocomplete = "off";
   input.spellcheck = false;
-  input.setAttribute("aria-label", "Novo nome da conversa");
+  input.setAttribute("aria-label", t.app.newChatName);
   row.classList.add("renaming");
   row.append(input);
   input.focus();
@@ -1930,9 +2014,9 @@ document.addEventListener("keydown", (e) => {
 // ---------- Export (Rust writes <title>.md to Downloads) and the title bar's "…" menu
 async function exportConv(id) {
   try {
-    toast(`Salvo em ${await invoke("conv_export", { id })}`);
+    toast(t.app.savedTo({ path: await invoke("conv_export", { id }) }));
   } catch (e) {
-    toast(`Não foi possível exportar: ${e}`);
+    toast(t.app.exportFailed({ error: e }));
   }
 }
 
@@ -1957,7 +2041,7 @@ document.addEventListener("pointerdown", (e) => {
 addEventListener("blur", () => setTbMenu(false));
 
 // ---------- Shortcuts (listed in Settings; Ctrl+K lives with the search above)
-const AGENT_ORDER = ["claude", "codex", "gemini", "grok"];
+const AGENT_ORDER = Object.keys(AGENT_NAMES);
 document.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase();
@@ -1968,7 +2052,7 @@ document.addEventListener("keydown", (e) => {
   if (k === "n") { e.preventDefault(); $("#new-chat").click(); }
   else if (k === "b") { e.preventDefault(); setCollapsed(!app.classList.contains("collapsed")); }
   else if (k === ",") { e.preventDefault(); openSettings(); }
-  else if (k >= "1" && k <= "4") {
+  else if (k >= "1" && k <= String(AGENT_ORDER.length)) {
     e.preventDefault();
     if (!chatting()) setAgent(AGENT_ORDER[Number(k) - 1]);
   }
@@ -2027,7 +2111,7 @@ setCollapsed(store.get("facet.sidebar") === "closed" || wasNarrow, wasNarrow);
 const savedAgent = store.get("facet.agent");
 // Place the thumb once Inter has loaded, or its width is measured with the fallback font.
 document.fonts.ready.then(() => {
-  setAgent(["claude", "codex", "gemini", "grok"].includes(savedAgent) ? savedAgent : "claude");
+  setAgent(AGENT_ORDER.includes(savedAgent) ? savedAgent : "claude");
   // Enable the slide only after the first placement, so it doesn't animate in from 0.
   requestAnimationFrame(() => {
     seg.classList.add("ready");

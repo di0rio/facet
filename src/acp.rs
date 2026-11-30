@@ -1,4 +1,5 @@
-//! Agents that speak ACP over stdio: Gemini and Grok natively, Codex through `codex-acp`.
+//! Agents that speak ACP over stdio: Gemini, Grok, Cursor and OpenCode natively, Codex through
+//! `codex-acp`.
 //! One connection and one session per conversation; prompts arrive over `rx`.
 
 use std::path::PathBuf;
@@ -31,7 +32,7 @@ use crate::store::TurnUsage;
 use crate::tree::Tree;
 
 pub struct Spec {
-    /// The agent's id in the UI (`claude`, `codex`, `gemini`, `grok`).
+    /// The agent's id in the UI (`codex`, `gemini`, `grok`, `cursor`, `opencode`).
     pub id: &'static str,
     pub args: &'static [&'static str],
     /// Extra flags that keep the user's extensions and MCP servers out of a plain chat.
@@ -73,6 +74,36 @@ pub const GROK: Spec = Spec {
     env: no_env,
     login: "grok login",
 };
+
+/// Cursor's agent CLI has its own ACP server. The binary is `cursor-agent`: the shorter
+/// `agent` alias collides with Grok's `~/.grok/bin/agent`.
+pub const CURSOR: Spec = Spec {
+    id: "cursor",
+    args: &["cursor-agent", "acp"],
+    lean: &[],
+    env: no_env,
+    login: "cursor-agent login",
+};
+/// OpenCode answers ACP with the model providers the user configured in it.
+pub const OPENCODE: Spec = Spec {
+    id: "opencode",
+    args: &["opencode", "acp"],
+    lean: &[],
+    env: no_env,
+    login: "opencode auth login",
+};
+
+/// The ACP agents by UI id; Claude is not one (it runs headless, see `claude.rs`).
+pub fn spec(id: &str) -> Option<Spec> {
+    match id {
+        "gemini" => Some(GEMINI),
+        "codex" => Some(CODEX),
+        "grok" => Some(GROK),
+        "cursor" => Some(CURSOR),
+        "opencode" => Some(OPENCODE),
+        _ => None,
+    }
+}
 
 /// `codex-acp` hands `CODEX_CONFIG` to Codex as config overrides. Overrides merge into the
 /// user's tables, so `mcp_servers = {}` removes nothing: each configured server has to be
@@ -226,7 +257,7 @@ pub type Streams = ByteStreams<Compat<ChildStdin>, Compat<ChildStdout>>;
 /// long as the connection lives, and dropping it kills the agent and everything it started.
 pub fn launch(args: &[&str], env: &[(&str, String)]) -> Result<(Streams, Tree), String> {
     let (tree, stdin, stdout) = Tree::spawn(&argv(args), env)
-        .map_err(|e| format!("não consegui iniciar o `{}` ({e})", args[0]))?;
+        .map_err(|e| format!("could not start `{}` ({e})", args[0]))?;
     Ok((
         ByteStreams::new(stdin.compat_write(), stdout.compat()),
         tree,
@@ -291,7 +322,7 @@ fn permission_prompt(req: &RequestPermissionRequest) -> Prompt {
         _ => None,
     });
     Prompt {
-        title: f.title.clone().unwrap_or_else(|| "Permissão".to_owned()),
+        title: f.title.clone().unwrap_or_else(|| "Permission".to_owned()),
         tool: kind_name(f.kind.unwrap_or_default()).to_owned(),
         detail: f.raw_input.as_ref().and_then(command_of),
         diff,
@@ -382,10 +413,12 @@ fn prompt_blocks(
         .into_iter()
         .map(|p| match p {
             Part::Text(t) => Ok(ContentBlock::Text(TextContent::new(t))),
-            Part::Image { .. } if !caps.image => Err("este agente não aceita imagens".to_owned()),
+            Part::Image { .. } if !caps.image => {
+                Err("this agent does not accept images".to_owned())
+            }
             Part::Image { mime, data } => Ok(ContentBlock::Image(ImageContent::new(data, mime))),
             Part::Pdf { name, .. } if !caps.embedded => {
-                Err(format!("este agente não aceita PDF ({name})"))
+                Err(format!("this agent does not accept PDF ({name})"))
             }
             Part::Pdf { name, data } => {
                 let mut blob = BlobResourceContents::new(data, format!("file:///{name}"));
@@ -535,7 +568,7 @@ pub async fn run(
             } else {
                 if resumed {
                     out.emit(ChatEvent::Notice {
-                        text: "Não deu para recuperar o contexto anterior; a conversa continua sem ele."
+                        text: "The earlier context could not be restored; the chat goes on without it."
                             .into(),
                     });
                 }
@@ -655,9 +688,9 @@ pub async fn run(
     if let Err(e) = result {
         let name = spec.args[0];
         out.emit(ChatEvent::error(format!(
-            "o `{name}` não respondeu: {e}
+            "`{name}` did not respond: {e}
 
-Se ainda não fez login, rode `{}` no terminal e envie de novo.",
+If you have not signed in yet, run `{}` in a terminal and send again.",
             spec.login
         )));
     }

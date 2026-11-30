@@ -14,6 +14,9 @@
 //! - Grok (`/usage`) over ACP is UNVERIFIED (not logged in on the dev machine): it only
 //!   counts when the reply parses into percentages, otherwise "—".
 //! - Gemini (Antigravity): no command exists, so it stays "—".
+//! - Cursor: no local command or file has the plan's usage (only the web dashboard), so "—".
+//! - OpenCode: no plan limit (it runs the user's providers, or its free models), so no window:
+//!   `opencode stats --days 7` gives the week's real tokens and cost, read from its own DB.
 
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -40,6 +43,81 @@ use crate::chat::UsageWindow;
 pub struct PlanUsage {
     pub windows: Vec<UsageWindow>,
     pub source: &'static str,
+    /// What was spent, for an agent with no limit to fill (OpenCode).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spend: Option<Spend>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Spend {
+    /// Input, output and cache tokens together, like the per-reply line in the chat.
+    pub tokens: u64,
+    pub cost_usd: f64,
+    pub days: u32,
+}
+
+const SPEND_DAYS: u32 = 7;
+
+async fn opencode_spend() -> Option<Spend> {
+    let argv = crate::acp::argv(&["opencode"]);
+    let mut cmd = Process::new(&argv[0]);
+    cmd.args(&argv[1..]);
+    cmd.args(["stats", "--days", &SPEND_DAYS.to_string(), "--pure"]);
+    #[cfg(windows)]
+    cmd.creation_flags(crate::claude::CREATE_NO_WINDOW);
+    let out = tokio::time::timeout(
+        Duration::from_secs(25),
+        cmd.current_dir(std::env::temp_dir())
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    parse_opencode_stats(&String::from_utf8_lossy(&out.stdout), SPEND_DAYS)
+}
+
+/// Rows of the "COST & TOKENS" box: "│Input       17.5M │", "│Total Cost   $0.00 │".
+fn parse_opencode_stats(text: &str, days: u32) -> Option<Spend> {
+    let value = |label: &str| {
+        text.lines().find_map(|l| {
+            let row = l.trim().trim_matches('│').trim();
+            let rest = row.strip_prefix(label)?;
+            // "Input" must not match "Input Tokens"-like labels with more words.
+            rest.starts_with(char::is_whitespace).then(|| rest.trim())
+        })
+    };
+    let count = |label: &str| value(label).and_then(parse_si);
+    let tokens = ["Input", "Output", "Cache Read", "Cache Write"]
+        .iter()
+        .map(|l| count(l))
+        .collect::<Option<Vec<f64>>>()?
+        .into_iter()
+        .sum::<f64>();
+    let cost_usd = value("Total Cost")?
+        .trim_start_matches('$')
+        .replace(',', "")
+        .parse()
+        .ok()?;
+    Some(Spend {
+        tokens: tokens.round() as u64,
+        cost_usd,
+        days,
+    })
+}
+
+/// "17.5M", "171.3K", "2,563", "0".
+fn parse_si(s: &str) -> Option<f64> {
+    let s = s.replace(',', "");
+    let (num, mult) = match s.chars().last()? {
+        'K' => (&s[..s.len() - 1], 1e3),
+        'M' => (&s[..s.len() - 1], 1e6),
+        'B' => (&s[..s.len() - 1], 1e9),
+        _ => (s.as_str(), 1.0),
+    };
+    Some(num.parse::<f64>().ok()? * mult)
 }
 
 /// Rollout files can be megabytes; the newest event is at the end.
@@ -136,6 +214,7 @@ fn codex(root: &Path, now: i64) -> Option<PlanUsage> {
             return Some(PlanUsage {
                 windows,
                 source: "Codex",
+                spend: None,
             });
         }
     }
@@ -342,9 +421,20 @@ pub async fn plan_usage(
         "grok" => (acp_usage(&crate::acp::GROK, home, "/usage").await, "Grok"),
         // agy advertises no usage/stats command (checked live), so there is nothing to ask.
         // TODO: revisit if Antigravity adds one.
+        "opencode" => {
+            return opencode_spend().await.map(|spend| PlanUsage {
+                windows: Vec::new(),
+                source: "OpenCode",
+                spend: Some(spend),
+            });
+        }
         _ => (None, ""),
     };
-    windows.map(|windows| PlanUsage { windows, source })
+    windows.map(|windows| PlanUsage {
+        windows,
+        source,
+        spend: None,
+    })
 }
 
 #[cfg(test)]
@@ -353,6 +443,19 @@ mod tests {
 
     // Copied from a real rollout with the numbers changed.
     const LINE: &str = r#"{"timestamp":"2026-01-02T03:04:05.000Z","ordinal":16,"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":100,"total_tokens":105},"model_context_window":258400},"rate_limits":{"limit_id":"codex","limit_name":null,"primary":{"used_percent":23.0,"window_minutes":300,"resets_at":2000000000},"secondary":{"used_percent":8.5,"window_minutes":10080,"resets_at":2000500000},"credits":{"has_credits":false,"unlimited":false,"balance":null},"plan_type":"plus"}}}"#;
+
+    // Trimmed from a real `opencode stats` run.
+    const STATS: &str = "┌──────────┐\n│                    COST & TOKENS                       │\n├──┤\n│Total Cost                                        $1.25 │\n│Avg Cost/Day                                      $0.18 │\n│Avg Tokens/Session                                 2.2M │\n│Input                                             17.5M │\n│Output                                             1.6M │\n│Cache Read                                       149.2M │\n│Cache Write                                           0 │\n└──┘\n";
+
+    #[test]
+    fn reads_opencode_spend() {
+        let s = parse_opencode_stats(STATS, 7).unwrap();
+        assert_eq!(s.tokens, 168_300_000);
+        assert!((s.cost_usd - 1.25).abs() < 1e-9);
+        assert_eq!(parse_opencode_stats("no box here", 7), None);
+        assert_eq!(parse_si("171.3K"), Some(171_300.0));
+        assert_eq!(parse_si("2,563"), Some(2563.0));
+    }
 
     #[test]
     fn parses_both_windows() {

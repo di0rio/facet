@@ -4,7 +4,7 @@ Contexto para continuar o projeto em qualquer máquina sem precisar explicar tud
 
 ## O que é e o que o usuário quer
 
-Projeto pessoal, público no GitHub sob licença MIT. Um **cliente desktop em Rust (Tauri) que substitui o Claude desktop** no uso do dia a dia. Na mesma interface, o usuário conversa com Claude, Codex, Gemini e Grok, e cada agente usa o plano pago dele.
+Projeto pessoal sob licença MIT (o repo ainda está privado no GitHub; precisa ficar público para o auto update). Um **cliente desktop em Rust (Tauri) que substitui o Claude desktop** no uso do dia a dia. Na mesma interface, o usuário conversa com Claude, Codex, Gemini, Grok, Cursor e OpenCode, e cada agente usa o plano pago dele.
 
 A ideia principal é o **chat**, não métricas. O uso e o limite de cada plano são um painel secundário (fase 6).
 
@@ -61,16 +61,23 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
   - ACP: Gemini sobe com `--extensions none --allowed-mcp-server-names facet-none` (nome vazio faz a CLI recusar). Codex: `Spec.env` monta `CODEX_CONFIG` com `mcp_servers.<nome>.enabled=false` para cada nome de `codex mcp list --json` (`mcp_servers = {}` não remove nada: o override faz merge). Grok sem opções.
   - Uso: o `result` do Claude vira `ChatEvent::Done { usage }`, salvo em `messages` (migração 2, colunas nulas) e somado em `conv_get.totals`. A interface mostra uma linha discreta sob cada resposta e o total na barra de título. O ACP não informa tokens por turno (só `UsageUpdate` de contexto), então fica sem linha.
   - Configurações → Interface: "Resumir conversas longas automaticamente" (`facet.autocompact`, vira `--autocompact auto`; desligado omite a flag e reinicia o processo) e uma nota sobre o custo de cada modelo.
-- **Fase 6 (uso dos planos) feita:** `src/usage.rs` lê só arquivos locais, nunca token. Fontes reais: Claude (`rate_limit_event` ao vivo) e Codex (último `token_count` com `rate_limits` em `~/.codex/sessions/**/rollout-*.jsonl`; janela já renovada é descartada). Gemini não tem arquivo de uso; `grok usage` exige o serviço em segundo plano do Grok. Os dois ficam em "—". A vial e o card "Cota" da tela inicial usam essas fontes; o card "Atividade" (mapa de calor) vem de `store::activity` (mensagens do usuário por dia local). Tokens não aparecem porque a tabela `messages` não tem colunas de token. Interruptor em Configurações (`facet.homeCards`).
+- **Fase 6 (uso dos planos) feita:** `src/usage.rs` lê só arquivos locais, nunca token. Fontes reais: Claude (`rate_limit_event` ao vivo) e Codex (último `token_count` com `rate_limits` em `~/.codex/sessions/**/rollout-*.jsonl`; janela já renovada é descartada). Gemini não tem arquivo de uso; `grok usage` exige login e o serviço em segundo plano do Grok, e o formato do `--json` não está documentado (ver de novo com login). Cursor não tem comando nem arquivo de uso local (só o painel web). Esses três ficam em "—". OpenCode não tem limite de plano: `opencode stats --days 7 --pure` dá tokens e custo da semana (`PlanUsage.spend`), mostrados na vial e no card de uso. A vial e o card "Cota" da tela inicial usam essas fontes; o card "Atividade" (mapa de calor) vem de `store::activity` (mensagens do usuário por dia local). Tokens não aparecem porque a tabela `messages` não tem colunas de token. Interruptor em Configurações (`facet.homeCards`).
 - **Modo Código + fase 4** (2026-11-29): cada conversa é "Chat" (padrão, enxuto, como antes) ou "Código", fixo depois da primeira mensagem.
   - `src/code.rs`: seletor nativo de pasta (`tauri-plugin-dialog`, chamado só pelo Rust: não precisa de permissão no capability), worktree via `git` (`<repo>/../<repo>-facet-<id>` num branch `facet/<id>`; remover recusa se estiver suja; o branch fica) e o `Permissions`, o mapa id para `oneshot` das perguntas abertas. Migração 3 do `store.rs`: `mode`, `project_dir`, `worktree_dir`, `worktree_branch`.
   - Em Código o agente roda na pasta, sem os flags enxutos (MCPs, extensões e plugins do usuário valem). Claude: `--permission-prompt-tool stdio`; o CLI manda `control_request` `can_use_tool` e espera `control_response` (`allow` com `updatedInput`, `allow_always` devolve as `permission_suggestions` como `updatedPermissions`, ou `deny`). ACP: `request_permission` vira o evento `permission` e a resposta é o `option_id` escolhido; sem resposta (parar, sair da conversa) vira `Cancelled`. O Facet não anuncia `fs`/`terminal` no ACP: os agentes editam com as próprias ferramentas.
   - Eventos `tool` (linhas "Lendo...", "Rodando...") e `permission` (cartão com diff) só existem em Código e não vão para o histórico. UI em `ui/code.js` e `ui/code.css`. Enter permite e Esc nega a pergunta mais antiga quando o foco não é de digitação.
+- **2026-11-30:**
+  - Idioma: a interface é em inglês por padrão, com português do Brasil em Configurações → Interface → Idioma (`facet.lang`, recarrega a janela). `ui/i18n.js` carrega antes dos outros scripts e define `t` (mesmo formato do better-intl, `{ en, pt }` por feature; entrada com `{var}` vira função), `LOCALE_TAG` para datas e números, e troca o texto do HTML (escrito em inglês) pelo `MARKUP_PT`. String nova: entrada em `MESSAGES` e `t.grupo.chave`. O better-intl não serve aqui: gera o código no build e depende de Next.js e React. Mensagens que vêm do Rust ficam em inglês.
+  - Agentes novos pelo `acp.rs` (`acp::spec(id)`): Cursor (`cursor-agent acp`; o `agent` curto colide com o `~/.grok/bin/agent`) e OpenCode (`opencode acp`). Os dois contam como logados quando instalados. Devin, Droid, Pi e Oh My Pi ficaram de fora por escolha do usuário.
+  - Home: saudação, mapa de calor grande com a coluna estreita de uso (botão de expandir, `facet.quotaWide`) e o campo de mensagem embaixo, no mesmo lugar do chat.
+  - Esforço: popover com o nível em destaque, o modelo embaixo (abre o menu de modelos) e botão de voltar ao padrão. O `max` do Claude se chama **Ultracode**: roxo, com animação de entrada só quando o usuário escolhe.
+  - `glyphs.js` redesenha só as células que mudaram e o brilho fica numa camada pequena: de ~140% para ~35% de CPU parado (medido no Xvfb, render por software).
+  - CI (`ci.yml`) e release (`release.yml`: rascunho, build Windows/Linux/macOS, publica quando Windows e Linux sobem). `bundle.active` agora é `true`. Falta o usuário: tornar o repo público, gerar a chave e gravar os secrets (veja `docs/RELEASE.md`).
+  - README em inglês (`README.md`) e em português (`README.pt-BR.md`).
 - **Próximo passo:**
-  1. fazer login no Gemini, no Codex e no Grok e testar os três;
-  2. conferir o visual no app de verdade (WebView2 e WebKitGTK);
-  3. escrever o motor de mola (item 3 da análise);
-  4. fase 4 (permissões das ferramentas) ou o mapa de calor, que a fase 5 liberou.
+  1. tornar o repo público, gerar a chave do updater e testar o primeiro release;
+  2. fazer login no Gemini e no Grok e testar; testar Cursor e OpenCode de ponta a ponta;
+  3. escrever o motor de mola (item 3 da análise).
 
 ## Armadilhas conhecidas
 

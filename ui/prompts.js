@@ -12,17 +12,17 @@ function promptEditor(p) {
   name.type = "text";
   name.value = p?.name ?? "";
   name.maxLength = 60;
-  name.placeholder = "Nome";
-  name.setAttribute("aria-label", "Nome do prompt");
+  name.placeholder = t.prompts.name;
+  name.setAttribute("aria-label", t.prompts.nameLabel);
   const body = make("textarea");
   body.rows = 4;
   body.value = p?.body ?? "";
-  body.placeholder = "Texto que vai para a caixa de mensagem";
-  body.setAttribute("aria-label", "Texto do prompt");
+  body.placeholder = t.prompts.bodyPlaceholder;
+  body.setAttribute("aria-label", t.prompts.bodyLabel);
   const bar = make("div", "prompt-edit-bar");
   const err = make("span", "prompt-err");
-  const cancel = make("button", "btn sm", "Cancelar");
-  const save = make("button", "btn sm primary", "Salvar");
+  const cancel = make("button", "btn sm", t.common.cancel);
+  const save = make("button", "btn sm primary", t.common.save);
   cancel.type = save.type = "button";
   cancel.addEventListener("click", () => { promptEditing = null; renderPrompts(); });
   save.addEventListener("click", async () => {
@@ -48,16 +48,16 @@ function promptRow(p) {
   const text = make("div", "prompt-text");
   text.append(make("div", "s-name", p.name), make("div", "s-sub prompt-snippet", p.body));
   const acts = make("div", "prompt-acts");
-  const edit = make("button", "btn sm", "Editar");
-  const del = make("button", "btn sm", "Apagar");
+  const edit = make("button", "btn sm", t.common.edit);
+  const del = make("button", "btn sm", t.common.delete);
   edit.type = del.type = "button";
   edit.addEventListener("click", () => { promptEditing = p.id; renderPrompts(); });
   // Two clicks, so a stray one does not delete it; the second has to come within 3 seconds.
   let armed = 0;
   del.addEventListener("click", async () => {
     if (!armed) {
-      del.textContent = "Apagar mesmo?";
-      armed = setTimeout(() => { armed = 0; del.textContent = "Apagar"; }, 3000);
+      del.textContent = t.prompts.deleteSure;
+      armed = setTimeout(() => { armed = 0; del.textContent = t.common.delete; }, 3000);
       return;
     }
     clearTimeout(armed);
@@ -74,11 +74,11 @@ function promptRow(p) {
 
 async function renderPrompts() {
   const rows = promptList.map(promptRow);
-  if (!rows.length && promptEditing !== "new") rows.push(make("div", "s-row prompt-empty", "Nenhum prompt salvo."));
+  if (!rows.length && promptEditing !== "new") rows.push(make("div", "s-row prompt-empty", t.prompts.none));
   const add = make("div", "prompt-item");
   if (promptEditing === "new") add.append(promptEditor(null));
   else {
-    const b = make("button", "btn sm", "Novo prompt");
+    const b = make("button", "btn sm", t.prompts.new);
     b.type = "button";
     b.addEventListener("click", () => { promptEditing = "new"; renderPrompts(); });
     const row = make("div", "s-row");

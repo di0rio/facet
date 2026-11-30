@@ -39,6 +39,10 @@ tauri-plugin-dialog = "2.8.4"
 # plain piped process cannot give a shell. One crate for both, from the wezterm authors.
 portable-pty = "0.9"
 
+# Already in the tree through Tauri's Linux backend; reads a pasted screenshot (see src/clip.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+
 [target.'cfg(unix)'.dependencies]
 # Already in the tree through agent-client-protocol; used to kill claude's process group.
 rustix = { version = "1", features = ["process"] }

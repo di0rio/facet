@@ -58,9 +58,9 @@ pub fn parts(text: &str, attachments: &[Attachment]) -> Result<Vec<Part>, String
         } else {
             let bytes = STANDARD
                 .decode(&data)
-                .map_err(|_| format!("não consegui ler o anexo {}", a.name))?;
-            let body = String::from_utf8(bytes)
-                .map_err(|_| format!("{} não é um arquivo de texto", a.name))?;
+                .map_err(|_| format!("could not read the attachment {}", a.name))?;
+            let body =
+                String::from_utf8(bytes).map_err(|_| format!("{} is not a text file", a.name))?;
             Part::Text(format!("Arquivo: {}\n```\n{body}\n```", a.name))
         });
     }

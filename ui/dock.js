@@ -67,7 +67,7 @@ function fileRow(f, depth, label) {
   row.type = "button";
   row.style.paddingLeft = `${8 + depth * 14}px`;
   row.dataset.path = f.path;
-  row.dataset.tip = `${f.path}\nClique para mencionar na mensagem`;
+  row.dataset.tip = t.dock.mentionTip({ path: f.path });
   row.append(icon("i-file"), make("span", "ws-name", label ?? f.name));
   return row;
 }
@@ -106,10 +106,10 @@ async function loadFiles() {
   const list = await workspaceFiles();
   if (dir !== dockDir()) return;
   const q = filesQ.value.trim();
-  if (!list.length) return filesTree.replaceChildren(make("div", "dock-empty", "Nenhum arquivo encontrado."));
+  if (!list.length) return filesTree.replaceChildren(make("div", "dock-empty", t.dock.noFiles));
   if (q) {
     const hits = list.map((p) => [fuzzy(q, p), p]).filter((h) => h[0] >= 0).sort((a, b) => b[0] - a[0]).slice(0, 200);
-    return filesTree.replaceChildren(...(hits.length ? hits.map(([, p]) => fileRow({ path: p }, 0, p)) : [make("div", "dock-empty", "Nada encontrado.")]));
+    return filesTree.replaceChildren(...(hits.length ? hits.map(([, p]) => fileRow({ path: p }, 0, p)) : [make("div", "dock-empty", t.dock.nothing)]));
   }
   const box = document.createDocumentFragment();
   renderDir(buildTree(list), 0, box);
@@ -123,12 +123,12 @@ filesTree.addEventListener("click", (e) => {
 });
 
 // ---------- Changes
-const KIND_NAME = { M: "modificado", A: "novo", D: "apagado", R: "renomeado", U: "em conflito", "?": "não rastreado" };
+const KIND_NAME = { M: t.dock.modified, A: t.dock.added, D: t.dock.deleted, R: t.dock.renamed, U: t.dock.conflict, "?": t.dock.untracked };
 
 function diffBlock(text) {
   const pre = make("pre", "ws-diff");
   const code = make("code", "hljs");
-  if (!text.trim()) code.textContent = "Sem diferenças em texto (talvez só o modo do arquivo).";
+  if (!text.trim()) code.textContent = t.dock.noTextDiff;
   else code.innerHTML = hljs.highlight(text, { language: "diff", ignoreIllegals: true }).value; // hljs escapes the source
   pre.append(code);
   return pre;
@@ -151,11 +151,11 @@ async function loadChanges() {
   let list;
   try { list = await invoke("ws_status", { dir }); } catch (e) {
     setCount(0);
-    return changesList.replaceChildren(make("div", "dock-empty", /not a git repository/i.test(String(e)) ? "Essa pasta não é um repositório git." : String(e)));
+    return changesList.replaceChildren(make("div", "dock-empty", /not a git repository/i.test(String(e)) ? t.dock.notGit : String(e)));
   }
   if (dir !== dockDir()) return;
   setCount(list.length);
-  if (!list.length) return changesList.replaceChildren(make("div", "dock-empty", "Nenhuma mudança."));
+  if (!list.length) return changesList.replaceChildren(make("div", "dock-empty", t.dock.noChanges));
   changesList.replaceChildren(...list.map((c) => {
     const item = make("div", "ws-change");
     const row = make("button", "ws-row");
@@ -175,7 +175,7 @@ async function loadChanges() {
       row.setAttribute("aria-expanded", String(now));
       if (now) {
         dockState.openDiffs.add(c.path);
-        box.replaceChildren(make("div", "ws-note", "Carregando…"));
+        box.replaceChildren(make("div", "ws-note", t.dock.loading));
         fillDiff(box, c);
       } else {
         dockState.openDiffs.delete(c.path);
@@ -225,7 +225,7 @@ function dockSync() {
   const show = dockState.wanted && tabs.length > 0;
   dock.hidden = !show;
   dockBtn.setAttribute("aria-expanded", String(show));
-  dockBtn.setAttribute("aria-label", show ? "Fechar painel lateral" : "Abrir painel lateral");
+  dockBtn.setAttribute("aria-label", show ? t.dock.close : t.dock.open);
   if (!show) return;
   if (!tabs.includes(dockState.tab)) dockState.tab = tabs[0];
   if (shownDir !== dockDir()) {

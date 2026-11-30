@@ -3,7 +3,9 @@
 // "logged in" and the CLI's own output lines (a URL, a code). Uses globals from app.js.
 "use strict";
 
-const AGENT_IDS = ["claude", "codex", "gemini", "grok"];
+const AGENT_IDS = ["claude", "codex", "gemini", "grok", "cursor", "opencode"];
+// These log in from their own terminal: Facet shows the command instead of running it.
+const TERMINAL_LOGIN = ["claude", "cursor", "opencode"];
 const agentStatus = {}; // agent -> { installed, logged_in, install_cmd, login_hint }
 // The single login in flight, or the last one's outcome until it is replaced or fades.
 let loginRun = null; // { agent, running, failed, msg, lines }
@@ -31,12 +33,12 @@ function button(label, onClick, { cls = "", tip = "", disabled = false } = {}) {
 }
 
 // Confirmation is the button's own label for a moment; renderAll puts the real one back.
-async function copyText(text, btn) {
+async function copyToButton(text, btn) {
   try {
     await navigator.clipboard.writeText(text);
-    btn.textContent = "Copiado";
+    btn.textContent = t.common.copied;
   } catch {
-    btn.textContent = "Não consegui copiar";
+    btn.textContent = t.agents.copyFailed;
   }
   setTimeout(renderAll, 1500);
 }
@@ -68,7 +70,7 @@ async function startLogin(agent, device = false, account = null) {
     agent,
     running: true,
     failed: false,
-    msg: device ? "Gerando o código…" : "Abrindo o navegador…",
+    msg: device ? t.agents.makingCode : t.agents.openingBrowser,
     lines: [],
   };
   renderAll();
@@ -90,11 +92,11 @@ listen("login", ({ payload: { agent, state, text } }) => {
   if (loginRun?.agent !== agent || !loginRun.running) return; // late event of a cancelled login
   if (state === "output") {
     loginRun.lines = [...loginRun.lines, text].slice(-6);
-    loginRun.msg = "Siga as instruções abaixo.";
+    loginRun.msg = t.agents.followSteps;
     renderLogin();
   } else if (state === "done") {
     if (authFlagged === agent) authFlagged = null;
-    const run = { agent, running: false, failed: false, msg: "Conectado.", lines: [] };
+    const run = { agent, running: false, failed: false, msg: t.agents.connectedDot, lines: [] };
     loginRun = run;
     refreshStatus().then(renderAll);
     document.dispatchEvent(new Event("facet:accounts")); // the account that just logged in shows Conectado
@@ -105,7 +107,7 @@ listen("login", ({ payload: { agent, state, text } }) => {
       }
     }, 3000);
   } else if (state === "error") {
-    loginRun = { agent, running: false, failed: true, msg: text || "O login não terminou.", lines: [] };
+    loginRun = { agent, running: false, failed: true, msg: text || t.agents.loginUnfinished, lines: [] };
     renderAll();
   }
 });
@@ -116,7 +118,7 @@ function makeLoginBox() {
   const msg = el("p", "login-msg");
   const code = el("div", "login-code");
   const pre = el("pre");
-  const copy = button("Copiar", () => copyText(loginRun.lines.join("\n"), copy), { cls: "sm" });
+  const copy = button(t.common.copy, () => copyToButton(loginRun.lines.join("\n"), copy), { cls: "sm" });
   code.append(pre, copy);
   box.append(msg, code);
   box.update = (agent) => {
@@ -141,59 +143,60 @@ for (const a of AGENT_IDS) {
   const pill = el("span", "pill");
   const actions = el("div", "agent-actions");
   head.append(logo, el("span", "agent-name", AGENT_NAMES[a]), pill, el("span", "grow"), actions);
-  if (a === "gemini") head.querySelector(".agent-name").dataset.tip = "via Antigravity";
+  if (a === "gemini") head.querySelector(".agent-name").dataset.tip = t.agents.viaAntigravity;
   const hint = el("p", "agent-hint");
   const box = makeLoginBox();
   const pref = el("label", "agent-model");
   const prefSelect = el("select");
-  prefSelect.setAttribute("aria-label", `Modelo padrão do ${AGENT_NAMES[a]}`);
+  prefSelect.setAttribute("aria-label", t.agents.defaultModelOf({ agent: AGENT_NAMES[a] }));
   prefSelect.addEventListener("change", () => {
     store.set(`facet.model.${a}`, prefSelect.value);
     models[a].name = null;
     renderModel();
   });
-  pref.append(el("span", "", "Modelo padrão"), prefSelect);
+  pref.append(el("span", "", t.common.defaultModel), prefSelect);
   row.append(head, hint, box, pref);
   $("#agent-rows").append(row);
   rows[a] = { pill, actions, hint, box, pref: prefSelect };
 }
 
 const PILLS = {
-  ok: ["Conectado", "ok"],
-  login: ["Falta login", "warn"],
-  missing: ["Não instalado", "off"],
-  wait: ["Verificando…", "wait"],
+  ok: [t.agents.connected, "ok"],
+  login: [t.agents.needsLogin, "warn"],
+  missing: [t.agents.notInstalled, "off"],
+  wait: [t.agents.checking, "wait"],
 };
 
 // Claude logs in from its own terminal UI (`/login`); the others have a command Facet can run.
 function actionsFor(agent) {
   const s = agentStatus[agent];
   if (!s) return [];
-  if (loginRun?.agent === agent && loginRun.running) return [button("Cancelar", cancelLogin)];
+  if (loginRun?.agent === agent && loginRun.running) return [button(t.common.cancel, cancelLogin)];
   const out = [];
   const busy = loggingIn();
   const state = stateOf(agent);
   if (state === "missing") {
-    out.push(button("Copiar comando", (b) => copyText(s.install_cmd, b), { tip: s.install_cmd }));
+    out.push(button(t.common.copyCommand, (b) => copyToButton(s.install_cmd, b), { tip: s.install_cmd }));
   } else if (state === "login") {
-    if (agent === "claude") {
-      out.push(button("Copiar comando", (b) => copyText(s.login_hint, b), { tip: "Rode no terminal e use /login." }));
+    if (TERMINAL_LOGIN.includes(agent)) {
+      out.push(button(t.common.copyCommand, (b) => copyToButton(s.login_hint, b), { tip: agent === "claude" ? t.common.runInTerminalLogin : t.common.runInTerminal }));
     } else {
-      out.push(button("Entrar", () => startLogin(agent), { cls: "primary", disabled: busy }));
+      out.push(button(t.common.signIn, () => startLogin(agent), { cls: "primary", disabled: busy }));
       if (agent === "grok") {
-        out.push(button("Usar código no lugar do navegador", () => startLogin(agent, true), { cls: "link", disabled: busy }));
+        out.push(button(t.agents.useCode, () => startLogin(agent, true), { cls: "link", disabled: busy }));
       }
     }
   }
-  out.push(button("Verificar de novo", () => refreshStatus(true), { cls: "link" }));
+  out.push(button(t.agents.checkAgain, () => refreshStatus(true), { cls: "link" }));
   return out;
 }
 
 function hintFor(agent) {
   const s = agentStatus[agent];
   const state = stateOf(agent);
-  if (state === "missing") return ["Instale com: ", s.install_cmd];
-  if (state === "login" && agent === "claude") return ["Rode ", s.login_hint, " no terminal e use /login."];
+  if (state === "missing") return [t.agents.installWith, s.install_cmd];
+  if (state === "login" && agent === "claude") return [t.agents.run, s.login_hint, t.agents.inTerminalLogin];
+  if (state === "login" && TERMINAL_LOGIN.includes(agent)) return [t.agents.run, s.login_hint, t.agents.inTerminal];
   return null;
 }
 
@@ -203,7 +206,7 @@ function modelChoices(agent) {
   if (!opts.length) {
     try { opts = JSON.parse(store.get(`facet.modelopts.${agent}`) ?? "[]"); } catch { opts = []; }
   }
-  return [{ value: "", name: "Padrão" }, ...opts.filter((o) => o.value !== "")];
+  return [{ value: "", name: t.common.default }, ...opts.filter((o) => o.value !== "")];
 }
 
 function renderModelPref(agent) {
@@ -259,8 +262,8 @@ setupMain.addEventListener("click", () => {
   if (!s) return;
   const act = setupMain.dataset.act;
   if (act === "cancel") cancelLogin();
-  else if (act === "install") copyText(s.install_cmd, setupMain);
-  else if (act === "command") copyText(s.login_hint, setupMain);
+  else if (act === "install") copyToButton(s.install_cmd, setupMain);
+  else if (act === "command") copyToButton(s.login_hint, setupMain);
   else if (act === "login" && !loggingIn()) startLogin(agent);
 });
 
@@ -272,16 +275,16 @@ function renderSetup() {
   if (show) {
     const name = AGENT_NAMES[agent];
     $("#setup-text").textContent = state === "missing"
-      ? `${name} não está instalado`
-      : s.logged_in ? `${name} pediu login de novo` : `${name} não está conectado`;
+      ? t.agents.isNotInstalled({ name })
+      : s.logged_in ? t.agents.loginAgain({ name }) : t.agents.notConnected({ name });
     const running = loginRun?.agent === agent && loginRun.running;
     const [act, label, tip] = running
-      ? ["cancel", "Cancelar", ""]
+      ? ["cancel", t.common.cancel, ""]
       : state === "missing"
-        ? ["install", "Instalar", s.install_cmd]
+        ? ["install", t.agents.install, s.install_cmd]
         : agent === "claude"
-          ? ["command", "Copiar comando", "Rode no terminal e use /login."]
-          : ["login", "Entrar", ""];
+          ? ["command", t.common.copyCommand, t.common.runInTerminalLogin]
+          : ["login", t.common.signIn, ""];
     setupMain.dataset.act = act;
     setupMain.textContent = label;
     if (tip) setupMain.dataset.tip = tip;
@@ -320,7 +323,7 @@ function openSettings() {
   main.classList.add("settings");
   settings.hidden = false;
   openBtn.setAttribute("aria-expanded", "true");
-  tbTitle.textContent = "Configurações";
+  tbTitle.textContent = t.common.settings;
   $("#settings-close").focus({ preventScroll: true });
   refreshStatus();
 }
@@ -385,7 +388,7 @@ window.__TAURI__.core.invoke("rtk_available").then((ok) => {
   const sw = $("#sw-rtk");
   sw.disabled = true;
   sw.setAttribute("aria-checked", "false");
-  $("#rtk-sub").textContent = "Indisponível: o rtk não está incluído nesta instalação.";
+  $("#rtk-sub").textContent = t.agents.rtkMissing;
 }).catch(() => {});
 bindSwitch("#sw-notify", "notify", () => {});
 
