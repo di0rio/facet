@@ -47,7 +47,7 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
   - A vial mostra as janelas de 5h e 7d do `rate_limit_event` do Claude, e "—" até a primeira resposta. O Gemini e o Codex ainda mostram "—".
 - Cada evento `chat` leva o `conv` da conversa, e a interface ignora eventos de conversas antigas. O markdown do agente passa pelo DOMPurify, que bloqueia form, input, img, id, class e style, e a CSP tem `form-action 'none'`.
 - CLIs instaladas com `npm i -g`: `@google/gemini-cli`, `@openai/codex`, `@agentclientprotocol/codex-acp` e `@agentclientprotocol/claude-agent-acp` (este não é usado; o Claude roda headless). O Gemini e o Codex ainda não têm login nesta máquina.
-- Refatoração visual (2026-11-28), a partir de [docs/AUDITORIA-VISUAL.md](docs/AUDITORIA-VISUAL.md):
+- Refatoração visual (2026-11-28), a partir de uma auditoria visual (doc removido; o que importava está aqui e no `DESIGN.md`):
   - `ui/glyphs.js`: campo de caracteres no fundo, no lugar da aura. Escrito do zero; o do prism é GPL. Fica só dentro do `.main` (a sidebar fica limpa) e na tela inicial: com `.main.chatting` ele some com fade de 400ms e para de desenhar. Ondas ao clicar no fundo; pausa sem foco; estático em reduced-motion.
   - `ui/mascot.js`: um mascote próprio por agente (Claude, Gemini, Codex, Grok), física baseada no tempo, inércia ao soltar, achatamento ao pousar e fade na troca.
   - Saudação serifada, sem a estrela (era o logo do Gemini). Menus com saída, vidro mais transparente, FLIP do campo de mensagem ao enviar a primeira mensagem, streaming sem refazer todo o HTML, acessibilidade (`role="log"`, setas no seletor de agente).
