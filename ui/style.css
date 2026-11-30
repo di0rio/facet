@@ -462,14 +462,44 @@ textarea:focus-visible { outline: none; }
   background: color-mix(in srgb, var(--fg) 7%, transparent);
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
-/* While waiting for the first words, and while they stream: a small breathing dot. */
-.msg.streaming::after {
-  content: ""; display: block; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%;
-  background: var(--primary);
-  animation: breathe-dot 1.2s ease-in-out infinite;
+/* While the agent works: Claude Code's spinner under the turn (ui/think.js). The word shimmers
+   like the CLI's; the glyph is stepped by JS, so reduced motion only has to stop the shimmer. */
+.spinner {
+  display: flex; align-items: baseline; gap: 8px;
+  width: min(780px, 100%); margin: -10px auto 22px;
+  font-size: 13.5px; color: var(--fg-3); user-select: none;
+}
+.spin-glyph { width: 1em; text-align: center; color: var(--primary); font-size: 15px; }
+.spin-verb {
+  background: linear-gradient(90deg, var(--fg-3) 0%, var(--fg) 50%, var(--fg-3) 100%) 0 0 / 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer 2s linear infinite;
+}
+.spin-meta { font-size: 12px; color: var(--fg-4); font-variant-numeric: tabular-nums; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .spin-verb { animation: none; color: var(--fg-3); background: none; } }
+
+/* The reasoning, as it streams: open and capped while live, folded once the answer starts. */
+.think { width: min(780px, 100%); margin: 0 auto 12px; font-size: 13px; color: var(--fg-3); }
+.think-sum {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;
+  list-style: none; border-radius: 6px; transition: color 150ms var(--ease);
+}
+.think-sum::-webkit-details-marker { display: none; }
+.think-sum::after {
+  content: ""; width: 6px; height: 6px; margin-top: -3px;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg;
+  transition: rotate 200ms var(--ease);
+}
+.think:not([open]) .think-sum::after { rotate: -45deg; margin-top: 0; }
+.think-sum:hover { color: var(--fg-2); }
+.think-body {
+  margin-top: 6px; padding: 2px 0 2px 12px; max-height: 220px; overflow-y: auto;
+  border-left: 2px solid color-mix(in srgb, var(--fg) 12%, transparent);
+  white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; font-style: italic;
+  user-select: text; cursor: text;
 }
 @keyframes breathe-dot { 50% { opacity: .3; scale: .7; } }
-@keyframes breathe-dot-fade { 50% { opacity: .3; } }
 .msg-error {
   margin-top: 8px; padding: 9px 13px; border-radius: 12px;
   color: var(--fg-2); white-space: pre-wrap;
@@ -516,6 +546,21 @@ textarea:focus-visible { outline: none; }
 .sb-search input:focus-visible { outline: none; border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
 
 .conv-group + .conv-group { margin-top: 14px; }
+/* Projects sit close together under one label; each folds to its header. */
+.conv-group.project + .conv-group.project { margin-top: 2px; }
+.conv-group.project + .conv-group:not(.project) { margin-top: 14px; }
+.project-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 10px;
+  border-radius: 9px; font-size: 12.5px; font-weight: 500; color: var(--fg-3); text-align: left;
+  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease);
+}
+.project-head:hover { background: var(--hover); color: var(--fg-2); }
+.project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-count { font-size: 11px; color: var(--fg-4); font-variant-numeric: tabular-nums; }
+.project-head .chev { width: 12px; height: 12px; transition: rotate 200ms var(--ease); }
+.conv-group.project.folded .project-head .chev { rotate: -90deg; }
+.conv-group.project .conv { padding-left: 12px; }
+.conv-group.project.folded .conv { display: none; }
 .conv {
   display: flex; align-items: center; height: 34px; border-radius: 9px;
   color: var(--fg-2);
@@ -614,7 +659,6 @@ textarea:focus-visible { outline: none; }
 @media (prefers-reduced-motion: reduce) {
   .greet, .hero, .composer, .thread, .msg, .msg-notice, .conv.enter, .sb-search, .queued-item { animation: rise-fade 200ms linear both !important; }
   .tip { animation: none !important; }
-  .msg.streaming::after { animation-name: breathe-dot-fade; }
   .sidebar, .seg.ready .seg-thumb { transition: none !important; }
   .icon-btn, .nav-row, .menu-item, .send, .model-chip { transition-property: background-color, color, opacity, box-shadow !important; }
   .menu, .menu[data-open] { scale: 1; }
@@ -669,7 +713,7 @@ textarea:focus-visible { outline: none; }
   border: 1px dashed color-mix(in srgb, var(--fg) 18%, transparent);
   animation: rise var(--t-enter) var(--ease) both;
 }
-.queue-hint { font-size: 11.5px; color: var(--fg-4); }
+.queue-hint { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--fg-4); }
 .queue[hidden] { display: none; }
 
 /* ---------- Agent glyphs, model chip and plan usage */
@@ -718,6 +762,9 @@ textarea:focus-visible { outline: none; }
 .usage.warn .ring-fill { stroke: var(--warn); }
 .usage.high .ring-fill { stroke: var(--danger); }
 .usage.high { color: var(--fg-2); }
+.usage[hidden] { display: none; }
+/* Context is not the plan: a neutral ring until it is nearly full. */
+.usage.ctx:not(.warn):not(.high) .ring-fill { stroke: var(--fg-3); }
 
 /* ---------- Agent status dot on the selector: nothing when connected, --warn when the login is
    missing, a hollow ring when the CLI is not installed. Absolute, so it never shifts the thumb. */

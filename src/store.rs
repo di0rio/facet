@@ -85,6 +85,8 @@ pub struct ConvSummary {
     pub updated_at: i64,
     /// Has a worktree that still exists, so the menu can offer to remove it.
     pub worktree: bool,
+    /// The Código project folder; the sidebar groups conversations by it.
+    pub project: Option<String>,
 }
 
 /// Tokens one turn spent, as the agent reported them. `tokens_in` is the uncached input;
@@ -501,7 +503,7 @@ impl Store {
             .map(like_pattern);
         let db = self.db();
         let mut stmt = db.prepare(
-            "SELECT c.id, c.agent, c.title, c.updated_at, c.worktree_dir FROM conversations c
+            "SELECT c.id, c.agent, c.title, c.updated_at, c.worktree_dir, c.project_dir FROM conversations c
              WHERE ?1 IS NULL
                 OR c.title LIKE ?1 ESCAPE '\\'
                 OR EXISTS (SELECT 1 FROM messages m
@@ -517,6 +519,7 @@ impl Store {
                 worktree: r
                     .get::<_, Option<String>>(4)?
                     .is_some_and(|w| Path::new(&w).is_dir()),
+                project: r.get(5)?,
             })
         })?
         .collect()

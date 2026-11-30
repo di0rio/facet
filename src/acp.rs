@@ -495,6 +495,17 @@ pub async fn run(
                             on_update.emit(ChatEvent::Delta { text: t.text });
                         }
                     }
+                    SessionUpdate::UsageUpdate(u) if u.size > 0 => {
+                        on_update.emit(ChatEvent::Context {
+                            used: u.used,
+                            size: u.size,
+                        });
+                    }
+                    SessionUpdate::AgentThoughtChunk(chunk) => {
+                        if let ContentBlock::Text(t) = chunk.content {
+                            on_update.emit(ChatEvent::Thinking { text: t.text });
+                        }
+                    }
                     SessionUpdate::ToolCall(t) if code => on_update.emit(ChatEvent::Tool {
                         id: t.tool_call_id.0.to_string(),
                         title: Some(t.title),

@@ -30,6 +30,15 @@ pub enum ChatEvent {
     Delta {
         text: String,
     },
+    /// The agent's reasoning as it streams (a summary for Claude). Shown, never saved.
+    Thinking {
+        text: String,
+    },
+    /// How full the context window is, in tokens, as the agent reports it.
+    Context {
+        used: u64,
+        size: u64,
+    },
     /// `usage` is what the agent reported for the turn; `None` when it reported nothing.
     Done {
         usage: Option<TurnUsage>,
@@ -261,6 +270,8 @@ pub enum Command {
         lean: bool,
         mcps: Vec<String>,
         attachments: Vec<Attachment>,
+        /// Código mode: Claude's auto mode (a classifier approves safe actions, so fewer asks).
+        auto: bool,
     },
     Cancel,
     /// The conversation is being left: ACP agents release their session, then the process
@@ -434,6 +445,8 @@ pub struct SendOpts {
     #[serde(default)]
     skills: Vec<String>,
     code: Option<CodeStart>,
+    #[serde(default)]
+    auto: bool,
 }
 
 fn yes() -> bool {
@@ -568,6 +581,7 @@ pub async fn send(
         lean: opts.lean,
         mcps: opts.mcps,
         attachments: opts.attachments,
+        auto: opts.auto,
     })
     .map_err(|_| "the agent exited; send again".to_owned())?;
     if let Some((dir, script)) = setup_run {

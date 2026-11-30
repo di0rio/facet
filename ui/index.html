@@ -150,6 +150,10 @@
               <button class="switch" type="button" role="switch" id="sw-terse" aria-checked="true" aria-label="Short replies"></button>
             </div>
             <div class="s-row">
+              <div><div class="s-name">Auto mode</div><div class="s-sub">Claude only, Code mode. A safety check approves routine actions on its own, so Claude asks less; risky ones still ask.</div></div>
+              <button class="switch" type="button" role="switch" id="sw-auto" aria-checked="true" aria-label="Auto mode"></button>
+            </div>
+            <div class="s-row">
               <div><div class="s-name">Lean code</div><div class="s-sub">Claude only, Code mode. Leaves out your Claude Code plugins, hooks and MCP servers (each one costs tokens every turn) and keeps the tools, your subagents and your global CLAUDE.md. Applies from the first message of each chat.</div></div>
               <button class="switch" type="button" role="switch" id="sw-lean" aria-checked="true" aria-label="Lean code"></button>
             </div>
@@ -257,6 +261,7 @@
               <button role="radio" type="button" aria-checked="false" data-mode="code" data-tip="The agent works in a folder on your computer: it reads, edits and runs commands, and asks permission first.">Code</button>
             </div>
             <div class="bar-right">
+            <div class="usage ctx" id="ctx" tabindex="0" role="img" hidden><svg class="ring" viewBox="0 0 20 20"><circle class="ring-track" cx="10" cy="10" r="7"/><circle class="ring-fill" cx="10" cy="10" r="7" pathLength="100"/></svg><span class="usage-text"></span></div>
             <div class="usage" id="usage" tabindex="0" role="img" aria-label="Plan usage: no data"><svg class="ring" viewBox="0 0 20 20"><circle class="ring-track" cx="10" cy="10" r="7"/><circle class="ring-fill" cx="10" cy="10" r="7" pathLength="100"/></svg><span class="usage-text">—</span></div>
             <div class="model-wrap" id="effort-wrap" hidden>
               <button class="model-chip effort-chip" type="button" id="effort-chip" aria-haspopup="dialog" aria-expanded="false" aria-controls="effort-menu" data-tip="Reasoning effort"><svg class="glyph"><use href="#i-effort"/></svg><span id="effort-name">Default</span></button>
@@ -329,6 +334,8 @@
   <script src="home.js"></script>
   <script src="updater.js"></script>
   <script src="code.js"></script>
+  <script src="verbs.js"></script>
+  <script src="think.js"></script>
   <script src="vendor/xterm.js"></script>
   <script src="vendor/xterm-addon-fit.js"></script>
   <script src="vendor/xterm-addon-canvas.js"></script>

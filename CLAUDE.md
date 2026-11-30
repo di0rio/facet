@@ -84,6 +84,13 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
   - Contas: o evento `usage` leva a conta da conversa e a barrinha só aceita a da conta escolhida. Configurações avisa quando duas contas têm o mesmo login (mesmo e-mail no `claude auth status`), com "Entrar de novo".
   - Terminais em abas por conversa (`ui/term.js`, chave `conversa#n`).
   - macOS: release obrigatório para Apple Silicon e Intel, assinatura ad-hoc (`bundle.macOS.signingIdentity: "-"`), CI também no macOS, e `login_path()` no `main.rs` lê o PATH do shell de login (Finder não passa o PATH).
+- **2026-11-30 (noite):**
+  - Pensamento: `claude` sobe com `--thinking-display summarized` (flag oculta, fora do `--help` na 2.1.332; sem ela o `thinking_delta` chega vazio). Evento `thinking` (Claude e `AgentThoughtChunk` do ACP), mostrado ao vivo num `<details>` que fecha em "Pensou por Ns" quando o texto começa. Não vai para o histórico. `ui/think.js` também tem o spinner do Claude Code (glifos `·✢✳✶✻✽`, um verbo por turno de `ui/verbs.js`, gerado do claudionário) e o anel de contexto.
+  - Contexto: evento `context` (`used`/`size`). Claude: última `iterations` do `result` + `modelUsage.*.contextWindow`; ACP: `UsageUpdate`. Só em memória (`ctxById`).
+  - Fila: botão "Enviar agora" e Ctrl+Enter interrompem o turno e mandam a fila.
+  - Skills: `/nome` em qualquer ponto ou o nome solto como palavra carregam a skill no envio (`namedSkills`).
+  - Modo automático (Configurações, `facet.autoMode`, ligado por padrão): Claude em Código roda com `--permission-mode auto`.
+  - Sidebar agrupa conversas de Código por `project_dir` (recolhível, `facet.projectsFolded`). F11 alterna tela cheia. "Usar em todos os chats abertos" troca a conta em todos os painéis (`BroadcastChannel`). `xhigh` aparece com o nome do Claude Code.
 - **Próximo passo:**
   1. tornar o repo público, gerar a chave do updater e testar o primeiro release;
   2. fazer login no Gemini e no Grok e testar; testar Cursor e OpenCode de ponta a ponta;
