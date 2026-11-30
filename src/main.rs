@@ -1,3 +1,7 @@
+// Release builds on Windows are a GUI app: without this the exe opens a console window next to
+// Facet, and closing that console kills the app. Debug builds keep the console for logs.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod accounts;
 mod acp;
 mod agents;
