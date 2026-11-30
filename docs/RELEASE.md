@@ -4,7 +4,7 @@ Facet updates itself with `tauri-plugin-updater`, reading `latest.json` from the
 
 **The repository must be public.** The updater downloads `latest.json` and the packages without signing in, so a private repo answers 404 and the app never sees an update.
 
-Platforms: Windows (NSIS/MSI), Linux (AppImage, plus `.deb`/`.rpm`) and macOS (Apple Silicon and Intel `.dmg`). The AppImage is the Linux package the updater is known to replace; check the `tauri-plugin-updater` docs before relying on it for `.deb`/`.rpm` installs. macOS builds are ad-hoc signed (`bundle.macOS.signingIdentity: "-"`), not notarized: there is no Apple Developer ID, so Gatekeeper asks once on first launch. Every platform is required: a failed build keeps the release a draft.
+Platforms: Windows (NSIS/MSI), Linux (AppImage, plus `.deb`/`.rpm`) and macOS (Apple Silicon and Intel `.dmg`). Each install updates with its own format: `scripts/updater-json.sh` adds a `{os}-{arch}-{installer}` entry to `latest.json` for every package (the updater looks that up first) and signs the `.deb`/`.rpm`, which the bundler leaves unsigned. A `.deb`/`.rpm` update asks for the password through `pkexec`. macOS builds are ad-hoc signed (`bundle.macOS.signingIdentity: "-"`), not notarized: there is no Apple Developer ID, so Gatekeeper asks once on first launch. Every platform is required: a failed build keeps the release a draft.
 
 ## One-time setup
 
