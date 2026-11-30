@@ -333,7 +333,7 @@ const MARKUP_PT = new Map([
   ["Mascot", "Mascote"],
   ["The little pet on top of the message box.", "O bichinho em cima do campo de mensagem."],
   ["Summarize long chats automatically", "Resumir conversas longas automaticamente"],
-  ["Claude only. Summarizes the chat when it passes 200K tokens. Every reply rereads the whole chat, so without this a long task keeps getting more expensive until 1M.", "Só no Claude. Resume a conversa quando ela passa de 200 mil tokens. Cada resposta relê a conversa inteira, então sem isso uma tarefa longa fica cada vez mais cara até 1 milhão."],
+  ["Claude only. When the chat gets long, it summarizes it by itself to keep going without running out of context.", "Só no Claude. Quando a conversa fica grande, ele a resume sozinho para continuar sem estourar o contexto."],
   ["Short replies", "Respostas curtas"],
   ["Asks the agents for direct replies, no fluff, to spend fewer tokens. Applies from the next message (on Claude, it restarts the process).", "Pede aos agentes respostas diretas, sem enrolação, para gastar menos tokens. Vale a partir da próxima mensagem (no Claude, reinicia o processo)."],
   ["Auto mode", "Modo automático"],

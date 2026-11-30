@@ -1484,10 +1484,7 @@ async function send(queued) {
   setBusy(true);
   spinStart();
   const model = pickedModel(agent) || null;
-  // Every model call rereads the whole context, and all Claude models now have a 1M window, so
-// "auto" only summarizes near 1M: a long task got slower and costlier with every tool call.
-// Summarizing at 200K keeps each call under that. Off leaves the CLI's own default (1M).
-const autocompact = store.get("facet.autocompact") === "off" ? null : "200000";
+  const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
   const terse = store.get("facet.terse") !== "off";
   const rtk = store.get("facet.rtk") !== "off";
   const lean = store.get("facet.leanCode") !== "off";
