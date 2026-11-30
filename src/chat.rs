@@ -82,6 +82,20 @@ pub enum ChatEvent {
         status: Option<String>,
         output: Option<String>,
     },
+    /// Código mode: a subagent Claude started. The first event for an `id` has the title, the
+    /// `role` (subagent type) and `background`; progress events bring `activity` (what it does
+    /// now), `tokens`, `tools` and `ms` so far; the last one a `status` other than `running`.
+    Agent {
+        id: String,
+        title: Option<String>,
+        role: Option<String>,
+        background: Option<bool>,
+        activity: Option<String>,
+        tokens: Option<u64>,
+        tools: Option<u64>,
+        ms: Option<u64>,
+        status: Option<String>,
+    },
     /// Código mode: the setup script of a new worktree. `text` is output, `status` is
     /// `running`, `done` or `failed`. Never saved and never sent to the agent.
     Setup {

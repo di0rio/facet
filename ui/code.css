@@ -4,6 +4,7 @@
 
 /* Above the message, only in Código mode: the bar is already full. */
 .composer-ctx { display: flex; margin: 0 0 4px 2px; }
+.composer-bar > .composer-ctx { margin: 0; min-width: 0; }
 .composer-ctx[hidden] { display: none; }
 .seg.mode .seg-thumb { top: 3px; }
 .seg.mode[aria-disabled="true"] button { cursor: default; }
@@ -148,3 +149,20 @@
   .tool, .perm { animation: none; }
   .tool[data-status="running"] .tool-dot { animation: none; }
 }
+
+/* Subagents: a card where Claude started each one, and a pill counting the running ones. */
+.agent { width: min(780px, 100%); margin: 0 auto 6px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 12.5px; line-height: 1.45; animation: rise 240ms var(--ease) both; }
+.agent-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.agent-head > svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; opacity: .75; }
+.agent-role { flex: none; padding: 1px 6px; border-radius: 6px; background: color-mix(in oklab, var(--primary) 16%, transparent); color: var(--primary); font-size: 11px; font-weight: 600; }
+.agent-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.agent-time { flex: none; font-variant-numeric: tabular-nums; opacity: .65; }
+.agent-meta { margin: 2px 0 0 21px; opacity: .6; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.agent-meta:empty { display: none; }
+.agent[data-status="running"] .tool-dot { background: var(--primary); animation: breathe-dot 1.2s ease-in-out infinite; }
+.agent[data-status="done"] .tool-dot { background: color-mix(in oklab, var(--primary) 50%, transparent); }
+.agent[data-status="failed"] .tool-dot { background: var(--danger); }
+.agents-pill { align-self: center; margin: 0 auto 6px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: inherit; font: 500 11.5px/1.4 inherit; opacity: .8; cursor: pointer; transition: opacity var(--t-fast) var(--ease), transform 160ms var(--ease); }
+.agents-pill:hover { opacity: 1; }
+.agents-pill:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) { .agent { animation: none; } }
