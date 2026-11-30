@@ -17,7 +17,8 @@ pub struct Rtk {
 
 const EXE: &str = if cfg!(windows) { "rtk.exe" } else { "rtk" };
 
-/// Bundled resource first, then next to the executable, then the dev checkout's `binaries/`.
+/// Bundled resource first, then next to the executable, then the dev checkout's `binaries/`,
+/// and last an rtk the user installed.
 fn find(app: &AppHandle) -> Option<PathBuf> {
     let mut dirs = Vec::new();
     if let Ok(r) = app.path().resource_dir() {
@@ -33,7 +34,33 @@ fn find(app: &AppHandle) -> Option<PathBuf> {
     if cfg!(debug_assertions) {
         dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries"));
     }
-    dirs.into_iter().map(|d| d.join(EXE)).find(|p| p.is_file())
+    dirs.into_iter()
+        .map(|d| d.join(EXE))
+        .find(|p| p.is_file())
+        .or_else(installed)
+}
+
+/// An rtk on PATH, checked once for `hook claude`: a CLI that rejects its arguments exits with
+/// 2, and Claude Code reads a hook's exit 2 as "block this command", which would stop every
+/// shell command. It may be another build than the bundled rtk-oss; Facet does not ship it.
+fn installed() -> Option<PathBuf> {
+    static FOUND: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    FOUND
+        .get_or_init(|| {
+            let bin = crate::agents::resolve("rtk")?;
+            let mut cmd = std::process::Command::new(&bin);
+            cmd.args(["hook", "claude", "--help"])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(crate::claude::CREATE_NO_WINDOW);
+            }
+            cmd.status().is_ok_and(|s| s.success()).then_some(bin)
+        })
+        .clone()
 }
 
 impl Rtk {

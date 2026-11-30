@@ -170,7 +170,7 @@ const MESSAGES = {
     loginAgain: { en: "{name} asked to sign in again", pt: "{name} pediu login de novo" },
     notConnected: { en: "{name} is not connected", pt: "{name} não está conectado" },
     install: { en: "Install", pt: "Instalar" },
-    rtkMissing: { en: "Unavailable: rtk isn't included in this install.", pt: "Indisponível: o rtk não está incluído nesta instalação." },
+    rtkMissing: { en: "Unavailable: rtk isn't included in this install or installed on this computer.", pt: "Indisponível: o rtk não veio nesta instalação nem está instalado no computador." },
   },
   code: {
     modeFixed: { en: "The mode is fixed for the chat. Start a new chat to switch.", pt: "O modo fica fixo na conversa. Abra uma nova conversa para trocar." },
