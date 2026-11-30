@@ -819,11 +819,12 @@ loadSkills();
 draft.addEventListener("focus", loadSkills);
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// Skills the message names, no menu needed: "/name" anywhere, or the bare name as a word
-// ("usa o caveman"). Not inside a path or a file name ("src/caveman.rs").
+// Skills the message names, no menu needed: "/name" anywhere. Only with the slash: a bare word
+// ("review", "loop", "goal") matched skill names in normal sentences and pasted their whole
+// text (up to ~9k tokens) into the conversation for good. Not inside a path ("src/caveman.rs").
 function namedSkills(text) {
   return skillList.filter((sk) => sk.name.length >= 3 && new RegExp(
-    `(?:^|[\\s"'(\\[{,;!?])/?${escapeRe(sk.name)}(?=$|[\\s"')\\]},;:!?]|\\.(?!\\w))`, "i",
+    `(?:^|[\\s"'(\\[{,;!?])/${escapeRe(sk.name)}(?=$|[\\s"')\\]},;:!?]|\\.(?!\\w))`, "i",
   ).test(text)).map((sk) => sk.name);
 }
 
@@ -1386,7 +1387,10 @@ function editQueue() {
 // Compact in the UI locale: 1900 reads "1.9K" (en) or "1,9 mil" (pt-BR). Only what the agent
 // reported is shown.
 const tokenFmt = new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: 1 });
-const usageTotal = (u) => u.tokensIn + u.cacheWrite + u.cacheRead + u.tokensOut;
+// The headline leaves cache reads out: the CLI rereads the whole context from cache on every
+// model call (a tool-using turn makes several), at about a tenth of the cost of new tokens.
+// Counted in, a normal coding turn read "200K tokens" and looked far worse than the terminal.
+const usageTotal = (u) => u.tokensIn + u.cacheWrite + u.tokensOut;
 const usageLine = (u) =>
   t.app.tokens({ n: tokenFmt.format(usageTotal(u)) }) +
   (u.cacheRead ? t.app.fromCache({ n: tokenFmt.format(u.cacheRead) }) : "");
@@ -1472,7 +1476,10 @@ async function send(queued) {
   setBusy(true);
   spinStart();
   const model = pickedModel(agent) || null;
-  const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
+  // Every model call rereads the whole context, and all Claude models now have a 1M window, so
+// "auto" only summarizes near 1M: a long task got slower and costlier with every tool call.
+// Summarizing at 200K keeps each call under that. Off leaves the CLI's own default (1M).
+const autocompact = store.get("facet.autocompact") === "off" ? null : "200000";
   const terse = store.get("facet.terse") !== "off";
   const rtk = store.get("facet.rtk") !== "off";
   const lean = store.get("facet.leanCode") !== "off";

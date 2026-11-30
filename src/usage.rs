@@ -11,8 +11,8 @@
 //!   the lines "Current session: N% used · resets ..." are parsed.
 //! - Codex: `/status` sent through codex-acp is a local command; its reply has
 //!   "<name> limit:** N% left (resets ...)".
-//! - Grok (`/usage`) over ACP is UNVERIFIED (not logged in on the dev machine): it only
-//!   counts when the reply parses into percentages, otherwise "—".
+//! - Grok: not asked. `/usage` over ACP was never verified to be a local command; if Grok
+//!   treats it as a prompt, every refresh would be a paid model turn. It stays "—".
 //! - Gemini (Antigravity): no command exists, so it stays "—".
 //! - Cursor: no local command or file has the plan's usage (only the web dashboard), so "—".
 //! - OpenCode: no plan limit (it runs the user's providers, or its free models), so no window:
@@ -417,8 +417,6 @@ pub async fn plan_usage(
             };
             (live.or_else(file), "Codex")
         }
-        // Unverified guess: it only shows if the reply parses.
-        "grok" => (acp_usage(&crate::acp::GROK, home, "/usage").await, "Grok"),
         // agy advertises no usage/stats command (checked live), so there is nothing to ask.
         // TODO: revisit if Antigravity adds one.
         "opencode" => {

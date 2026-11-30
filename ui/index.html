@@ -142,7 +142,7 @@
               <button class="switch" type="button" role="switch" id="sw-mascot" aria-checked="true" aria-label="Mascot"></button>
             </div>
             <div class="s-row">
-              <div><div class="s-name">Summarize long chats automatically</div><div class="s-sub">Claude only. When the chat gets long, it summarizes it by itself to keep going without running out of context.</div></div>
+              <div><div class="s-name">Summarize long chats automatically</div><div class="s-sub">Claude only. Summarizes the chat when it passes 200K tokens. Every reply rereads the whole chat, so without this a long task keeps getting more expensive until 1M.</div></div>
               <button class="switch" type="button" role="switch" id="sw-compact" aria-checked="true" aria-label="Summarize long chats automatically"></button>
             </div>
             <div class="s-row">

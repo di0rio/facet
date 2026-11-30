@@ -110,6 +110,11 @@ pub fn spec(id: &str) -> Option<Spec> {
 /// switched off by name. Only servers declared in `config.toml` can be: plugin-provided ones
 /// (`codex_app`, `cua_repl`) reject an `enabled`-only override with "invalid transport" and
 /// session/new fails, so those stay as they are.
+/// Codex summarizes the session when it passes this many tokens. Every model call rereads the
+/// whole context, so a long task otherwise gets costlier with each tool call up to the model's
+/// own limit. Same cap as Claude's `--autocompact` in the UI.
+const COMPACT_AT: u64 = 200_000;
+
 fn codex_env() -> Vec<(&'static str, String)> {
     let names = codex_mcp_names().unwrap_or_default();
     vec![("CODEX_CONFIG", codex_config(names).to_string())]
@@ -125,6 +130,7 @@ fn codex_config(mcp_names: Vec<String>) -> serde_json::Value {
         .collect();
     serde_json::json!({
         "mcp_servers": off,
+        "model_auto_compact_token_limit": COMPACT_AT,
         "web_search": "disabled",
         "project_doc_max_bytes": 0,
         "features": {
@@ -449,7 +455,15 @@ pub async fn run(
     };
     // Looking up the MCP names runs a process, so it is kept off the async worker.
     let mut env = if code {
-        Vec::new()
+        // Código keeps the user's own Codex setup; only the compaction cap is added.
+        if spec.id == "codex" {
+            vec![(
+                "CODEX_CONFIG",
+                serde_json::json!({ "model_auto_compact_token_limit": COMPACT_AT }).to_string(),
+            )]
+        } else {
+            Vec::new()
+        }
     } else {
         tokio::task::spawn_blocking(spec.env)
             .await
