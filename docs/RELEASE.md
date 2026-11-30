@@ -12,6 +12,7 @@ Platforms: Windows (NSIS/MSI) and Linux (AppImage, plus `.deb`/`.rpm`). The AppI
    ```
    npx @tauri-apps/cli signer generate -w ~/.tauri/facet.key
    ```
+   The current key (2026-11-30) has no password, so `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` is not set.
 2. Store the secrets in GitHub:
    ```
    gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/facet.key
