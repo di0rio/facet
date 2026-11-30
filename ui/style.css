@@ -956,20 +956,6 @@ kbd {
 .skill-desc { color: var(--fg-3); font-size: 11.5px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .skill-hint { flex-basis: 100%; color: var(--warn); font-size: 11px; }
 
-/* Saved prompts in Settings */
-.prompt-item + .prompt-item { border-top: 1px solid var(--border); }
-.prompt-text { min-width: 0; flex: 1; }
-.prompt-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prompt-acts { display: flex; gap: 6px; flex: none; }
-.prompt-empty { color: var(--fg-3); font-size: 12.5px; }
-.prompt-edit { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 12px; }
-.prompt-edit input, .prompt-edit textarea {
-  width: 100%; padding: 7px 10px; border-radius: 8px; font: inherit; font-size: 13px; color: var(--fg);
-  background: var(--hover); border: 1px solid var(--border); resize: vertical;
-}
-.prompt-edit input:focus-visible, .prompt-edit textarea:focus-visible { outline: none; border-color: color-mix(in srgb, var(--primary) 60%, var(--border)); }
-.prompt-edit-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.prompt-err { flex: 1; font-size: 12px; color: var(--danger); }
 .composer.drop { border-color: var(--primary); }
 .bubble .chips { padding: 0 0 6px; }
 .bubble .chip { background: color-mix(in srgb, var(--fg) 8%, transparent); }
