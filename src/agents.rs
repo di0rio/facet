@@ -2,7 +2,8 @@
 //! Facet never reads or stores credentials. It only checks that each CLI's own credential
 //! file exists (without opening it) and runs the CLI's login so the CLI writes it itself.
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use agent_client_protocol::schema::ProtocolVersion;
@@ -18,6 +19,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::Command;
 use tokio::sync::{Mutex, mpsc};
 
+use crate::accounts::{self, Accounts};
 use crate::acp;
 
 /// Last output lines kept to explain a failed login.
@@ -69,11 +71,10 @@ pub(crate) fn home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
 }
 
-fn status(agent: &str) -> Result<Status, String> {
-    let (bins, cred, install_cmd, login_hint): (&[&str], &str, &str, &str) = match agent {
+fn status(agent: &str, home_dir: Option<&Path>) -> Result<Status, String> {
+    let (bins, install_cmd, login_hint): (&[&str], &str, &str) = match agent {
         "claude" => (
             &["claude"],
-            ".claude/.credentials.json",
             if cfg!(windows) {
                 "irm https://claude.ai/install.ps1 | iex"
             } else {
@@ -86,7 +87,6 @@ fn status(agent: &str) -> Result<Status, String> {
         // command follows the same URL pattern as the Windows one and is unverified.
         "gemini" => (
             &["agy"],
-            "",
             if cfg!(windows) {
                 "irm https://antigravity.google/cli/install.ps1 | iex"
             } else {
@@ -97,13 +97,11 @@ fn status(agent: &str) -> Result<Status, String> {
         // `codex` runs the login; `codex-acp` is what the chat talks to.
         "codex" => (
             &["codex", "codex-acp"],
-            ".codex/auth.json",
             "npm i -g @openai/codex @agentclientprotocol/codex-acp",
             "codex login",
         ),
         "grok" => (
             &["grok"],
-            ".grok/auth.json",
             if cfg!(windows) {
                 "irm https://x.ai/cli/install.ps1 | iex"
             } else {
@@ -117,10 +115,10 @@ fn status(agent: &str) -> Result<Status, String> {
     // macOS keeps Claude's login in the Keychain, so there is no file to look for; `claude`
     // handles its own login there, so installed is as much as can be said.
     let logged_in = installed
-        && if agent == "claude" && cfg!(target_os = "macos") {
+        && if agent == "claude" && cfg!(target_os = "macos") && home_dir.is_none() {
             true
         } else {
-            !cred.is_empty() && home().is_some_and(|h| h.join(cred).exists())
+            accounts::credential(agent, home_dir).is_some_and(|c| c.exists())
         };
     Ok(Status {
         installed,
@@ -131,14 +129,18 @@ fn status(agent: &str) -> Result<Status, String> {
 }
 
 /// Result of the last Antigravity login probe and when it ran.
-static AGY_LOGIN: std::sync::Mutex<Option<(std::time::Instant, bool)>> =
-    std::sync::Mutex::new(None);
+/// Per account: its home folder, or "" for the principal.
+static AGY_LOGIN: std::sync::Mutex<BTreeMap<String, (std::time::Instant, bool)>> =
+    std::sync::Mutex::new(BTreeMap::new());
 const AGY_TTL: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// Starts `agy acp`, opens a session in a temp folder and closes it: "authentication
 /// required" means no login. Any other failure says nothing about the login, so it is not cached.
-async fn agy_probe() -> Option<bool> {
-    let (agent, _tree) = acp::launch(&["agy", "acp"], &[]).ok()?;
+async fn agy_probe(home: Option<&Path>) -> Option<bool> {
+    let extra = accounts::args("gemini", home);
+    let mut args = vec!["agy", "acp"];
+    args.extend(extra.iter().map(String::as_str));
+    let (agent, _tree) = acp::launch(&args, &[]).ok()?;
     let run = Client
         .v1()
         .connect_with(agent, async move |cx: ConnectionTo<Agent>| {
@@ -161,17 +163,23 @@ async fn agy_probe() -> Option<bool> {
         .ok()?
 }
 
-async fn agy_logged_in(force: bool) -> bool {
-    let cached = *AGY_LOGIN.lock().expect("agy login lock");
+async fn agy_logged_in(force: bool, home: Option<&Path>) -> bool {
+    let key = home
+        .map(|h| h.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let cached = AGY_LOGIN.lock().expect("agy login lock").get(&key).copied();
     if let Some((at, ok)) = cached
         && !force
         && at.elapsed() < AGY_TTL
     {
         return ok;
     }
-    match agy_probe().await {
+    match agy_probe(home).await {
         Some(ok) => {
-            *AGY_LOGIN.lock().expect("agy login lock") = Some((std::time::Instant::now(), ok));
+            AGY_LOGIN
+                .lock()
+                .expect("agy login lock")
+                .insert(key, (std::time::Instant::now(), ok));
             ok
         }
         None => cached.is_some_and(|(_, ok)| ok),
@@ -179,10 +187,16 @@ async fn agy_logged_in(force: bool) -> bool {
 }
 
 #[tauri::command]
-pub async fn agent_status(agent: String, force: Option<bool>) -> Result<Status, String> {
-    let mut s = status(&agent)?;
+pub async fn agent_status(
+    accounts: State<'_, Accounts>,
+    agent: String,
+    force: Option<bool>,
+    account: Option<String>,
+) -> Result<Status, String> {
+    let home = accounts.dir(&agent, account.as_deref());
+    let mut s = status(&agent, home.as_deref())?;
     if agent == "gemini" && s.installed {
-        s.logged_in = agy_logged_in(force.unwrap_or(false)).await;
+        s.logged_in = agy_logged_in(force.unwrap_or(false), home.as_deref()).await;
     }
     Ok(s)
 }
@@ -208,11 +222,19 @@ pub struct Login(Mutex<Option<JoinHandle<()>>>);
 pub async fn agent_login(
     app: AppHandle,
     login: State<'_, Login>,
+    accounts: State<'_, Accounts>,
     agent: String,
     device: Option<bool>,
+    account: Option<String>,
 ) -> Result<(), String> {
-    if !matches!(agent.as_str(), "gemini" | "codex" | "grok") {
+    // Claude's own login is `claude auth login`; Facet runs it only to fill an extra
+    // account's folder, since the principal's is done once in the terminal.
+    if !matches!(agent.as_str(), "gemini" | "codex" | "grok" | "claude") {
         return Err("esse agente faz o login no próprio terminal".into());
+    }
+    let home = accounts.dir(&agent, account.as_deref());
+    if agent == "claude" && home.is_none() {
+        return Err("a conta principal do Claude faz o login no próprio terminal".into());
     }
     let mut slot = login.0.lock().await;
     if slot.is_some() {
@@ -221,16 +243,20 @@ pub async fn agent_login(
     let device = device.unwrap_or(false);
     let handle = tauri::async_runtime::spawn(async move {
         emit(&app, &agent, "started", None);
+        let env = accounts::env(&agent, home.as_deref());
         let result = match agent.as_str() {
-            "codex" => cli_login(&app, &agent, &["codex", "login"]).await,
-            "grok" if device => cli_login(&app, &agent, &["grok", "login", "--device-auth"]).await,
-            "grok" => cli_login(&app, &agent, &["grok", "login"]).await,
-            _ => gemini_login(&app, &agent).await,
+            "claude" => cli_login(&app, &agent, &["claude", "auth", "login"], &env).await,
+            "codex" => cli_login(&app, &agent, &["codex", "login"], &env).await,
+            "grok" if device => {
+                cli_login(&app, &agent, &["grok", "login", "--device-auth"], &env).await
+            }
+            "grok" => cli_login(&app, &agent, &["grok", "login"], &env).await,
+            _ => gemini_login(&app, &agent, home.as_deref()).await,
         };
         let logged_in = if agent == "gemini" {
-            agy_logged_in(true).await
+            agy_logged_in(true, home.as_deref()).await
         } else {
-            status(&agent).is_ok_and(|s| s.logged_in)
+            status(&agent, home.as_deref()).is_ok_and(|s| s.logged_in)
         };
         match result {
             Ok(()) if logged_in => emit(&app, &agent, "done", None),
@@ -282,11 +308,17 @@ impl Drop for KillTree {
 
 /// Runs `args` as a login CLI and streams its output lines to the UI; they carry the URL
 /// and code to type when the browser does not open by itself.
-async fn cli_login(app: &AppHandle, agent: &str, args: &[&str]) -> Result<(), String> {
+async fn cli_login(
+    app: &AppHandle,
+    agent: &str,
+    args: &[&str],
+    env: &[(&str, String)],
+) -> Result<(), String> {
     let mut cmd = {
         let argv = acp::argv(args);
         let mut c = Command::new(&argv[0]);
         c.args(&argv[1..]);
+        c.envs(env.iter().map(|(k, v)| (k, v)));
         c
     };
     #[cfg(windows)]
@@ -340,15 +372,30 @@ fn pump<R: AsyncRead + Unpin + Send + 'static>(pipe: R, tx: mpsc::UnboundedSende
 /// `agy acp --login` logs in with Google interactively and exits; its output lines carry
 /// the URL when the browser does not open. If that fails, the ACP `authenticate` call with
 /// the Google method does the same through the running server.
-async fn gemini_login(app: &AppHandle, agent: &str) -> Result<(), String> {
-    if cli_login(app, agent, &["agy", "acp", "--login"])
-        .await
-        .is_ok()
+async fn gemini_login(app: &AppHandle, agent: &str, home: Option<&Path>) -> Result<(), String> {
+    let extra = accounts::args("gemini", home);
+    let with_extra = |base: &[&'static str]| -> Vec<String> {
+        base.iter()
+            .map(|s| (*s).to_owned())
+            .chain(extra.iter().cloned())
+            .collect()
+    };
+    let login = with_extra(&["agy", "acp", "--login"]);
+    if cli_login(
+        app,
+        agent,
+        &login.iter().map(String::as_str).collect::<Vec<_>>(),
+        &[],
+    )
+    .await
+    .is_ok()
     {
         return Ok(());
     }
     // `_tree` outlives the connection and kills the CLI (and what it started) when done.
-    let (acp_agent, _tree) = acp::launch(&["agy", "acp"], &[])?;
+    let serve = with_extra(&["agy", "acp"]);
+    let (acp_agent, _tree) =
+        acp::launch(&serve.iter().map(String::as_str).collect::<Vec<_>>(), &[])?;
     let app = app.clone();
     let name = agent.to_owned();
     Client
@@ -401,8 +448,8 @@ mod tests {
     #[test]
     fn every_agent_has_a_status() {
         for a in ["claude", "gemini", "codex", "grok"] {
-            assert!(status(a).is_ok());
+            assert!(status(a, None).is_ok());
         }
-        assert!(status("nope").is_err());
+        assert!(status("nope", None).is_err());
     }
 }

@@ -4,7 +4,8 @@
 //! `session/load` fails with "session in use". Dropping a `Tree` kills the whole tree.
 
 use std::io;
-use std::process::Stdio;
+use std::path::Path;
+use std::process::{ExitStatus, Stdio};
 
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
@@ -25,7 +26,19 @@ impl Tree {
         argv: &[String],
         env: &[(&str, String)],
     ) -> io::Result<(Self, ChildStdin, ChildStdout)> {
+        Self::spawn_in(argv, env, None)
+    }
+
+    /// Like `spawn`, in folder `cwd`.
+    pub fn spawn_in(
+        argv: &[String],
+        env: &[(&str, String)],
+        cwd: Option<&Path>,
+    ) -> io::Result<(Self, ChildStdin, ChildStdout)> {
         let mut cmd = Command::new(&argv[0]);
+        if let Some(dir) = cwd {
+            cmd.current_dir(dir);
+        }
         cmd.args(&argv[1..])
             .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::piped())
@@ -50,6 +63,11 @@ impl Tree {
             stdin,
             stdout,
         ))
+    }
+
+    /// For one-shot commands: waits for the process itself to end.
+    pub async fn wait(&mut self) -> io::Result<ExitStatus> {
+        self.child.wait().await
     }
 }
 

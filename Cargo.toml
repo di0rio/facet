@@ -35,6 +35,9 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 # Código mode: the native folder picker for the project. The webview cannot open one (and
 # a path typed by hand is worse), and this is Tauri's official plugin for it.
 tauri-plugin-dialog = "2.8.4"
+# The embedded terminal: a real pseudo-terminal (ConPTY on Windows, openpty elsewhere), which a
+# plain piped process cannot give a shell. One crate for both, from the wezterm authors.
+portable-pty = "0.9"
 
 [target.'cfg(unix)'.dependencies]
 # Already in the tree through agent-client-protocol; used to kill claude's process group.

@@ -17,6 +17,7 @@ use tokio::sync::mpsc;
 
 use crate::chat::{ChatEvent, Command, Out, UsageWindow, clip};
 use crate::code::{DiffView, PermOption, Prompt};
+use crate::rtk::Rtk;
 use crate::store::TurnUsage;
 
 /// Keeps a console window from flashing up when a GUI app starts a console program.
@@ -84,21 +85,53 @@ impl Proc {
 /// would break the cache.
 const CHAT_PROMPT: &str = "Você é um assistente de conversa. Responda em português do Brasil, a menos que o usuário use outro idioma. Use markdown quando ajudar.";
 
+/// Our own wording for "Respostas curtas": cuts filler, keeps what must stay exact. Stable, so
+/// it keeps the cached prefix intact.
+pub const TERSE: &str = "Responda curto e direto: sem preâmbulo, enrolação, gentilezas nem resumo do que acabou de fazer; frases fragmentadas servem. Código, comandos e erros ficam exatos. Responda no idioma do usuário.";
+
 /// Chat mode runs `claude` bare: without these it inherits the user's whole Claude Code setup
 /// (plugins and their hooks, MCP servers, skills, agents, coding tools), which measured about
 /// 61k tokens on turn 1 and again, cached, on every later one. Código mode skips them: there
 /// the agent is meant to have its tools and the user's own setup.
-fn chat_args() -> [&'static str; 8] {
+fn chat_args(terse: bool) -> [String; 8] {
+    let prompt = if terse {
+        format!("{CHAT_PROMPT} {TERSE}")
+    } else {
+        CHAT_PROMPT.to_owned()
+    };
     [
-        "--strict-mcp-config",
-        "--setting-sources",
-        "project",
-        "--disable-slash-commands",
-        "--tools",
-        "",
-        "--system-prompt",
-        CHAT_PROMPT,
+        "--strict-mcp-config".to_owned(),
+        "--setting-sources".to_owned(),
+        "project".to_owned(),
+        "--disable-slash-commands".to_owned(),
+        "--tools".to_owned(),
+        String::new(),
+        "--system-prompt".to_owned(),
+        prompt,
     ]
+}
+
+/// The levels `claude --effort` accepts; anything else is dropped instead of failing the start.
+fn effort_level(wanted: &str) -> Option<&'static str> {
+    ["low", "medium", "high", "xhigh", "max"]
+        .into_iter()
+        .find(|l| *l == wanted)
+}
+
+/// Código-mode helpers: the bundled rtk, and the folder for the "Código enxuto" files.
+pub struct Extras {
+    pub rtk: Option<Rtk>,
+    pub lean_dir: Option<PathBuf>,
+}
+
+/// What the user picked that is fixed for the life of one `claude` process.
+struct Pick<'a> {
+    model: Option<&'a str>,
+    autocompact: Option<&'a str>,
+    effort: Option<&'a str>,
+    terse: bool,
+    /// "Código enxuto": the ticked MCP servers and the folder for the files handed to `claude`.
+    lean: Option<(&'a [String], &'a Path)>,
 }
 
 /// Every start goes through here (first prompt, new model, restart after a crash, a conversation
@@ -106,10 +139,18 @@ fn chat_args() -> [&'static str; 8] {
 fn spawn(
     cwd: &Path,
     resume: Option<&str>,
-    model: Option<&str>,
-    autocompact: Option<&str>,
+    pick: Pick<'_>,
     code: bool,
+    home: Option<&Path>,
+    rtk: Option<&Rtk>,
 ) -> Result<Proc, String> {
+    let Pick {
+        model,
+        autocompact,
+        effort,
+        terse,
+        lean,
+    } = pick;
     // Resolved like the ACP agents: a `claude` outside this process's PATH still starts.
     let argv = crate::acp::argv(&["claude"]);
     let mut cmd = Process::new(&argv[0]);
@@ -127,8 +168,17 @@ fn spawn(
         // Permission requests come to Facet as `can_use_tool` control requests on stdout, and
         // the answer goes back on stdin, instead of being decided by the CLI alone.
         cmd.args(["--permission-prompt-tool", "stdio"]);
+        if let Some((mcps, dir)) = lean {
+            cmd.args(crate::lean::args(dir, home, mcps, terse.then_some(TERSE)));
+        } else if terse {
+            cmd.args(["--append-system-prompt", TERSE]);
+        }
+        // Extra settings for this process only; the user's own are merged, not replaced.
+        if let Some(f) = rtk.and_then(Rtk::claude_settings) {
+            cmd.arg("--settings").arg(f);
+        }
     } else {
-        cmd.args(chat_args());
+        cmd.args(chat_args(terse));
     }
     if let Some(id) = resume {
         cmd.args(["--resume", id]);
@@ -138,6 +188,14 @@ fn spawn(
     }
     if let Some(a) = autocompact {
         cmd.args(["--autocompact", a]);
+    }
+    if let Some(e) = effort.and_then(effort_level) {
+        cmd.args(["--effort", e]);
+    }
+    // An extra account is a separate config dir: its login and its sessions live there.
+    cmd.envs(crate::accounts::env("claude", home));
+    if let Some(r) = rtk {
+        cmd.envs(r.env());
     }
     // Own group: terminal and job-control signals aimed at Facet's group don't reach the
     // agent, and the agent's don't reach Facet.
@@ -561,15 +619,24 @@ fn model_event(id: &str) -> ChatEvent {
 pub async fn run(
     out: Out,
     cwd: PathBuf,
+    home: Option<PathBuf>,
     resume: Option<String>,
     code: bool,
+    extras: Extras,
     mut rx: mpsc::UnboundedReceiver<Command>,
 ) {
+    let Extras { rtk, lean_dir } = extras;
     let (answers, mut answers_rx) = mpsc::unbounded_channel();
     let ctx = Ctx { code, cwd, answers };
     let mut session_id = resume;
     let mut model: Option<String> = None;
     let mut autocompact: Option<String> = None;
+    let mut effort: Option<String> = None;
+    let mut terse = true;
+    // Fixed at the first prompt: a mid-conversation change would rewrite the cached prefix.
+    let mut lean: Option<Vec<String>> = None;
+    let mut lean_set = false;
+    let mut rtk_on = false;
     let mut proc: Option<Proc> = None;
 
     while let Some(cmd) = rx.recv().await {
@@ -577,16 +644,35 @@ pub async fn run(
             text,
             model: wanted,
             autocompact: wanted_compact,
+            effort: wanted_effort,
+            terse: wanted_terse,
+            rtk: wanted_rtk,
+            lean: wanted_lean,
+            mcps,
             attachments,
         } = cmd
         else {
             continue; // nothing running to cancel
         };
-        // `--model` and `--autocompact` are fixed per process: restart it, and `--resume`
-        // keeps the conversation.
-        if wanted != model || wanted_compact != autocompact {
+        // `--model`, `--effort` and `--autocompact` are fixed per process: restart it, and
+        // `--resume` keeps the conversation.
+        if !lean_set {
+            lean_set = true;
+            lean = (code && wanted_lean).then_some(mcps);
+        }
+        // The terse prompt and the rtk hook are fixed per process the same way.
+        let wanted_rtk = wanted_rtk && rtk.is_some();
+        if wanted != model
+            || wanted_compact != autocompact
+            || wanted_effort != effort
+            || wanted_terse != terse
+            || wanted_rtk != rtk_on
+        {
             model = wanted;
             autocompact = wanted_compact;
+            effort = wanted_effort;
+            terse = wanted_terse;
+            rtk_on = wanted_rtk;
             proc = None;
         }
 
@@ -609,9 +695,16 @@ pub async fn run(
                 match spawn(
                     &ctx.cwd,
                     session_id.as_deref(),
-                    model.as_deref(),
-                    autocompact.as_deref(),
+                    Pick {
+                        model: model.as_deref(),
+                        autocompact: autocompact.as_deref(),
+                        effort: effort.as_deref(),
+                        terse,
+                        lean: lean.as_deref().zip(lean_dir.as_deref()),
+                    },
                     code,
+                    home.as_deref(),
+                    rtk.as_ref().filter(|_| rtk_on),
                 ) {
                     Ok(p) => proc = Some(p),
                     Err(message) => {
@@ -690,6 +783,15 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn effort_only_passes_levels_the_cli_knows() {
+        for l in ["low", "medium", "high", "xhigh", "max"] {
+            assert_eq!(effort_level(l), Some(l));
+        }
+        assert_eq!(effort_level(""), None);
+        assert_eq!(effort_level("ultra"), None);
+    }
 
     fn input() -> Value {
         json!({ "file_path": "/p/src/a.rs", "old_string": "x", "new_string": "y" })

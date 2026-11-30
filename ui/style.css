@@ -4,6 +4,8 @@
 @font-face { font-family: "Inter"; font-weight: 400; src: url("fonts/Inter-Regular.ttf") format("truetype"); }
 @font-face { font-family: "Inter"; font-weight: 500; src: url("fonts/Inter-Medium.ttf") format("truetype"); }
 @font-face { font-family: "Inter"; font-weight: 600; src: url("fonts/Inter-SemiBold.ttf") format("truetype"); }
+@font-face { font-family: "Instrument Serif"; font-weight: 400; src: url("fonts/InstrumentSerif-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Instrument Serif"; font-weight: 400; font-style: italic; src: url("fonts/InstrumentSerif-Italic.ttf") format("truetype"); }
 
 /* ---------- Agent themes: the whole UI is tinted by the selected agent (html[data-agent]).
    The colors are registered so a switch cross-fades instead of snapping. Plain [data-agent]
@@ -122,7 +124,7 @@
   --t-enter: 240ms;
   --warn: #F5A623;
   --danger: #E5484D;
-  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --serif: "Instrument Serif", "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
   /* Composer lift and lit send button, measured on prism's dark home. */
   --composer-shadow: inset 0 1px 0 rgba(255, 255, 255, .075), 0 14px 40px rgba(0, 0, 0, .34), 0 2px 10px rgba(0, 0, 0, .2);
   --send-bg: #E3E3E3;
@@ -151,8 +153,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .app {
   display: grid;
   --sb-w: 264px; /* set from app.js when the user drags the sidebar edge */
-  grid-template-columns: var(--sb-w) 1fr;
-  flex: 1; min-height: 0;
+  grid-template-columns: var(--sb-w) minmax(0, 1fr) auto;
+  flex: 1; min-height: 0; position: relative;
 }
 .app.resizing, .app.resizing * { cursor: col-resize !important; user-select: none; }
 
@@ -175,7 +177,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .win-btn:focus-visible { outline-offset: -2px; }
 /* The grid switches at once (animating columns reflows the window every frame); the sidebar
    overflows its 0-width column and slides, so only a transform animates. */
-.app.collapsed { grid-template-columns: 0 1fr; }
+.app.collapsed { grid-template-columns: 0 minmax(0, 1fr) auto; }
 
 /* ---------- Sidebar */
 .sidebar {
@@ -254,6 +256,9 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   backdrop-filter: blur(16px) saturate(180%);
   transition: opacity var(--t-menu-in) var(--ease), scale var(--t-menu-in) var(--ease), backdrop-filter var(--t-menu-in) var(--ease), visibility 0s;
 }
+/* A tall list scrolls inside the menu (app.js caps its height to the room on screen). */
+.menu { overflow-y: auto; overscroll-behavior: contain; max-width: calc(100vw - 24px); }
+.menu.down { top: calc(100% + 10px); bottom: auto; }
 .menu-label { font-size: 11.5px; font-weight: 500; letter-spacing: .02em; color: var(--fg-4); padding: 6px 8px 4px; }
 .menu-item {
   display: flex; align-items: center; gap: 10px;
@@ -284,10 +289,10 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   padding: 0 32px 9vh;
 }
-.greet { display: flex; align-items: center; gap: 8px; color: var(--fg-3); font: 400 18px/1.3 var(--serif); animation: rise 520ms var(--ease) both; }
+.greet { display: flex; align-items: center; gap: 8px; color: var(--fg-3); font: italic 400 22px/1.3 var(--serif); animation: rise 520ms var(--ease) both; }
 .hero {
   margin: 6px 0 30px;
-  font-family: var(--serif); font-optical-sizing: auto; text-wrap: balance; font-size: 40px; font-weight: 400; letter-spacing: -.02em; line-height: 1.15;
+  font-family: var(--serif); font-optical-sizing: auto; text-wrap: balance; font-size: 52px; font-weight: 400; letter-spacing: -.01em; line-height: 1.1;
   background: linear-gradient(180deg, var(--fg) 30%, color-mix(in srgb, var(--fg) 72%, transparent));
   -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: rise 560ms 60ms var(--ease) both;
@@ -312,6 +317,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   border: 1px solid var(--border);
   box-shadow: var(--composer-shadow);
   cursor: text;
+  container: composer / inline-size; /* the bar below collapses its labels by the composer's own width */
   animation: rise 600ms 120ms var(--ease) both;
   transition: box-shadow 260ms var(--ease), border-color 260ms var(--ease), --rim-x 180ms var(--ease), --rim-y 180ms var(--ease);
 }
@@ -349,8 +355,10 @@ textarea::placeholder { color: var(--fg-4); }
 /* The composer's rim already shows focus; a ring around the text box would double it. */
 textarea:focus-visible { outline: none; }
 
-.composer-bar { display: flex; align-items: center; gap: 6px; margin-top: 8px; cursor: default; }
+.composer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 8px; cursor: default; }
 .grow { flex: 1; }
+/* Usage, effort, model and send stay together: when the bar wraps they move as one, to the right. */
+.bar-right { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 
 /* Segmented agent switch; the thumb slides with prism's overshoot spring. */
 .seg {
@@ -486,6 +494,12 @@ textarea:focus-visible { outline: none; }
 .conv-main:active { transform: scale(.985); }
 .conv-main:focus-visible { outline-offset: -2px; }
 .conv-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* What a conversation is doing while it is not the one on screen. */
+.conv-dot { display: none; flex: none; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--primary); }
+.conv[data-state="running"] .conv-dot, .conv[data-state="unread"] .conv-dot, .conv[data-state="needs"] .conv-dot { display: block; }
+.conv[data-state="running"] .conv-dot { animation: breathe-dot 1.2s ease-in-out infinite; }
+.conv[data-state="needs"] .conv-dot { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 28%, transparent); }
+@media (prefers-reduced-motion: reduce) { .conv[data-state="running"] .conv-dot { animation: none; } }
 /* Collapsed to nothing until the row is hovered or keyboard-focused, so the title keeps the
    whole width the rest of the time. */
 .conv-actions {
@@ -637,8 +651,13 @@ textarea:focus-visible { outline: none; }
 .model-chip .chev { width: 12px; height: 12px; color: var(--fg-4); }
 .model-menu {
   left: auto; right: 0; bottom: calc(100% + 10px);
-  min-width: 190px; z-index: 3;
+  width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 24px)); z-index: 3;
 }
+/* Left-aligned, one line each; the full name is the tooltip. */
+.model-menu .menu-item { justify-content: flex-start; text-align: left; }
+.mi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+#model-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-chip { min-width: 0; }
 
 .usage {
   display: inline-flex; align-items: center; gap: 6px;
@@ -740,6 +759,7 @@ textarea:focus-visible { outline: none; }
   background: var(--fg-2); transition: translate var(--t-fast) var(--ease), background-color var(--t-fast) var(--hover-ease);
 }
 .switch[aria-checked="true"] { background: color-mix(in srgb, var(--primary) 55%, transparent); }
+.switch:disabled { opacity: .4; cursor: default; }
 .switch[aria-checked="true"]::after { translate: 16px 0; background: var(--fg); }
 
 /* The mascot setting (settings view). */
@@ -804,6 +824,13 @@ html[data-mascot="off"] .mascot { display: none; }
 .msg:hover + .msg-actions, .msg-actions:hover, .msg-actions:focus-within { opacity: 1; }
 .msg-actions .icon-btn { width: 28px; height: 28px; border-radius: 8px; }
 .msg-actions [hidden] { display: none; }
+.msg-actions.asking { opacity: 1; margin-bottom: 6px; }
+.msg-ask {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
+  width: min(780px, 100%); margin: 0 auto 22px; font-size: 12px; color: var(--fg-3);
+  animation: rise var(--t-enter) var(--ease) both;
+}
+.msg-ask span { flex: 1 1 260px; text-align: right; }
 .msg-edit { width: 100%; max-width: 100%; }
 .msg-edit textarea {
   display: block; width: 100%; min-height: 72px; padding: 9px 15px; border-radius: 18px; resize: vertical;
@@ -859,6 +886,32 @@ kbd {
   background: transparent; color: var(--fg-3); font: inherit; line-height: 1; cursor: pointer;
 }
 .chip-x:hover, .chip-x:focus-visible { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); }
+.chip.skill { min-height: 28px; color: var(--primary); }
+.chip.mention { padding-left: 8px; }
+.chip-at { flex: none; color: var(--primary); font-weight: 600; margin-right: -3px; }
+.chip.warn { border-color: color-mix(in srgb, var(--warn) 50%, var(--border)); }
+.chip.warn .chip-size { color: var(--warn); }
+.skill-menu { max-height: 280px; overflow-y: auto; }
+.skill-item { height: auto; min-height: 32px; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 6px 8px; text-align: left; }
+.skill-item[aria-selected="true"] { background: var(--hover); color: var(--fg); }
+.skill-name { color: var(--fg); font-weight: 500; }
+.skill-desc { color: var(--fg-3); font-size: 11.5px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skill-hint { flex-basis: 100%; color: var(--warn); font-size: 11px; }
+
+/* Saved prompts in Settings */
+.prompt-item + .prompt-item { border-top: 1px solid var(--border); }
+.prompt-text { min-width: 0; flex: 1; }
+.prompt-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prompt-acts { display: flex; gap: 6px; flex: none; }
+.prompt-empty { color: var(--fg-3); font-size: 12.5px; }
+.prompt-edit { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 12px; }
+.prompt-edit input, .prompt-edit textarea {
+  width: 100%; padding: 7px 10px; border-radius: 8px; font: inherit; font-size: 13px; color: var(--fg);
+  background: var(--hover); border: 1px solid var(--border); resize: vertical;
+}
+.prompt-edit input:focus-visible, .prompt-edit textarea:focus-visible { outline: none; border-color: color-mix(in srgb, var(--primary) 60%, var(--border)); }
+.prompt-edit-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.prompt-err { flex: 1; font-size: 12px; color: var(--danger); }
 .composer.drop { border-color: var(--primary); }
 .bubble .chips { padding: 0 0 6px; }
 .bubble .chip { background: color-mix(in srgb, var(--fg) 8%, transparent); }
@@ -880,3 +933,72 @@ kbd {
 .s-note { margin: 8px 4px 0; font-size: 12px; color: var(--fg-3); }
 #about-update { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--fg-3); }
 #about-update:empty { display: none; }
+
+/* ---------- Accounts under each agent in Settings */
+.agent-accounts { margin: 10px 0 0 28px; display: flex; flex-direction: column; gap: 6px; }
+.acct-title { font-size: 11.5px; font-weight: 500; letter-spacing: .02em; color: var(--fg-4); }
+.acct-row { padding: 6px 0; border-top: 1px solid var(--border); }
+.acct-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.acct-name { font-size: 12.5px; color: var(--fg); }
+.acct-name[tabindex] { cursor: text; }
+.acct-sub { margin: 4px 0 0; font-size: 11.5px; color: var(--fg-3); overflow-wrap: anywhere; }
+.acct-ask { font-size: 11.5px; color: var(--fg-3); }
+.acct-input {
+  height: 24px; padding: 0 8px; min-width: 0; flex: 1; max-width: 240px; border-radius: 8px;
+  border: 1px solid var(--border); background: transparent; color: var(--fg); font: inherit; font-size: 12px;
+}
+.acct-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.acct-usage { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11.5px; color: var(--fg-3); }
+.acct-bar { width: 90px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 12%, transparent); overflow: hidden; }
+.acct-bar i { display: block; height: 100%; background: var(--primary); }
+
+/* MCP checkboxes of the lean Código setting. */
+.s-checks { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 12.5px; }
+.s-checks label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+
+/* ---------- Narrow windows: labels fold into icons, nothing overflows the composer. */
+@container composer (max-width: 660px) {
+  #agents .lbl, .usage-text { display: none; }
+  #agents button { padding: 0 9px; }
+  .usage { padding: 0 4px; }
+}
+@container composer (max-width: 500px) {
+  #model-name, #effort-name { display: none; }
+  .model-chip { padding: 0 8px; }
+  .seg.mode button { padding: 0 8px; }
+}
+@media (max-width: 720px) {
+  /* The sidebar floats over the chat instead of taking a column. */
+  .app, .app.collapsed { grid-template-columns: 0 minmax(0, 1fr) auto; }
+  .app:not(.collapsed) .sidebar { box-shadow: 12px 0 32px rgba(0, 0, 0, .35); }
+  .main.chatting .thread { padding-left: 16px; padding-right: 16px; }
+  .main.chatting .home, .home { padding-left: 16px; padding-right: 16px; }
+}
+@media (max-width: 640px) {
+  .tb-project, .tb-usage { display: none; }
+}
+
+/* ---------- Effort pill and its slider (effort.js) */
+.effort-chip .glyph { width: 13px; height: 13px; }
+.effort-menu { left: auto; right: 0; bottom: calc(100% + 10px); width: 260px; z-index: 3; padding: 12px 14px 14px; }
+.effort-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; font-size: 11.5px; color: var(--fg-4); letter-spacing: .02em; }
+.effort-head b { font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--fg); }
+.effort-track { position: relative; height: 22px; margin: 0 7px; cursor: pointer; touch-action: none; border-radius: 11px; }
+.effort-track:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 70%, transparent); outline-offset: 6px; }
+.effort-rail { position: absolute; left: 0; right: 0; top: 50%; height: 6px; translate: 0 -50%; border-radius: 3px; background: color-mix(in srgb, var(--fg) 12%, transparent); overflow: hidden; }
+/* The gradient spans the whole rail and the fill only reveals it, so more effort is more color. */
+.effort-fill {
+  position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 30%, transparent), var(--primary));
+  clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0);
+  transition: clip-path 220ms var(--ease);
+}
+.effort-stops i { position: absolute; top: 50%; width: 2px; height: 2px; translate: -1px -50%; border-radius: 50%; background: color-mix(in srgb, var(--fg) 40%, transparent); }
+.effort-knob {
+  position: absolute; top: 50%; left: var(--p, 0%); width: 16px; height: 16px; translate: -50% -50%; border-radius: 50%;
+  background: var(--fg); box-shadow: 0 1px 6px rgba(0, 0, 0, .4), 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent);
+  transition: left 220ms var(--ease), scale var(--t-press) var(--press);
+}
+.effort-track.dragging .effort-fill, .effort-track.dragging .effort-knob { transition: none; }
+.effort-track.dragging .effort-knob { scale: 1.12; }
+@media (prefers-reduced-motion: reduce) { .effort-fill, .effort-knob { transition: none; } }

@@ -25,11 +25,14 @@ use tokio_util::compat::{Compat, TokioAsyncReadCompatExt, TokioAsyncWriteCompatE
 
 use crate::attach::{Attachment, Part, parts};
 use crate::chat::{ChatEvent, Command, ModelOption, Out};
+use crate::claude::TERSE;
 use crate::code::{DiffView, PermOption, Prompt};
 use crate::store::TurnUsage;
 use crate::tree::Tree;
 
 pub struct Spec {
+    /// The agent's id in the UI (`claude`, `codex`, `gemini`, `grok`).
+    pub id: &'static str,
     pub args: &'static [&'static str],
     /// Extra flags that keep the user's extensions and MCP servers out of a plain chat.
     /// Código mode leaves them off: there the agent runs with the user's own setup.
@@ -50,18 +53,21 @@ fn no_env() -> Vec<(&'static str, String)> {
 /// ~/.agents skills) needs a path, so `run` appends it; --app-data-dir must stay untouched
 /// or the login is lost.
 pub const GEMINI: Spec = Spec {
+    id: "gemini",
     args: &["agy", "acp"],
     lean: &[],
     env: no_env,
     login: "agy acp --login",
 };
 pub const CODEX: Spec = Spec {
+    id: "codex",
     args: &["codex-acp"],
     lean: &[],
     env: codex_env,
     login: "codex login",
 };
 pub const GROK: Spec = Spec {
+    id: "grok",
     args: &["grok", "agent", "stdio"],
     lean: &[],
     env: no_env,
@@ -74,20 +80,32 @@ pub const GROK: Spec = Spec {
 /// (`codex_app`, `cua_repl`) reject an `enabled`-only override with "invalid transport" and
 /// session/new fails, so those stay as they are.
 fn codex_env() -> Vec<(&'static str, String)> {
-    let Some(names) = codex_mcp_names() else {
-        return Vec::new();
-    };
-    let off: serde_json::Map<String, serde_json::Value> = names
+    let names = codex_mcp_names().unwrap_or_default();
+    vec![("CODEX_CONFIG", codex_config(names).to_string())]
+}
+
+/// The rest of the lean chat: no web search, no project docs, and the features whose tool
+/// definitions and instructions are sent on every turn ("oi" went from 21.7k to 16.8k input
+/// tokens). Skills are off here because Facet injects the ones the user asks for (`/name`).
+fn codex_config(mcp_names: Vec<String>) -> serde_json::Value {
+    let off: serde_json::Map<String, serde_json::Value> = mcp_names
         .into_iter()
         .map(|n| (n, serde_json::json!({ "enabled": false })))
         .collect();
-    if off.is_empty() {
-        return Vec::new();
-    }
-    vec![(
-        "CODEX_CONFIG",
-        serde_json::json!({ "mcp_servers": off }).to_string(),
-    )]
+    serde_json::json!({
+        "mcp_servers": off,
+        "web_search": "disabled",
+        "project_doc_max_bytes": 0,
+        "features": {
+            "apps": false,
+            "browser_use": false,
+            "browser_use_external": false,
+            "code_mode_host": false,
+            "memories": false,
+            "plugins": false,
+            "skills": false,
+        },
+    })
 }
 
 /// Server names from the `[mcp_servers.<name>]` headers of Codex's own config file.
@@ -108,17 +126,21 @@ fn parse_mcp_names(toml: &str) -> Vec<String> {
         .collect()
 }
 
-/// The session's model selector, when the agent offers one.
-struct ModelPick {
+/// A session selector the UI can drive: the model or the reasoning effort.
+struct Pick {
     id: SessionConfigId,
     value: String,
 }
 
-/// Finds the model option among the session's config options and tells the UI about it.
-fn model_pick(out: &Out, options: &[SessionConfigOption]) -> Option<ModelPick> {
+/// The `category` select among the session's config options: its id, the current value and
+/// the choices.
+fn select_of(
+    options: &[SessionConfigOption],
+    category: SessionConfigOptionCategory,
+) -> Option<(Pick, Vec<ModelOption>)> {
     let option = options
         .iter()
-        .find(|o| o.category == Some(SessionConfigOptionCategory::Model))?;
+        .find(|o| o.category == Some(category.clone()))?;
     let SessionConfigKind::Select(select) = &option.kind else {
         return None;
     };
@@ -135,20 +157,37 @@ fn model_pick(out: &Out, options: &[SessionConfigOption]) -> Option<ModelPick> {
         name: c.name.clone(),
     })
     .collect();
-    let value = select.current_value.0.to_string();
-    let name = choices
-        .iter()
-        .find(|c| c.value == value)
-        .map_or_else(|| value.clone(), |c| c.name.clone());
-    out.emit(ChatEvent::Model {
-        name,
-        value: value.clone(),
-        options: choices,
-    });
-    Some(ModelPick {
+    let pick = Pick {
         id: option.id.clone(),
-        value,
-    })
+        value: select.current_value.0.to_string(),
+    };
+    Some((pick, choices))
+}
+
+/// Tells the UI about the model and the reasoning effort the session is really using, and
+/// returns what is needed to change them. An agent without the selector gives `None`.
+fn picks(out: &Out, options: &[SessionConfigOption]) -> (Option<Pick>, Option<Pick>) {
+    let model = select_of(options, SessionConfigOptionCategory::Model).map(|(pick, choices)| {
+        let name = choices
+            .iter()
+            .find(|c| c.value == pick.value)
+            .map_or_else(|| pick.value.clone(), |c| c.name.clone());
+        out.emit(ChatEvent::Model {
+            name,
+            value: pick.value.clone(),
+            options: choices,
+        });
+        pick
+    });
+    let effort =
+        select_of(options, SessionConfigOptionCategory::ThoughtLevel).map(|(pick, choices)| {
+            out.emit(ChatEvent::Effort {
+                value: pick.value.clone(),
+                options: choices,
+            });
+            pick
+        });
+    (model, effort)
 }
 
 /// The command line that starts `args` (program first). The program is resolved to an
@@ -364,6 +403,7 @@ fn prompt_blocks(
 pub async fn run(
     out: Out,
     cwd: PathBuf,
+    home: Option<PathBuf>,
     spec: Spec,
     resume: Option<String>,
     code: bool,
@@ -375,13 +415,16 @@ pub async fn run(
         return;
     };
     // Looking up the MCP names runs a process, so it is kept off the async worker.
-    let env = if code {
+    let mut env = if code {
         Vec::new()
     } else {
         tokio::task::spawn_blocking(spec.env)
             .await
             .unwrap_or_default()
     };
+    // The account's home goes in Código mode too: it is the login, not the lean setup.
+    env.extend(crate::accounts::env(spec.id, home.as_deref()));
+    let account_args = crate::accounts::args(spec.id, home.as_deref());
     let mut args = spec.args.to_vec();
     let gemini_dir = agy_empty_dir(&cwd);
     if !code {
@@ -392,6 +435,7 @@ pub async fn run(
             args.extend(["--gemini-dir", dir]);
         }
     }
+    args.extend(account_args.iter().map(String::as_str));
     let (agent, _tree) = match launch(&args, &env) {
         Ok(a) => a,
         Err(e) => return out.emit(ChatEvent::error(e)),
@@ -485,6 +529,7 @@ pub async fn run(
                 }
                 _ => None,
             };
+            let mut fresh = loaded.is_none();
             let (session, options) = if let Some(loaded) = loaded {
                 loaded
             } else {
@@ -502,7 +547,7 @@ pub async fn run(
                 (created.session_id, created.config_options)
             };
             live.store(true, Ordering::Release);
-            let mut pick = model_pick(&out, options.as_deref().unwrap_or(&[]));
+            let (mut pick, mut effort_pick) = picks(&out, options.as_deref().unwrap_or(&[]));
 
             let mut next = Some(first);
             loop {
@@ -513,35 +558,58 @@ pub async fn run(
                         None => break,
                     },
                 };
-                let (text, model, attachments) = match cmd {
+                let (text, model, effort, terse, attachments) = match cmd {
                     Command::Prompt {
                         text,
                         model,
+                        effort,
+                        terse,
                         attachments,
                         ..
-                    } => (text, model, attachments),
+                    } => (text, model, effort, terse, attachments),
                     Command::Close => {
                         close_session(&cx, &session, can_close).await;
                         return Ok(());
                     }
                     Command::Cancel => continue,
                 };
-                let blocks = match prompt_blocks(&text, &attachments, caps) {
+                let mut blocks = match prompt_blocks(&text, &attachments, caps) {
                     Ok(b) => b,
                     Err(message) => {
                         out.emit(ChatEvent::Error { message, auth: false });
                         continue;
                     }
                 };
+                // No system prompt over ACP: the instruction rides along with the first prompt of a
+                // new session (a resumed one already has it in its context). It is only in what
+                // is sent; the history keeps the user's own text.
+                if fresh && terse {
+                    blocks.insert(0, ContentBlock::Text(TextContent::new(TERSE)));
+                    fresh = false;
+                }
+                // If a switch fails the agent keeps what it had, and the chip keeps showing the
+                // real one; the prompt still goes out. The model goes first: its choices can
+                // bring a different list of efforts.
                 if let (Some(want), Some(p)) = (model.as_deref(), pick.as_ref())
                     && want != p.value
                 {
                     let set =
                         SetSessionConfigOptionRequest::new(session.clone(), p.id.clone(), want);
-                    // If the switch fails the agent keeps its model, and the chip keeps
-                    // showing the real one; the prompt still goes out.
                     if let Ok(r) = cx.send_request(set).block_task().await {
-                        pick = model_pick(&out, &r.config_options).or(pick);
+                        let (m, e) = picks(&out, &r.config_options);
+                        pick = m.or(pick);
+                        effort_pick = e.or(effort_pick);
+                    }
+                }
+                if let (Some(want), Some(p)) = (effort.as_deref(), effort_pick.as_ref())
+                    && want != p.value
+                {
+                    let set =
+                        SetSessionConfigOptionRequest::new(session.clone(), p.id.clone(), want);
+                    if let Ok(r) = cx.send_request(set).block_task().await {
+                        let (m, e) = picks(&out, &r.config_options);
+                        pick = m.or(pick);
+                        effort_pick = e.or(effort_pick);
                     }
                 }
                 let prompt = cx
@@ -636,6 +704,16 @@ mod tests {
         let a = serde_json::json!({ "command": ["git", "status"] });
         assert_eq!(super::command_of(&a).as_deref(), Some("git status"));
         assert_eq!(super::command_of(&serde_json::json!({})), None);
+    }
+
+    #[test]
+    fn codex_chat_config_trims_the_prompt_and_keeps_servers_off() {
+        let c = super::codex_config(vec!["context7".into()]);
+        assert_eq!(c["mcp_servers"]["context7"]["enabled"], false);
+        assert_eq!(c["web_search"], "disabled");
+        assert_eq!(c["project_doc_max_bytes"], 0);
+        assert_eq!(c["features"]["skills"], false);
+        assert_eq!(c["features"]["plugins"], false);
     }
 
     #[test]

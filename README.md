@@ -4,7 +4,19 @@ Cliente desktop em Rust (Tauri) para conversar com Claude, Codex, Gemini e Grok 
 
 O Facet não chama as APIs dos modelos. Ele roda as CLIs oficiais (`claude`, `codex`, `gemini`, `grok`) e conversa com elas pelo ACP (Agent Client Protocol). Assim cada agente usa o plano pago do próprio usuário, do jeito que os termos de cada empresa permitem. O motivo está em [docs/PLANO.md](docs/PLANO.md).
 
-Projeto pessoal e de código aberto (licença MIT, veja [LICENSE](LICENSE)).
+Projeto pessoal e de código aberto (licença MIT, veja [LICENSE](LICENSE)). O Facet não é afiliado à Anthropic, à OpenAI, ao Google nem à xAI. Cada pessoa usa as próprias contas e segue os termos de cada serviço.
+
+## Quanto ele economiza
+
+Seu plano tem limite de uso por 5 horas e por semana, e todo token que vai para o modelo conta. O Facet manda só o que a conversa precisa. Medido com as CLIs oficiais:
+
+| | Terminal (`claude`) | Orca | Facet |
+|---|---|---|---|
+| Chat, contexto fixo por turno (Opus) | ~61.500 | não medido | **~1.900** |
+| Código, 1º turno (Haiku) | 166.832 | 178.505 | **118.221** |
+| Código, 2º turno (Haiku) | 60.059 | 61.895 | **40.113** |
+
+O método, os números do Codex e do Gemini e o motivo de cada diferença estão em [docs/COMPARATIVO.md](docs/COMPARATIVO.md).
 
 ![Prévia antiga, com as 4 paletas (substituídas pelo tema por agente)](docs/preview.png)
 
@@ -32,10 +44,11 @@ cargo fmt && cargo clippy --all-targets -- -D warnings && cargo build
 
 O código do Facet é MIT (veja [LICENSE](LICENSE)). As exceções estão abaixo.
 
-A fonte Inter em `ui/fonts/` é OFL 1.1 e vai embutida no binário. Se o binário for distribuído, o arquivo `Inter-LICENSE.txt` precisa ir junto.
+A fonte Inter em `ui/fonts/` é OFL 1.1 e vai embutida no binário. Se o binário for distribuído, o arquivo `Inter-LICENSE.txt` precisa ir junto. O mesmo vale para a Instrument Serif (OFL 1.1, saudação e títulos), com `InstrumentSerif-LICENSE.txt`.
 
 Os logos do Claude, Codex, Gemini e Grok em `ui/index.html` vêm do [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT). As marcas são das respectivas empresas e aparecem só para identificar cada serviço. Antes de publicar o Facet, confira as regras de uso de marca de cada uma.
 
+O [rtk-oss](https://github.com/rtk-ai/rtk) 1.2.1 (Apache-2.0, build `rtk-oss`, não a `rtk` BUSL) comprime a saída dos comandos de shell no modo Código com o Claude. O binário é baixado por `scripts/fetch-rtk.ps1` ou `scripts/fetch-rtk.sh` (com SHA256 conferido), fica em `binaries/` (fora do git) e vai dentro do app em `rtk/`, junto de `LICENSE-rtk`. Sem o binário o Facet roda normalmente e só pula o rtk.
 
 O realce de sintaxe dos blocos de código usa o [highlight.js](https://github.com/highlightjs/highlight.js) 11.9.0 (BSD-3-Clause, build "common" do cdnjs), vendorizado em `ui/vendor/highlight.js` com a licença em `highlight.LICENSE`. As cores em `ui/vendor/hljs-facet.css` são do Facet.
 

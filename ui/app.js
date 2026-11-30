@@ -33,11 +33,12 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- Sidebar
-function setCollapsed(collapsed) {
+// `auto`: collapsed because the window is narrow, which is not the user's choice and is not remembered.
+function setCollapsed(collapsed, auto = false) {
   app.classList.toggle("collapsed", collapsed);
   // Hidden sidebar must not keep keyboard focus targets.
   $("#sidebar").inert = collapsed;
-  store.set("facet.sidebar", collapsed ? "closed" : "open");
+  if (!auto) store.set("facet.sidebar", collapsed ? "closed" : "open");
   const toggle = $("#sidebar-toggle");
   const label = collapsed ? "Abrir barra lateral" : "Recolher barra lateral";
   toggle.setAttribute("aria-label", label);
@@ -194,14 +195,34 @@ seg.addEventListener("keydown", (e) => {
 
 const currentAgent = () => seg.querySelector('[aria-checked="true"]').dataset.agent;
 
-// ---------- Model picker
-// Claude's choices are the `--model` aliases of Claude Code. Gemini and Codex list their own
-// models over ACP once a session exists. `name` is what the agent says it is really running.
+// Opens a popover above or below its control, wherever there is more room, and never taller than
+// that room: a long list scrolls inside the menu instead of running off the window. `wrap` is the
+// menu's positioned parent; `trigger` (optional) is where it grows from.
+function placeMenu(menu, wrap, trigger, cap = 360) {
+  const r = wrap.getBoundingClientRect();
+  const above = r.top - 14;
+  const below = innerHeight - r.bottom - 14;
+  const up = menu.scrollHeight + 2 <= above || above >= below;
+  menu.classList.toggle("down", !up);
+  menu.style.maxHeight = `${Math.max(96, Math.min(cap, (up ? above : below) - 10))}px`;
+  // Sideways too: a menu anchored to a control near the window's edge is nudged back inside.
+  const left = r.left + menu.offsetLeft;
+  const dx = Math.max(8 - left, Math.min(0, innerWidth - 8 - (left + menu.offsetWidth)));
+  menu.style.translate = dx ? `${dx}px 0` : "";
+  if (trigger) menu.style.transformOrigin = `${trigger.offsetLeft + trigger.offsetWidth / 2 - menu.offsetLeft - dx}px ${up ? 100 : 0}%`;
+}
+
+// ---------- Model and effort picker
+// Claude's choices are the `--model` aliases and `--effort` levels of Claude Code. The other
+// agents list their own over ACP once a session exists; the last list is cached so the chip
+// works before the first message of a later run. `name` is what the agent says it is really
+// running; `real` is its current effort.
 const models = {
   claude: {
     name: null,
     options: [
       { value: "", name: "Padrão" },
+      { value: "fable", name: "Fable" },
       { value: "opus", name: "Opus" },
       { value: "sonnet", name: "Sonnet" },
       { value: "haiku", name: "Haiku" },
@@ -211,31 +232,77 @@ const models = {
   gemini: { name: null, options: [] },
   grok: { name: null, options: [] },
 };
+const EFFORT_NAMES = { low: "Baixo", medium: "Médio", high: "Alto", xhigh: "Muito alto", max: "Máximo" };
+const efforts = {
+  claude: {
+    real: null,
+    options: [{ value: "", name: "Padrão" }, ...Object.entries(EFFORT_NAMES).map(([value, name]) => ({ value, name }))],
+  },
+  codex: { real: null, options: [] },
+  gemini: { real: null, options: [] },
+  grok: { real: null, options: [] },
+};
+const readCache = (key) => {
+  try { return JSON.parse(store.get(key) ?? "[]"); } catch { return []; }
+};
+for (const a of ["codex", "gemini", "grok"]) {
+  models[a].options = readCache(`facet.modelopts.${a}`);
+  efforts[a].options = readCache(`facet.effortopts.${a}`);
+}
+// Accounts (src/accounts.rs): extra logins of an agent, each its own CLI home. The pick is per
+// agent and per conversation: a conversation keeps the account it started with, and a new one
+// starts on the active account unless the menu says otherwise.
+const accountList = {}; // agent -> [{ id, label, principal, active }]
+const accountPick = {}; // agent -> id chosen in the menu (absent = the active one)
+const accountsOf = (agent) => accountList[agent] ?? [];
+const pickedAccount = (agent) => accountPick[agent] ?? accountsOf(agent).find((a) => a.active)?.id ?? "main";
+async function loadAccounts() {
+  for (const agent of Object.keys(models)) {
+    try { accountList[agent] = await invoke("accounts_list", { agent }); } catch { /* none yet */ }
+  }
+  renderModel();
+  document.dispatchEvent(new Event("facet:accounts"));
+}
+
 const modelChip = $("#model-chip");
 const modelMenu = $("#model-menu");
 
 const pickedModel = (agent) => store.get(`facet.model.${agent}`) ?? "";
+const pickedEffort = (agent) => store.get(`facet.effort.${agent}`) ?? "";
+const effortName = (o) => EFFORT_NAMES[o.value] ?? o.name;
 
 function renderModel() {
   const agent = currentAgent();
   const m = models[agent];
   const picked = pickedModel(agent);
   const option = m.options.find((o) => o.value === picked);
-  $("#model-name").textContent = m.name ?? option?.name ?? "Modelo padrão";
+  const label = m.name ?? option?.name ?? "Modelo padrão";
+  $("#model-name").textContent = label;
+  modelChip.dataset.label = label;
   modelChip.querySelector("use").setAttribute("href", `#g-${agent}`);
-  const empty = m.options.length === 0;
+  // Effort has its own pill (effort.js); this menu lists models, and accounts when there are several.
+  if (typeof renderEffort === "function") renderEffort();
+  const empty = m.options.length === 0 && accountsOf(agent).length <= 1;
   modelChip.setAttribute("aria-disabled", String(empty));
   if (empty) modelChip.dataset.tip = `A lista de modelos do ${AGENT_NAMES[agent]} aparece depois da primeira mensagem.`;
-  else delete modelChip.dataset.tip;
+  else modelChip.dataset.tip = label; // a long name is cut on a narrow composer
   // Rebuilding items while the menu fades out would visibly change them mid-exit: only the
   // pressed mark updates in place, and a new list waits for the close transition.
-  const sig = agent + JSON.stringify(m.options);
+  const sig = agent + JSON.stringify([m.options, accountsOf(agent)]);
   if (sig !== menuSig) {
     menuSig = sig;
     if (getComputedStyle(modelMenu).visibility === "visible") menuStale = true;
     else buildMenuItems();
   }
-  for (const item of modelMenu.querySelectorAll(".menu-item")) item.setAttribute("aria-pressed", String(item.dataset.value === picked));
+  markPressed();
+}
+
+function markPressed() {
+  const agent = currentAgent();
+  const picked = { model: pickedModel(agent), account: pickedAccount(agent) };
+  for (const item of modelMenu.querySelectorAll(".menu-item")) {
+    item.setAttribute("aria-pressed", String(item.dataset.value === picked[item.dataset.kind]));
+  }
 }
 
 let menuSig = "";
@@ -243,18 +310,31 @@ let menuStale = false;
 function buildMenuItems() {
   menuStale = false;
   const agent = currentAgent();
-  const picked = pickedModel(agent);
-  for (const old of modelMenu.querySelectorAll(".menu-item")) old.remove();
-  modelMenu.append(...models[agent].options.map((o) => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "menu-item";
-    item.dataset.value = o.value;
-    item.setAttribute("aria-pressed", String(o.value === picked));
-    item.innerHTML = '<span class="grow"></span><svg class="tick"><use href="#i-check"/></svg>';
-    item.prepend(o.name);
-    return item;
-  }));
+  const section = (kind, label, options) => {
+    if (!options.length) return [];
+    const head = document.createElement("div");
+    head.className = "menu-label";
+    head.textContent = label;
+    return [head, ...options.map((o) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "menu-item";
+      item.dataset.kind = kind;
+      item.dataset.value = o.value;
+      // One line, cut with an ellipsis: ACP model names can be long ("Claude Sonnet 4.6 (Thinking)").
+      const label = make("span", "mi-label", o.name);
+      label.title = o.name;
+      item.append(label);
+      item.insertAdjacentHTML("beforeend", '<svg class="tick"><use href="#i-check"/></svg>');
+      return item;
+    })];
+  };
+  modelMenu.replaceChildren(
+    ...section("model", "Modelo", models[agent].options),
+    // Only worth a section when there is a choice.
+    ...section("account", "Conta", accountsOf(agent).length > 1 ? accountsOf(agent).map((a) => ({ value: a.id, name: a.label })) : []),
+  );
+  markPressed();
 }
 modelMenu.addEventListener("transitionend", (e) => {
   if (e.target === modelMenu && e.propertyName === "visibility" && menuStale && !menuOpen()) buildMenuItems();
@@ -267,7 +347,7 @@ function setModelMenu(open) {
     if (menuStale) buildMenuItems();
     // Grow from the chip, not from a fixed corner. offset* ignore the menu's closed scale (.96),
     // which would skew getBoundingClientRect; both share .model-wrap as offsetParent.
-    modelMenu.style.transformOrigin = `${modelChip.offsetLeft + modelChip.offsetWidth / 2 - modelMenu.offsetLeft}px 100%`;
+    placeMenu(modelMenu, modelChip.parentElement, modelChip);
   }
   modelMenu.toggleAttribute("data-open", open);
   modelChip.setAttribute("aria-expanded", String(open));
@@ -281,8 +361,9 @@ modelMenu.addEventListener("click", (e) => {
   const item = e.target.closest(".menu-item");
   if (!item) return;
   const agent = currentAgent();
-  store.set(`facet.model.${agent}`, item.dataset.value);
-  // Until the agent confirms on the next message, show the pick, not the old model.
+  if (item.dataset.kind === "account") return pickAccount(agent, item.dataset.value);
+  store.set(`facet.${item.dataset.kind}.${agent}`, item.dataset.value);
+  // Until the agent confirms on the next message, show the pick, not the old one.
   models[agent].name = null;
   setModelMenu(false);
   renderModel();
@@ -290,6 +371,20 @@ modelMenu.addEventListener("click", (e) => {
 document.addEventListener("click", (e) => {
   if (menuOpen() && !modelMenu.contains(e.target)) setModelMenu(false);
 });
+
+// The vial and the status describe one account: drop what was read for the other. In a
+// conversation already under way the next send moves it (Rust catches the new session up).
+function pickAccount(agent, id) {
+  accountPick[agent] = id;
+  invoke("account_use", { agent, id }).catch(() => {}); // also the default for new conversations
+  delete usage[agent];
+  lastFetch[agent] = 0;
+  setModelMenu(false);
+  renderModel();
+  renderUsage();
+  refreshUsage(agent);
+  refreshStatus(true);
+}
 
 // ---------- Plan usage (only what the agent reports; "—" until then)
 const usage = {};
@@ -337,7 +432,8 @@ function loadCachedUsage(agent) {
 function setUsage(agent, windows) {
   usage[agent] = windows;
   usageAt[agent] = Date.now();
-  store.set(`facet.usage.${agent}`, JSON.stringify({ at: usageAt[agent], windows }));
+  // The cache is the principal account's; another account's reading is never stored there.
+  if (pickedAccount(agent) === "main") store.set(`facet.usage.${agent}`, JSON.stringify({ at: usageAt[agent], windows }));
 }
 
 // Read on demand by Rust from the CLI itself (no model tokens; see src/usage.rs). At most once
@@ -347,7 +443,7 @@ async function refreshUsage(agent) {
   if (Date.now() - (lastFetch[agent] ?? 0) < 12e4) return;
   lastFetch[agent] = Date.now();
   try {
-    const found = await window.__TAURI__.core.invoke("plan_usage", { agent });
+    const found = await window.__TAURI__.core.invoke("plan_usage", { agent, account: pickedAccount(agent) });
     if (found?.windows?.length) setUsage(agent, normWindows(found.windows));
   } catch { /* keep what we had */ }
   if (agent === currentAgent()) renderUsage();
@@ -392,10 +488,13 @@ function renderUsage() {
 // ---------- Chat
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
+listen("accounts", loadAccounts);
+loadAccounts();
 const main = $(".main");
 const thread = $("#thread");
 const sendBtn = $("#send");
-let conv = 1; // bumps on every new conversation; events from older ones are ignored
+let conv = 1; // the view on screen: events of any other are background (see `bg`)
+let convSeq = 1; // source of fresh `conv` values; a conversation kept running in the background keeps its own
 let convAgent = null;
 let busy = false;
 let stopping = false;
@@ -476,10 +575,166 @@ function chipList(files, removable) {
 }
 
 function renderChips() {
-  chipsEl.replaceChildren(...chipList(attached, true).children);
-  chipsEl.hidden = attached.length === 0;
+  const picked = pickedSkills.map((name, i) => {
+    const chip = skillChip(name);
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "chip-x";
+    x.textContent = "×";
+    x.setAttribute("aria-label", `Remover /${name}`);
+    x.addEventListener("click", () => {
+      pickedSkills.splice(i, 1);
+      renderChips();
+      draft.focus();
+    });
+    chip.append(x);
+    return chip;
+  });
+  chipsEl.replaceChildren(...picked, ...mentionChips(), ...chipList(attached, true).children);
+  chipsEl.hidden = attached.length === 0 && picked.length === 0 && mentions.length === 0;
   updateSend();
 }
+
+// ---------- Skills on demand (src/skills.rs). Typing "/" at the start of the message lists the
+// installed ones; a pick becomes a chip, and only then does its text go to the agent, once per
+// conversation. Until used they cost no tokens.
+const pickedSkills = [];
+const mentions = []; // @files picked from the project (mention.js): { path, size, big }
+const skillMenu = $("#skill-menu");
+let skillList = [];
+let skillShown = [];
+let skillActive = 0;
+
+function skillChip(name) {
+  const chip = document.createElement("div");
+  chip.className = "chip file skill";
+  const label = document.createElement("span");
+  label.className = "chip-name";
+  label.textContent = `/${name}`;
+  chip.append(label);
+  return chip;
+}
+
+const skillOpen = () => skillMenu.hasAttribute("data-open");
+function setSkillMenu(open) {
+  if (open) placeMenu(skillMenu, composer, null, 280);
+  skillMenu.toggleAttribute("data-open", open);
+  draft.setAttribute("aria-expanded", String(open));
+}
+
+function renderSkillMenu() {
+  let last = null;
+  skillMenu.replaceChildren(...skillShown.flatMap((sk, i) => {
+    const kind = sk.prompt ? "Prompts salvos" : "Skills";
+    const label = kind === last ? [] : [make("div", "menu-label", kind)];
+    last = kind;
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "menu-item skill-item";
+    item.setAttribute("role", "option");
+    item.setAttribute("aria-selected", String(i === skillActive));
+    item.dataset.i = String(i);
+    const name = document.createElement("span");
+    name.className = "skill-name";
+    name.textContent = sk.prompt ? sk.name : `/${sk.name}`;
+    const desc = document.createElement("span");
+    desc.className = "skill-desc";
+    desc.textContent = sk.description;
+    item.append(name, desc);
+    if (sk.usesFiles) {
+      const hint = document.createElement("span");
+      hint.className = "skill-hint";
+      hint.textContent = "usa arquivos — funciona melhor no modo Código";
+      item.append(hint);
+    }
+    return [...label, item];
+  }));
+  skillMenu.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+}
+
+// Saved prompts (Settings > Prompts salvos) share the "/" menu, under their own label, and the
+// composer's bookmark button lists only them.
+let promptList = [];
+async function loadPrompts() {
+  try { promptList = await invoke("prompt_list"); } catch { promptList = []; }
+}
+const promptItems = () => promptList.map((p) => ({ name: p.name, description: p.body, prompt: true, body: p.body }));
+
+function insertPrompt(body) {
+  const empty = !draft.value.trim() || /^\/\S*$/.test(draft.value);
+  draft.value = empty ? body : `${draft.value.replace(/\s+$/, "")}\n\n${body}`;
+  autosize();
+  setSkillMenu(false);
+  draft.focus();
+  draft.setSelectionRange(draft.value.length, draft.value.length);
+}
+
+let skillsLoaded = false;
+async function updateSkillMenu() {
+  const m = /^\/(\S*)$/.exec(draft.value);
+  if (!m) return setSkillMenu(false);
+  if (!skillsLoaded) {
+    skillsLoaded = true;
+    try { skillList = await invoke("skills_list"); } catch { skillList = []; }
+    setTimeout(() => (skillsLoaded = false), 5000); // new installs show up without a restart
+  }
+  const q = m[1].toLowerCase();
+  const rank = (a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q));
+  const match = (sk) => sk.name.toLowerCase().includes(q) || sk.description.toLowerCase().includes(q);
+  skillShown = [...skillList.filter(match).sort(rank), ...promptItems().filter(match).sort(rank)];
+  skillActive = 0;
+  if (!/^\/(\S*)$/.test(draft.value) || !skillShown.length) return setSkillMenu(false);
+  renderSkillMenu();
+  setSkillMenu(true);
+}
+
+function pickSkill(sk) {
+  if (sk.prompt) return insertPrompt(sk.body);
+  const name = sk.name;
+  if (!pickedSkills.includes(name)) pickedSkills.push(name);
+  draft.value = "";
+  autosize();
+  setSkillMenu(false);
+  renderChips();
+  draft.focus();
+}
+
+draft.addEventListener("input", updateSkillMenu);
+// Capture phase: runs before the Enter-sends handler below.
+draft.addEventListener("keydown", (e) => {
+  if (!skillOpen()) return;
+  const move = (d) => {
+    skillActive = (skillActive + d + skillShown.length) % skillShown.length;
+    renderSkillMenu();
+  };
+  if (e.key === "ArrowDown") move(1);
+  else if (e.key === "ArrowUp") move(-1);
+  else if ((e.key === "Enter" || e.key === "Tab") && !e.isComposing) pickSkill(skillShown[skillActive]);
+  else if (e.key === "Escape") setSkillMenu(false);
+  else return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  e.stopPropagation();
+}, true);
+skillMenu.addEventListener("mousedown", (e) => e.preventDefault()); // the draft keeps focus
+skillMenu.addEventListener("click", (e) => {
+  const item = e.target.closest(".skill-item");
+  if (item) pickSkill(skillShown[Number(item.dataset.i)]);
+});
+draft.addEventListener("blur", () => setSkillMenu(false));
+
+// The bookmark button: only the saved prompts, whatever is in the box.
+const promptsBtn = $("#prompts-btn");
+promptsBtn.addEventListener("mousedown", (e) => e.preventDefault()); // the draft keeps focus
+promptsBtn.addEventListener("click", () => {
+  if (skillOpen()) return setSkillMenu(false);
+  skillShown = promptItems();
+  if (!skillShown.length) return toast("Nenhum prompt salvo. Crie em Configurações.");
+  skillActive = 0;
+  draft.focus();
+  renderSkillMenu();
+  setSkillMenu(true);
+});
 
 const readBase64 = (file) =>
   new Promise((resolve, reject) => {
@@ -578,7 +833,7 @@ function patch(el, md, streaming) {
 function updateSend() {
   const empty = draft.value.trim() === "";
   const stop = busy && empty;
-  sendBtn.setAttribute("aria-disabled", String(!busy && empty && !attached.length));
+  sendBtn.setAttribute("aria-disabled", String(!busy && empty && !attached.length && !mentions.length));
   sendBtn.setAttribute("aria-label", stop ? "Parar" : busy ? "Pôr na fila" : "Enviar");
   sendBtn.querySelector("use").setAttribute("href", stop ? "#i-stop" : "#i-arrow-up");
 }
@@ -590,6 +845,7 @@ function setBusy(on) {
   mascot.setReading(on);
   updateSend();
   refreshActions();
+  markActive();
 }
 
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -651,13 +907,17 @@ function setChatting(on, also, instant) {
 
 const nearBottom = () => thread.scrollHeight - thread.scrollTop - thread.clientHeight < 40;
 
-function addMessage(role, text, restored, files = []) {
+function addMessage(role, text, restored, files = [], skills = []) {
   const el = document.createElement("div");
   el.className = `msg ${role}${restored ? " restored" : ""}`;
   if (role === "user") {
     const bubble = document.createElement("div");
     bubble.className = "bubble";
-    if (files.length) bubble.append(chipList(files, false));
+    if (skills.length || files.length) {
+      const chips = chipList(files, false);
+      chips.prepend(...skills.map(skillChip));
+      bubble.append(chips);
+    }
     if (text) bubble.append(text);
     el.append(bubble);
     raw.set(el, text);
@@ -689,6 +949,7 @@ function addActions(el, role) {
   bar.msg = el;
   bar.append(actBtn("copy", "Copiar", "i-copy"));
   bar.append(role === "user" ? actBtn("edit", "Editar", "i-edit") : actBtn("regen", "Regenerar", "i-refresh"));
+  if (role === "user") bar.append(actBtn("rewind", "Voltar até aqui", "i-undo"));
   el.after(bar);
   refreshActions();
 }
@@ -702,6 +963,8 @@ function refreshActions() {
     b.querySelector('[data-act="copy"]').hidden = !raw.get(b.msg);
     const edit = b.querySelector('[data-act="edit"]');
     if (edit) edit.hidden = busy || b !== lastUser;
+    const rewind = b.querySelector('[data-act="rewind"]');
+    if (rewind) rewind.hidden = busy || !openId;
     const regen = b.querySelector('[data-act="regen"]');
     if (regen) regen.hidden = busy || b !== lastAgent;
   }
@@ -763,6 +1026,54 @@ async function redo(newText) {
   }
 }
 
+// "Voltar até aqui": asked inline under the message. The turn and what came after go, the files
+// return to how they were before it (Código mode), and the message goes back to the box to edit.
+function askRewind(bar) {
+  const open = bar.nextElementSibling?.classList.contains("msg-ask");
+  if (open) bar.nextElementSibling.remove();
+  bar.classList.toggle("asking", !open);
+  if (open) return;
+  const ask = make("div", "msg-ask");
+  ask.append(make("span", "", codeState.mode === "code"
+    ? "Voltar para antes desta mensagem? Ela e o que veio depois somem, e os arquivos do projeto voltam ao que eram."
+    : "Voltar para antes desta mensagem? Ela e o que veio depois somem."));
+  const yes = make("button", "btn sm danger", "Voltar");
+  const no = make("button", "btn sm", "Cancelar");
+  yes.type = no.type = "button";
+  no.addEventListener("click", () => askRewind(bar));
+  yes.addEventListener("click", () => rewind(bar.msg));
+  ask.append(yes, no);
+  bar.after(ask);
+  no.focus({ preventScroll: true });
+}
+
+async function rewind(msg) {
+  const id = openId;
+  if (!id || busy || redoing) return;
+  redoing = true;
+  try {
+    const index = [...thread.querySelectorAll(".msg.user")].indexOf(msg);
+    const { messages } = await invoke("conv_get", { id });
+    const target = messages.filter((m) => m.role === "user")[index];
+    if (!target) return;
+    const done = await invoke("conv_rewind", { id, from: target.id });
+    if (id !== openId) return;
+    while (msg.nextSibling) msg.nextSibling.remove();
+    msg.remove();
+    draft.value = target.content;
+    autosize();
+    draft.focus();
+    refreshActions();
+    invoke("conv_get", { id }).then((d) => id === openId && setTotals(d.totals));
+    addNotice(`${done.files ? "Mensagens e arquivos voltaram" : "As mensagens voltaram"} ao ponto escolhido. O agente recomeça sem lembrar do que veio antes.`);
+    dockRefresh();
+  } catch (e) {
+    toast(`Não foi possível voltar: ${e}`);
+  } finally {
+    redoing = false;
+  }
+}
+
 function startEdit(msg) {
   if (busy || msg.classList.contains("editing")) return;
   const bubble = msg.querySelector(".bubble");
@@ -817,6 +1128,7 @@ thread.addEventListener("click", (e) => {
   if (btn.dataset.act === "copy") copyWithToast(raw.get(msg) ?? "");
   else if (btn.dataset.act === "regen") redo();
   else if (btn.dataset.act === "edit") startEdit(msg);
+  else if (btn.dataset.act === "rewind") askRewind(btn.parentElement);
 });
 
 function copyLastReply() {
@@ -830,6 +1142,20 @@ function addError(el, message) {
   note.setAttribute("role", "alert");
   note.textContent = message;
   el.append(note);
+  // A usage limit: offer the agent's other accounts, one click away.
+  const agent = convAgent ?? currentAgent();
+  if (/limit|429|quota|rate/i.test(message)) {
+    for (const a of accountsOf(agent).filter((x) => x.id !== pickedAccount(agent))) {
+      const b = make("button", "btn sm", `Trocar para ${a.label}`);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        pickAccount(agent, a.id);
+        b.remove();
+        addNotice(`Agora usando ${a.label}. Envie a mensagem de novo.`);
+      });
+      note.append(" ", b);
+    }
+  }
 }
 
 // A muted line, above the reply being streamed when there is one (it arrives before the text).
@@ -921,6 +1247,7 @@ function finish(error, usage) {
   }
   expirePermissions();
   setBusy(false);
+  dockRefresh();
   refreshUsage(currentAgent()); // the turn just wrote fresh limits to the CLI's own log
   // After a stop or a failure the user decides what happens to the queue; otherwise it goes.
   if (queue.length && (stopping || error)) editQueue();
@@ -931,7 +1258,8 @@ function finish(error, usage) {
 
 async function send(queued) {
   const text = queued ?? draft.value.trim();
-  if (!text && !(queued === undefined && attached.length)) return;
+  if (!text && !(queued === undefined && (attached.length || mentions.length))) return;
+  if (busy && queued === undefined && (pickedSkills.length || mentions.length)) return attachError("Espere a resposta terminar para usar skills ou mencionar arquivos.");
   if (busy) {
     // Only text waits in the queue; files stay in the tray until the reply ends.
     if (!text) return attachError("Espere a resposta terminar para enviar anexos.");
@@ -949,37 +1277,50 @@ async function send(queued) {
     autosize();
   } : undefined);
   const files = queued === undefined ? attached.splice(0) : [];
+  const skills = queued === undefined ? pickedSkills.splice(0) : [];
+  const ments = queued === undefined ? mentions.splice(0) : [];
   renderChips();
-  addMessage("user", text, false, files);
-  reply = { el: addMessage("assistant", ""), text: "" };
+  const shown = [...files, ...ments.filter((m) => !m.big).map((m) => ({ name: m.path, size: m.size, kind: "text" }))];
+  addMessage("user", text, false, shown, skills);
+  reply = { el: addMessage("assistant", ""), text: "", all: "" };
   reply.el.classList.add("streaming");
   // The thread is a live region: while streaming, announce once when done, not every frame.
   thread.setAttribute("aria-busy", "true");
   setBusy(true);
   const model = pickedModel(agent) || null;
   const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
+  const terse = store.get("facet.terse") !== "off";
+  const rtk = store.get("facet.rtk") !== "off";
+  const lean = store.get("facet.leanCode") !== "off";
+  let mcps = [];
+  try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const mine = conv;
-  sending = invoke("send", { conv, agent, text, model, opts: { autocompact, attachments, code: codeArgs() } })
+  const code = codeArgs();
+  sending = readMentions(ments)
+    .then((extra) => invoke("send", { conv, agent, text, model, opts: { autocompact, terse, rtk, lean, mcps, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
     .then((id) => {
-      if (conv !== mine) return; // the user moved on to another conversation meanwhile
+      if (conv !== mine) {
+        // The user moved on before the conversation had an id; it runs in the background now.
+        const e = bg.get(mine);
+        if (e) e.id = id;
+        markActive();
+        return;
+      }
       openId = id;
+      termRekey(id);
       markActive();
       syncTitle();
+      // A worktree is made on the first message; the panel needs to read from it.
+      if (codeState.mode === "code") invoke("ws_dir", { id }).then((d) => { if (d && conv === mine) { codeState.dir = d; dockSync(); } });
     })
     .catch((e) => finish(String(e)));
   await sending;
 }
 
-listen("chat", ({ payload }) => {
-  if (payload.conv !== conv) return;
-  const agent = convAgent ?? currentAgent();
+// What every conversation reports about its agent, whichever is on screen.
+function sharedEvent(agent, payload) {
   switch (payload.kind) {
-    case "delta":
-      if (!reply) return;
-      reply.text += payload.text;
-      queueRender();
-      break;
     case "model":
       models[agent].name = payload.name;
       if (payload.options.length) {
@@ -987,16 +1328,40 @@ listen("chat", ({ payload }) => {
         store.set(`facet.modelopts.${agent}`, JSON.stringify(payload.options)); // for the Settings default
       }
       if (agent === currentAgent()) renderModel();
-      break;
+      return true;
+    case "effort":
+      efforts[agent].real = payload.value;
+      if (payload.options.length) {
+        efforts[agent].options = payload.options;
+        store.set(`facet.effortopts.${agent}`, JSON.stringify(payload.options));
+      }
+      if (agent === currentAgent()) renderModel();
+      return true;
     case "usage":
       setUsage(agent, normWindows(payload.windows));
       if (agent === currentAgent()) renderUsage();
       document.dispatchEvent(new Event("facet:usage"));
+      return true;
+  }
+  return false;
+}
+
+listen("chat", ({ payload }) => {
+  if (payload.conv !== conv) return bgEvent(payload);
+  const agent = convAgent ?? currentAgent();
+  if (sharedEvent(agent, payload)) return;
+  switch (payload.kind) {
+    case "delta":
+      if (!reply) return;
+      reply.text += payload.text;
+      reply.all += payload.text;
+      queueRender();
       break;
     case "notice":
       addNotice(payload.text);
       break;
     case "tool":
+    case "setup":
     case "permission":
       codeEvent(payload);
       break;
@@ -1079,14 +1444,19 @@ thread.addEventListener("click", (e) => {
 
 // Drops everything about the conversation on screen; the caller says what comes next.
 function resetThread() {
-  conv++;
+  stashLeaving();
+  for (const k of Object.keys(accountPick)) delete accountPick[k]; // a new conversation: the active account
+  conv = ++convSeq;
   convAgent = null;
   openId = null;
+  termDrop("draft"); // a new chat never inherits the last new chat's shell
   reply = null;
   thread.setAttribute("aria-busy", "false");
   stopping = false;
   queue.length = 0;
   attached.length = 0;
+  pickedSkills.length = 0;
+  mentions.length = 0;
   renderChips();
   renderQueue();
   thread.replaceChildren();
@@ -1158,6 +1528,71 @@ function markActive() {
     row.classList.toggle("active", on);
     if (on) row.querySelector(".conv-main").setAttribute("aria-current", "true");
     else row.querySelector(".conv-main").removeAttribute("aria-current");
+    const state = convState(row.dataset.id);
+    row.dataset.state = state;
+    const dot = row.querySelector(".conv-dot");
+    dot.dataset.tip = STATE_TIP[state] ?? "";
+    dot.setAttribute("aria-label", STATE_TIP[state] ?? "");
+  }
+}
+
+// ---------- Conversations running in the background. Leaving a conversation mid-answer does
+// not stop it: Rust keeps its session and saves the reply. The view keeps what the answer looks
+// like so far (`bg`, by view number) to show it again, and the sidebar shows who is doing what.
+const bg = new Map(); // conv -> { conv, id, agent, text, busy, done, perms, queue }
+const STATE_TIP = { running: "Respondendo…", unread: "Resposta pronta", needs: "Esperando a sua permissão" };
+
+function convState(id) {
+  if (id === openId) return busy ? "running" : "";
+  const e = [...bg.values()].find((x) => x.id === id);
+  if (!e) return "";
+  return e.perms.length ? "needs" : e.busy ? "running" : e.done ? "unread" : "";
+}
+
+// The conversation on screen is about to be replaced while it answers.
+function stashLeaving() {
+  if (!busy) return;
+  bg.set(conv, {
+    conv, id: openId, agent: convAgent ?? currentAgent(), text: reply?.all ?? "", busy: true, done: false,
+    perms: pending.map((p) => p.ev).filter(Boolean), queue: [...queue],
+  });
+}
+
+function bgEvent(p) {
+  const e = bg.get(p.conv);
+  if (!e) return; // a view that is gone for good
+  e.id ??= p.id;
+  if (sharedEvent(e.agent, p)) return;
+  switch (p.kind) {
+    case "delta": e.text += p.text; break;
+    case "permission": e.perms.push(p); break;
+    case "done":
+    case "error":
+      e.busy = false;
+      e.done = true;
+      e.perms = [];
+      if (p.kind === "done") notifyDone(e.agent, e.text);
+      break;
+    default: return; // tool rows, notices and setup output are only drawn on screen
+  }
+  markActive();
+}
+
+// Coming back to a conversation that kept running: the history shows what was saved, and the
+// answer in progress picks up where the view left off.
+function resumeLive(e) {
+  if (e.busy) {
+    reply = { el: addMessage("assistant", "", true), text: e.text, all: e.text };
+    reply.el.classList.add("streaming");
+    if (e.text) patch(reply.el, e.text, true);
+    thread.setAttribute("aria-busy", "true");
+    setBusy(true);
+    for (const p of e.perms) codeEvent(p);
+  }
+  if (e.queue.length) {
+    queue.push(...e.queue);
+    renderQueue();
+    if (!e.busy) send(queue.splice(0).join("\n\n"));
   }
 }
 
@@ -1183,6 +1618,9 @@ function convRow(c, enter) {
   main.type = "button";
   main.innerHTML = `<svg class="glyph"><use href="#g-${agent}"/></svg>`;
   main.append(make("span", "conv-title", c.title));
+  const dot = make("i", "conv-dot");
+  dot.setAttribute("role", "img");
+  main.append(dot);
   const acts = make("div", "conv-actions");
   acts.innerHTML = '<button class="icon-btn" type="button" data-act="rename" aria-label="Renomear conversa"><svg><use href="#i-edit"/></svg></button>'
     + '<button class="icon-btn" type="button" data-act="delete" aria-label="Apagar conversa"><svg><use href="#i-trash"/></svg></button>';
@@ -1297,11 +1735,14 @@ async function deleteConv(id) {
   endEdit();
   // Leave first: the live session must stop writing into a row that is about to go.
   if (id === openId) await newChat();
+  for (const [k, e] of bg) if (e.id === id) bg.delete(k);
+  termDrop(id);
   try { await invoke("conv_delete", { id }); } catch { loadConvs(); }
 }
 
 async function openConv(id) {
   if (id === openId) return;
+  const live = [...bg.values()].find((e) => e.id === id);
   let data;
   try {
     await invoke("conv_open", { id });
@@ -1312,12 +1753,18 @@ async function openConv(id) {
   }
   closeSettings();
   resetThread();
+  if (live) {
+    bg.delete(live.conv);
+    conv = live.conv; // its events already carry this number
+  }
   const { conv: c, messages } = data;
   openId = id;
   convAgent = c.agent;
   // The agent is fixed per conversation, and so is the model it was last using.
   store.set(`facet.model.${c.agent}`, c.model ?? "");
   models[c.agent].name = null;
+  efforts[c.agent].real = null;
+  accountPick[c.agent] = c.account ?? "main";
   setAgent(c.agent);
   restoreCode(c);
   setTitle(c.title);
@@ -1327,6 +1774,7 @@ async function openConv(id) {
   thread.setAttribute("aria-busy", "false");
   setChatting(true, undefined, true);
   thread.scrollTop = thread.scrollHeight;
+  if (live) resumeLive(live);
   markActive();
   draft.focus();
 }
@@ -1335,7 +1783,7 @@ function renderHistory(messages) {
   let lastReply = null; // an error right after a reply belongs under it, as it did live
   for (const m of messages) {
     if (m.role === "user") {
-      addMessage("user", m.content, true, m.attachments ?? []);
+      addMessage("user", m.content, true, m.attachments ?? [], m.skills ?? []);
       lastReply = null;
     } else if (m.role === "agent") {
       lastReply = addMessage("assistant", "", true);
@@ -1573,7 +2021,9 @@ document.addEventListener("mouseleave", hideTip);
 document.addEventListener("mousedown", hideTip);
 
 // ---------- Start
-setCollapsed(store.get("facet.sidebar") === "closed");
+const NARROW = 720;
+let wasNarrow = innerWidth < NARROW;
+setCollapsed(store.get("facet.sidebar") === "closed" || wasNarrow, wasNarrow);
 const savedAgent = store.get("facet.agent");
 // Place the thumb once Inter has loaded, or its width is measured with the fallback font.
 document.fonts.ready.then(() => {
@@ -1588,6 +2038,10 @@ document.fonts.ready.then(() => {
 // turn the slide back on once the new position has painted (two frames).
 let readyGen = 0;
 addEventListener("resize", () => {
+  // Crossing into a narrow window folds the sidebar away; widening again leaves it to the user.
+  const narrow = innerWidth < NARROW;
+  if (narrow && !wasNarrow) setCollapsed(true, true);
+  wasNarrow = narrow;
   const gen = ++readyGen;
   seg.classList.remove("ready");
   placeThumb();

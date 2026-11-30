@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 /// One entry per schema version; `PRAGMA user_version` says how many already ran. Add a new
 /// string at the end to evolve the schema, and never edit an old one.
@@ -50,9 +50,38 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE conversations ADD COLUMN worktree_dir     TEXT;
     ALTER TABLE conversations ADD COLUMN worktree_branch  TEXT;
 ",
+    // Skills (/name) the user attached to a message, as a JSON list of names; the SKILL.md
+    // body went to the agent once and is never stored.
+    "ALTER TABLE messages ADD COLUMN skills TEXT;",
+    // The agent account (accounts.rs) the conversation was started with: the agent's session
+    // lives inside that account's home, so resuming has to use the same one. NULL = principal.
+    "ALTER TABLE conversations ADD COLUMN account TEXT;",
+    // Código mode: the commit that holds the working tree as it was before a user message,
+    // so "Voltar até aqui" can put the files back (see snapshot.rs). NULL = nothing to restore.
+    "ALTER TABLE messages ADD COLUMN snapshot TEXT;",
+    // Saved prompts: text the user inserts in the message box, with three to start from. They
+    // live in the table, so deleting one sticks (this migration runs only once).
+    "
+    CREATE TABLE prompts (
+        id   INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        body TEXT NOT NULL
+    );
+    INSERT INTO prompts (name, body) VALUES
+        ('Revisar mudanças', 'Revise as mudanças que fiz neste projeto. Aponte bugs, riscos e trechos que podem ficar mais simples, do mais grave ao menos grave.'),
+        ('Escrever testes', 'Escreva testes para o código em que acabamos de mexer. Cubra o caminho normal, os casos de borda e os erros, no estilo dos testes que já existem aqui.'),
+        ('Explicar código', 'Explique como este código funciona, passo a passo e em linguagem simples. Diga onde ele é usado e o que pode dar errado.');
+",
 ];
 
 const TITLE_MAX: usize = 60;
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Prompt {
+    pub id: i64,
+    pub name: String,
+    pub body: String,
+}
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -93,6 +122,7 @@ pub struct Message {
     pub created_at: i64,
     pub usage: Option<TurnUsage>,
     pub attachments: Vec<AttachmentMeta>,
+    pub skills: Vec<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -116,6 +146,8 @@ pub struct Conv {
     pub project: Option<String>,
     pub worktree: Option<String>,
     pub branch: Option<String>,
+    /// Id of the account it runs under; `None` is the principal.
+    pub account: Option<String>,
 }
 
 /// Where a Código conversation runs.
@@ -229,7 +261,8 @@ impl Store {
         content: &str,
         usage: Option<TurnUsage>,
     ) -> rusqlite::Result<()> {
-        self.insert_message(conv_id, role, content, usage, None)
+        self.insert_message(conv_id, role, content, usage, None, None)
+            .map(drop)
     }
 
     pub fn add_user_message(
@@ -237,10 +270,31 @@ impl Store {
         conv_id: &str,
         content: &str,
         attachments: &[AttachmentMeta],
-    ) -> rusqlite::Result<()> {
+        skills: &[String],
+    ) -> rusqlite::Result<i64> {
         let json = (!attachments.is_empty())
             .then(|| serde_json::to_string(attachments).unwrap_or_default());
-        self.insert_message(conv_id, "user", content, None, json)
+        let skills =
+            (!skills.is_empty()).then(|| serde_json::to_string(skills).unwrap_or_default());
+        self.insert_message(conv_id, "user", content, None, json, skills)
+    }
+
+    /// Skills already sent in this conversation: they are in the agent's context, so they are
+    /// not injected again.
+    pub fn skills_used(&self, conv_id: &str) -> Vec<String> {
+        let db = self.db();
+        let Ok(mut q) =
+            db.prepare("SELECT skills FROM messages WHERE conv_id = ?1 AND skills IS NOT NULL")
+        else {
+            return Vec::new();
+        };
+        let rows = q.query_map([conv_id], |r| r.get::<_, String>(0));
+        rows.into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|j| serde_json::from_str::<Vec<String>>(&j).ok())
+            .flatten()
+            .collect()
     }
 
     fn insert_message(
@@ -250,14 +304,15 @@ impl Store {
         content: &str,
         usage: Option<TurnUsage>,
         attachments: Option<String>,
-    ) -> rusqlite::Result<()> {
+        skills: Option<String>,
+    ) -> rusqlite::Result<i64> {
         let now = now_ms();
         let mut db = self.db();
         let tx = db.transaction()?;
         tx.execute(
             "INSERT INTO messages
-                 (conv_id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out, attachments)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                 (conv_id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out, attachments, skills)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 conv_id,
                 role,
@@ -268,19 +323,66 @@ impl Store {
                 usage.map(|u| u.cache_read),
                 usage.map(|u| u.tokens_out),
                 attachments,
+                skills,
             ],
         )?;
+        let id = tx.last_insert_rowid();
         tx.execute(
             "UPDATE conversations SET updated_at = ?2 WHERE id = ?1",
             params![conv_id, now],
         )?;
-        tx.commit()
+        tx.commit()?;
+        Ok(id)
+    }
+
+    pub fn set_snapshot(&self, message_id: i64, sha: &str) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE messages SET snapshot = ?2 WHERE id = ?1",
+            params![message_id, sha],
+        )?;
+        Ok(())
+    }
+
+    pub fn snapshot_of(&self, conv_id: &str, message_id: i64) -> Option<String> {
+        self.db()
+            .query_row(
+                "SELECT snapshot FROM messages WHERE conv_id = ?1 AND id = ?2",
+                params![conv_id, message_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .flatten()
     }
 
     pub fn set_model(&self, conv_id: &str, model: Option<&str>) -> rusqlite::Result<()> {
         self.db().execute(
             "UPDATE conversations SET model = ?2 WHERE id = ?1",
             params![conv_id, model],
+        )?;
+        Ok(())
+    }
+
+    pub fn account_of(&self, conv_id: &str) -> Option<String> {
+        self.db()
+            .query_row(
+                "SELECT account FROM conversations WHERE id = ?1",
+                [conv_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
+    /// Moving a conversation to another account drops the agent session: it lives inside the
+    /// old account's home, so the new one starts fresh (and is caught up from the history).
+    pub fn set_account(&self, conv_id: &str, account: Option<&str>) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations SET account = ?2, agent_session = NULL WHERE id = ?1",
+            params![conv_id, account],
         )?;
         Ok(())
     }
@@ -387,7 +489,7 @@ impl Store {
         let conv = db
             .query_row(
                 "SELECT id, agent, model, title, updated_at, mode, project_dir, worktree_dir,
-                        worktree_branch
+                        worktree_branch, account
                  FROM conversations WHERE id = ?1",
                 [id],
                 |r| {
@@ -401,6 +503,7 @@ impl Store {
                         project: r.get(6)?,
                         worktree: r.get(7)?,
                         branch: r.get(8)?,
+                        account: r.get(9)?,
                     })
                 },
             )
@@ -410,7 +513,7 @@ impl Store {
         };
         let messages = db
             .prepare(
-                "SELECT id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out, attachments
+                "SELECT id, role, content, created_at, tokens_in, cache_write, cache_read, tokens_out, attachments, skills
                  FROM messages WHERE conv_id = ?1 ORDER BY id",
             )?
             .query_map([id], |r| {
@@ -433,6 +536,10 @@ impl Store {
                     usage,
                     attachments: r
                         .get::<_, Option<String>>(8)?
+                        .and_then(|j| serde_json::from_str(&j).ok())
+                        .unwrap_or_default(),
+                    skills: r
+                        .get::<_, Option<String>>(9)?
                         .and_then(|j| serde_json::from_str(&j).ok())
                         .unwrap_or_default(),
                 })
@@ -518,6 +625,46 @@ impl Store {
         tx.commit()
     }
 
+    pub fn prompts(&self) -> rusqlite::Result<Vec<Prompt>> {
+        let db = self.db();
+        let mut stmt = db.prepare("SELECT id, name, body FROM prompts ORDER BY id")?;
+        stmt.query_map([], |r| {
+            Ok(Prompt {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                body: r.get(2)?,
+            })
+        })?
+        .collect()
+    }
+
+    /// Updates prompt `id`, or adds a new one when there is none.
+    pub fn save_prompt(&self, id: Option<i64>, name: &str, body: &str) -> rusqlite::Result<i64> {
+        let db = self.db();
+        match id {
+            Some(id) => {
+                db.execute(
+                    "UPDATE prompts SET name = ?2, body = ?3 WHERE id = ?1",
+                    params![id, name, body],
+                )?;
+                Ok(id)
+            }
+            None => {
+                db.execute(
+                    "INSERT INTO prompts (name, body) VALUES (?1, ?2)",
+                    params![name, body],
+                )?;
+                Ok(db.last_insert_rowid())
+            }
+        }
+    }
+
+    pub fn delete_prompt(&self, id: i64) -> rusqlite::Result<()> {
+        self.db()
+            .execute("DELETE FROM prompts WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
     pub fn rename(&self, id: &str, title: &str) -> rusqlite::Result<()> {
         self.db().execute(
             "UPDATE conversations SET title = ?2 WHERE id = ?1",
@@ -600,10 +747,44 @@ pub fn conv_rename(
 }
 
 #[tauri::command]
-pub fn conv_delete(app: AppHandle, store: State<'_, Store>, id: String) -> Result<(), String> {
+pub async fn conv_delete(
+    app: AppHandle,
+    store: State<'_, Store>,
+    chat: State<'_, crate::chat::Chat>,
+    id: String,
+) -> Result<(), String> {
+    // A session running in the background must not keep writing into a row that is going away.
+    chat.leave(&id).await;
     store.delete(&id).map_err(|e| e.to_string())?;
+    app.state::<crate::term::Terms>().close(&id);
     changed(&app);
     Ok(())
+}
+
+#[tauri::command]
+pub fn prompt_list(store: State<'_, Store>) -> Result<Vec<Prompt>, String> {
+    store.prompts().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn prompt_save(
+    store: State<'_, Store>,
+    id: Option<i64>,
+    name: String,
+    body: String,
+) -> Result<i64, String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() || body.trim().is_empty() {
+        return Err("Dê um nome e escreva o texto do prompt.".to_owned());
+    }
+    store
+        .save_prompt(id, &name, body.trim())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn prompt_delete(store: State<'_, Store>, id: i64) -> Result<(), String> {
+    store.delete_prompt(id).map_err(|e| e.to_string())
 }
 
 fn export_markdown(d: &ConvDetail) -> String {
@@ -806,6 +987,34 @@ mod tests {
     }
 
     #[test]
+    fn saved_prompts_start_with_defaults_and_can_be_edited_and_deleted() {
+        let s = mem();
+        let list = s.prompts().unwrap();
+        assert_eq!(list.len(), 3);
+        assert_eq!(list[0].name, "Revisar mudanças");
+        let new = s.save_prompt(None, "Meu", "texto").unwrap();
+        s.save_prompt(Some(list[0].id), "Revisar", "novo corpo")
+            .unwrap();
+        s.delete_prompt(list[1].id).unwrap();
+        let now = s.prompts().unwrap();
+        assert_eq!(now.len(), 3);
+        assert_eq!(
+            (now[0].name.as_str(), now[0].body.as_str()),
+            ("Revisar", "novo corpo")
+        );
+        assert_eq!(
+            now[2],
+            Prompt {
+                id: new,
+                name: "Meu".into(),
+                body: "texto".into()
+            }
+        );
+        // The defaults are only inserted by the migration, so a deleted one does not come back.
+        assert!(now.iter().all(|p| p.name != "Escrever testes"));
+    }
+
+    #[test]
     fn titles_cut_on_word_boundary() {
         assert_eq!(make_title("  oi \n  mundo "), "oi mundo");
         let long = "palavra ".repeat(20);
@@ -830,6 +1039,20 @@ mod tests {
     }
 
     #[test]
+    fn skills_roundtrip_and_are_listed_once_used() {
+        let s = mem();
+        let a = s.create_conv("claude", None, "t").unwrap();
+        assert!(s.skills_used(&a).is_empty());
+        s.add_user_message(&a, "oi", &[], &["caveman".to_owned()])
+            .unwrap();
+        s.add_user_message(&a, "de novo", &[], &[]).unwrap();
+        assert_eq!(s.skills_used(&a), ["caveman"]);
+        let got = s.get(&a).unwrap().unwrap();
+        assert_eq!(got.messages[0].skills, ["caveman"]);
+        assert!(got.messages[1].skills.is_empty());
+    }
+
+    #[test]
     fn attachments_roundtrip_without_bytes() {
         let s = mem();
         let a = s.create_conv("claude", None, "t").unwrap();
@@ -838,7 +1061,7 @@ mod tests {
             mime: "image/png".into(),
             size: 12,
         };
-        s.add_user_message(&a, "oi", std::slice::from_ref(&meta))
+        s.add_user_message(&a, "oi", std::slice::from_ref(&meta), &[])
             .unwrap();
         s.add_message(
             &a,

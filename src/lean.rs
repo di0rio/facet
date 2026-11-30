@@ -1,0 +1,194 @@
+//! "Código enxuto": Claude's Código mode without the user's whole Claude Code setup (plugins,
+//! hooks, every MCP server, skill listings), which otherwise rides in the prompt of every turn.
+//! What is useful is brought back on purpose: the user's subagents and global instructions
+//! (read, never written), and the MCP servers the user ticked. Everything is read from the
+//! account's Claude home and written as files in Facet's own folder.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value, json};
+
+/// The account's Claude home: the extra account's folder, or `~/.claude`.
+fn config_dir(home: Option<&Path>) -> Option<PathBuf> {
+    home.map(Path::to_path_buf)
+        .or_else(|| crate::agents::home().map(|h| h.join(".claude")))
+}
+
+/// Claude keeps its user-scope state (MCP servers) inside the config dir for an extra account,
+/// and in `~/.claude.json` for the default one.
+fn state_file(home: Option<&Path>) -> Option<PathBuf> {
+    match home {
+        Some(h) => Some(h.join(".claude.json")),
+        None => crate::agents::home().map(|h| h.join(".claude.json")),
+    }
+}
+
+/// The user-scope MCP servers by name.
+fn mcp_servers(home: Option<&Path>) -> Map<String, Value> {
+    state_file(home)
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.get("mcpServers").and_then(Value::as_object).cloned())
+        .unwrap_or_default()
+}
+
+pub fn mcp_names(home: Option<&Path>) -> Vec<String> {
+    let mut v: Vec<String> = mcp_servers(home).keys().cloned().collect();
+    v.sort();
+    v
+}
+
+/// Splits `---` frontmatter from the body; only flat `key: value` lines are understood.
+fn frontmatter(text: &str) -> (Vec<(String, String)>, String) {
+    let text = text.replace("\r\n", "\n");
+    let Some(rest) = text.strip_prefix("---\n") else {
+        return (Vec::new(), text);
+    };
+    let Some((head, body)) = rest.split_once("\n---") else {
+        return (Vec::new(), text);
+    };
+    let pairs = head
+        .lines()
+        .filter_map(|l| l.split_once(':'))
+        .map(|(k, v)| (k.trim().to_owned(), v.trim().trim_matches('"').to_owned()))
+        .collect();
+    (pairs, body.trim().to_owned())
+}
+
+fn md_files(dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "md"))
+        .collect();
+    files.sort();
+    files
+}
+
+/// `--agents` JSON for every `agents/*.md` of the home.
+fn agents(dir: &Path) -> Map<String, Value> {
+    let mut out = Map::new();
+    for f in md_files(&dir.join("agents")) {
+        let Ok(text) = std::fs::read_to_string(&f) else {
+            continue;
+        };
+        let (meta, body) = frontmatter(&text);
+        let get = |k: &str| meta.iter().find(|(m, _)| m == k).map(|(_, v)| v.as_str());
+        let name = get("name")
+            .map(str::to_owned)
+            .or_else(|| f.file_stem().map(|s| s.to_string_lossy().into_owned()));
+        let Some(name) = name else {
+            continue;
+        };
+        let mut a = json!({ "description": get("description").unwrap_or(&name), "prompt": body });
+        if let Some(t) = get("tools") {
+            let tools: Vec<&str> = t
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect();
+            a["tools"] = json!(tools);
+        }
+        if let Some(m) = get("model") {
+            a["model"] = json!(m);
+        }
+        out.insert(name, a);
+    }
+    out
+}
+
+/// The user's global `CLAUDE.md` and `rules/*.md`: `--setting-sources project` no longer loads
+/// them, and they are what the user wants the agent to follow everywhere.
+fn instructions(dir: &Path) -> String {
+    let mut parts = Vec::new();
+    if let Ok(t) = std::fs::read_to_string(dir.join("CLAUDE.md")) {
+        parts.push(t.trim().to_owned());
+    }
+    for r in md_files(&dir.join("rules")) {
+        if let Ok(t) = std::fs::read_to_string(r) {
+            parts.push(t.trim().to_owned());
+        }
+    }
+    parts.retain(|p| !p.is_empty());
+    parts.join("\n\n")
+}
+
+/// The extra `claude` arguments of one conversation. Files go to `out` (Facet's folder), and
+/// their content depends only on the user's setup, never on the turn, so the prompt prefix
+/// stays the same for every respawn.
+pub fn args(out: &Path, home: Option<&Path>, mcps: &[String], terse: Option<&str>) -> Vec<String> {
+    let mut a: Vec<String> = ["--strict-mcp-config", "--setting-sources", "project"]
+        .map(String::from)
+        .into();
+    if std::fs::create_dir_all(out).is_err() {
+        return a;
+    }
+    let put = |name: &str, content: &str| -> Option<String> {
+        let f = out.join(name);
+        std::fs::write(&f, content).ok()?;
+        Some(f.to_string_lossy().into_owned())
+    };
+    let chosen: Map<String, Value> = mcp_servers(home)
+        .into_iter()
+        .filter(|(k, _)| mcps.contains(k))
+        .collect();
+    if !chosen.is_empty()
+        && let Some(f) = put("mcp.json", &json!({ "mcpServers": chosen }).to_string())
+    {
+        a.extend(["--mcp-config".into(), f]);
+    }
+    let dir = config_dir(home);
+    if let Some(dir) = &dir {
+        let ag = agents(dir);
+        if !ag.is_empty()
+            && let Some(f) = put("agents.json", &Value::Object(ag).to_string())
+        {
+            a.extend(["--agents".into(), f]);
+        }
+    }
+    let mut text = dir.as_deref().map(instructions).unwrap_or_default();
+    if let Some(t) = terse {
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        text.push_str(t);
+    }
+    if !text.is_empty()
+        && let Some(f) = put("instructions.md", &text)
+    {
+        a.extend(["--append-system-prompt-file".into(), f]);
+    }
+    a
+}
+
+#[tauri::command]
+pub fn lean_mcps(accounts: tauri::State<'_, crate::accounts::Accounts>) -> Vec<String> {
+    let home = accounts.dir("claude", None);
+    mcp_names(home.as_deref())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agents_come_from_frontmatter_and_body() {
+        let d = std::env::temp_dir().join(format!("facet-lean-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("agents")).unwrap();
+        std::fs::write(
+            d.join("agents/coder.md"),
+            "---\r\nname: coder\r\ndescription: Writes code\r\ntools: Read, Edit\r\nmodel: sonnet\r\n---\r\n\r\nBe brief.\r\n",
+        )
+        .unwrap();
+        std::fs::write(d.join("CLAUDE.md"), "global rule").unwrap();
+        let a = agents(&d);
+        assert_eq!(a["coder"]["description"], "Writes code");
+        assert_eq!(a["coder"]["prompt"], "Be brief.");
+        assert_eq!(a["coder"]["tools"], json!(["Read", "Edit"]));
+        assert_eq!(a["coder"]["model"], "sonnet");
+        assert_eq!(instructions(&d), "global rule");
+        std::fs::remove_dir_all(d).ok();
+    }
+}

@@ -1,20 +1,26 @@
-//! One conversation at a time: the UI sends prompts here, and the agent's reply comes back
-//! to the UI as `chat` events. Each agent runs in its own task that owns the child process,
-//! so dropping the session (new conversation, other agent) also kills the process.
+//! Conversations can run side by side: the UI sends prompts here, and each agent's reply comes
+//! back to the UI as `chat` events tagged with its conversation. Each agent runs in its own task
+//! that owns the child process, so dropping a session also kills the process.
 
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{Mutex, mpsc};
 
+use crate::accounts::{self, Accounts};
 use crate::attach::Attachment;
+use crate::claude::Extras;
 use crate::code::{self, CodeStart, Permissions, Prompt};
+use crate::rtk::Rtk;
+use crate::setup::{self, Setups};
 use crate::store::{self, Store, TurnUsage};
-use crate::{acp, claude};
+use crate::{acp, claude, skills, snapshot};
 
 /// What the UI renders. A turn is any number of `Delta`s followed by `Done` or `Error`.
 /// `Model`, `Usage` and `Notice` can arrive at any time; the first two only update the composer.
@@ -41,6 +47,12 @@ pub enum ChatEvent {
         value: String,
         options: Vec<ModelOption>,
     },
+    /// The reasoning effort the agent is really using and the levels it offers. Claude's are
+    /// fixed in the UI, so only ACP agents send this.
+    Effort {
+        value: String,
+        options: Vec<ModelOption>,
+    },
     /// Plan usage as reported by the agent itself, never estimated.
     Usage {
         windows: Vec<UsageWindow>,
@@ -57,6 +69,12 @@ pub enum ChatEvent {
         tool: Option<String>,
         status: Option<String>,
         output: Option<String>,
+    },
+    /// Código mode: the setup script of a new worktree. `text` is output, `status` is
+    /// `running`, `done` or `failed`. Never saved and never sent to the agent.
+    Setup {
+        text: Option<String>,
+        status: Option<String>,
     },
     /// Código mode: the agent waits for the user's answer (`permission_answer`).
     Permission {
@@ -103,13 +121,28 @@ pub struct UsageWindow {
     pub resets_text: Option<String>,
 }
 
-/// Every event carries the conversation it belongs to, so the UI can drop late events
-/// from a session that was already replaced.
+/// Every event carries the conversation it belongs to: `conv` is the UI's own counter for the
+/// view (late events from a replaced one are dropped), `id` the conversation's row in the
+/// history, which is how a conversation running in the background is recognised.
 #[derive(Clone, Serialize)]
 struct Tagged {
     conv: u64,
+    id: String,
     #[serde(flatten)]
     event: ChatEvent,
+}
+
+/// For events that do not come from an agent session (the worktree's setup script).
+pub fn emit(app: &AppHandle, conv: u64, id: &str, event: ChatEvent) {
+    // Only fails if the window is gone, and then nobody is left to show it to.
+    let _ = app.emit(
+        "chat",
+        Tagged {
+            conv,
+            id: id.to_owned(),
+            event,
+        },
+    );
 }
 
 /// Besides forwarding events to the UI, `Out` is where the history is written: the reply is
@@ -117,7 +150,11 @@ struct Tagged {
 #[derive(Clone)]
 pub struct Out {
     app: AppHandle,
-    conv: u64,
+    /// The UI's counter for the view showing this conversation. It changes when the user comes
+    /// back to a conversation that kept running in the background.
+    conv: Arc<AtomicU64>,
+    /// A turn is in progress: the session is not idle, so it must not be evicted.
+    busy: Arc<AtomicBool>,
     /// The conversation's row in the history.
     db: String,
     reply: Arc<StdMutex<String>>,
@@ -127,24 +164,29 @@ impl Out {
     pub fn emit(&self, event: ChatEvent) {
         match &event {
             ChatEvent::Delta { text } => self.reply.lock().expect("reply lock").push_str(text),
-            ChatEvent::Done { usage } => self.save_reply(None, *usage),
-            ChatEvent::Error { message, .. } => self.save_reply(Some(message), None),
+            ChatEvent::Done { usage } => {
+                self.busy.store(false, Ordering::Relaxed);
+                self.save_reply(None, *usage);
+            }
+            ChatEvent::Error { message, .. } => {
+                self.busy.store(false, Ordering::Relaxed);
+                self.save_reply(Some(message), None);
+            }
             _ => {}
         }
         // Only fails if the window is gone, and then nobody is left to show it to.
-        let _ = self.app.emit(
-            "chat",
-            Tagged {
-                conv: self.conv,
-                event,
-            },
+        emit(
+            &self.app,
+            self.conv.load(Ordering::Relaxed),
+            &self.db,
+            event,
         );
     }
 
     /// Asks the user and waits, with no timeout: the agent is paused until there is an answer.
     /// `None` is a refusal that nobody chose (stop, or the conversation was left).
     pub async fn ask(&self, prompt: Prompt) -> Option<String> {
-        let (id, answer) = self.app.state::<Permissions>().register();
+        let (id, answer) = self.app.state::<Permissions>().register(&self.db);
         self.emit(ChatEvent::Permission { id, prompt });
         answer.await.ok().flatten()
     }
@@ -193,6 +235,16 @@ pub enum Command {
         model: Option<String>,
         /// Claude's `--autocompact` value; `None` leaves the CLI's own default.
         autocompact: Option<String>,
+        /// Reasoning effort: Claude's `--effort` value, or an ACP effort option's; `None`
+        /// leaves the agent's own default.
+        effort: Option<String>,
+        /// The "Respostas curtas" switch: the agent is told to answer tersely.
+        terse: bool,
+        /// The "Comprimir saída de comandos" switch (Código mode, when rtk is bundled).
+        rtk: bool,
+        /// "Código enxuto" and the MCP servers ticked for it; read once, on the first prompt.
+        lean: bool,
+        mcps: Vec<String>,
         attachments: Vec<Attachment>,
     },
     Cancel,
@@ -203,10 +255,10 @@ pub enum Command {
 
 struct Session {
     agent: String,
-    conv: u64,
     tx: mpsc::UnboundedSender<Command>,
     task: JoinHandle<()>,
     out: Out,
+    last_used: Instant,
 }
 
 impl Session {
@@ -223,21 +275,28 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.task.abort();
         // Questions of a session that is gone have nobody left to answer them.
-        self.out.app.state::<Permissions>().clear();
+        self.out.app.state::<Permissions>().clear_for(&self.out.db);
         // A reply cut off by a new conversation keeps what was already written.
         self.out.save_reply(None, None);
     }
 }
 
-/// The session lives only while a conversation is being used; `history` outlives it, so
-/// an opened conversation knows its row before anything is sent.
+/// How many agent processes may be alive at once. Idle ones beyond it are closed, least
+/// recently used first; they come back through the usual resume when their conversation is
+/// used again. A running turn is never cut short for this.
+const MAX_LIVE: usize = 4;
+
+/// Sessions by conversation (its row in the history). A session lives only while its
+/// conversation is in use; `history` outlives them, so an opened conversation knows its row
+/// before anything is sent.
 #[derive(Default)]
 struct Inner {
-    session: Option<Session>,
-    /// The open conversation's row in the history; `None` until its first message.
+    sessions: HashMap<String, Session>,
+    /// The conversation on screen; `None` until its first message.
     history: Option<String>,
-    /// Set by `conv_truncate`: the next fresh session gets the surviving messages as context.
-    seed: bool,
+    /// Conversations whose next fresh session gets the surviving messages as context (set by
+    /// `conv_truncate`).
+    seeds: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -246,8 +305,15 @@ pub struct Chat(Mutex<Inner>);
 impl Chat {
     /// For app exit: the agents' processes must not outlive the window.
     pub async fn shutdown(&self) {
-        let session = self.0.lock().await.session.take();
-        if let Some(s) = session {
+        let sessions: Vec<Session> = self
+            .0
+            .lock()
+            .await
+            .sessions
+            .drain()
+            .map(|(_, s)| s)
+            .collect();
+        for s in sessions {
             s.shutdown().await;
         }
     }
@@ -274,34 +340,78 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
     };
     let code = code.is_some();
 
-    // A conversation opened from the history picks up the agent's own session again.
+    // A conversation opened from the history picks up the agent's own session again, in the
+    // account's home it was started in.
     let resume = app.state::<Store>().agent_session(db);
+    let home = app
+        .state::<Store>()
+        .account_of(db)
+        .and_then(|id| app.state::<Accounts>().dir(agent, Some(&id)));
+    // rtk only wraps shell commands, which only Código mode runs. Only Claude can take its
+    // hook without touching the user's own config.
+    let rtk = if code && agent == "claude" {
+        Rtk::locate(app)
+    } else {
+        None
+    };
+    let lean_dir = app
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|d| d.join("lean").join(db));
     let (tx, rx) = mpsc::unbounded_channel();
     let out = Out {
         app: app.clone(),
-        conv,
+        conv: Arc::new(AtomicU64::new(conv)),
+        busy: Arc::default(),
         db: db.to_owned(),
         reply: Arc::default(),
     };
     let task = match agent {
-        "claude" => tauri::async_runtime::spawn(claude::run(out.clone(), cwd, resume, code, rx)),
-        "gemini" => {
-            tauri::async_runtime::spawn(acp::run(out.clone(), cwd, acp::GEMINI, resume, code, rx))
-        }
-        "codex" => {
-            tauri::async_runtime::spawn(acp::run(out.clone(), cwd, acp::CODEX, resume, code, rx))
-        }
-        "grok" => {
-            tauri::async_runtime::spawn(acp::run(out.clone(), cwd, acp::GROK, resume, code, rx))
-        }
+        "claude" => tauri::async_runtime::spawn(claude::run(
+            out.clone(),
+            cwd,
+            home,
+            resume,
+            code,
+            Extras { rtk, lean_dir },
+            rx,
+        )),
+        "gemini" => tauri::async_runtime::spawn(acp::run(
+            out.clone(),
+            cwd,
+            home,
+            acp::GEMINI,
+            resume,
+            code,
+            rx,
+        )),
+        "codex" => tauri::async_runtime::spawn(acp::run(
+            out.clone(),
+            cwd,
+            home,
+            acp::CODEX,
+            resume,
+            code,
+            rx,
+        )),
+        "grok" => tauri::async_runtime::spawn(acp::run(
+            out.clone(),
+            cwd,
+            home,
+            acp::GROK,
+            resume,
+            code,
+            rx,
+        )),
         other => return Err(format!("agente desconhecido: {other}")),
     };
     Ok(Session {
         agent: agent.to_owned(),
-        conv,
         tx,
         task,
         out,
+        last_used: Instant::now(),
     })
 }
 
@@ -310,9 +420,27 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
 #[serde(rename_all = "camelCase")]
 pub struct SendOpts {
     autocompact: Option<String>,
+    effort: Option<String>,
+    #[serde(default = "yes")]
+    terse: bool,
+    #[serde(default = "yes")]
+    rtk: bool,
+    #[serde(default = "yes")]
+    lean: bool,
+    #[serde(default)]
+    mcps: Vec<String>,
+    /// The account the composer shows for this agent; `None` is the active one.
+    account: Option<String>,
     #[serde(default)]
     attachments: Vec<Attachment>,
+    /// Skills (`/name`) the user attached to this message.
+    #[serde(default)]
+    skills: Vec<String>,
     code: Option<CodeStart>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[tauri::command]
@@ -332,12 +460,23 @@ pub async fn send(
     let store = app.state::<Store>();
     let chat = app.state::<Chat>();
     let mut chat = chat.0.lock().await;
+    // Set when this message creates a worktree that has a setup script to run.
+    let mut setup_run = None;
     let db = match chat.history.clone() {
         Some(id) => id,
         None => {
             // The worktree is made first: if it fails there is no half-created conversation.
             let setup = match opts.code {
-                Some(c) => Some(code::prepare(c).await?),
+                Some(c) => {
+                    let project = c.project.clone();
+                    let made = code::prepare(c).await?;
+                    if let Some(dir) = &made.worktree
+                        && let Some(script) = app.state::<Setups>().script_for(&project)
+                    {
+                        setup_run = Some((PathBuf::from(dir), script));
+                    }
+                    Some(made)
+                }
                 None => None,
             };
             let id = store
@@ -352,77 +491,152 @@ pub async fn send(
             id
         }
     };
+    // The account is stored as `None` for the principal. A conversation moved to another one
+    // (a limit was hit) loses its session, which lives in the old account's home: the new
+    // session is caught up from the history, as after a rewind.
+    let accounts = app.state::<Accounts>();
+    let want = opts
+        .account
+        .clone()
+        .unwrap_or_else(|| accounts.active(&agent));
+    let want = (want != accounts::MAIN).then_some(want);
+    if store.account_of(&db) != want {
+        if let Some(old) = chat.sessions.remove(&db) {
+            old.shutdown().await;
+        }
+        store
+            .set_account(&db, want.as_deref())
+            .map_err(|e| e.to_string())?;
+        if new_conv_seed(&store, &db) {
+            chat.seeds.insert(db.clone());
+        }
+    }
+    // A skill's text goes to the agent once per conversation: after that it is in its context.
+    // Read before saving, so an uninstalled skill fails the send instead of being half-done.
+    let used = store.skills_used(&db);
+    let mut injected = Vec::new();
+    for name in &opts.skills {
+        if !used.contains(name) && !injected.iter().any(|(n, _)| n == name) {
+            injected.push((name.clone(), skills::skill_get(name)?));
+        }
+    }
     // The user's message is saved before anything can go wrong with the agent.
     let meta: Vec<store::AttachmentMeta> = opts.attachments.iter().map(|a| a.meta()).collect();
-    store
+    let message = store
         .set_model(&db, model.as_deref())
-        .and_then(|()| store.add_user_message(&db, &text, &meta))
+        .and_then(|()| store.add_user_message(&db, &text, &meta, &opts.skills))
         .map_err(|e| e.to_string())?;
     store::changed(&app);
+    // Código mode: the files as they are before this turn, for "Voltar até aqui". Outside a git
+    // repository there is nothing to save and the turn simply goes on.
+    if let Some(c) = store.code_of(&db) {
+        let dir = PathBuf::from(c.worktree.as_deref().unwrap_or(&c.project));
+        if let Ok(Ok(sha)) = tokio::task::spawn_blocking(move || snapshot::take(&dir)).await {
+            log_err(store.set_snapshot(message, &sha));
+        }
+    }
 
     // A finished task (the agent failed to start, say before a login) gets a fresh
     // session, so sending again after fixing the problem just works.
     let stale = chat
-        .session
-        .as_ref()
-        .is_none_or(|s| s.agent != agent || s.conv != conv || s.tx.is_closed());
+        .sessions
+        .get(&db)
+        .is_none_or(|s| s.agent != agent || s.tx.is_closed());
     let mut prompt = text;
     if stale {
-        if let Some(old) = chat.session.take() {
+        if let Some(old) = chat.sessions.remove(&db) {
             old.shutdown().await;
         }
-        if std::mem::take(&mut chat.seed) {
+        if chat.seeds.remove(&db) {
             prompt = seeded(&store, &db, prompt);
         }
-        chat.session = Some(start(&app, &agent, conv, &db)?);
+        chat.evict_idle().await;
+        chat.sessions
+            .insert(db.clone(), start(&app, &agent, conv, &db)?);
     }
-    let s = chat.session.as_ref().expect("session was just set");
+    let prompt = skills::with_skills(&injected, &prompt);
+    let s = chat.sessions.get_mut(&db).expect("session was just set");
+    // A conversation the user came back to has a new view on screen.
+    s.out.conv.store(conv, Ordering::Relaxed);
+    s.out.busy.store(true, Ordering::Relaxed);
+    s.last_used = Instant::now();
     s.tx.send(Command::Prompt {
         text: prompt,
         model,
         autocompact: opts.autocompact,
+        effort: opts.effort,
+        terse: opts.terse,
+        rtk: opts.rtk,
+        lean: opts.lean,
+        mcps: opts.mcps,
         attachments: opts.attachments,
     })
     .map_err(|_| "o agente encerrou; envie de novo".to_owned())?;
+    if let Some((dir, script)) = setup_run {
+        setup::run(app.clone(), conv, db.clone(), dir, script);
+    }
     // The UI learns the conversation's id here, since it is created on the first message.
     Ok(db)
 }
 
 #[tauri::command]
 pub async fn cancel(chat: State<'_, Chat>, perms: State<'_, Permissions>) -> Result<(), ()> {
-    // A stop answers every open question with "cancelled", or the agent would wait for them.
-    perms.clear();
-    if let Some(s) = chat.0.lock().await.session.as_ref() {
-        let _ = s.tx.send(Command::Cancel);
+    // Stops the conversation on screen. Its open questions are answered with "cancelled", or the
+    // agent would wait for them.
+    let chat = chat.0.lock().await;
+    if let Some(db) = &chat.history {
+        perms.clear_for(db);
+        if let Some(s) = chat.sessions.get(db) {
+            let _ = s.tx.send(Command::Cancel);
+        }
     }
     Ok(())
 }
 
 #[tauri::command]
 pub async fn reset(chat: State<'_, Chat>) -> Result<(), ()> {
-    let mut chat = chat.0.lock().await;
-    if let Some(old) = chat.session.take() {
-        old.shutdown().await;
-    }
-    chat.history = None;
-    chat.seed = false;
+    // Only the view changes: the conversation just left keeps running if it was.
+    chat.0.lock().await.history = None;
     Ok(())
 }
 
 impl Chat {
-    /// Ends the live session if it belongs to conversation `id`.
+    /// Ends the live session of conversation `id`, if it has one.
     pub async fn leave(&self, id: &str) {
         let mut inner = self.0.lock().await;
-        if inner.history.as_deref() == Some(id)
-            && let Some(old) = inner.session.take()
-        {
+        if inner.history.as_deref() == Some(id) {
+            inner.history = None;
+        }
+        inner.seeds.remove(id);
+        if let Some(old) = inner.sessions.remove(id) {
             old.shutdown().await;
         }
     }
 }
 
-/// Opens a conversation from the history: the live session goes away, and the next `send`
-/// starts the agent again with the stored session id (see `start`).
+impl Inner {
+    /// Makes room for one more process: while `MAX_LIVE` are alive, the idle one used least
+    /// recently is closed. Busy ones stay, so the cap can be exceeded while all of them work.
+    async fn evict_idle(&mut self) {
+        while self.sessions.len() >= MAX_LIVE {
+            let Some(oldest) = self
+                .sessions
+                .iter()
+                .filter(|(_, s)| !s.out.busy.load(Ordering::Relaxed))
+                .min_by_key(|(_, s)| s.last_used)
+                .map(|(id, _)| id.clone())
+            else {
+                return;
+            };
+            if let Some(old) = self.sessions.remove(&oldest) {
+                old.shutdown().await;
+            }
+        }
+    }
+}
+
+/// Opens a conversation from the history. Its session, if one is still alive, is reused;
+/// otherwise the next `send` starts the agent again with the stored session id (see `start`).
 #[tauri::command]
 pub async fn conv_open(
     chat: State<'_, Chat>,
@@ -433,11 +647,8 @@ pub async fn conv_open(
         .agent_of(&id)
         .ok_or_else(|| "conversa não encontrada".to_owned())?;
     let mut chat = chat.0.lock().await;
-    if let Some(old) = chat.session.take() {
-        old.shutdown().await;
-    }
+    chat.seeds.remove(&id);
     chat.history = Some(id);
-    chat.seed = false;
     Ok(())
 }
 
@@ -446,6 +657,15 @@ pub async fn conv_open(
 /// thing, and no resume-at option). So the truncated conversation starts a fresh agent session
 /// and the surviving messages go in as a transcript with the first prompt. Tool state and
 /// reasoning from the older turns are lost; the visible dialogue is kept.
+/// A conversation that already has messages needs its history replayed to a fresh session.
+fn new_conv_seed(store: &Store, db: &str) -> bool {
+    store
+        .get(db)
+        .ok()
+        .flatten()
+        .is_some_and(|d| d.messages.iter().any(|m| m.role != "error"))
+}
+
 fn seeded(store: &Store, db: &str, text: String) -> String {
     let Ok(Some(detail)) = store.get(db) else {
         return text;
@@ -498,13 +718,49 @@ pub async fn conv_truncate(
     from: i64,
 ) -> Result<(), String> {
     let mut chat = chat.0.lock().await;
-    if let Some(old) = chat.session.take() {
+    if let Some(old) = chat.sessions.remove(&id) {
         old.shutdown().await;
     }
     store.truncate(&id, from).map_err(|e| e.to_string())?;
-    chat.seed = true;
+    chat.seeds.insert(id);
     store::changed(&app);
     Ok(())
+}
+
+#[derive(Serialize)]
+pub struct Rewound {
+    /// Whether the project's files were put back too.
+    files: bool,
+}
+
+/// "Voltar até aqui": the message `from` and everything after it go, and in Código mode the
+/// files return to how they were before it. The agent's session is dropped and nothing is
+/// replayed (unlike regenerate): the next turn starts with a fresh context, so a rewind never
+/// adds tokens by itself.
+#[tauri::command]
+pub async fn conv_rewind(
+    app: AppHandle,
+    chat: State<'_, Chat>,
+    store: State<'_, Store>,
+    id: String,
+    from: i64,
+) -> Result<Rewound, String> {
+    let mut chat = chat.0.lock().await;
+    if let Some(old) = chat.sessions.remove(&id) {
+        old.shutdown().await;
+    }
+    let mut files = false;
+    if let (Some(sha), Some(c)) = (store.snapshot_of(&id, from), store.code_of(&id)) {
+        let dir = PathBuf::from(c.worktree.as_deref().unwrap_or(&c.project));
+        tokio::task::spawn_blocking(move || snapshot::restore(&dir, &sha))
+            .await
+            .map_err(|e| e.to_string())??;
+        files = true;
+    }
+    store.truncate(&id, from).map_err(|e| e.to_string())?;
+    chat.seeds.remove(&id);
+    store::changed(&app);
+    Ok(Rewound { files })
 }
 
 #[cfg(test)]

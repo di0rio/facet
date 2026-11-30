@@ -62,7 +62,7 @@ function stateOf(agent) {
 }
 
 // ---------- Login
-async function startLogin(agent, device = false) {
+async function startLogin(agent, device = false, account = null) {
   if (loggingIn()) return;
   loginRun = {
     agent,
@@ -73,7 +73,7 @@ async function startLogin(agent, device = false) {
   };
   renderAll();
   try {
-    await invoke("agent_login", { agent, device });
+    await invoke("agent_login", { agent, device, account });
   } catch (e) {
     loginRun = { agent, running: false, failed: true, msg: String(e), lines: [] };
     renderAll();
@@ -97,6 +97,7 @@ listen("login", ({ payload: { agent, state, text } }) => {
     const run = { agent, running: false, failed: false, msg: "Conectado.", lines: [] };
     loginRun = run;
     refreshStatus().then(renderAll);
+    document.dispatchEvent(new Event("facet:accounts")); // the account that just logged in shows Conectado
     setTimeout(() => {
       if (loginRun === run) {
         loginRun = null;
@@ -357,6 +358,35 @@ bindSwitch("#sw-glyphs", "glyphs", (v) => (root.dataset.glyphs = v));
 bindSwitch("#sw-mascot", "mascot", (v) => (root.dataset.mascot = v));
 // Read at send time (app.js); the switch only has to persist the choice.
 bindSwitch("#sw-compact", "autocompact", () => {});
+bindSwitch("#sw-terse", "terse", () => {});
+bindSwitch("#sw-rtk", "rtk", () => {});
+bindSwitch("#sw-lean", "leanCode", () => {});
+window.__TAURI__.core.invoke("lean_mcps").then((names) => {
+  if (!names.length) return;
+  const picked = () => { try { return JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch { return []; } };
+  for (const n of names) {
+    const label = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = picked().includes(n);
+    cb.addEventListener("change", () => {
+      const set = new Set(picked());
+      if (cb.checked) set.add(n); else set.delete(n);
+      store.set("facet.leanCode.mcps", JSON.stringify([...set]));
+    });
+    label.append(cb, ` ${n}`);
+    $("#lean-mcps").append(label);
+  }
+  $("#lean-mcps-row").hidden = false;
+}).catch(() => {});
+// Without the bundled binary there is nothing to switch on: say so instead of pretending.
+window.__TAURI__.core.invoke("rtk_available").then((ok) => {
+  if (ok) return;
+  const sw = $("#sw-rtk");
+  sw.disabled = true;
+  sw.setAttribute("aria-checked", "false");
+  $("#rtk-sub").textContent = "Indisponível: o rtk não está incluído nesta instalação.";
+}).catch(() => {});
 bindSwitch("#sw-notify", "notify", () => {});
 
 window.__TAURI__.app.getVersion().then((v) => {
