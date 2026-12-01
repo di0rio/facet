@@ -187,6 +187,7 @@ fn spawn(
                 subagents,
                 terse.then_some(TERSE),
             ));
+            cmd.envs(crate::lean::env());
         } else if terse {
             cmd.args(["--append-system-prompt", TERSE]);
         }

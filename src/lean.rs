@@ -1,17 +1,48 @@
 //! "Código enxuto": Claude's Código mode without the user's whole Claude Code setup (plugins,
 //! hooks, every MCP server, skill listings), which otherwise rides in the prompt of every turn.
 //! What is useful is brought back on purpose: the user's subagents and global instructions
-//! (read, never written), and the MCP servers the user ticked. Everything is read from the
-//! account's Claude home and written as files in Facet's own folder.
+//! (read, never written), the `env` of their settings, and the MCP servers the user ticked.
+//! Everything is read from `~/.claude` (MCP servers from the account's own state) and written
+//! as files in Facet's own folder.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-/// The account's Claude home: the extra account's folder, or `~/.claude`.
-fn config_dir(home: Option<&Path>) -> Option<PathBuf> {
-    home.map(Path::to_path_buf)
-        .or_else(|| crate::agents::home().map(|h| h.join(".claude")))
+/// Where the user's own setup lives (instructions, agents, settings): always `~/.claude`. An
+/// extra account's folder only holds that account's login and sessions, so reading from it left
+/// the agent without the user's CLAUDE.md, agents and settings.
+fn user_dir() -> Option<PathBuf> {
+    crate::agents::home().map(|h| h.join(".claude"))
+}
+
+/// The `env` block of the user's `settings.json`, which `--setting-sources project` skips. It
+/// holds choices that change the cost, like `CLAUDE_CODE_SUBAGENT_MODEL` and
+/// `MAX_MCP_OUTPUT_TOKENS`, and the terminal applies it to every session.
+pub fn env() -> Vec<(String, String)> {
+    user_dir()
+        .and_then(|d| std::fs::read_to_string(d.join("settings.json")).ok())
+        .map(|t| settings_env(&t))
+        .unwrap_or_default()
+}
+
+fn settings_env(text: &str) -> Vec<(String, String)> {
+    let Ok(v) = serde_json::from_str::<Value>(text) else {
+        return Vec::new();
+    };
+    v["env"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(k, v)| {
+            let v = match v {
+                Value::String(s) => s.clone(),
+                Value::Number(_) | Value::Bool(_) => v.to_string(),
+                _ => return None,
+            };
+            Some((k.clone(), v))
+        })
+        .collect()
 }
 
 /// Claude keeps its user-scope state (MCP servers) inside the config dir for an extra account,
@@ -130,8 +161,10 @@ pub fn args(
     // "oi". Skills the user attaches still work: Facet sends their text itself (skills.rs).
     let mut a: Vec<String> = [
         "--strict-mcp-config",
+        // `local` is the project's `.claude/settings.local.json`: its allow rules spare the auto
+        // mode's classifier a call per command, as in the terminal.
         "--setting-sources",
-        "project",
+        "project,local",
         "--disable-slash-commands",
     ]
     .map(String::from)
@@ -153,7 +186,7 @@ pub fn args(
     {
         a.extend(["--mcp-config".into(), f]);
     }
-    let dir = config_dir(home);
+    let dir = user_dir();
     // Each subagent starts from zero: its own system prompt, tools and instructions, written to
     // the cache again (measured: 41k to 66k tokens for one). Off, the tool is gone, so a global
     // CLAUDE.md that says "delegate" can't make every task pay for that.
@@ -192,6 +225,18 @@ pub fn lean_mcps(accounts: tauri::State<'_, crate::accounts::Accounts>) -> Vec<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_env_keeps_scalars_as_text() {
+        let e = settings_env(
+            r#"{ "model": "opus", "env": { "A": "sonnet", "B": 10000, "C": true, "D": {} } }"#,
+        );
+        let want = [("A", "sonnet"), ("B", "10000"), ("C", "true")]
+            .map(|(k, v)| (k.to_owned(), v.to_owned()));
+        assert_eq!(e, want);
+        assert!(settings_env("not json").is_empty());
+        assert!(settings_env(r#"{ "model": "opus" }"#).is_empty());
+    }
 
     #[test]
     fn agents_come_from_frontmatter_and_body() {
