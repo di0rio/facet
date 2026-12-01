@@ -199,7 +199,8 @@ mod tests {
         w("a.txt", "4");
         let other = take(&dir).unwrap();
         let refs = || git(&dir, &["for-each-ref", "--format=%(refname)", "refs/facet"]);
-        delete_refs(&dir, &[sha.clone(), "HEAD".to_owned()]);
+        // `again` is a commit of its own when the clock ticked a second since `sha` (slow runners).
+        delete_refs(&dir, &[sha.clone(), again.clone(), "HEAD".to_owned()]);
         assert_eq!(refs(), format!("refs/facet/snapshots/{other}"));
         git(&dir, &["rev-parse", "HEAD"]);
         std::fs::remove_dir_all(&dir).ok();
