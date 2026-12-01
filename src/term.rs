@@ -7,6 +7,7 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Sender, channel};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -18,7 +19,8 @@ struct Pty {
     /// Unique per shell, unlike the key, which a new conversation's terminal changes once.
     id: u64,
     master: Box<dyn MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
+    /// What the user types, for the pty's writer thread (see `spawn_writer`).
+    input: Sender<Vec<u8>>,
     pid: Option<u32>,
 }
 
@@ -99,6 +101,22 @@ fn shell() -> String {
     }
 }
 
+/// Writes to the pty on a thread of its own. A pty takes about 4 KB of input that nobody reads
+/// yet; past that a write waits until the program in front reads, which a dev server never does.
+/// `term_write` runs on the UI's main thread, so a paste there froze the whole window. One thread
+/// per pty also keeps keystrokes in order. It ends when the `Pty` (the sender) is dropped.
+fn spawn_writer(mut w: Box<dyn Write + Send>) -> Sender<Vec<u8>> {
+    let (tx, rx) = channel::<Vec<u8>>();
+    std::thread::spawn(move || {
+        for bytes in rx {
+            if w.write_all(&bytes).and_then(|()| w.flush()).is_err() {
+                break;
+            }
+        }
+    });
+    tx
+}
+
 fn size(cols: u16, rows: u16) -> PtySize {
     PtySize {
         rows: rows.max(1),
@@ -142,7 +160,7 @@ pub fn term_open(
     let pid = child.process_id();
     drop(pair.slave);
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-    let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+    let input = spawn_writer(pair.master.take_writer().map_err(|e| e.to_string())?);
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     map.insert(
@@ -150,7 +168,7 @@ pub fn term_open(
         Pty {
             id,
             master: pair.master,
-            writer,
+            input,
             pid,
         },
     );
@@ -184,9 +202,9 @@ pub fn term_open(
 
 #[tauri::command]
 pub fn term_write(terms: State<'_, Terms>, key: String, data: String) {
-    if let Some(p) = terms.map().get_mut(&key) {
-        let _ = p.writer.write_all(data.as_bytes());
-        let _ = p.writer.flush();
+    if let Some(p) = terms.map().get(&key) {
+        // Only fails once the writer thread is gone, that is, the shell is.
+        let _ = p.input.send(data.into_bytes());
     }
 }
 
@@ -226,22 +244,24 @@ mod tests {
         let child = pair.slave.spawn_command(cmd).unwrap();
         let pid = child.process_id().unwrap();
         let mut reader = pair.master.try_clone_reader().unwrap();
-        let writer = pair.master.take_writer().unwrap();
-        let mut pty = Pty {
+        let input = spawn_writer(pair.master.take_writer().unwrap());
+        let pty = Pty {
             id: 0,
             master: pair.master,
-            writer,
+            input,
             pid: Some(pid),
         };
         // ConPTY asks where the cursor is and waits; a terminal widget answers on its own (xterm.js
         // does), a bare test has to. Only there: a Unix shell's line editor would read the reply as
         // typed keys and garble the command below.
         if cfg!(windows) {
-            pty.writer.write_all(b"\x1b[1;1R").unwrap();
+            pty.input.send(b"\x1b[1;1R".to_vec()).unwrap();
         }
         // The sum is evaluated by the shell (sh and PowerShell both read $(( ))), so the echo of
         // the typed line cannot pass for the result.
-        pty.writer.write_all(b"echo facet-$((20+22))\r\n").unwrap();
+        pty.input
+            .send(b"echo facet-$((20+22))\r\n".to_vec())
+            .unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let mut seen = String::new();
@@ -263,5 +283,27 @@ mod tests {
             .unwrap_or(false);
         drop(pty);
         assert!(ok, "the shell never printed the command's result");
+    }
+
+    /// A paste far bigger than the pty's input buffer, while the program in front never reads:
+    /// sending must return at once (it runs on the UI thread), not wait for the program.
+    #[cfg(unix)]
+    #[test]
+    fn a_big_paste_never_blocks_the_sender() {
+        let pair = native_pty_system().openpty(size(80, 24)).unwrap();
+        let mut cmd = CommandBuilder::new("sleep");
+        cmd.arg("30");
+        let child = pair.slave.spawn_command(cmd).unwrap();
+        let pty = Pty {
+            id: 0,
+            input: spawn_writer(pair.master.take_writer().unwrap()),
+            master: pair.master,
+            pid: child.process_id(),
+        };
+        let start = std::time::Instant::now();
+        pty.input.send(vec![b'x'; 256 * 1024]).unwrap();
+        pty.input.send(b"more".to_vec()).unwrap();
+        assert!(start.elapsed() < std::time::Duration::from_secs(1));
+        drop(pty);
     }
 }

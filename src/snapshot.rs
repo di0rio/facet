@@ -103,6 +103,14 @@ pub fn restore(dir: &Path, sha: &str) -> Result<(), String> {
         &[],
     )?)
     .collect();
+    git_bytes(
+        &top,
+        &["restore", "--source", sha, "--worktree", "--", "."],
+        &[],
+    )?;
+    // Listed after the restore, so it follows the snapshot's `.gitignore`: with today's rules a
+    // file ignored back then (a `.env`, never saved) that is no longer ignored looked "created"
+    // and was deleted for good.
     let now = git_bytes(
         &top,
         &[
@@ -115,11 +123,6 @@ pub fn restore(dir: &Path, sha: &str) -> Result<(), String> {
         &[],
     )?;
     let created: Vec<String> = names(&now).filter(|p| !kept.contains(p)).collect();
-    git_bytes(
-        &top,
-        &["restore", "--source", sha, "--worktree", "--", "."],
-        &[],
-    )?;
     for p in created {
         match std::fs::remove_file(top.join(&p)) {
             Ok(()) => {}
@@ -167,6 +170,8 @@ mod tests {
         std::fs::remove_file(dir.join("b.txt")).unwrap();
         w("c.txt", "new");
         w("keep.log", "ignored");
+        w("secret.log", "never saved");
+        w(".gitignore", ""); // the agent stops ignoring *.log
         git(&dir, &["add", "c.txt"]); // even a staged new file goes away
 
         restore(&dir, &sha).unwrap();
@@ -174,6 +179,12 @@ mod tests {
         assert_eq!(r("b.txt"), "x");
         assert!(!dir.join("c.txt").exists(), "file created later is removed");
         assert_eq!(r("keep.log"), "ignored", "ignored files are never touched");
+        assert_eq!(
+            r("secret.log"),
+            "never saved",
+            "ignored when saved: kept, not deleted"
+        );
+        assert_eq!(r(".gitignore"), "*.log\n");
 
         // A second snapshot reuses the private index and still sees the restored state.
         let again = take(&dir).unwrap();

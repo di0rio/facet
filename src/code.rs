@@ -279,6 +279,7 @@ pub async fn worktree_remove(
     tokio::task::spawn_blocking(move || remove_blocking(Path::new(&info.0), Path::new(&info.1)))
         .await
         .map_err(|e| e.to_string())??;
+    store.clear_worktree(&id).map_err(|e| e.to_string())?;
     store::changed(&app);
     Ok(())
 }
