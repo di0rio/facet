@@ -92,6 +92,12 @@ O plano completo, as fases, a pesquisa e as fontes estão em [docs/PLANO.md](doc
   - Modo automático (Configurações, `facet.autoMode`, ligado por padrão): Claude em Código roda com `--permission-mode auto`.
   - Sidebar agrupa conversas de Código por `project_dir` (recolhível, `facet.projectsFolded`). F11 alterna tela cheia. "Usar em todos os chats abertos" troca a conta em todos os painéis (`BroadcastChannel`). `xhigh` aparece com o nome do Claude Code.
 - **Custo de tokens (2026-11-30, medido):** Código enxuto custou US$ 0,08 contra US$ 0,20 do terminal (Sonnet, mesma tarefa, cache quente); modo automático e `--thinking-display` não mudam o custo. Codex via `codex-acp` = `codex exec` (+1,5%). O que gastava a mais estava fora do processo: skill pelo nome solto, `/usage` mandado ao Grok como prompt (removido; nunca foi verificado como comando local) e o contador da tela, que somava a releitura do cache (agora mostra só tokens novos, a releitura vai à parte).
+- **Economia de tokens (2026-12-01):**
+  - Estudo do binário do `claude` 2.1.333 (módulos JS da seção `.bun`, schema de settings com as descrições oficiais, `--debug-file` com a origem de cada request). No `-p` enxuto não há chamada de fundo: o debug só mostra `source=sdk`, e o classificador do modo auto aprova comando de leitura sem chamar a API. O custo é contexto relido × chamadas, modelo, saída e o TTL de 1h do cache (escrita 2x, padrão para assinatura).
+  - `scripts/bench-tokens.sh <config>...`: tarefas fixas numa worktree descartável, soma ponderada por preço e chamadas por origem. Gasta plano de verdade. Medido (Sonnet): instrução de agrupar chamadas, delegar busca ao Explore, `bashOutputMaxChars` 12k e desligar memória automática não baixaram o custo (dentro do ruído de ~10%), então não entraram. Mudança de custo só entra se o bench cair.
+  - "Enxugar contexto" (`conv_lighten`): acima de 150k tokens o anel de contexto fica âmbar e clicável; o agente recomeça só com o texto da conversa (`seeded`), sem as saídas de ferramenta, e a tela fica igual. Compensa em sessão longa ou depois de pausa com o cache frio; logo depois, custa uma escrita do texto.
+  - `conv_open` não apaga mais a marca de seed: depois de refazer ou enxugar, sair e voltar fazia o agente começar sem contexto.
+  - Preferências do usuário (modelo, esforço, resumo automático) não são mudadas pelo Facet.
 - **Próximo passo:**
   1. tornar o repo público, gerar a chave do updater e testar o primeiro release;
   2. fazer login no Gemini e no Grok e testar; testar Cursor e OpenCode de ponta a ponta;
