@@ -72,7 +72,30 @@ const MIGRATIONS: &[&str] = &[
         ('Write tests', 'Write tests for the code we just touched. Cover the normal path, the edge cases and the errors, in the style of the tests already here.'),
         ('Explain code', 'Explain how this code works, step by step and in plain language. Say where it is used and what can go wrong.');
 ",
+    // The context size the agent last reported and when (ms): a conversation idle past the
+    // prompt cache's lifetime would otherwise resend all of it at the cache-write price.
+    "
+    ALTER TABLE conversations ADD COLUMN context_used INTEGER;
+    ALTER TABLE conversations ADD COLUMN context_at   INTEGER;
+",
+    // The next fresh session gets the chat's text as context (after a regenerate, a lighten or
+    // an account switch). Kept until that session reports its id: in memory it was lost when the
+    // agent died first or the app closed, and the agent then started with no context at all.
+    "ALTER TABLE conversations ADD COLUMN seed INTEGER NOT NULL DEFAULT 0;",
 ];
+
+/// Claude Code's prompt cache lives one hour (subscription default); past it, every token of
+/// the context is written again at twice the input price.
+const CACHE_TTL_MS: i64 = 60 * 60 * 1000;
+/// Below this a cold resend costs little, and the transcript would not be much smaller.
+const COLD_MIN_TOKENS: u64 = 50_000;
+
+/// Whether to restart a conversation from its text instead of resuming it: the cache has
+/// expired, the context is big, and the chat's own text (about 4 characters per token) is under
+/// half of it, so the rest is tool output and reasoning that would be rewritten for nothing.
+fn should_lighten(used: u64, idle_ms: i64, transcript_chars: u64) -> bool {
+    idle_ms >= CACHE_TTL_MS && used >= COLD_MIN_TOKENS && transcript_chars / 4 < used / 2
+}
 
 const TITLE_MAX: usize = 60;
 
@@ -382,12 +405,75 @@ impl Store {
         Ok(())
     }
 
+    /// A session that reports its id has started, so a pending seed went into it.
     pub fn set_agent_session(&self, conv_id: &str, session: &str) -> rusqlite::Result<()> {
         self.db().execute(
-            "UPDATE conversations SET agent_session = ?2 WHERE id = ?1",
+            "UPDATE conversations SET agent_session = ?2, seed = 0 WHERE id = ?1",
             params![conv_id, session],
         )?;
         Ok(())
+    }
+
+    /// After its worktree is removed the conversation runs in the project itself: a path left
+    /// here sent every later message to a folder that no longer exists. The agent's session was
+    /// recorded under the worktree's folder, so the next one starts from the chat's text.
+    pub fn clear_worktree(&self, conv_id: &str) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations
+             SET worktree_dir = NULL, worktree_branch = NULL, agent_session = NULL, seed = 1
+             WHERE id = ?1",
+            [conv_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_context(&self, conv_id: &str, used: u64) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations SET context_used = ?2, context_at = ?3 WHERE id = ?1",
+            params![conv_id, used, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    /// The context tokens a fresh session from the text would avoid rewriting, when resuming
+    /// this conversation now would rewrite them (see `should_lighten`); `None` otherwise.
+    pub fn cold_context(&self, conv_id: &str) -> Option<u64> {
+        let db = self.db();
+        let (used, at): (u64, i64) = db
+            .query_row(
+                "SELECT context_used, context_at FROM conversations
+                 WHERE id = ?1 AND context_used IS NOT NULL AND context_at IS NOT NULL",
+                [conv_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .ok()?;
+        let chars: u64 = db
+            .query_row(
+                "SELECT COALESCE(SUM(length(content)), 0) FROM messages
+                 WHERE conv_id = ?1 AND role != 'error'",
+                [conv_id],
+                |r| r.get(0),
+            )
+            .ok()?;
+        should_lighten(used, now_ms() - at, chars).then_some(used)
+    }
+
+    pub fn set_seed(&self, conv_id: &str, seed: bool) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations SET seed = ?2 WHERE id = ?1",
+            params![conv_id, seed],
+        )?;
+        Ok(())
+    }
+
+    pub fn seed_of(&self, conv_id: &str) -> bool {
+        self.db()
+            .query_row(
+                "SELECT seed FROM conversations WHERE id = ?1",
+                [conv_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(false)
     }
 
     pub fn clear_agent_session(&self, conv_id: &str) -> rusqlite::Result<()> {
@@ -990,6 +1076,50 @@ mod tests {
         s.add_message("c", "agent", "novo", Some(TurnUsage::default()))
             .unwrap();
         assert!(s.get("c").unwrap().unwrap().messages[1].usage.is_some());
+    }
+
+    #[test]
+    fn lighten_only_when_cold_big_and_mostly_not_text() {
+        const H: i64 = CACHE_TTL_MS;
+        // Cold, big, little text: tool output would be rewritten for nothing.
+        assert!(should_lighten(150_000, H, 40_000));
+        // Warm cache: resuming only reads it back.
+        assert!(!should_lighten(150_000, H - 1, 40_000));
+        // Small context: a cold resend is cheap.
+        assert!(!should_lighten(COLD_MIN_TOKENS - 1, 2 * H, 0));
+        // Mostly text: the transcript would cost about as much as the resume.
+        assert!(!should_lighten(100_000, 2 * H, 200_000));
+    }
+
+    #[test]
+    fn seed_stays_until_the_new_session_reports_its_id() {
+        let s = mem();
+        let a = s.create_conv("claude", None, "t").unwrap();
+        assert!(!s.seed_of(&a));
+        s.set_seed(&a, true).unwrap();
+        assert!(
+            s.seed_of(&a),
+            "an agent that dies before its id keeps the seed"
+        );
+        s.set_agent_session(&a, "new").unwrap();
+        assert!(!s.seed_of(&a));
+    }
+
+    #[test]
+    fn cold_context_reads_the_saved_report() {
+        let s = mem();
+        let a = s.create_conv("claude", None, "t").unwrap();
+        s.add_message(&a, "user", "oi", None).unwrap();
+        assert_eq!(s.cold_context(&a), None, "nothing reported yet");
+        s.set_context(&a, 150_000).unwrap();
+        assert_eq!(s.cold_context(&a), None, "just reported: cache warm");
+        s.db()
+            .execute(
+                "UPDATE conversations SET context_at = context_at - ?2 WHERE id = ?1",
+                params![a, CACHE_TTL_MS],
+            )
+            .unwrap();
+        assert_eq!(s.cold_context(&a), Some(150_000));
     }
 
     #[test]

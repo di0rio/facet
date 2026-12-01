@@ -95,7 +95,7 @@ function setContext(c) {
   ctxEl.setAttribute("aria-label", tip);
 }
 
-const LIGHTEN_AT = 150_000;
+const LIGHTEN_AT = 80_000;
 async function lightenContext() {
   if (!ctxEl.classList.contains("act") || !openId) return;
   try {

@@ -2,7 +2,7 @@
 //! back to the UI as `chat` events tagged with its conversation. Each agent runs in its own task
 //! that owns the child process, so dropping a session also kills the process.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -68,6 +68,11 @@ pub enum ChatEvent {
         /// The account whose limits these are (`main` for the principal), filled in by `Out`:
         /// a conversation on another account must not move the bar of the one picked.
         account: Option<String>,
+    },
+    /// The chat sat idle past the cache's life and restarted from its text instead of
+    /// resending `used` tokens of context. The UI words the line in its language.
+    Lightened {
+        used: u64,
     },
     /// A muted line in the thread. Not part of the history.
     Notice {
@@ -202,6 +207,10 @@ impl Out {
         };
         match &event {
             ChatEvent::Delta { text } => self.reply.lock().expect("reply lock").push_str(text),
+            // Kept with its time, so a send after the cache expired can restart from the text.
+            ChatEvent::Context { used, .. } => {
+                log_err(self.app.state::<Store>().set_context(&self.db, *used));
+            }
             ChatEvent::Done { usage } => {
                 self.busy.store(false, Ordering::Relaxed);
                 self.save_reply(None, *usage);
@@ -336,9 +345,6 @@ const MAX_LIVE: usize = 4;
 #[derive(Default)]
 struct Inner {
     sessions: HashMap<String, Session>,
-    /// Conversations whose next fresh session gets the surviving messages as context (set by
-    /// `conv_truncate`).
-    seeds: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -467,6 +473,9 @@ pub struct SendOpts {
     code: Option<CodeStart>,
     #[serde(default)]
     auto: bool,
+    /// "Enxugar depois de 1h parado": see `Store::cold_context`.
+    #[serde(default = "yes")]
+    lighten_idle: bool,
 }
 
 fn yes() -> bool {
@@ -539,16 +548,35 @@ pub async fn send(
             .set_account(&db, want.as_deref())
             .map_err(|e| e.to_string())?;
         if new_conv_seed(&store, &db) {
-            chat.seeds.insert(db.clone());
+            store.set_seed(&db, true).map_err(|e| e.to_string())?;
         }
     }
+    // Claude's cache expired while the chat sat idle: resuming would write the whole context
+    // again at twice the input price. Starting from the chat's text writes far less; what is
+    // lost (old tool output and reasoning) is what Claude Code itself drops after a long idle.
+    let cold = (opts.lighten_idle && agent == "claude")
+        .then(|| store.cold_context(&db))
+        .flatten();
+    if cold.is_some() {
+        if let Some(old) = chat.sessions.remove(&db) {
+            old.shutdown().await;
+        }
+        store
+            .clear_agent_session(&db)
+            .and_then(|()| store.set_seed(&db, true))
+            .map_err(|e| e.to_string())?;
+    }
+
     // A skill's text goes to the agent once per conversation: after that it is in its context.
     // Read before saving, so an uninstalled skill fails the send instead of being half-done.
-    let used = store.skills_used(&db);
+    let seed = store.seed_of(&db);
     let mut injected = Vec::new();
-    for name in &opts.skills {
-        if !used.contains(name) && !injected.iter().any(|(n, _)| n == name) {
-            injected.push((name.clone(), skills::skill_get(name)?));
+    for (name, asked) in skills_to_send(&opts.skills, &store.skills_used(&db), seed) {
+        match skills::skill_get(&name) {
+            Ok(body) => injected.push((name, body)),
+            Err(e) if asked => return Err(e),
+            // Sent in an earlier turn and uninstalled since: nothing to send again.
+            Err(_) => {}
         }
     }
     // The user's message is saved before anything can go wrong with the agent.
@@ -578,7 +606,9 @@ pub async fn send(
         if let Some(old) = chat.sessions.remove(&db) {
             old.shutdown().await;
         }
-        if chat.seeds.remove(&db) {
+        // The flag goes when the new session reports its id (`Out::session`), so an agent that
+        // dies first gets the transcript again on the next try.
+        if seed {
             prompt = seeded(&store, &db, prompt);
         }
         chat.evict_idle().await;
@@ -605,6 +635,9 @@ pub async fn send(
         auto: opts.auto,
     })
     .map_err(|_| "the agent exited; send again".to_owned())?;
+    if let Some(used) = cold {
+        emit(&app, conv, &db, ChatEvent::Lightened { used });
+    }
     if let Some((dir, script)) = setup_run {
         setup::run(app.clone(), conv, db.clone(), dir, script);
     }
@@ -630,7 +663,6 @@ impl Chat {
     /// Ends the live session of conversation `id`, if it has one.
     pub async fn leave(&self, id: &str) {
         let mut inner = self.0.lock().await;
-        inner.seeds.remove(id);
         if let Some(old) = inner.sessions.remove(id) {
             old.shutdown().await;
         }
@@ -747,6 +779,27 @@ fn seeded(store: &Store, db: &str, text: String) -> String {
     with_transcript(&prior, text)
 }
 
+/// The skills to put in this prompt, each with whether the user asked for it now (`true`: a
+/// missing one fails the send). A skill goes to the agent once per conversation, then it is in its
+/// context; a session started from the transcript (`seed`) has only the text, so the ones sent
+/// before go again.
+fn skills_to_send(asked: &[String], used: &[String], seed: bool) -> Vec<(String, bool)> {
+    let mut out: Vec<(String, bool)> = Vec::new();
+    for name in asked {
+        if (seed || !used.contains(name)) && !out.iter().any(|(n, _)| n == name) {
+            out.push((name.clone(), true));
+        }
+    }
+    if seed {
+        for name in used {
+            if !out.iter().any(|(n, _)| n == name) {
+                out.push((name.clone(), false));
+            }
+        }
+    }
+    out
+}
+
 fn with_transcript(prior: &[(bool, &str)], text: String) -> String {
     if prior.is_empty() {
         return text;
@@ -781,7 +834,7 @@ pub async fn conv_truncate(
     }
     let gone = store.truncate(&id, from).map_err(|e| e.to_string())?;
     snapshot::forget(store.code_of(&id), gone);
-    chat.seeds.insert(id);
+    store.set_seed(&id, true).map_err(|e| e.to_string())?;
     store::changed(&app);
     Ok(())
 }
@@ -807,8 +860,10 @@ pub async fn conv_lighten(
     if let Some(old) = chat.sessions.remove(&id) {
         old.shutdown().await;
     }
-    store.clear_agent_session(&id).map_err(|e| e.to_string())?;
-    chat.seeds.insert(id);
+    store
+        .clear_agent_session(&id)
+        .and_then(|()| store.set_seed(&id, true))
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -844,7 +899,7 @@ pub async fn conv_rewind(
     }
     let gone = store.truncate(&id, from).map_err(|e| e.to_string())?;
     snapshot::forget(store.code_of(&id), gone);
-    chat.seeds.remove(&id);
+    store.set_seed(&id, false).map_err(|e| e.to_string())?;
     store::changed(&app);
     Ok(Rewound { files })
 }
@@ -852,6 +907,22 @@ pub async fn conv_rewind(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skills_go_once_and_again_after_a_seed() {
+        let v = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        // Normal session: only what was not sent yet, once.
+        assert_eq!(
+            skills_to_send(&v(&["a", "b", "b"]), &v(&["a"]), false),
+            [("b".to_owned(), true)]
+        );
+        // From the transcript: the asked ones first (required), then the earlier ones (optional).
+        assert_eq!(
+            skills_to_send(&v(&["a"]), &v(&["a", "c", "c"]), true),
+            [("a".to_owned(), true), ("c".to_owned(), false)]
+        );
+        assert!(skills_to_send(&[], &v(&["a"]), false).is_empty());
+    }
 
     #[test]
     fn transcript_prefixes_only_when_there_is_history() {
