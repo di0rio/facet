@@ -21,12 +21,17 @@
     for (const el of document.querySelectorAll("[data-tauri-drag-region]")) el.removeAttribute("data-tauri-drag-region");
     $("#pane-close").hidden = false;
     $("#pane-close").addEventListener("click", () => host.close(pane.index));
-    $("#split-btn").addEventListener("click", () => host.split(pane.index, "row", "after"));
+    $("#split-btn").addEventListener("click", () => host.autoSplit());
     const mark = () => host.focus(pane.index, false);
     document.addEventListener("pointerdown", mark, true);
     document.addEventListener("focusin", mark);
     // Window-wide shortcuts belong to the main page (search, sidebar, settings, panes).
     addEventListener("keydown", (e) => {
+      if (e.ctrlKey && e.altKey && !e.shiftKey && e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return host.autoSplit();
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();
       if (isSplitKey(e) || k === "w") {
@@ -138,9 +143,12 @@
     const frame = make("iframe", "pane-frame");
     frame.title = t.common.newChat;
     frame.src = `index.html?pane=${k}`;
+    if (id) frame.dataset.open = id;
     frame.addEventListener("load", () => {
-      if (id) api(k)?.open(id);
+      // Read at load: a restore may set what this pane opens after it was created.
+      if (frame.dataset.open) api(k)?.open(frame.dataset.open);
       if (focused === k) api(k)?.focus();
+      save();
     }, { once: true });
     frames.set(k, frame);
     split.append(frame);
@@ -151,6 +159,7 @@
     Object.assign(node, { dir, ratio: 0.5, a: side === "before" ? fresh : old, b: side === "before" ? old : fresh });
     focused = k;
     layout();
+    return k;
   }
 
   function close(key) {
@@ -164,10 +173,12 @@
     // Its conversation keeps running in Rust if it was answering; only the view goes.
     frame.contentWindow?.facetPane?.dispose();
     frame.remove();
+    window.facetPaneState?.(key, null, "");
     frames.delete(key);
     if (!elOf(focused)) focused = leaves()[0];
     layout();
     focus(focused);
+    save();
   }
 
   // Which pane shows conversation `id`, if any.
@@ -187,7 +198,54 @@
     else api(key)?.open(id);
   }
 
-  window.facetSplit = { split: doSplit, close, focus };
+  // Ctrl+Alt+T: one more pane per press. The biggest pane splits along its longer side, so
+  // 2 sit side by side and 4 end up as a grid.
+  function autoSplit() {
+    const keys = leaves();
+    if (keys.length >= MAX) return toast(t.split.full);
+    let best = keys[0];
+    let area = -1;
+    for (const k of keys) {
+      const r = elOf(k).getBoundingClientRect();
+      if (r.width * r.height > area) { area = r.width * r.height; best = k; }
+    }
+    const r = elOf(best).getBoundingClientRect();
+    doSplit(best, r.width >= r.height ? "row" : "col", "after");
+  }
+  // ---------- Reopening the app puts the panes, their sizes and their chats back.
+  const ser = (n) => (n.leaf !== undefined
+    ? { c: (n.leaf === 0 ? openId : api(n.leaf)?.openId?.() ?? frames.get(n.leaf)?.dataset.open) || null }
+    : { dir: n.dir, ratio: n.ratio, a: ser(n.a), b: ser(n.b) });
+  let restoring = false;
+  function save() {
+    if (!restoring) store.set("facet.layout", JSON.stringify(ser(tree)));
+  }
+  function restore() {
+    let saved;
+    try { saved = JSON.parse(store.get("facet.layout") || "null"); } catch { return; }
+    if (!saved) return;
+    restoring = true;
+    const build = (n, key) => {
+      if (n.c !== undefined) {
+        if (!n.c) return;
+        if (key === 0) openConv(n.c).catch(() => {});
+        else frames.get(key).dataset.open = n.c;
+        return;
+      }
+      const k = doSplit(key, n.dir, "after");
+      const node = parentOf(key).up;
+      if (node) node.ratio = Math.min(0.85, Math.max(0.15, Number(n.ratio) || 0.5));
+      build(n.a, key);
+      build(n.b, k);
+    };
+    try { build(saved, 0); } catch { /* a layout from an older version: start clean */ }
+    layout();
+    focus(0, false);
+    restoring = false;
+  }
+  window.facetSaveLayout = save;
+
+  window.facetSplit = { split: doSplit, close, focus, autoSplit };
 
   // ---------- Dividers
   function grab(d, n) {
@@ -211,6 +269,7 @@
         d.removeEventListener("pointermove", move);
         d.removeEventListener("pointerup", up);
         d.removeEventListener("pointercancel", up);
+        save();
       };
       d.addEventListener("pointermove", move);
       d.addEventListener("pointerup", up);
@@ -222,6 +281,7 @@
       e.preventDefault();
       n.ratio = Math.min(0.85, Math.max(0.15, n.ratio + step * 0.05));
       layout();
+      save();
     });
   }
 
@@ -242,8 +302,12 @@
   new MutationObserver(mirror).observe(tbProjectEl, { childList: true, characterData: true, subtree: true, attributes: true });
   mirror();
 
-  $("#split-btn").addEventListener("click", () => doSplit(focused, "row", "after"));
+  $("#split-btn").addEventListener("click", autoSplit);
   document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.altKey && !e.shiftKey && e.key.toLowerCase() === "t") {
+      e.preventDefault();
+      return autoSplit();
+    }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (isSplitKey(e)) {
       e.preventDefault();
@@ -360,4 +424,5 @@
     rowMain.addEventListener("pointerup", end);
     rowMain.addEventListener("pointercancel", end);
   });
+  document.fonts.ready.then(restore);
 })();

@@ -306,6 +306,9 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 /* ---------- Main */
 .main {
   position: relative; min-width: 0; display: flex; flex-direction: column; overflow: hidden;
+  /* Layout follows the pane, not the window: pane 0 of a split is this page, so a media query
+     would lay a 500px pane out for the whole 1900px window. */
+  container: main / size;
   /* Faint light from above, the "stage" prism's home sits on. */
   background: radial-gradient(120% 70% at 50% -12%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 60%);
 }
@@ -326,10 +329,10 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .home > .greet { margin-top: auto; }
 .home > .cards { margin-bottom: auto; }
 html[data-home-cards="off"] .home > .hero { margin-bottom: auto; }
-.greet { display: flex; align-items: center; gap: 8px; color: var(--fg-3); font: italic 400 22px/1.3 var(--serif); animation: rise 520ms var(--ease) both; }
+.greet { display: flex; align-items: center; gap: 8px; color: var(--fg-3); font: italic 400 clamp(18px, 3.4cqi, 22px)/1.3 var(--serif); animation: rise 520ms var(--ease) both; }
 .hero {
   margin: 4px 0 26px;
-  font-family: var(--serif); font-optical-sizing: auto; text-wrap: balance; font-size: 42px; font-weight: 400; letter-spacing: -.01em; line-height: 1.1;
+  font-family: var(--serif); font-optical-sizing: auto; text-wrap: balance; font-size: clamp(30px, 6.5cqi, 42px); font-weight: 400; letter-spacing: -.01em; line-height: 1.1;
   background: linear-gradient(180deg, var(--fg) 30%, color-mix(in srgb, var(--fg) 72%, transparent));
   -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: rise 560ms 60ms var(--ease) both;
@@ -900,6 +903,8 @@ html[data-mascot="off"] .mascot { display: none; }
 .q-win.warn .q-bar b { background: var(--warn); }
 .q-win.high .q-bar b { background: var(--danger); }
 .q-win span:last-child { text-align: right; }
+.q-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--fg-4); }
+.q-empty .glyph { width: 13px; height: 13px; opacity: .6; }
 
 /* Usage: a narrow column that expands to every window of every agent. */
 .quota-card { width: 168px; transition: width 260ms var(--ease); }
@@ -911,13 +916,20 @@ html[data-mascot="off"] .mascot { display: none; }
 .quota-card:not([data-wide]) .q-win > span:first-child { display: none; }
 
 /* Too narrow to expand: the card stays compact even when it was left expanded. */
-@media (max-width: 900px) {
+@container main (max-width: 900px) {
   .quota-card, .quota-card[data-wide] { width: 168px; }
   .quota-card .q-win { grid-template-columns: 1fr 30px; }
   .quota-card .q-win > span:first-child { display: none; }
   .quota-toggle { display: none; }
 }
-@media (max-width: 640px), (max-height: 640px) { .cards { display: none; } .home > .hero { margin-bottom: auto; } }
+/* A narrow pane keeps the usage and drops the heatmap, which can't be read at that width. */
+@container main (max-width: 640px) {
+  .cards { grid-template-columns: minmax(0, 1fr); width: min(420px, 100%); }
+  .cards > .card:first-child { display: none; }
+  .quota-card, .quota-card[data-wide] { width: auto; }
+}
+@container main (max-width: 340px) { .cards { display: none; } .home > .hero { margin-bottom: auto; } }
+@container main (max-height: 600px) { .cards { display: none; } .home > .hero { margin-bottom: auto; } }
 @media (prefers-reduced-motion: reduce) {
   .cards { animation: rise-fade 200ms linear both !important; }
   .q-bar b { transition: none; }
@@ -963,7 +975,8 @@ html[data-mascot="off"] .mascot { display: none; }
 @media (hover: hover) { .code-copy:hover { color: var(--fg); } }
 
 .toast {
-  position: fixed; left: 50%; bottom: 28px; translate: -50% 8px; z-index: 30; max-width: min(520px, 90vw);
+  /* Top of the window: at the bottom it covered the composer's controls. */
+  position: fixed; left: 50%; top: 48px; translate: -50% -8px; z-index: 30; max-width: min(520px, 90vw);
   padding: 8px 14px; border-radius: 10px; font-size: 12.5px; color: var(--fg-2); overflow-wrap: anywhere;
   background: var(--card); border: 1px solid var(--border); box-shadow: var(--menu-shadow);
   opacity: 0; visibility: hidden; pointer-events: none;
@@ -1095,6 +1108,11 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
   #agents button { padding: 0 9px; }
   .usage { padding: 0 4px; }
 }
+@container composer (max-width: 420px) {
+  .seg button { height: 26px; }
+  #agents button { padding: 0 6px; }
+  .composer-bar { gap: 4px; }
+}
 @container composer (max-width: 500px) {
   #model-name, #effort-name { display: none; }
   .model-chip { padding: 0 8px; }
@@ -1104,6 +1122,8 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
   /* The sidebar floats over the chat instead of taking a column. */
   .app, .app.collapsed { grid-template-columns: 0 minmax(0, 1fr) auto; }
   .app:not(.collapsed) .sidebar { box-shadow: 12px 0 32px rgba(0, 0, 0, .35); }
+}
+@container main (max-width: 720px) {
   .main.chatting .thread { padding-left: 16px; padding-right: 16px; }
   .main.chatting .home, .home { padding-left: 16px; padding-right: 16px; }
 }
@@ -1226,3 +1246,18 @@ html[data-ultra] {
 }
 /* Opened by click: the focused option is highlighted like a hover, not ringed. */
 .fsel-menu .menu-item:focus-visible { outline: none; background: var(--hover); color: var(--fg); }
+
+/* Usage popover: anchored to the ring, right side of the composer. */
+.usage-pop { left: auto; right: 0; width: min(380px, 100%); padding: 8px 10px 10px; z-index: 10; }
+.upop-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: baseline; padding: 6px 2px; }
+.upop-name { font-size: 12.5px; font-weight: 500; color: var(--fg); }
+.upop-pct { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.upop-bar { grid-column: 1 / -1; height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--fg) 8%, transparent); overflow: hidden; }
+.upop-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.upop-row.high .upop-bar > i { background: var(--danger); }
+.upop-reset { grid-column: 1 / -1; font-size: 11.5px; color: var(--fg-4); }
+.upop-empty, .upop-foot { margin: 6px 2px 0; font-size: 11.5px; line-height: 1.45; color: var(--fg-4); }
+.upop-notes { margin: 6px 2px 0; font-size: 12px; }
+.upop-notes summary { cursor: pointer; color: var(--fg-3); }
+.upop-notes pre { margin: 6px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; font: 11.5px/1.5 ui-monospace, monospace; color: var(--fg-3); }
+#usage { cursor: pointer; }

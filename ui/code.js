@@ -571,6 +571,7 @@ function renderAgents() {
     if (!a.end) running++;
     a.card.querySelector(".agent-time").textContent = fmtElapsed((a.end ?? now) - a.start);
   }
+  if (agentsPill.hidden !== (running === 0)) queueMicrotask(markActive); // sidebar dot
   agentsPill.hidden = running === 0;
   agentsPill.textContent = t.code.agentsRunning({ n: running, total: agents.size });
   if (!running && agentTick) {

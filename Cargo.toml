@@ -1,6 +1,6 @@
 [package]
 name = "facet"
-version = "0.3.3"
+version = "0.3.4"
 license = "MIT"
 edition = "2024"
 description = "Desktop client for Claude, Codex, Gemini and Grok over ACP, styled after obsidian-prism."

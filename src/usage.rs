@@ -46,6 +46,9 @@ pub struct PlanUsage {
     /// What was spent, for an agent with no limit to fill (OpenCode).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spend: Option<Spend>,
+    /// Claude: what `/usage` says weighs on the usage (sessions, skills, subagents, MCPs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -215,6 +218,7 @@ fn codex(root: &Path, now: i64) -> Option<PlanUsage> {
                 windows,
                 source: "Codex",
                 spend: None,
+                notes: None,
             });
         }
     }
@@ -293,8 +297,17 @@ fn parse_percent_lines(text: &str) -> Vec<UsageWindow> {
     out
 }
 
-/// `claude -p /usage`: a local command, so no model turn and no tokens.
-async fn claude_usage(home: Option<&Path>) -> Option<Vec<UsageWindow>> {
+/// The part of `/usage` after the windows: "What's contributing to your usage?" and below.
+fn usage_notes(text: &str) -> Option<String> {
+    let at = text.find("What's contributing")?;
+    let notes = text[at..].trim();
+    (!notes.is_empty()).then(|| notes.to_owned())
+}
+
+/// `claude -p /usage`: a local command, so no model turn and no tokens (checked: cost 0, 0 in,
+/// 0 out). Run it from PowerShell or cmd when testing by hand: Git Bash turns `/usage` into a
+/// path and it becomes a paid prompt.
+async fn claude_usage(home: Option<&Path>) -> Option<(Vec<UsageWindow>, Option<String>)> {
     let argv = crate::acp::argv(&["claude"]);
     let mut cmd = Process::new(&argv[0]);
     cmd.args(&argv[1..]);
@@ -323,8 +336,9 @@ async fn claude_usage(home: Option<&Path>) -> Option<Vec<UsageWindow>> {
     .ok()?
     .ok()?;
     let v: Value = serde_json::from_slice(&out.stdout).ok()?;
-    let windows = parse_percent_lines(v["result"].as_str()?);
-    (!windows.is_empty()).then_some(windows)
+    let text = v["result"].as_str()?;
+    let windows = parse_percent_lines(text);
+    (!windows.is_empty()).then(|| (windows, usage_notes(text)))
 }
 
 /// One local slash command through an ACP agent, in a throwaway session: the reply text,
@@ -407,8 +421,16 @@ pub async fn plan_usage(
         .dir(&agent, account.as_deref());
     let home = home.as_deref();
     let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()?;
+    if agent == "claude" {
+        let (windows, notes) = claude_usage(home).await?;
+        return Some(PlanUsage {
+            windows,
+            source: "Claude",
+            spend: None,
+            notes,
+        });
+    }
     let (windows, source) = match agent.as_str() {
-        "claude" => (claude_usage(home).await, "Claude"),
         "codex" => {
             let live = acp_usage(&crate::acp::CODEX, home, "/status").await;
             let file = || {
@@ -424,6 +446,7 @@ pub async fn plan_usage(
                 windows: Vec::new(),
                 source: "OpenCode",
                 spend: Some(spend),
+                notes: None,
             });
         }
         _ => (None, ""),
@@ -432,6 +455,7 @@ pub async fn plan_usage(
         windows,
         source,
         spend: None,
+        notes: None,
     })
 }
 
