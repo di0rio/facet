@@ -660,9 +660,11 @@ impl Store {
     /// Drops the message `from_id` and everything after it (regenerate and edit redo a turn).
     /// The agent's own session still holds the dropped turns, so its id is forgotten too: the
     /// next prompt starts a fresh session instead of resuming one that disagrees with the history.
-    pub fn truncate(&self, conv_id: &str, from_id: i64) -> rusqlite::Result<()> {
+    /// Returns the snapshots no message points to anymore (see `orphaned`).
+    pub fn truncate(&self, conv_id: &str, from_id: i64) -> rusqlite::Result<Vec<String>> {
         let mut db = self.db();
         let tx = db.transaction()?;
+        let snaps = snapshots_from(&tx, conv_id, from_id)?;
         tx.execute(
             "DELETE FROM messages WHERE conv_id = ?1 AND id >= ?2",
             params![conv_id, from_id],
@@ -671,7 +673,9 @@ impl Store {
             "UPDATE conversations SET agent_session = NULL WHERE id = ?1",
             [conv_id],
         )?;
-        tx.commit()
+        let gone = orphaned(&tx, snaps)?;
+        tx.commit()?;
+        Ok(gone)
     }
 
     pub fn rename(&self, id: &str, title: &str) -> rusqlite::Result<()> {
@@ -682,11 +686,43 @@ impl Store {
         Ok(())
     }
 
-    pub fn delete(&self, id: &str) -> rusqlite::Result<()> {
-        self.db()
-            .execute("DELETE FROM conversations WHERE id = ?1", [id])?;
-        Ok(())
+    /// Returns the snapshots no message points to anymore (see `orphaned`).
+    pub fn delete(&self, id: &str) -> rusqlite::Result<Vec<String>> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let snaps = snapshots_from(&tx, id, i64::MIN)?;
+        tx.execute("DELETE FROM conversations WHERE id = ?1", [id])?;
+        let gone = orphaned(&tx, snaps)?;
+        tx.commit()?;
+        Ok(gone)
     }
+}
+
+fn snapshots_from(
+    tx: &rusqlite::Transaction<'_>,
+    conv_id: &str,
+    from_id: i64,
+) -> rusqlite::Result<Vec<String>> {
+    tx.prepare(
+        "SELECT DISTINCT snapshot FROM messages
+         WHERE conv_id = ?1 AND id >= ?2 AND snapshot IS NOT NULL",
+    )?
+    .query_map(params![conv_id, from_id], |r| r.get(0))?
+    .collect()
+}
+
+/// The snapshots of deleted messages whose git ref can go: a ref keeps every file of the
+/// snapshot in the repository forever, untracked ones (a `.env`, a dump) included. Two turns in
+/// the same second with no change make the same commit, so one still in use is kept.
+fn orphaned(tx: &rusqlite::Transaction<'_>, snaps: Vec<String>) -> rusqlite::Result<Vec<String>> {
+    let mut used = tx.prepare("SELECT EXISTS (SELECT 1 FROM messages WHERE snapshot = ?1)")?;
+    let mut gone = Vec::new();
+    for sha in snaps {
+        if !used.query_row([&sha], |r| r.get::<_, bool>(0))? {
+            gone.push(sha);
+        }
+    }
+    Ok(gone)
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -764,8 +800,25 @@ pub async fn conv_delete(
 ) -> Result<(), String> {
     // A session running in the background must not keep writing into a row that is going away.
     chat.leave(&id).await;
-    store.delete(&id).map_err(|e| e.to_string())?;
+    // Before the worktree goes: the terminal has it as its cwd, and Windows will not delete that.
     app.state::<crate::term::Terms>().close(&id);
+    let code = store.code_of(&id);
+    // Once the row is gone nothing can find the worktree again, so it goes first. A dirty one
+    // stops the delete, with git's reason, instead of throwing work away. Its branch stays.
+    if let Some((project, wt)) = code
+        .as_ref()
+        .and_then(|c| Some((c.project.clone(), c.worktree.clone()?)))
+        .filter(|(_, wt)| Path::new(wt).exists())
+    {
+        tokio::task::spawn_blocking(move || {
+            crate::code::remove_blocking(Path::new(&project), Path::new(&wt))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("The chat was not deleted. {e}"))?;
+    }
+    let gone = store.delete(&id).map_err(|e| e.to_string())?;
+    crate::snapshot::forget(code, gone);
     changed(&app);
     Ok(())
 }
@@ -962,8 +1015,13 @@ mod tests {
             .iter()
             .map(|m| m.id)
             .collect();
-        s.truncate(&a, ids[2]).unwrap();
+        // Snapshots: the cut one goes, one a kept message still points to stays.
+        s.set_snapshot(ids[0], "aaa").unwrap();
+        s.set_snapshot(ids[2], "aaa").unwrap();
+        s.set_snapshot(ids[3], "bbb").unwrap();
+        assert_eq!(s.truncate(&a, ids[2]).unwrap(), ["bbb"]);
         assert_eq!(s.get(&a).unwrap().unwrap().messages.len(), 2);
+        assert_eq!(s.delete(&a).unwrap(), ["aaa"]);
         assert_eq!(s.agent_session(&a), None);
         // Other conversations are untouched, even with higher ids.
         assert_eq!(s.get(&b).unwrap().unwrap().messages.len(), 1);

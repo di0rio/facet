@@ -320,7 +320,7 @@ const MARKUP_PT = new Map([
   ["New pane", "Nova janela"],
   ["Import chats", "Importar conversas"],
   ["Brings chats you had in Claude Code or Codex into Facet. Each one continues in its original folder, where it left off. The CLIs' own files are only read.", "Traz para o Facet as conversas que você teve no Claude Code ou no Codex. Cada uma continua na pasta original, de onde parou. Os arquivos das CLIs são só lidos."],
-  ["New pane (Ctrl+Alt+T)", "Nova janela (Ctrl+Alt+T)"],
+  ["New pane (Ctrl+T)", "Nova janela (Ctrl+T)"],
   ["Close pane", "Fechar painel"],
   ["Close pane (Ctrl+W)", "Fechar painel (Ctrl+W)"],
   ["Search chats", "Buscar conversas"],

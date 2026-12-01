@@ -27,7 +27,7 @@
     document.addEventListener("focusin", mark);
     // Window-wide shortcuts belong to the main page (search, sidebar, settings, panes).
     addEventListener("keydown", (e) => {
-      if (e.ctrlKey && e.altKey && !e.shiftKey && e.key.toLowerCase() === "t") {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "t") {
         e.preventDefault();
         e.stopImmediatePropagation();
         return host.autoSplit();
@@ -198,8 +198,9 @@
     else api(key)?.open(id);
   }
 
-  // Ctrl+Alt+T: one more pane per press. The biggest pane splits along its longer side, so
-  // 2 sit side by side and 4 end up as a grid.
+  // Ctrl+T (not Ctrl+Alt+T: most Linux desktops open a terminal with it): one more pane per
+  // press. The biggest pane splits along its longer side, so 2 sit side by side and 4 end up
+  // as a grid.
   function autoSplit() {
     const keys = leaves();
     if (keys.length >= MAX) return toast(t.split.full);
@@ -304,7 +305,7 @@
 
   $("#split-btn").addEventListener("click", autoSplit);
   document.addEventListener("keydown", (e) => {
-    if (e.ctrlKey && e.altKey && !e.shiftKey && e.key.toLowerCase() === "t") {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "t") {
       e.preventDefault();
       return autoSplit();
     }

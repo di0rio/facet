@@ -2145,7 +2145,8 @@ async function deleteConv(id) {
   if (id === openId) await newChat();
   for (const [k, e] of bg) if (e.id === id) bg.delete(k);
   termDrop(id);
-  try { await invoke("conv_delete", { id }); } catch { loadConvs(); }
+  // A dirty worktree stops the delete; the reason is shown and the row comes back.
+  try { await invoke("conv_delete", { id }); } catch (e) { toast(String(e)); loadConvs(); }
 }
 
 async function openConv(id) {

@@ -240,7 +240,7 @@ pub async fn prepare(start: CodeStart) -> Result<Prepared, String> {
         .map_err(|e| e.to_string())?
 }
 
-fn remove_blocking(project: &Path, worktree: &Path) -> Result<(), String> {
+pub fn remove_blocking(project: &Path, worktree: &Path) -> Result<(), String> {
     if !worktree.exists() {
         // Deleted by hand: only git's own record is left.
         return git(project, &["worktree", "prune"]).map(drop);
