@@ -84,8 +84,32 @@ function setContext(c) {
   // A 1M window rounds a whole short chat to 0%, which reads as "nothing".
   ctxEl.querySelector(".usage-text").textContent = pct === 0 && c.used > 0 ? "<1%" : `${pct}%`;
   ctxEl.querySelector(".ring-fill").style.strokeDashoffset = String(100 - pct);
-  ctxEl.className = `usage ctx${pct >= 90 ? " high" : pct >= 70 ? " warn" : ""}`;
-  const tip = t.think.context({ used: tokenFmt.format(c.used), size: tokenFmt.format(c.size), pct });
+  // The cost of a turn follows the tokens reread, not the share of a 1M window: past
+  // LIGHTEN_AT the ring turns amber and offers to restart the agent with the text only.
+  const heavy = c.used >= LIGHTEN_AT;
+  ctxEl.className = `usage ctx${pct >= 90 ? " high" : pct >= 70 || heavy ? " warn" : ""}${heavy ? " act" : ""}`;
+  ctxEl.setAttribute("role", heavy ? "button" : "img");
+  let tip = t.think.context({ used: tokenFmt.format(c.used), size: tokenFmt.format(c.size), pct });
+  if (heavy) tip += ` · ${t.think.lightenTip}`;
   ctxEl.dataset.tip = tip;
   ctxEl.setAttribute("aria-label", tip);
 }
+
+const LIGHTEN_AT = 80_000;
+async function lightenContext() {
+  if (!ctxEl.classList.contains("act") || !openId) return;
+  try {
+    await invoke("conv_lighten", { id: openId });
+    ctxById.delete(openId);
+    setContext(null);
+    toast(t.think.lightened);
+  } catch (e) {
+    toast(String(e));
+  }
+}
+ctxEl.addEventListener("click", lightenContext);
+ctxEl.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  e.preventDefault();
+  lightenContext();
+});

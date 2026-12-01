@@ -777,6 +777,8 @@ textarea:focus-visible { outline: none; }
 .usage[hidden] { display: none; }
 /* Context is not the plan: a neutral ring until it is nearly full. */
 .usage.ctx:not(.warn):not(.high) .ring-fill { stroke: var(--fg-3); }
+.usage.ctx.act { cursor: pointer; }
+.usage.ctx.act:hover { color: var(--fg); }
 
 /* ---------- Agent status dot on the selector: nothing when connected, --warn when the login is
    missing, a hollow ring when the CLI is not installed. Absolute, so it never shifts the thumb. */

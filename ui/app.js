@@ -319,15 +319,28 @@ for (const a of ["codex", "gemini", "grok", "cursor", "opencode"]) {
 const accountList = {}; // agent -> [{ id, label, principal, active }]
 const accountPick = {}; // agent -> id chosen in the menu (absent = the active one)
 const accountsOf = (agent) => accountList[agent] ?? [];
-const pickedAccount = (agent) => accountPick[agent] ?? accountsOf(agent).find((a) => a.active)?.id ?? "main";
+// Until Rust answers with the list, the last active account seen is the answer: falling back
+// to "main" made every launch read and show the principal account's usage.
+const pickedAccount = (agent) => accountPick[agent] ?? accountsOf(agent).find((a) => a.active)?.id
+  ?? store.get(`facet.account.${agent}`) ?? "main";
 async function loadAccounts() {
   for (const agent of Object.keys(models)) {
     try {
+      const before = pickedAccount(agent);
       // The main account's label comes from Rust in English; the UI names it in its own language.
       accountList[agent] = (await invoke("accounts_list", { agent })).map((a) => (a.principal ? { ...a, label: t.accounts.main } : a));
+      const active = accountList[agent].find((a) => a.active)?.id;
+      if (active) store.set(`facet.account.${agent}`, active);
+      // A read made for another account before the list arrived is not this one's.
+      if (pickedAccount(agent) !== before) {
+        delete usage[agent];
+        lastFetch[agent] = 0;
+        if (agent === currentAgent()) refreshUsage(agent);
+      }
     } catch { /* none yet */ }
   }
   renderModel();
+  renderUsage();
   document.dispatchEvent(new Event("facet:accounts"));
   loadClaudeCatalog(); // after the accounts: the catalog is per account
 }
@@ -463,6 +476,7 @@ document.addEventListener("click", (e) => {
 // conversation already under way the next send moves it (Rust catches the new session up).
 function pickAccount(agent, id) {
   accountPick[agent] = id;
+  store.set(`facet.account.${agent}`, id);
   invoke("account_use", { agent, id }).catch(() => {}); // also the default for new conversations
   delete usage[agent];
   lastFetch[agent] = 0;
@@ -517,6 +531,8 @@ const normWindows = (ws) => (ws ?? []).map((w) => ({ ...w, resetsAt: w.resetsAt 
 // describes a period that is over, so it is never shown; one with no known reset expires after 6h.
 const usageAt = {}; // agent -> ms of the last successful read
 function loadCachedUsage(agent) {
+  // The cache holds the principal account's reading only (see setUsage).
+  if (pickedAccount(agent) !== "main") return;
   try {
     const c = JSON.parse(store.get(`facet.usage.${agent}`) ?? "null");
     if (!c) return;
@@ -1591,6 +1607,7 @@ async function send(queued) {
   const lean = store.get("facet.leanCode") !== "off";
   const auto = store.get("facet.autoMode") !== "off";
   const noSubagents = store.get("facet.subagents") === "off";
+  const lightenIdle = store.get("facet.lightenIdle") !== "off";
   let mcps = [];
   try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
@@ -1598,7 +1615,7 @@ async function send(queued) {
   const mineId = openId; // read now: the user may open another conversation while mentions load
   const code = codeArgs();
   sending = readMentions(ments)
-    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, auto, mcps, noSubagents, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
+    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, auto, mcps, noSubagents, lightenIdle, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
     .then((id) => {
       if (conv !== mine) {
         // The user moved on before the conversation had an id; it runs in the background now.
@@ -1662,6 +1679,9 @@ listen("chat", ({ payload }) => {
       break;
     case "notice":
       addNotice(payload.text);
+      break;
+    case "lightened":
+      addNotice(t.app.lightenedIdle({ k: Math.round(payload.used / 1000) }));
       break;
     case "thinking":
       thinkDelta(payload.text);
@@ -2136,9 +2156,12 @@ async function deleteConv(id) {
 async function openConv(id) {
   if (id === openId) return;
   const live = [...bg.values()].find((e) => e.id === id);
-  let data;
+  // This view's number for the conversation: the one its events already carry, or the next
+  // fresh one (resetThread below takes it). Rust tags a turn still running with it from now on.
+  const target = live ? live.conv : convSeq + 1;
+  let data, state;
   try {
-    await invoke("conv_open", { id });
+    state = await invoke("conv_open", { id, conv: target });
     data = await invoke("conv_get", { id });
   } catch {
     loadConvs(); // gone since the list was drawn
@@ -2146,10 +2169,8 @@ async function openConv(id) {
   }
   closeSettings();
   resetThread();
-  if (live) {
-    bg.delete(live.conv);
-    conv = live.conv; // its events already carry this number
-  }
+  if (live) bg.delete(live.conv);
+  conv = target;
   const { conv: c, messages } = data;
   openId = id;
   convAgent = c.agent;
@@ -2168,7 +2189,10 @@ async function openConv(id) {
   thread.setAttribute("aria-busy", "false");
   setChatting(true, undefined, true);
   thread.scrollTop = thread.scrollHeight;
-  if (live) resumeLive(live);
+  // Rust's view of the turn wins: it is current even when this window never saw the turn
+  // start (another pane sent it) or saw it end.
+  if (state?.busy) resumeLive({ busy: true, text: state.text, perms: state.perms, queue: live?.queue ?? [] });
+  else if (live) resumeLive({ ...live, busy: false });
   markActive();
   draft.focus();
 }

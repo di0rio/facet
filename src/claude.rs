@@ -86,7 +86,9 @@ impl Proc {
 const CHAT_PROMPT: &str = "You are a chat assistant. Reply in the language the user writes in. Use markdown when it helps.";
 
 /// Our own wording for "Respostas curtas": cuts filler, keeps what must stay exact. Stable, so
-/// it keeps the cached prefix intact.
+/// it keeps the cached prefix intact. A caveman "ultra" wording was measured against it and
+/// changed nothing: the user's own CLAUDE.md style already applies, and output is ~10% of a
+/// turn's cost.
 pub const TERSE: &str = "Reply short and direct: no preamble, filler, pleasantries or recap of what you just did; fragments are fine. Code, commands and errors stay exact. Reply in the user's language.";
 
 /// Chat mode runs `claude` bare: without these it inherits the user's whole Claude Code setup
