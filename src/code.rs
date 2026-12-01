@@ -48,8 +48,9 @@ pub struct Prompt {
 /// Questions waiting for the user. The answer is the chosen option's id, or `None` for
 /// "cancelled" (a stop, or the conversation was left): the asker maps that to its protocol's
 /// refusal. Each question remembers its conversation, since several can be asking at once.
-/// The conversation asking, and where its answer goes.
-type Asker = (String, oneshot::Sender<Option<String>>);
+/// The conversation asking, where its answer goes, and the question, so a view that opens the
+/// conversation later can show it again.
+type Asker = (String, oneshot::Sender<Option<String>>, Option<Prompt>);
 
 #[derive(Default)]
 pub struct Permissions {
@@ -64,14 +65,35 @@ impl Permissions {
         self.pending
             .lock()
             .expect("permissions lock")
-            .insert(id.clone(), (owner.to_owned(), tx));
+            .insert(id.clone(), (owner.to_owned(), tx, None));
         (id, rx)
+    }
+
+    pub fn set_prompt(&self, id: &str, prompt: Prompt) {
+        if let Some(a) = self.pending.lock().expect("permissions lock").get_mut(id) {
+            a.2 = Some(prompt);
+        }
+    }
+
+    /// The questions conversation `owner` is still waiting on, oldest first.
+    pub fn waiting(&self, owner: &str) -> Vec<(String, Prompt)> {
+        let mut v: Vec<(String, Prompt)> = self
+            .pending
+            .lock()
+            .expect("permissions lock")
+            .iter()
+            .filter(|(_, (o, _, p))| o == owner && p.is_some())
+            .filter_map(|(id, (_, _, p))| Some((id.clone(), p.clone()?)))
+            .collect();
+        // Ids are `perm-<n>`: by number, so perm-10 comes after perm-9.
+        v.sort_by_key(|(id, _)| id.trim_start_matches("perm-").parse::<u64>().unwrap_or(0));
+        v
     }
 
     /// `false` when the question is gone already (answered twice, or cleared).
     pub fn answer(&self, id: &str, choice: Option<String>) -> bool {
         let entry = self.pending.lock().expect("permissions lock").remove(id);
-        entry.is_some_and(|(_, tx)| tx.send(choice).is_ok())
+        entry.is_some_and(|(_, tx, _)| tx.send(choice).is_ok())
     }
 
     /// Dropping the senders wakes the conversation's askers with "cancelled".
@@ -79,7 +101,7 @@ impl Permissions {
         self.pending
             .lock()
             .expect("permissions lock")
-            .retain(|_, (o, _)| o != owner);
+            .retain(|_, (o, _, _)| o != owner);
     }
 }
 
@@ -282,6 +304,30 @@ mod tests {
         assert_eq!(rx.try_recv().unwrap(), Some("allow".to_owned()));
         assert!(!p.answer(&id, None), "already answered");
         assert!(!p.answer("nope", None));
+    }
+
+    #[test]
+    fn waiting_lists_open_questions_of_one_chat_in_order() {
+        let p = Permissions::default();
+        let prompt = |t: &str| Prompt {
+            title: t.into(),
+            tool: "edit".into(),
+            detail: None,
+            diff: None,
+            options: Vec::new(),
+        };
+        let ids: Vec<String> = (0..11).map(|_| p.register("c").0).collect();
+        for (i, id) in ids.iter().enumerate() {
+            p.set_prompt(id, prompt(&format!("q{i}")));
+        }
+        let (other, _r) = p.register("d");
+        p.set_prompt(&other, prompt("other"));
+        p.answer(&ids[0], None);
+        let titles: Vec<String> = p.waiting("c").into_iter().map(|(_, q)| q.title).collect();
+        // perm-10 after perm-9, the answered one gone, the other chat's not listed.
+        assert_eq!(titles.first().map(String::as_str), Some("q1"));
+        assert_eq!(titles.last().map(String::as_str), Some("q10"));
+        assert_eq!(titles.len(), 10);
     }
 
     #[test]

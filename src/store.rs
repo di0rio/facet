@@ -390,6 +390,14 @@ impl Store {
         Ok(())
     }
 
+    pub fn clear_agent_session(&self, conv_id: &str) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations SET agent_session = NULL WHERE id = ?1",
+            [conv_id],
+        )?;
+        Ok(())
+    }
+
     pub fn agent_session(&self, conv_id: &str) -> Option<String> {
         self.db()
             .query_row(

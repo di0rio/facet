@@ -44,6 +44,8 @@ const MESSAGES = {
     thought: { en: "Thought for {time}", pt: "Pensou por {time}" },
     escHint: { en: "esc to interrupt", pt: "esc para interromper" },
     context: { en: "Context: {used} of {size} tokens ({pct}%)", pt: "Contexto: {used} de {size} tokens ({pct}%)" },
+    lightenTip: { en: "Every request rereads all of it. Click to lighten: the agent restarts with the chat's text only, without tool output", pt: "Cada chamada relê tudo isso. Clique para enxugar: o agente recomeça só com o texto da conversa, sem as saídas de ferramenta" },
+    lightened: { en: "Context lightened: the next message starts from the chat's text", pt: "Contexto enxugado: a próxima mensagem parte do texto da conversa" },
   },
   app: {
     openSidebar: { en: "Open sidebar", pt: "Abrir barra lateral" },

@@ -88,6 +88,7 @@ fn main() {
             chat::cancel,
             chat::conv_open,
             chat::conv_truncate,
+            chat::conv_lighten,
             chat::conv_rewind,
             code::permission_answer,
             code::project_info,

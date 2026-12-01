@@ -224,7 +224,9 @@ impl Out {
     /// Asks the user and waits, with no timeout: the agent is paused until there is an answer.
     /// `None` is a refusal that nobody chose (stop, or the conversation was left).
     pub async fn ask(&self, prompt: Prompt) -> Option<String> {
-        let (id, answer) = self.app.state::<Permissions>().register(&self.db);
+        let perms = self.app.state::<Permissions>();
+        let (id, answer) = perms.register(&self.db);
+        perms.set_prompt(&id, prompt.clone());
         self.emit(ChatEvent::Permission { id, prompt });
         answer.await.ok().flatten()
     }
@@ -656,19 +658,65 @@ impl Inner {
     }
 }
 
+/// What a conversation is doing right now, for a view that opens it mid-turn.
+#[derive(Serialize)]
+pub struct Live {
+    busy: bool,
+    /// The reply so far.
+    text: String,
+    /// Questions still waiting for an answer, as `permission` events carry them.
+    perms: Vec<serde_json::Value>,
+}
+
 /// Opens a conversation from the history. Its session, if one is still alive, is reused;
 /// otherwise the next `send` starts the agent again with the stored session id (see `start`).
+/// A turn still running is handed to the view opening it (`conv`, its number): its events
+/// carried the number of the view that sent it, so another pane, or the same one after a
+/// reload, ignored them, the answer never showed and the user sent it again.
 #[tauri::command]
 pub async fn conv_open(
     chat: State<'_, Chat>,
     store: State<'_, Store>,
+    perms: State<'_, Permissions>,
     id: String,
-) -> Result<(), String> {
+    conv: Option<u64>,
+) -> Result<Live, String> {
+    // A pending seed (after redo or "Enxugar contexto") is kept: dropping it here made the agent
+    // start with no context at all after the user went to another chat and came back.
     store
         .agent_of(&id)
         .ok_or_else(|| "chat not found".to_owned())?;
-    chat.0.lock().await.seeds.remove(&id);
-    Ok(())
+    let chat = chat.0.lock().await;
+    let Some(s) = chat
+        .sessions
+        .get(&id)
+        .filter(|s| s.out.busy.load(Ordering::Relaxed))
+    else {
+        return Ok(Live {
+            busy: false,
+            text: String::new(),
+            perms: Vec::new(),
+        });
+    };
+    if let Some(c) = conv {
+        s.out.conv.store(c, Ordering::Relaxed);
+    }
+    let text = s.out.reply.lock().expect("reply lock").clone();
+    let perms = perms
+        .waiting(&id)
+        .into_iter()
+        .map(|(pid, prompt)| {
+            let mut v =
+                serde_json::to_value(ChatEvent::Permission { id: pid, prompt }).unwrap_or_default();
+            v["conv"] = serde_json::json!(conv.unwrap_or(0));
+            v
+        })
+        .collect();
+    Ok(Live {
+        busy: true,
+        text,
+        perms,
+    })
 }
 
 /// Regenerate and edit redo a turn, but neither `claude --resume` nor ACP `session/load` can
@@ -743,6 +791,32 @@ pub async fn conv_truncate(
     store.truncate(&id, from).map_err(|e| e.to_string())?;
     chat.seeds.insert(id);
     store::changed(&app);
+    Ok(())
+}
+
+/// "Enxugar contexto": the agent's session restarts with only the conversation's text (see
+/// `seeded`), and the history on screen stays. Every request rereads the whole context, tool
+/// output included, so a long working session costs more per turn the longer it gets; the text
+/// alone is usually a small part of it. No model call: the next prompt carries the transcript.
+#[tauri::command]
+pub async fn conv_lighten(
+    chat: State<'_, Chat>,
+    store: State<'_, Store>,
+    id: String,
+) -> Result<(), String> {
+    let mut chat = chat.0.lock().await;
+    if chat
+        .sessions
+        .get(&id)
+        .is_some_and(|s| s.out.busy.load(Ordering::Relaxed))
+    {
+        return Err("wait for the reply to finish".to_owned());
+    }
+    if let Some(old) = chat.sessions.remove(&id) {
+        old.shutdown().await;
+    }
+    store.clear_agent_session(&id).map_err(|e| e.to_string())?;
+    chat.seeds.insert(id);
     Ok(())
 }
 
