@@ -95,6 +95,7 @@ fn main() {
             code::project_pick,
             code::worktree_remove,
             term::term_open,
+            term::term_claude,
             term::term_write,
             term::term_resize,
             term::term_close,

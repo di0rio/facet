@@ -18,7 +18,7 @@ const shellKey = (conv, n) => `${conv}#${n}`;
 function termSet(conv = termKey()) {
   let s = termSets.get(conv);
   if (!s) {
-    s = { ids: [1], active: 1, next: 2 };
+    s = { ids: [1], active: 1, next: 2, claude: new Set() }; // claude: tabs running `claude`
     termSets.set(conv, s);
   }
   return s;
@@ -80,7 +80,7 @@ function renderTermBar() {
     const tab = make("div", "term-tab");
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-selected", String(n === s.active));
-    const pick = make("button", "term-pick", t.term.tab({ n: i + 1 }));
+    const pick = make("button", "term-pick", s.claude.has(n) ? t.term.claude : t.term.tab({ n: i + 1 }));
     pick.type = "button";
     pick.addEventListener("click", () => {
       s.active = n;
@@ -100,8 +100,18 @@ function renderTermBar() {
   add.setAttribute("aria-label", t.term.add);
   add.dataset.tip = t.term.add;
   add.innerHTML = '<svg><use href="#i-plus"/></svg>';
-  add.addEventListener("click", addTerm);
-  termBar.replaceChildren(...kids, add);
+  add.addEventListener("click", () => addTerm());
+  // The interactive `claude` in a tab: it counts against the plan like the terminal does,
+  // where Facet's own `claude -p` is reported as the SDK (issue #29).
+  const cc = make("button", "term-claude");
+  cc.type = "button";
+  cc.innerHTML = '<svg class="glyph"><use href="#g-claude"/></svg>';
+  cc.append(t.term.claude);
+  cc.dataset.tip = t.term.claudeTip;
+  cc.addEventListener("click", () => addTerm(true));
+  // Code mode only: in Chat the terminal opens in the home folder, no place for an agent.
+  cc.hidden = codeState.mode !== "code";
+  termBar.replaceChildren(...kids, add, cc);
 }
 
 function showTerm(focus = false) {
@@ -117,20 +127,31 @@ function showTerm(focus = false) {
   if (fresh || entry.dead) {
     entry.dead = false;
     entry.term.reset();
-    invoke("term_open", {
-      key,
-      cwd: codeState.mode === "code" ? dockDir() : null,
-      cols: entry.term.cols,
-      rows: entry.term.rows,
-    }).catch((e) => entry.term.write(`\r\n${e}\r\n`));
+    const cwd = codeState.mode === "code" ? dockDir() : null;
+    const size = { cols: entry.term.cols, rows: entry.term.rows };
+    const started = termSet().claude.has(termSet().active)
+      ? invoke("term_claude", {
+        key,
+        ...size,
+        opts: {
+          ...setupOpts(),
+          cwd,
+          model: pickedModel("claude") || null,
+          effort: pickedEffort("claude") || null,
+          account: pickedAccount("claude"),
+        },
+      })
+      : invoke("term_open", { key, cwd, ...size });
+    started.catch((e) => entry.term.write(`\r\n${e}\r\n`));
   }
   termPane.classList.toggle("ended", entry.dead);
   if (focus) entry.term.focus();
 }
 
-function addTerm() {
+function addTerm(claude = false) {
   const s = termSet();
   s.ids.push(s.next);
+  if (claude) s.claude.add(s.next);
   s.active = s.next++;
   showTerm(true);
 }
@@ -153,6 +174,7 @@ function closeTerm(n) {
   if (i < 0) return;
   dropShell(shellKey(conv, n));
   s.ids.splice(i, 1);
+  s.claude.delete(n);
   if (!s.ids.length) s.ids.push(s.next++);
   if (s.active === n) s.active = s.ids[Math.min(i, s.ids.length - 1)];
   showTerm(true);

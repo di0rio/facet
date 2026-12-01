@@ -137,6 +137,91 @@ pub fn term_open(
     cols: u16,
     rows: u16,
 ) -> Result<bool, String> {
+    let mut cmd = CommandBuilder::new(shell());
+    if cfg!(windows) {
+        cmd.arg("-NoLogo");
+    }
+    start(&app, &terms, key, cmd, cwd, cols, rows)
+}
+
+/// What the "Claude Code" tab starts with: the composer's picks for Claude.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeOpts {
+    /// The project folder, as for a shell tab.
+    cwd: Option<String>,
+    model: Option<String>,
+    effort: Option<String>,
+    autocompact: Option<String>,
+    account: Option<String>,
+    terse: bool,
+    rtk: bool,
+    auto: bool,
+    lean: bool,
+    #[serde(default)]
+    mcps: Vec<String>,
+    /// The "Subagentes" switch off.
+    #[serde(default)]
+    no_subagents: bool,
+}
+
+/// A terminal tab running the interactive `claude` (not a shell) in the project folder, with
+/// Código mode's lean setup. Headless `claude -p` is reported to the plan as the SDK; this is
+/// the same program a terminal runs, so its use counts like the terminal's (issue #29).
+#[tauri::command]
+pub fn term_claude(
+    app: AppHandle,
+    terms: State<'_, Terms>,
+    accounts: State<'_, crate::accounts::Accounts>,
+    key: String,
+    cols: u16,
+    rows: u16,
+    opts: ClaudeOpts,
+) -> Result<bool, String> {
+    let home = accounts.dir("claude", opts.account.as_deref());
+    let rtk = opts.rtk.then(|| crate::rtk::Rtk::locate(&app)).flatten();
+    // One folder per conversation for the lean files (`claude` reads them only at start, so a
+    // second tab rewriting them is harmless). A key is "<conversation>#<tab>" or "draft#<tab>".
+    let lean_dir = app.path().app_data_dir().ok().map(|d| {
+        let name: String = key
+            .split('#')
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
+        d.join("lean").join(format!("term-{name}"))
+    });
+    let pick = crate::claude::Pick {
+        model: opts.model.as_deref(),
+        autocompact: opts.autocompact.as_deref(),
+        effort: opts.effort.as_deref(),
+        terse: opts.terse,
+        auto: opts.auto,
+        lean: lean_dir
+            .as_deref()
+            .filter(|_| opts.lean)
+            .map(|d| (opts.mcps.as_slice(), !opts.no_subagents, d)),
+    };
+    let (argv, env) = crate::claude::interactive(pick, home.as_deref(), rtk.as_ref());
+    let mut cmd = CommandBuilder::new(&argv[0]);
+    cmd.args(&argv[1..]);
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    start(&app, &terms, key, cmd, opts.cwd, cols, rows)
+}
+
+/// Runs `cmd` in a new pty for `key` unless one is already running there.
+fn start(
+    app: &AppHandle,
+    terms: &Terms,
+    key: String,
+    mut cmd: CommandBuilder,
+    cwd: Option<String>,
+    cols: u16,
+    rows: u16,
+) -> Result<bool, String> {
     let mut map = terms.map();
     if map.contains_key(&key) {
         return Ok(false);
@@ -144,15 +229,12 @@ pub fn term_open(
     let pair = native_pty_system()
         .openpty(size(cols, rows))
         .map_err(|e| e.to_string())?;
-    let mut cmd = CommandBuilder::new(shell());
-    if cfg!(windows) {
-        cmd.arg("-NoLogo");
-    }
     cmd.env("TERM", "xterm-256color");
     // The conversation's folder, or home when it is gone or there is none (Chat mode).
     if let Some(dir) = cwd.map(PathBuf::from).filter(|d| d.is_dir()).or_else(home) {
         cmd.cwd(dir);
     }
+    let app = app.clone();
     let mut child = pair
         .slave
         .spawn_command(cmd)

@@ -127,16 +127,87 @@ pub struct Extras {
 }
 
 /// What the user picked that is fixed for the life of one `claude` process.
-struct Pick<'a> {
-    model: Option<&'a str>,
-    autocompact: Option<&'a str>,
-    effort: Option<&'a str>,
-    terse: bool,
+#[derive(Clone, Copy)]
+pub struct Pick<'a> {
+    pub model: Option<&'a str>,
+    pub autocompact: Option<&'a str>,
+    pub effort: Option<&'a str>,
+    pub terse: bool,
     /// Código mode: `--permission-mode auto`.
-    auto: bool,
+    pub auto: bool,
     /// "Código enxuto": the ticked MCP servers, whether subagents stay, and the folder for the
     /// files handed to `claude`.
-    lean: Option<(&'a [String], bool, &'a Path)>,
+    pub lean: Option<(&'a [String], bool, &'a Path)>,
+}
+
+/// Código mode's arguments and environment, shared by the headless process (`spawn`) and the
+/// interactive `claude` in the embedded terminal (`interactive`), so both run the same setup.
+fn code_setup(
+    pick: Pick<'_>,
+    home: Option<&Path>,
+    rtk: Option<&Rtk>,
+) -> (Vec<String>, Vec<(String, String)>) {
+    let mut args: Vec<String> = Vec::new();
+    let mut env: Vec<(String, String)> = Vec::new();
+    if pick.auto {
+        args.extend(["--permission-mode".into(), "auto".into()]);
+    }
+    if let Some((mcps, subagents, dir)) = pick.lean {
+        args.extend(crate::lean::args(
+            dir,
+            home,
+            mcps,
+            subagents,
+            pick.terse.then_some(TERSE),
+        ));
+        env.extend(crate::lean::env());
+    } else if pick.terse {
+        args.extend(["--append-system-prompt".into(), TERSE.into()]);
+    }
+    // Extra settings for this process only; the user's own are merged, not replaced.
+    if let Some(f) = rtk.and_then(Rtk::claude_settings) {
+        args.push("--settings".into());
+        args.push(f.to_string_lossy().into_owned());
+    }
+    if let Some(r) = rtk {
+        env.extend(r.env().into_iter().map(|(k, v)| (k.to_owned(), v)));
+    }
+    (args, env)
+}
+
+/// The flags every start of either kind takes from the pick.
+fn pick_args(pick: Pick<'_>) -> Vec<String> {
+    let mut a: Vec<String> = Vec::new();
+    if let Some(m) = pick.model {
+        a.extend(["--model".into(), m.into()]);
+    }
+    if let Some(c) = pick.autocompact {
+        a.extend(["--autocompact".into(), c.into()]);
+    }
+    if let Some(e) = pick.effort.and_then(effort_level) {
+        a.extend(["--effort".into(), e.into()]);
+    }
+    a
+}
+
+/// The interactive `claude` for the embedded terminal, Código-mode setup included: the same
+/// program the user runs in a terminal, so the plan counts its use as it counts the terminal's,
+/// with Facet's lean context. Returns the argv and the environment to add.
+pub fn interactive(
+    pick: Pick<'_>,
+    home: Option<&Path>,
+    rtk: Option<&Rtk>,
+) -> (Vec<String>, Vec<(String, String)>) {
+    let mut argv = crate::acp::argv(&["claude"]);
+    let (args, mut env) = code_setup(pick, home, rtk);
+    argv.extend(args);
+    argv.extend(pick_args(pick));
+    env.extend(
+        crate::accounts::env("claude", home)
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v)),
+    );
+    (argv, env)
 }
 
 /// Every start goes through here (first prompt, new model, restart after a crash, a conversation
@@ -149,14 +220,6 @@ fn spawn(
     home: Option<&Path>,
     rtk: Option<&Rtk>,
 ) -> Result<Proc, String> {
-    let Pick {
-        model,
-        autocompact,
-        effort,
-        terse,
-        auto,
-        lean,
-    } = pick;
     // Resolved like the ACP agents: a `claude` outside this process's PATH still starts.
     let argv = crate::acp::argv(&["claude"]);
     let mut cmd = Process::new(&argv[0]);
@@ -178,45 +241,18 @@ fn spawn(
         // Permission requests come to Facet as `can_use_tool` control requests on stdout, and
         // the answer goes back on stdin, instead of being decided by the CLI alone.
         cmd.args(["--permission-prompt-tool", "stdio"]);
-        if auto {
-            cmd.args(["--permission-mode", "auto"]);
-        }
-        if let Some((mcps, subagents, dir)) = lean {
-            cmd.args(crate::lean::args(
-                dir,
-                home,
-                mcps,
-                subagents,
-                terse.then_some(TERSE),
-            ));
-            cmd.envs(crate::lean::env());
-        } else if terse {
-            cmd.args(["--append-system-prompt", TERSE]);
-        }
-        // Extra settings for this process only; the user's own are merged, not replaced.
-        if let Some(f) = rtk.and_then(Rtk::claude_settings) {
-            cmd.arg("--settings").arg(f);
-        }
+        let (args, env) = code_setup(pick, home, rtk);
+        cmd.args(args);
+        cmd.envs(env);
     } else {
-        cmd.args(chat_args(terse));
+        cmd.args(chat_args(pick.terse));
     }
     if let Some(id) = resume {
         cmd.args(["--resume", id]);
     }
-    if let Some(m) = model {
-        cmd.args(["--model", m]);
-    }
-    if let Some(a) = autocompact {
-        cmd.args(["--autocompact", a]);
-    }
-    if let Some(e) = effort.and_then(effort_level) {
-        cmd.args(["--effort", e]);
-    }
+    cmd.args(pick_args(pick));
     // An extra account is a separate config dir: its login and its sessions live there.
     cmd.envs(crate::accounts::env("claude", home));
-    if let Some(r) = rtk {
-        cmd.envs(r.env());
-    }
     // Own group: terminal and job-control signals aimed at Facet's group don't reach the
     // agent, and the agent's don't reach Facet.
     #[cfg(unix)]
@@ -928,6 +964,31 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interactive_runs_the_terminal_claude_with_the_lean_setup() {
+        let dir = std::env::temp_dir().join(format!("facet-interactive-{}", std::process::id()));
+        let mcps: Vec<String> = Vec::new();
+        let pick = Pick {
+            model: Some("sonnet"),
+            autocompact: Some("auto"),
+            effort: Some("high"),
+            terse: true,
+            auto: true,
+            lean: Some((&mcps, false, &dir)),
+        };
+        let (argv, _) = interactive(pick, None, None);
+        let has = |a: &str| argv.iter().any(|x| x == a);
+        // A flag followed by its value, not just both somewhere ("auto" is also autocompact's).
+        let pair = |k: &str, v: &str| argv.windows(2).any(|w| w[0] == k && w[1] == v);
+        // Not headless: no -p, no stream-json, no stdio permission tool.
+        assert!(!has("-p") && !has("--input-format") && !has("--permission-prompt-tool"));
+        assert!(has("--strict-mcp-config") && has("--disable-slash-commands"));
+        assert!(pair("--permission-mode", "auto"));
+        assert!(pair("--disallowedTools", "Agent Task"));
+        assert!(pair("--model", "sonnet") && pair("--effort", "high"));
+        std::fs::remove_dir_all(dir).ok();
+    }
 
     #[test]
     fn effort_only_passes_levels_the_cli_knows() {

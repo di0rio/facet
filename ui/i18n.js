@@ -293,6 +293,8 @@ const MESSAGES = {
     ended: { en: "[the terminal has ended]", pt: "[o terminal foi encerrado]" },
     tabs: { en: "Terminals", pt: "Terminais" },
     tab: { en: "Terminal {n}", pt: "Terminal {n}" },
+    claude: { en: "Claude Code", pt: "Claude Code" },
+    claudeTip: { en: "Claude Code in this folder, with Facet's lean setup. It uses your plan like the terminal does.", pt: "Claude Code nesta pasta, com o setup enxuto do Facet. Gasta o plano igual ao terminal." },
     add: { en: "New terminal", pt: "Novo terminal" },
     close: { en: "Close terminal {n}", pt: "Fechar terminal {n}" },
     closeTip: { en: "Close", pt: "Fechar" },

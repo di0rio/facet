@@ -1601,21 +1601,13 @@ async function send(queued) {
   setBusy(true);
   spinStart();
   const model = pickedModel(agent) || null;
-  const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
-  const terse = store.get("facet.terse") !== "off";
-  const rtk = store.get("facet.rtk") !== "off";
-  const lean = store.get("facet.leanCode") !== "off";
-  const auto = store.get("facet.autoMode") !== "off";
-  const noSubagents = store.get("facet.subagents") === "off";
   const lightenIdle = store.get("facet.lightenIdle") !== "off";
-  let mcps = [];
-  try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const mine = conv;
   const mineId = openId; // read now: the user may open another conversation while mentions load
   const code = codeArgs();
   sending = readMentions(ments)
-    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, auto, mcps, noSubagents, lightenIdle, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
+    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { ...setupOpts(), lightenIdle, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
     .then((id) => {
       if (conv !== mine) {
         // The user moved on before the conversation had an id; it runs in the background now.
@@ -1710,6 +1702,22 @@ listen("chat", ({ payload }) => {
     }
   }
 });
+
+// The Settings switches every agent start reads: the composer's send and the terminal's
+// "Claude Code" tab (term.js) run the same setup.
+function setupOpts() {
+  let mcps = [];
+  try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
+  return {
+    autocompact: store.get("facet.autocompact") === "off" ? null : "auto",
+    terse: store.get("facet.terse") !== "off",
+    rtk: store.get("facet.rtk") !== "off",
+    lean: store.get("facet.leanCode") !== "off",
+    auto: store.get("facet.autoMode") !== "off",
+    noSubagents: store.get("facet.subagents") === "off",
+    mcps,
+  };
+}
 
 async function stopReply() {
   stopping = true;
