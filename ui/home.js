@@ -102,8 +102,12 @@ const quotaCard = $("#quota-card");
 const quotaToggle = $("#quota-toggle");
 let quotaWide = store.get("facet.quotaWide") === "1";
 // Below this width the card has no room to expand (style.css hides the toggle there too).
-const roomToExpand = matchMedia("(min-width: 901px)");
-roomToExpand.addEventListener("change", () => renderQuota());
+// Room to expand is the pane's own width (pane 0 of a split is this page, not the window).
+let roomWide = main.clientWidth > 900;
+new ResizeObserver(() => {
+  const wide = main.clientWidth > 900;
+  if (wide !== roomWide) { roomWide = wide; renderQuota(); }
+}).observe(main);
 
 function setQuotaWide(wide) {
   quotaWide = wide;
@@ -118,8 +122,9 @@ function setQuotaWide(wide) {
 quotaToggle.addEventListener("click", () => setQuotaWide(!quotaWide));
 
 function renderQuota() {
-  const wide = quotaWide && roomToExpand.matches;
+  const wide = quotaWide && roomWide;
   const rows = [];
+  const empty = []; // agents with nothing to show share one line instead of a "—" each
   for (const agent of Object.keys(AGENT_NAMES)) {
     const row = document.createElement("div");
     row.className = "q-row";
@@ -140,9 +145,8 @@ function renderQuota() {
       continue;
     }
     if (!windows?.length) {
-      const none = document.createElement("div");
-      none.textContent = "—";
-      row.append(none);
+      empty.push(agent);
+      continue;
     }
     // Narrow column: only the tightest window, which is the one that can block the agent.
     const shown = wide || !windows?.length ? windows || [] : [windows.reduce((a, b) => (b.used > a.used ? b : a))];
@@ -164,6 +168,14 @@ function renderQuota() {
       row.append(win);
     }
     rows.push(row);
+  }
+  if (empty.length && wide) {
+    const line = document.createElement("div");
+    line.className = "q-empty";
+    line.innerHTML = empty.map((a) => `<svg class="glyph" aria-hidden="true"><use href="#g-${a}"/></svg>`).join("");
+    line.append(t.home.noData);
+    line.dataset.tip = empty.map((a) => AGENT_NAMES[a]).join(", ");
+    rows.push(line);
   }
   if (!rows.length) {
     const none = document.createElement("div");

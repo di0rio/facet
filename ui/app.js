@@ -1869,7 +1869,24 @@ function markActive() {
     dot.dataset.tip = STATE_TIP[state] ?? "";
     dot.setAttribute("aria-label", STATE_TIP[state] ?? "");
   }
+  window.facetSaveLayout?.();
+  // A split pane has no sidebar of its own: it tells the main page what its conversation is
+  // doing, so the dot shows there too.
+  if (window.facetPane) {
+    const own = typeof pending !== "undefined" && pending.length ? "needs" : busy || agentsBusy() ? "running" : "";
+    window.parent.facetPaneState?.(window.facetPane.index, openId, own);
+  }
 }
+// pane index -> { id, state }, reported by the split panes (markActive above). A function, not
+// a const: markActive can run while this file is still loading.
+function paneStates() {
+  return (window.facetPaneStates ??= new Map());
+}
+window.facetPaneState = (pane, id, state) => {
+  if (state && id) paneStates().set(pane, { id, state });
+  else paneStates().delete(pane);
+  markActive();
+};
 
 // ---------- Conversations running in the background. Leaving a conversation mid-answer does
 // not stop it: Rust keeps its session and saves the reply. The view keeps what the answer looks
@@ -1877,8 +1894,13 @@ function markActive() {
 const bg = new Map(); // conv -> { conv, id, agent, text, busy, done, perms, queue }
 const STATE_TIP = { running: t.app.replying, unread: t.app.replyReady, needs: t.app.needsPermission };
 
+// Background subagents keep working after the turn ends (code.js keeps them).
+function agentsBusy() {
+  return typeof agents !== "undefined" && [...agents.values()].some((a) => !a.end);
+}
 function convState(id) {
-  if (id === openId) return busy ? "running" : "";
+  for (const p of paneStates().values()) if (p.id === id) return p.state;
+  if (id === openId) return busy || agentsBusy() ? "running" : "";
   const e = [...bg.values()].find((x) => x.id === id);
   if (!e) return "";
   return e.perms.length ? "needs" : e.busy ? "running" : e.done ? "unread" : "";

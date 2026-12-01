@@ -274,6 +274,7 @@ const MESSAGES = {
     open: { en: "Open side panel", pt: "Abrir painel lateral" },
   },
   home: {
+    noData: { en: "no data", pt: "sem dados" },
     message: { en: "{n} message", pt: "{n} mensagem" },
     messages: { en: "{n} messages", pt: "{n} mensagens" },
     chat: { en: "{n} chat", pt: "{n} conversa" },
