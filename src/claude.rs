@@ -830,6 +830,7 @@ pub async fn run(
         // A process that died between turns only shows it when written to: start a new one
         // with `--resume` and try once more before giving up.
         let mut sent = false;
+        let mut spawn_error = None;
         for _ in 0..2 {
             if proc.is_none() {
                 match spawn(
@@ -852,7 +853,7 @@ pub async fn run(
                 ) {
                     Ok(p) => proc = Some(p),
                     Err(message) => {
-                        out.emit(ChatEvent::error(message));
+                        spawn_error = Some(message);
                         break;
                     }
                 }
@@ -864,12 +865,11 @@ pub async fn run(
             }
             proc = None;
         }
+        // Every failure must end the turn with an error, or the UI waits for it forever.
         if !sent {
-            if proc.is_none() {
-                continue; // spawn failed and already said why
-            }
-            out.emit(ChatEvent::error("could not send the message to `claude`"));
-            proc = None;
+            out.emit(ChatEvent::error(spawn_error.unwrap_or_else(|| {
+                "could not send the message to `claude`".to_owned()
+            })));
             continue;
         }
         let p = proc.as_mut().expect("message was just sent");

@@ -671,11 +671,6 @@ pub async fn conv_open(
     Ok(())
 }
 
-/// Regenerate and edit redo a turn, but neither `claude --resume` nor ACP `session/load` can
-/// rewind a session to the middle (claude 2.1 has `--fork-session`, which copies the whole
-/// thing, and no resume-at option). So the truncated conversation starts a fresh agent session
-/// and the surviving messages go in as a transcript with the first prompt. Tool state and
-/// reasoning from the older turns are lost; the visible dialogue is kept.
 /// A conversation that already has messages needs its history replayed to a fresh session.
 fn new_conv_seed(store: &Store, db: &str) -> bool {
     store
@@ -685,6 +680,11 @@ fn new_conv_seed(store: &Store, db: &str) -> bool {
         .is_some_and(|d| d.messages.iter().any(|m| m.role != "error"))
 }
 
+/// Regenerate and edit redo a turn, but neither `claude --resume` nor ACP `session/load` can
+/// rewind a session to the middle (claude 2.1 has `--fork-session`, which copies the whole
+/// thing, and no resume-at option). So the truncated conversation starts a fresh agent session
+/// and the surviving messages go in as a transcript with the first prompt. Tool state and
+/// reasoning from the older turns are lost; the visible dialogue is kept.
 fn seeded(store: &Store, db: &str, text: String) -> String {
     let Ok(Some(detail)) = store.get(db) else {
         return text;
@@ -704,24 +704,15 @@ fn with_transcript(prior: &[(bool, &str)], text: String) -> String {
         return text;
     }
     let mut out = String::from(
-        "This chat continues from an earlier point. Transcript so far (use it as context,          do not reply to it):
-
-",
+        "This chat continues from an earlier point. Transcript so far \
+         (use it as context, do not reply to it):\n\n",
     );
     for (user, content) in prior {
         out.push_str(if *user { "User: " } else { "Assistant: " });
         out.push_str(content);
-        out.push_str(
-            "
-
-",
-        );
+        out.push_str("\n\n");
     }
-    out.push_str(
-        "---
-Current user message:
-",
-    );
+    out.push_str("---\nCurrent user message:\n");
     out.push_str(&text);
     out
 }
@@ -740,7 +731,8 @@ pub async fn conv_truncate(
     if let Some(old) = chat.sessions.remove(&id) {
         old.shutdown().await;
     }
-    store.truncate(&id, from).map_err(|e| e.to_string())?;
+    let gone = store.truncate(&id, from).map_err(|e| e.to_string())?;
+    snapshot::forget(store.code_of(&id), gone);
     chat.seeds.insert(id);
     store::changed(&app);
     Ok(())
@@ -776,7 +768,8 @@ pub async fn conv_rewind(
             .map_err(|e| e.to_string())??;
         files = true;
     }
-    store.truncate(&id, from).map_err(|e| e.to_string())?;
+    let gone = store.truncate(&id, from).map_err(|e| e.to_string())?;
+    snapshot::forget(store.code_of(&id), gone);
     chat.seeds.remove(&id);
     store::changed(&app);
     Ok(Rewound { files })
