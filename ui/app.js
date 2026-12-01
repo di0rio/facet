@@ -2419,6 +2419,9 @@ let wasNarrow = innerWidth < NARROW;
 setCollapsed(store.get("facet.sidebar") === "closed" || wasNarrow, wasNarrow);
 const savedAgent = store.get("facet.agent");
 // Place the thumb once Inter has loaded, or its width is measured with the fallback font.
+// The entrance (greeting, cards, composer) has played by now: from here on it never replays
+// (style.css, html[data-entered]), so resizing or switching modes can't make things blink.
+setTimeout(() => { document.documentElement.dataset.entered = ""; }, 1000);
 document.fonts.ready.then(() => {
   setAgent(AGENT_ORDER.includes(savedAgent) ? savedAgent : "claude");
   // Enable the slide only after the first placement, so it doesn't animate in from 0.
