@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use crate::store::CodeInfo;
 use crate::workspace::git_bytes;
 
 fn text(bytes: Vec<u8>) -> String {
@@ -66,11 +67,33 @@ pub fn take(dir: &Path) -> Result<String, String> {
     Ok(sha)
 }
 
+fn is_sha(s: &str) -> bool {
+    s.len() >= 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn delete_refs(dir: &Path, shas: &[String]) {
+    for sha in shas.iter().filter(|s| is_sha(s)) {
+        let name = format!("refs/facet/snapshots/{sha}");
+        let _ = git_bytes(dir, &["update-ref", "-d", &name], &[]);
+    }
+}
+
+/// Drops the refs of snapshots nobody can rewind to anymore, so git's garbage collection may
+/// take what only they kept. In the background and best effort: a project that was moved or
+/// deleted keeps them, which is no worse than before. The project's own folder works for a
+/// worktree's snapshots too, since refs outside `HEAD` live in the shared repository.
+pub fn forget(code: Option<CodeInfo>, shas: Vec<String>) {
+    let Some(code) = code.filter(|_| !shas.is_empty()) else {
+        return;
+    };
+    tokio::task::spawn_blocking(move || delete_refs(Path::new(&code.project), &shas));
+}
+
 /// Puts the files back as they were in snapshot `sha`: modified and deleted files return, and
 /// files created since (not ignored ones) are removed. Ignored files are never touched, and the
 /// user's index is left alone (`--worktree` only).
 pub fn restore(dir: &Path, sha: &str) -> Result<(), String> {
-    if sha.len() < 40 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !is_sha(sha) {
         return Err("invalid snapshot".to_owned());
     }
     let top = toplevel(dir)?;
@@ -159,6 +182,14 @@ mod tests {
             git(&dir, &["rev-parse", &format!("{again}^{{tree}}")]),
         );
         assert!(restore(&dir, "not-a-sha").is_err());
+
+        // Forgetting drops only the refs named, and ignores what is not a sha.
+        w("a.txt", "4");
+        let other = take(&dir).unwrap();
+        let refs = || git(&dir, &["for-each-ref", "--format=%(refname)", "refs/facet"]);
+        delete_refs(&dir, &[sha.clone(), "HEAD".to_owned()]);
+        assert_eq!(refs(), format!("refs/facet/snapshots/{other}"));
+        git(&dir, &["rev-parse", "HEAD"]);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

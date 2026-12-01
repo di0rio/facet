@@ -135,7 +135,7 @@ pub fn term_open(
     if let Some(dir) = cwd.map(PathBuf::from).filter(|d| d.is_dir()).or_else(home) {
         cmd.cwd(dir);
     }
-    let child = pair
+    let mut child = pair
         .slave
         .spawn_command(cmd)
         .map_err(|e| format!("could not open the terminal: {e}"))?;
@@ -168,10 +168,13 @@ pub fn term_open(
             // Only fails if the window is gone.
             // The key is looked up each time: it changes if the conversation gets its id.
             let Some(key) = app.state::<Terms>().key_of(id) else {
-                return;
+                break;
             };
             let _ = app.emit("term", Output { key, data });
         }
+        // Reaped here, once the shell is gone (it exited, or `close` killed it), or it stays a
+        // zombie in the process table until Facet quits.
+        let _ = child.wait();
         if let Some(key) = app.state::<Terms>().finished(id) {
             let _ = app.emit("term-exit", key);
         }
