@@ -184,7 +184,8 @@ mod tests {
             "never saved",
             "ignored when saved: kept, not deleted"
         );
-        assert_eq!(r(".gitignore"), "*.log\n");
+        // Windows runners check out with core.autocrlf, so the restored file ends in \r\n.
+        assert_eq!(r(".gitignore").trim_end(), "*.log");
 
         // A second snapshot reuses the private index and still sees the restored state.
         let again = take(&dir).unwrap();
