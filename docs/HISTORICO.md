@@ -75,6 +75,7 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - "Enxugar contexto" (`conv_lighten`): acima de 150k tokens o anel de contexto fica âmbar e clicável; o agente recomeça só com o texto da conversa (`seeded`), sem as saídas de ferramenta, e a tela fica igual. Compensa em sessão longa ou depois de pausa com o cache frio; logo depois, custa uma escrita do texto.
   - `conv_open` não apaga mais a marca de seed: depois de refazer ou enxugar, sair e voltar fazia o agente começar sem contexto.
   - Preferências do usuário (modelo, esforço, resumo automático) não são mudadas pelo Facet.
+- **Ferramentas do Código enxuto (2026-12-01, medido no app real):** o `claude` carregava 28 ferramentas (cron, worktree, plan mode, notificações...) que a interface não usa, e todo request reenviava as definições. Agora `lean::args` passa `--tools Bash,Read,Edit,Write,WebSearch` (+`Agent` com subagentes, +`ToolSearch` com MCP; as ferramentas de MCP continuam). Contexto de um "oi": 19,9k → 12k. Facet real no Xvfb, 3 tarefas simples (versão, editar o título do README, `git status`): 45,8k → 30,8k ponderados; o terminal interativo (`claude` num pty, config completa do usuário) fez as mesmas tarefas com 114,7k.
 - **Próximo passo:**
   1. tornar o repo público, gerar a chave do updater e testar o primeiro release;
   2. fazer login no Gemini e no Grok e testar; testar Cursor e OpenCode de ponta a ponta;

@@ -146,6 +146,23 @@ fn instructions(dir: &Path) -> String {
     parts.join("\n\n")
 }
 
+/// The built-in tools Código enxuto keeps. The default set is 28 tools (cron, worktrees, plan
+/// mode, remote triggers, notifications...) that Facet's UI never uses, and every request sends
+/// their definitions again: measured on a plain "oi", 19.9k tokens of context with the default
+/// set, 12k with this one. Each subagent starts from zero (41k to 66k tokens written to the
+/// cache for one), so `Agent` only stays when the user wants subagents. `ToolSearch` loads the
+/// deferred tools of the picked MCP servers.
+fn tools(subagents: bool, mcp: bool) -> String {
+    let mut t = vec!["Bash", "Read", "Edit", "Write", "WebSearch"];
+    if subagents {
+        t.push("Agent");
+    }
+    if mcp {
+        t.push("ToolSearch");
+    }
+    t.join(",")
+}
+
 /// The extra `claude` arguments of one conversation. Files go to `out` (Facet's folder), and
 /// their content depends only on the user's setup, never on the turn, so the prompt prefix
 /// stays the same for every respawn.
@@ -186,14 +203,9 @@ pub fn args(
     {
         a.extend(["--mcp-config".into(), f]);
     }
+    a.extend(["--tools".into(), tools(subagents, !chosen.is_empty())]);
     let dir = user_dir();
-    // Each subagent starts from zero: its own system prompt, tools and instructions, written to
-    // the cache again (measured: 41k to 66k tokens for one). Off, the tool is gone, so a global
-    // CLAUDE.md that says "delegate" can't make every task pay for that.
-    if !subagents {
-        // The tool is `Agent` in tool calls and `Task` in the init list (2.1.332): both go.
-        a.extend(["--disallowedTools".into(), "Agent Task".into()]);
-    } else if let Some(dir) = &dir {
+    if subagents && let Some(dir) = &dir {
         let ag = agents(dir);
         if !ag.is_empty()
             && let Some(f) = put("agents.json", &Value::Object(ag).to_string())
@@ -236,6 +248,15 @@ mod tests {
         assert_eq!(e, want);
         assert!(settings_env("not json").is_empty());
         assert!(settings_env(r#"{ "model": "opus" }"#).is_empty());
+    }
+
+    #[test]
+    fn tools_add_agent_and_search_only_when_needed() {
+        assert_eq!(tools(false, false), "Bash,Read,Edit,Write,WebSearch");
+        assert_eq!(
+            tools(true, true),
+            "Bash,Read,Edit,Write,WebSearch,Agent,ToolSearch"
+        );
     }
 
     #[test]
