@@ -32,12 +32,14 @@ As Configurações mostram quais CLIs estão instaladas e com login, e o comando
   - os servidores MCP só entram se você marcar em Configurações → Servidores MCP no modo enxuto;
   - as skills entram quando você chama com `/nome` na mensagem.
 - **Saída de comando comprimida** pelo rtk no modo Código, no Claude e no Codex, sem mexer na sua config.
-- **Várias conversas ao mesmo tempo**, até 4 lado a lado (`Ctrl+\`).
+- **Várias conversas ao mesmo tempo**, até 4 lado a lado (`Ctrl+T` abre mais uma, `Ctrl+\` divide). A divisão volta igual quando você reabre o app.
+- **Cartões de subagente**: cada subagente que o Claude cria aparece na conversa com a tarefa, o que está fazendo, as ferramentas e os tokens.
+- **Enxugar contexto**: acima de 80 mil tokens o anel de contexto fica âmbar; um clique recomeça o agente só com o texto da conversa, sem as saídas de ferramenta antigas. Depois de 1h parado (o cache do prompt expirou) o Claude faz isso sozinho, para uma conversa grande não ser gravada de novo pelo dobro do preço.
 - **Histórico** em SQLite, com busca, renomear, exportar em Markdown e voltar até uma mensagem.
-- **Uso do plano** do Claude e do Codex (janelas de 5h e 7d) e os tokens e o custo da semana do OpenCode, lidos do que as CLIs informam localmente. O Facet nunca lê os seus tokens de login.
+- **Uso do plano** do Claude e do Codex (janelas de 5h e 7d; clique no anel para ver os detalhes e, no Claude, o que pesa no seu uso) e os tokens e o custo da semana do OpenCode, lidos do que as CLIs informam localmente. O Facet nunca lê os seus tokens de login.
 - **Modelo e esforço de raciocínio** por agente. O nível mais alto do Claude é o **Ultracode** (`--effort max`).
-- Interface em **inglês ou português do Brasil** (Configurações → Interface → Idioma).
-- **Atualização automática** pelos GitHub Releases no Windows e no Linux (veja [docs/RELEASE.md](docs/RELEASE.md)).
+- Interface em **inglês ou português do Brasil** (Configurações → Interface → Idioma), com zoom em `Ctrl +` / `Ctrl −` / `Ctrl 0`.
+- **Atualização automática** pelos GitHub Releases no Windows, no Linux e no macOS (veja [docs/RELEASE.md](docs/RELEASE.md)).
 
 ## Um tour rápido
 
@@ -88,7 +90,11 @@ Na comparação com o Orca 1.4.282, a primeira medição deu 178.505 tokens no 1
 
 O método, os números do Gemini e o motivo de cada diferença estão em [docs/COMPARATIVO.md](docs/COMPARATIVO.md).
 
-## Rodar
+## Instalar
+
+Baixe o pacote do seu sistema na [última versão](https://github.com/di0rio/facet/releases/latest): Windows (NSIS/MSI), Linux (AppImage, `.deb`, `.rpm`) ou macOS (`.dmg` para Apple Silicon e Intel). Depois disso o app se atualiza sozinho. O build do macOS não é notarizado, então o Gatekeeper pergunta uma vez na primeira abertura.
+
+## Rodar pelo código
 
 No Linux, o Tauri precisa do WebKitGTK e das bibliotecas dele (`webkit2gtk-4.1`, `libsoup-3.0`, `gtk+-3.0`, `librsvg`). Confira a lista atual na documentação do Tauri 2. O primeiro build leva alguns minutos.
 

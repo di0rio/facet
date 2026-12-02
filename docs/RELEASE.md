@@ -8,6 +8,8 @@ Platforms: Windows (NSIS/MSI), Linux (AppImage, plus `.deb`/`.rpm`) and macOS (A
 
 ## One-time setup
 
+Done: the key exists, the secrets are set, the public key is in `tauri.conf.json` and the repo is public. The steps stay here in case the key ever has to be replaced.
+
 1. Generate the key pair (the private key **never** goes into the repo):
    ```
    npx @tauri-apps/cli signer generate -w ~/.tauri/facet.key
@@ -18,7 +20,7 @@ Platforms: Windows (NSIS/MSI), Linux (AppImage, plus `.deb`/`.rpm`) and macOS (A
    gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/facet.key
    gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD
    ```
-3. Paste the contents of `~/.tauri/facet.key.pub` into `plugins.updater.pubkey` in `tauri.conf.json` (today `REPLACE_WITH_PUBLIC_KEY`; while it has that value, the app skips the check and Settings → About says updates are not set up).
+3. Paste the contents of `~/.tauri/facet.key.pub` into `plugins.updater.pubkey` in `tauri.conf.json` (while it holds the placeholder `REPLACE_WITH_PUBLIC_KEY`, the app skips the check and Settings → About says updates are not set up).
 4. Back up the private key: if it is lost, installed apps no longer accept updates.
 5. Make the repository public (`gh repo edit di0rio/facet --visibility public --accept-visibility-change-consequences`).
 

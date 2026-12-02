@@ -32,12 +32,14 @@ Settings shows which CLIs are installed and signed in, with the install command 
   - MCP servers come in only if you tick them in Settings → MCP servers in lean mode;
   - skills come in when you call them with `/name` in the message.
 - **Compressed command output** with rtk in Code mode, for Claude and Codex, without touching your config.
-- **Several chats at once**, up to 4 side by side (`Ctrl+\`).
+- **Several chats at once**, up to 4 side by side (`Ctrl+T` adds one, `Ctrl+\` splits). The layout comes back when you reopen the app.
+- **Subagent cards**: each subagent Claude starts shows up in the chat with its task, what it is doing, its tools and its tokens.
+- **Lighten context**: past 80k tokens the context ring turns amber; one click restarts the agent with the chat's text only, without old tool output. After an hour idle (the prompt cache is gone) Claude does this by itself, so a big chat is not written again at twice the price.
 - **History** in SQLite, with search, rename, export to Markdown and rewind to a message.
-- **Plan usage** for Claude and Codex (5h and 7d windows), and OpenCode's weekly tokens and cost, read from what the CLIs report locally. Facet never reads your auth tokens.
+- **Plan usage** for Claude and Codex (5h and 7d windows; click the ring for details and, on Claude, what weighs on your usage), and OpenCode's weekly tokens and cost, read from what the CLIs report locally. Facet never reads your auth tokens.
 - **Model and reasoning effort** per agent. Claude's top level is **Ultracode** (`--effort max`).
-- **English or Brazilian Portuguese** UI (Settings → Interface → Language).
-- **Auto-update** from GitHub Releases on Windows and Linux (see [docs/RELEASE.md](docs/RELEASE.md)).
+- **English or Brazilian Portuguese** UI (Settings → Interface → Language), with zoom on `Ctrl +` / `Ctrl −` / `Ctrl 0`.
+- **Auto-update** from GitHub Releases on Windows, Linux and macOS (see [docs/RELEASE.md](docs/RELEASE.md)).
 
 ## A quick tour
 
@@ -86,7 +88,11 @@ Against Orca 1.4.282, the first measurement gave 178,505 tokens on turn 1, again
 
 The method, the Gemini numbers and the reason for each difference are in [docs/COMPARATIVO.md](docs/COMPARATIVO.md) (Portuguese).
 
-## Run
+## Install
+
+Download the package for your system from the [latest release](https://github.com/di0rio/facet/releases/latest): Windows (NSIS/MSI), Linux (AppImage, `.deb`, `.rpm`) or macOS (Apple Silicon and Intel `.dmg`). After that the app updates itself. macOS builds are not notarized, so Gatekeeper asks once on first launch.
+
+## Run from source
 
 On Linux, Tauri needs WebKitGTK and its libraries (`webkit2gtk-4.1`, `libsoup-3.0`, `gtk+-3.0`, `librsvg`). Check the current list in the Tauri 2 docs. The first build takes a few minutes.
 

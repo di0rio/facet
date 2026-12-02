@@ -31,8 +31,8 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 
 ## Próximo passo
 
-1. Tornar o repo público, gerar a chave do updater e testar o primeiro release (`docs/RELEASE.md`).
-2. Login no Gemini e no Grok e testar; testar Cursor e OpenCode de ponta a ponta.
+1. Login no Gemini e no Grok e testar; testar Cursor e OpenCode de ponta a ponta.
+2. Medir na nossa conta o efeito do `CLAUDE_CODE_ENTRYPOINT=facet` na janela de 5h.
 3. Motor de mola (item 3 de `docs/ANALISE-PRISM.md`).
 
 ## Armadilhas conhecidas

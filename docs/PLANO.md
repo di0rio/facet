@@ -61,12 +61,12 @@ A interface nunca espera o agente: o cliente ACP roda numa task `tokio` no Rust 
 
 0. **Feito:** shell da interface com o visual do prism: fonte Inter, sidebar com "Nova conversa", conversas e "Aparência" (seletor de paleta), tela inicial com saudação e aura, campo de mensagem flutuante com seletor de agente. Envio e anexo desligados.
 1. **Feito:** chat com streaming, markdown e blocos de código. Saiu junto com as fases 2 e 3: Claude headless (agente principal), Gemini por `gemini --acp` e Codex por `codex-acp`, ambos pelo crate `agent-client-protocol` 5.6. Falta testar o Gemini e o Codex com login.
-2. **Claude:** pelo `claude` headless ou pelo adaptador, depois de confirmar os termos.
-3. **Codex:** pelo `codex-acp`. O agente é escolhido por conversa.
-4. **Ações dos agentes:** pedidos de permissão para ferramentas, visualização de diffs, anexo de arquivos.
+2. **Feito:** Claude pelo `claude` headless (stream-json), não pelo adaptador.
+3. **Feito:** Codex pelo `codex-acp`. O agente é escolhido por conversa. Depois entraram Grok, Cursor e OpenCode pelo mesmo `acp.rs`, e o Gemini passou para o `agy acp` (Antigravity CLI).
+4. **Feito** (modo Código): pedidos de permissão para ferramentas, visualização de diffs, anexo de arquivos.
 5. **Feito:** lista de conversas com busca, histórico salvo no SQLite (`src/store.rs`), retomada da conversa no agente e seletor de modelo. O Rust grava as mensagens conforme os eventos chegam; a interface só lê.
-6. **Uso dos planos:** vial no campo de mensagem e painel com os limites de cada plano (pesquisa abaixo).
-7. **Acabamento visual:** animação de mola (portar a lógica de `motion-engine.js`), shader da vial, mascotes.
+6. **Feito**, só com fontes locais (`src/usage.rs`), sem os endpoints da tabela abaixo: vial no campo de mensagem e painel com os limites de cada plano (pesquisa abaixo).
+7. **Em parte:** mascotes feitos; falta a animação de mola (portar a lógica de `motion-engine.js`) e o shader da vial.
 
 ## Fase 6: de onde vem o uso de cada plano
 
