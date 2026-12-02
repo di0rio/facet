@@ -322,6 +322,9 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   position: relative; z-index: 1;
   flex: 1;
   display: flex; flex-direction: column; align-items: center;
+  /* The greeting's and cards' auto margins usually push the composer down. A short pane hides
+     all of them, and then flex-end keeps the composer at the bottom, where the chat has it. */
+  justify-content: flex-end;
   /* Same bottom padding as in chat: the composer already sits where the conversation keeps it,
      and the greeting and cards center in the space above. */
   padding: 0 32px 20px;
