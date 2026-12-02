@@ -80,7 +80,7 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - Conferido com o `claude -p` direto, numa API falsa local (2.1.334, sem gastar plano): com a variável, o request passa de `cc_entrypoint=sdk-cli` para `cc_entrypoint=facet` e `User-Agent: claude-cli/2.1.334 (external, facet)`. O `cc_turn_origin=sdk` continua: o rótulo diz qual app chama, não esconde que é headless.
   - **Não medido na nossa conta:** o efeito na janela de 5h com o rótulo `facet`. Nunca usar `cli` nem o rótulo de outro cliente.
 - **Cache e contexto do Claude (v0.5.0, 2026-12-02):** veio do estudo do binário do `claude` 2.1.334 e do CHANGELOG. Os testes foram feitos com o `claude -p` direto e no app real no Xvfb, com Haiku 5.5.
-  - Preço da leitura de cache: 0,05× a entrada no Opus e no Sonnet 5.5 e 0,025× no Fable 5.2. O `bench-tokens.sh` e o total na tela usavam 0,1×. Cada resposta guarda como o turno começou (`messages.start`: `live`, `resume`, `resume_at`, `seed`, `new`), para comparar o custo real de cada caminho pelo histórico.
+  - Preço da leitura de cache: 0,05× a entrada no Opus e no Sonnet 5.5 e 0,025× no Fable 5.2. O `bench-tokens.sh` e o total na tela usavam 0,1×.
   - A `utilization` do `rate_limit_event` vem com 2 casas (passo de 1%) e a janela é dividida com o terminal e o app desktop. Por isso não dá para medir o peso de cada tipo de token na janela por turno.
   - Refazer, editar e "Voltar até aqui" usam `--resume <sessão> --resume-session-at <uuid>` quando a mensagem cortada tem menos de 55 minutos. A entrada de cache daquele ponto foi lida pela última vez quando a mensagem saiu. O `uuid` é o da última mensagem com texto do turno. No app, com o Haiku:
     - refazer leu 9.946 tokens do cache e não gravou nenhum;

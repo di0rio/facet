@@ -194,8 +194,8 @@ pub struct Out {
     /// The conversation's row in the history.
     db: String,
     reply: Arc<StdMutex<String>>,
-    /// Saved with the reply, then cleared for the next turn.
-    meta: Arc<StdMutex<store::ReplyMeta>>,
+    /// Saved with the reply, then cleared for the next turn (see `Store::add_reply`).
+    uuid: Arc<StdMutex<Option<String>>>,
     /// The context size and the 5h window's use the agent last reported, for `idle_compact`.
     context: Arc<AtomicU64>,
     window_5h: Arc<StdMutex<Option<f64>>>,
@@ -262,19 +262,9 @@ impl Out {
         log_err(store.set_agent_session(&self.db, id));
     }
 
-    /// How the turn under way began (see `store::ReplyMeta::start`).
-    pub fn started(&self, how: &'static str) {
-        self.meta.lock().expect("meta lock").start = Some(how);
-    }
-
-    /// A fresh session started now gets the chat's text with its first prompt (see `seeded`).
-    pub fn seeding(&self) -> bool {
-        self.app.state::<Store>().seed_of(&self.db)
-    }
-
-    /// Claude's id for the reply's latest message with text (see `store::ReplyMeta::uuid`).
+    /// Claude's id for the reply's latest message with text (see `Store::add_reply`).
     pub fn reached(&self, uuid: &str) {
-        self.meta.lock().expect("meta lock").uuid = Some(uuid.to_owned());
+        *self.uuid.lock().expect("uuid lock") = Some(uuid.to_owned());
     }
 
     /// The reply a cut conversation's session resumes at (see `Store::truncate`).
@@ -324,10 +314,10 @@ impl Out {
     /// error if there is one.
     fn save_reply(&self, error: Option<&str>, usage: Option<TurnUsage>) {
         let text = std::mem::take(&mut *self.reply.lock().expect("reply lock"));
-        let meta = std::mem::take(&mut *self.meta.lock().expect("meta lock"));
+        let uuid = self.uuid.lock().expect("uuid lock").take();
         let store = self.app.state::<Store>();
         if !text.trim().is_empty() {
-            log_err(store.add_reply(&self.db, &text, usage, &meta));
+            log_err(store.add_reply(&self.db, &text, usage, uuid.as_deref()));
         }
         if let Some(message) = error {
             log_err(store.add_message(&self.db, "error", message, None));
@@ -496,7 +486,7 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
         busy: Arc::default(),
         db: db.to_owned(),
         reply: Arc::default(),
-        meta: Arc::default(),
+        uuid: Arc::default(),
         context: Arc::default(),
         window_5h: Arc::default(),
     };

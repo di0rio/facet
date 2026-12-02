@@ -1016,16 +1016,9 @@ pub async fn run(
             // with `--resume` and try once more before giving up.
             let mut sent = false;
             let mut spawn_error = None;
-            let mut how = "live";
             for _ in 0..2 {
                 if proc.is_none() {
                     at = session_id.as_ref().and_then(|_| out.resume_point());
-                    how = match (&session_id, &at) {
-                        (Some(_), Some(_)) => "resume_at",
-                        (Some(_), None) => "resume",
-                        (None, _) if out.seeding() => "seed",
-                        (None, _) => "new",
-                    };
                     match spawn(
                         &ctx.cwd,
                         session_id.as_deref(),
@@ -1056,7 +1049,6 @@ pub async fn run(
                         .unwrap_or_else(|| "could not send the message to `claude`".to_owned()),
                 );
             }
-            out.started(how);
             let p = proc.as_mut().expect("message was just sent");
 
             let mut turn = Turn::default();

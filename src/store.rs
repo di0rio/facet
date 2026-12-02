@@ -82,9 +82,6 @@ const MIGRATIONS: &[&str] = &[
     // an account switch). Kept until that session reports its id: in memory it was lost when the
     // agent died first or the app closed, and the agent then started with no context at all.
     "ALTER TABLE conversations ADD COLUMN seed INTEGER NOT NULL DEFAULT 0;",
-    // How the Claude turn behind an agent reply began (see `ReplyMeta`), so the history shows
-    // what each way of carrying a conversation on really costs. NULL for other agents.
-    "ALTER TABLE messages ADD COLUMN start TEXT;",
     // Claude's id for the last text message of a reply in its own session, and the one a
     // conversation cut by regenerate, edit or rewind resumes at (`--resume-session-at`).
     "
@@ -135,17 +132,6 @@ pub struct TurnUsage {
     pub cache_write: u64,
     pub cache_read: u64,
     pub tokens_out: u64,
-}
-
-/// What the agent's session says about a reply, saved next to it.
-#[derive(Debug, Default)]
-pub struct ReplyMeta {
-    /// How the turn began: `live` (the process of the last turn), `resume` (a new process with
-    /// `--resume`), `resume_at` (a `--resume` cut by `--resume-session-at`), `seed` (a fresh
-    /// session given the chat's text) or `new` (a fresh session with nothing before it).
-    pub start: Option<&'static str>,
-    /// Claude's id for the reply's last message with text, where a cut conversation resumes.
-    pub uuid: Option<String>,
 }
 
 /// An attachment as the history remembers it: enough for a chip, never the file itself.
@@ -308,17 +294,19 @@ impl Store {
             .map(drop)
     }
 
+    /// An agent reply. `uuid` is Claude's id for its last message with text in the agent's own
+    /// session, where a cut conversation resumes (see `truncate`).
     pub fn add_reply(
         &self,
         conv_id: &str,
         content: &str,
         usage: Option<TurnUsage>,
-        meta: &ReplyMeta,
+        uuid: Option<&str>,
     ) -> rusqlite::Result<()> {
         let id = self.insert_message(conv_id, "agent", content, usage, None, None)?;
         self.db().execute(
-            "UPDATE messages SET start = ?2, agent_uuid = ?3 WHERE id = ?1",
-            params![id, meta.start, meta.uuid],
+            "UPDATE messages SET agent_uuid = ?2 WHERE id = ?1",
+            params![id, uuid],
         )?;
         Ok(())
     }
@@ -1138,29 +1126,6 @@ mod tests {
     }
 
     #[test]
-    fn reply_keeps_how_its_turn_began() {
-        let s = mem();
-        let c = s.create_conv("claude", None, "t").unwrap();
-        s.add_user_message(&c, "oi", &[], &[]).unwrap();
-        let meta = ReplyMeta {
-            start: Some("resume"),
-            ..ReplyMeta::default()
-        };
-        s.add_reply(&c, "olá", None, &meta).unwrap();
-        s.add_reply(&c, "de novo", None, &ReplyMeta::default())
-            .unwrap();
-        let starts: Vec<Option<String>> = s
-            .db()
-            .prepare("SELECT start FROM messages WHERE conv_id = ?1 ORDER BY id")
-            .unwrap()
-            .query_map([&c], |r| r.get(0))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
-        assert_eq!(starts, [None, Some("resume".to_owned()), None]);
-    }
-
-    #[test]
     fn usage_is_saved_and_summed() {
         let s = mem();
         let c = s.create_conv("claude", None, "t").unwrap();
@@ -1294,13 +1259,7 @@ mod tests {
     #[test]
     fn truncate_resumes_at_a_recent_claude_reply() {
         let s = mem();
-        let reply = |c: &str, uuid: &str| {
-            let meta = ReplyMeta {
-                uuid: Some(uuid.to_owned()),
-                ..ReplyMeta::default()
-            };
-            s.add_reply(c, "r", None, &meta).unwrap();
-        };
+        let reply = |c: &str, uuid: &str| s.add_reply(c, "r", None, Some(uuid)).unwrap();
         let user = |c: &str| s.add_user_message(c, "q", &[], &[]).unwrap();
 
         let a = s.create_conv("claude", None, "t").unwrap();
