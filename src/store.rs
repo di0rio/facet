@@ -83,10 +83,12 @@ const MIGRATIONS: &[&str] = &[
     // agent died first or the app closed, and the agent then started with no context at all.
     "ALTER TABLE conversations ADD COLUMN seed INTEGER NOT NULL DEFAULT 0;",
     // Claude's id for the last text message of a reply in its own session, and the one a
-    // conversation cut by regenerate, edit or rewind resumes at (`--resume-session-at`).
+    // conversation cut by regenerate, edit or rewind resumes at (`--resume-session-at`), until
+    // `resume_by` (ms): past it the point's cache has expired.
     "
     ALTER TABLE messages ADD COLUMN agent_uuid TEXT;
     ALTER TABLE conversations ADD COLUMN resume_at TEXT;
+    ALTER TABLE conversations ADD COLUMN resume_by INTEGER;
 ",
 ];
 
@@ -539,6 +541,19 @@ impl Store {
             .flatten()
     }
 
+    /// A resume point the user took too long to send from: resuming there now would write the
+    /// whole prefix again at the cache-write price. The session goes, as before resume points
+    /// existed: "Voltar até aqui" starts with a fresh context. Regenerate and edit send right
+    /// after the cut, so in practice only a rewind gets here. Answers whether it went.
+    pub fn expire_resume(&self, conv_id: &str) -> rusqlite::Result<bool> {
+        let n = self.db().execute(
+            "UPDATE conversations SET agent_session = NULL, resume_at = NULL
+             WHERE id = ?1 AND resume_at IS NOT NULL AND resume_by <= ?2",
+            params![conv_id, now_ms()],
+        )?;
+        Ok(n > 0)
+    }
+
     /// The point was used: from now on a plain `--resume` continues the branch it started.
     pub fn clear_resume_at(&self, conv_id: &str) -> rusqlite::Result<()> {
         self.db().execute(
@@ -819,7 +834,7 @@ impl Store {
     pub fn truncate(&self, conv_id: &str, from_id: i64) -> rusqlite::Result<(Vec<String>, bool)> {
         let mut db = self.db();
         let tx = db.transaction()?;
-        let point: Option<String> = tx
+        let point: Option<(String, i64)> = tx
             .query_row(
                 "SELECT p.role, p.agent_uuid, f.created_at, c.agent_session
                  FROM messages f
@@ -831,8 +846,9 @@ impl Store {
                 |r| {
                     let (role, uuid, sent, session): (String, Option<String>, i64, Option<String>) =
                         (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
-                    let warm = now_ms() - sent < RESUME_WARM_MS;
-                    Ok(uuid.filter(|_| role == "agent" && warm && session.is_some()))
+                    let by = sent + RESUME_WARM_MS;
+                    let usable = role == "agent" && now_ms() < by && session.is_some();
+                    Ok(uuid.filter(|_| usable).map(|u| (u, by)))
                 },
             )
             .optional()?
@@ -843,10 +859,10 @@ impl Store {
             params![conv_id, from_id],
         )?;
         let kept = point.is_some();
-        if kept {
+        if let Some((uuid, by)) = point {
             tx.execute(
-                "UPDATE conversations SET resume_at = ?2 WHERE id = ?1",
-                params![conv_id, point],
+                "UPDATE conversations SET resume_at = ?2, resume_by = ?3 WHERE id = ?1",
+                params![conv_id, uuid, by],
             )?;
         } else {
             tx.execute(
@@ -1271,7 +1287,26 @@ mod tests {
         assert_eq!(s.truncate(&a, cut).unwrap(), (vec![], true));
         assert_eq!(s.resume_at(&a).as_deref(), Some("u1"));
         assert_eq!(s.agent_session(&a).as_deref(), Some("sess"));
+        // Not expired yet: kept.
+        assert!(!s.expire_resume(&a).unwrap());
+        assert_eq!(s.resume_at(&a).as_deref(), Some("u1"));
+        // Sent too late: the cut message's cache entry is gone, and the session with it.
+        s.db()
+            .execute(
+                "UPDATE conversations SET resume_by = resume_by - ?2 WHERE id = ?1",
+                params![a, RESUME_WARM_MS],
+            )
+            .unwrap();
+        assert!(s.expire_resume(&a).unwrap());
+        assert_eq!((s.agent_session(&a), s.resume_at(&a)), (None, None));
         // Any other way of dropping the session drops the point with it.
+        s.set_agent_session(&a, "sess").unwrap();
+        s.db()
+            .execute(
+                "UPDATE conversations SET resume_at = 'u1' WHERE id = ?1",
+                [&a],
+            )
+            .unwrap();
         s.clear_agent_session(&a).unwrap();
         assert_eq!(s.resume_at(&a), None);
 

@@ -632,6 +632,12 @@ pub async fn send(
             store.set_seed(&db, true).map_err(|e| e.to_string())?;
         }
     }
+    // A resume point left past its cache's life (see `Store::expire_resume`); its session goes.
+    if store.expire_resume(&db).map_err(|e| e.to_string())?
+        && let Some(old) = chat.sessions.remove(&db)
+    {
+        old.shutdown().await;
+    }
     // Claude's cache expired while the chat sat idle: resuming would write the whole context
     // again at twice the input price. Starting from the chat's text writes far less; what is
     // lost (old tool output and reasoning) is what Claude Code itself drops after a long idle.
