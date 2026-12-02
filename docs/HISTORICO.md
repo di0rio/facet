@@ -79,6 +79,22 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
 - **Rótulo de entrypoint (2026-12-02, #29):** o `claude` do chat sobe com `CLAUDE_CODE_ENTRYPOINT=facet`. Sem isso o `-p` se identifica como `sdk-cli`, que pesa ~2–3× mais na janela de 5h por token que o `cli` interativo (nossa medição na #29: 2,7×; anthropics/claude-code#97074 e pingdotgg/t3code#24649: 1,7–3×, e rótulo próprio medido na taxa do interativo). A Anthropic não respondeu se o peso é intencional, e a variável não é documentada.
   - Conferido com o `claude -p` direto, numa API falsa local (2.1.334, sem gastar plano): com a variável, o request passa de `cc_entrypoint=sdk-cli` para `cc_entrypoint=facet` e `User-Agent: claude-cli/2.1.334 (external, facet)`. O `cc_turn_origin=sdk` continua: o rótulo diz qual app chama, não esconde que é headless.
   - **Não medido na nossa conta:** o efeito na janela de 5h com o rótulo `facet`. Nunca usar `cli` nem o rótulo de outro cliente.
+- **Cache e contexto do Claude (v0.5.0, 2026-12-02):** veio do estudo do binário do `claude` 2.1.334 e do CHANGELOG. Os testes foram feitos com o `claude -p` direto e no app real no Xvfb, com Haiku 5.5.
+  - Preço da leitura de cache: 0,05× a entrada no Opus e no Sonnet 5.5 e 0,025× no Fable 5.2. O `bench-tokens.sh` e o total na tela usavam 0,1×. Cada resposta guarda como o turno começou (`messages.start`: `live`, `resume`, `resume_at`, `seed`, `new`), para comparar o custo real de cada caminho pelo histórico.
+  - A `utilization` do `rate_limit_event` vem com 2 casas (passo de 1%) e a janela é dividida com o terminal e o app desktop. Por isso não dá para medir o peso de cada tipo de token na janela por turno.
+  - Refazer, editar e "Voltar até aqui" usam `--resume <sessão> --resume-session-at <uuid>` quando a mensagem cortada tem menos de 55 minutos. A entrada de cache daquele ponto foi lida pela última vez quando a mensagem saiu. O `uuid` é o da última mensagem com texto do turno. No app, com o Haiku:
+    - refazer leu 9.946 tokens do cache e não gravou nenhum;
+    - "Voltar até aqui" leu 34.321 e gravou 174, e o agente não lembrava do turno apagado.
+    - Antes, o refazer gravava o texto todo a 2× e perdia as saídas de ferramenta.
+    - Se o ponto sumiu da sessão, o CLI recusa antes de qualquer request, com `No message found with message.uuid`. Nesse caso o turno vai para uma sessão nova com o texto da conversa.
+  - `--exclude-dynamic-system-prompt-sections` no Código enxuto: a pasta e o git status saem do system prompt e vão para a primeira mensagem. Numa conversa nova em outra pasta, passaram a ser 6,2k lidos do cache em vez de 4,5k, e 2,2k gravados em vez de 4,1k. O `bench-tokens.sh` não mede esse ganho, porque roda numa pasta só.
+  - O `/compact` não roda com `--disable-slash-commands` (a resposta é "/compact isn't available in this environment."). Num processo próprio sem essa flag, com o mesmo modelo e a mesma configuração, o resumo lê a conversa do cache (10,2k lidos, 2,2k novos).
+    - "Enxugar contexto" usa esse caminho quando o cache está quente e o processo vivo. Senão, recomeça do texto, como antes. No app: depois do resumo, o turno seguinte gravou 2,1k.
+    - Opção nova, desligada por padrão: resumir uma conversa de 200k tokens ou mais parada há 54 minutos. É o mesmo que o Claude Code faz em sessão interativa, mas nunca no `-p`. Não roda com a janela de 5h acima de 90%.
+  - Trocar o modelo do Claude com mais de 20k de contexto em cache mostra um aviso: o cache é de cada modelo.
+  - Opção nova, desligada por padrão: WebSearch, WebFetch e o CLAUDE.md global no Chat. O prefixo vai de 1,0k para 3,2k.
+  - O subagente `fork`, que lê o cache do pai, já vem ligado no `-p`, segundo o CHANGELOG. Não precisou de nada.
+  - O stream-json também aceita `control_request` de `rewind_conversation`, `fork_conversation` e `set_model`, sem reiniciar o processo. Ainda não são usados.
 - **Próximo passo:**
   1. tornar o repo público, gerar a chave do updater e testar o primeiro release;
   2. fazer login no Gemini e no Grok e testar; testar Cursor e OpenCode de ponta a ponta;
