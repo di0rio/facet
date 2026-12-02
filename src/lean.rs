@@ -183,6 +183,11 @@ pub fn args(
         "--setting-sources",
         "project,local",
         "--disable-slash-commands",
+        // The folder, git status and other per-session lines move from the system prompt to
+        // the first message, so conversations in other folders share the cached prefix within
+        // the hour. Measured on a new conversation in a second folder: 6.2k tokens read from
+        // cache instead of 4.5k, 2.2k written instead of 4.1k. Same text, other place.
+        "--exclude-dynamic-system-prompt-sections",
     ]
     .map(String::from)
     .into();
