@@ -92,7 +92,7 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
     - "Enxugar contexto" usa esse caminho quando o cache está quente e o processo vivo. Senão, recomeça do texto, como antes. No app: depois do resumo, o turno seguinte gravou 2,1k.
     - Opção nova, desligada por padrão: resumir uma conversa de 200k tokens ou mais parada há 54 minutos. É o mesmo que o Claude Code faz em sessão interativa, mas nunca no `-p`. Não roda com a janela de 5h acima de 90%.
   - Trocar o modelo do Claude com mais de 20k de contexto em cache mostra um aviso: o cache é de cada modelo.
-  - Opção nova, desligada por padrão: WebSearch, WebFetch e o CLAUDE.md global no Chat. O prefixo vai de 1,0k para 3,2k.
+  - Opção nova, desligada por padrão: WebSearch e o CLAUDE.md global no Chat. O prefixo vai de 1,0k para 2,8k. O WebFetch ficou de fora: aprovado sem ninguém perguntar, uma página poderia mandar o modelo abrir um endereço com o conteúdo da conversa.
   - O subagente `fork`, que lê o cache do pai, já vem ligado no `-p`, segundo o CHANGELOG. Não precisou de nada.
   - O stream-json também aceita `control_request` de `rewind_conversation`, `fork_conversation` e `set_model`, sem reiniciar o processo. Ainda não são usados.
 - **Próximo passo:**

@@ -96,9 +96,10 @@ pub const TERSE: &str = "Reply short and direct: no preamble, filler, pleasantri
 /// 61k tokens on turn 1 and again, cached, on every later one. Código mode skips them: there
 /// the agent is meant to have its tools and the user's own setup.
 /// `web` ("Web e instruções no Chat", off unless asked for) brings back what improves answers:
-/// web search and fetch, pre-approved since Chat has nobody to ask, and the user's global
-/// CLAUDE.md and rules. Measured: 3.2k tokens of prefix instead of 1.0k, plus what each search
-/// brings into the context.
+/// web search, pre-approved since Chat has nobody to ask, and the user's global CLAUDE.md and
+/// rules. Not WebFetch: approved with no one asking, a page could tell the model to fetch an
+/// address carrying the chat's content, and the chat may hold pasted secrets. Measured: 2.8k
+/// tokens of prefix instead of 1.0k, plus what each search brings into the context.
 fn chat_args(terse: bool, web: bool) -> Vec<String> {
     let mut prompt = if terse {
         format!("{CHAT_PROMPT} {TERSE}")
@@ -113,7 +114,7 @@ fn chat_args(terse: bool, web: bool) -> Vec<String> {
     if !rules.is_empty() {
         prompt = format!("{prompt}\n\n{rules}");
     }
-    let tools = if web { "WebSearch,WebFetch" } else { "" };
+    let tools = if web { "WebSearch" } else { "" };
     let mut a: Vec<String> = [
         "--strict-mcp-config",
         "--setting-sources",
@@ -1144,11 +1145,8 @@ mod tests {
         assert_eq!(at(&bare, "--tools").as_deref(), Some(""));
         assert_eq!(at(&bare, "--allowedTools"), None);
         let web = chat_args(true, true);
-        assert_eq!(at(&web, "--tools").as_deref(), Some("WebSearch,WebFetch"));
-        assert_eq!(
-            at(&web, "--allowedTools").as_deref(),
-            Some("WebSearch,WebFetch")
-        );
+        assert_eq!(at(&web, "--tools").as_deref(), Some("WebSearch"));
+        assert_eq!(at(&web, "--allowedTools").as_deref(), Some("WebSearch"));
         assert!(
             at(&web, "--system-prompt")
                 .unwrap()
