@@ -1720,6 +1720,7 @@ listen("chat", ({ payload }) => {
     case "delta":
       if (!reply) return;
       thinkEnd();
+      mascot.setWorking(false);
       reply.text += payload.text;
       reply.all += payload.text;
       queueRender();
@@ -1744,6 +1745,7 @@ listen("chat", ({ payload }) => {
       break;
     case "tool":
     case "agent":
+      if (payload.kind === "tool") mascot.setWorking(payload.status === "running" || payload.status === "pending");
       thinkEnd();
       codeEvent(payload);
       break;
@@ -1757,8 +1759,14 @@ listen("chat", ({ payload }) => {
       finish(payload.kind === "error" ? payload.message : null, payload.usage);
       if (payload.kind !== "error") {
         pulseRim();
-        if (!stopped) notifyDone(agent, text);
-      } else if (payload.auth) document.dispatchEvent(new CustomEvent("facet:auth", { detail: agent }));
+        if (!stopped) {
+          mascot.happy();
+          notifyDone(agent, text);
+        }
+      } else {
+        mascot.error();
+        if (payload.auth) document.dispatchEvent(new CustomEvent("facet:auth", { detail: agent }));
+      }
     }
   }
 });
