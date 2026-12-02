@@ -146,6 +146,23 @@ fn instructions(dir: &Path) -> String {
     parts.join("\n\n")
 }
 
+/// The built-in tools Código enxuto keeps. The default set (27 in 2.1.334: cron, worktrees,
+/// remote triggers, notifications...) is never used by Facet's UI, yet every request sends their
+/// definitions again: a plain "oi" measured 19.9k tokens of context with it, 12k with this one.
+/// There is no Glob or Grep to keep: since 2.1.33x search goes through Bash. `Agent` (listed as
+/// `Task` in `init`) only when the user wants subagents, since each one starts from zero (41k to
+/// 66k tokens written to the cache); `ToolSearch` loads the deferred tools of the picked MCPs.
+fn tools(subagents: bool, mcp: bool) -> String {
+    let mut t = vec!["Bash", "Read", "Edit", "Write", "WebSearch", "WebFetch"];
+    if subagents {
+        t.push("Agent");
+    }
+    if mcp {
+        t.push("ToolSearch");
+    }
+    t.join(",")
+}
+
 /// The extra `claude` arguments of one conversation. Files go to `out` (Facet's folder), and
 /// their content depends only on the user's setup, never on the turn, so the prompt prefix
 /// stays the same for every respawn.
@@ -186,14 +203,10 @@ pub fn args(
     {
         a.extend(["--mcp-config".into(), f]);
     }
+    // MCP tools are not affected by `--tools`: the picked servers keep all of theirs.
+    a.extend(["--tools".into(), tools(subagents, !chosen.is_empty())]);
     let dir = user_dir();
-    // Each subagent starts from zero: its own system prompt, tools and instructions, written to
-    // the cache again (measured: 41k to 66k tokens for one). Off, the tool is gone, so a global
-    // CLAUDE.md that says "delegate" can't make every task pay for that.
-    if !subagents {
-        // The tool is `Agent` in tool calls and `Task` in the init list (2.1.332): both go.
-        a.extend(["--disallowedTools".into(), "Agent Task".into()]);
-    } else if let Some(dir) = &dir {
+    if subagents && let Some(dir) = &dir {
         let ag = agents(dir);
         if !ag.is_empty()
             && let Some(f) = put("agents.json", &Value::Object(ag).to_string())
@@ -225,6 +238,18 @@ pub fn lean_mcps(accounts: tauri::State<'_, crate::accounts::Accounts>) -> Vec<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tools_add_agent_and_search_only_when_needed() {
+        assert_eq!(
+            tools(false, false),
+            "Bash,Read,Edit,Write,WebSearch,WebFetch"
+        );
+        assert_eq!(
+            tools(true, true),
+            "Bash,Read,Edit,Write,WebSearch,WebFetch,Agent,ToolSearch"
+        );
+    }
 
     #[test]
     fn settings_env_keeps_scalars_as_text() {
