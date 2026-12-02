@@ -1007,8 +1007,8 @@ pub async fn run(
         };
         let mut msg = json!({ "type": "user", "message": { "role": "user", "content": content } });
         // After regenerate, edit or rewind the session resumes at the reply before the cut
-        // (`Store::truncate`). Read when a process starts and used for one turn: after it, a
-        // plain `--resume` continues the branch that turn began.
+        // (`Store::truncate`). Read when a process starts, until a turn from it succeeds: after
+        // that, a plain `--resume` continues the branch that turn began.
         let mut at: Option<String> = None;
         // Runs twice only when that resume point turns out to be gone.
         let end = loop {
@@ -1096,9 +1096,9 @@ pub async fn run(
                 proc = None;
             }
             if at.take().is_some() {
-                out.resumed();
                 // Compacted away, or from an older session: the CLI refused before any request
-                // and exits. The same prompt goes to a fresh session with the chat's text.
+                // and exits. The same prompt goes to a fresh session with the chat's text (which
+                // drops the point along with the session).
                 if missing_point(&end) {
                     proc = None;
                     session_id = None;
@@ -1115,6 +1115,15 @@ pub async fn run(
                         }
                     }
                     continue;
+                }
+                if matches!(end, ChatEvent::Done { .. }) {
+                    out.resumed();
+                } else {
+                    // The turn may have failed before the CLI wrote anything at the point (the
+                    // process died on its way up): a plain `--resume` would then bring back the
+                    // turns the user cut. The point stays, and the next try starts from it in a
+                    // new process.
+                    proc = None;
                 }
             }
             break end;
