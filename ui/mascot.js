@@ -1,135 +1,313 @@
-// Pixel mascot that sits on the composer's top edge, after prism's companions.
-// Sprites are Facet's own; only the idea (canvas pixel art, discrete clock, states tied to
-// the agent, drag and drop) comes from prism. One mascot per agent, each its own species.
+// Pixel mascot that sits on the composer's top edge, after prism's companions: canvas pixel art,
+// a discrete clock, states tied to what the agent is doing, drag and drop. One pet per agent.
+// Claude's is Clawd, from the grid inside the `claude` binary; Codex's follows OpenAI's pet; the
+// others have no official mascot and are Facet's own. Sprites are layers (body, legs, eyes, arms,
+// props), so every state comes out of one drawing per pet.
 "use strict";
 
 const mascot = (() => {
   const PX = 3; // one sprite cell = 3 CSS pixels, like prism
-  const COLS = 16;
-  const ROWS = 14; // 10 for the body plus headroom for the bob and the "z"s
-  const BODY_TOP = 4;
+  // 16 columns of pet plus room around it for props (tail, cursor, sparks, "z"s); feet on the
+  // canvas's bottom edge, which sits on the composer's.
+  const COLS = 26;
+  const ROWS = 22;
+  const OX = 5;
+  const TICK = 100;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
-  // body: 8 rows; shut: replaces body rows 2-3 (eyes closed); legs: two walk frames of 2 rows.
-  const SPRITES = {
-    // Claude: wide coral blob on four little legs.
+  // Shared prop colours.
+  const C = { W: "#F2EFE9", L: "#A8A29A", K: "#7A746C", R: "#FF6B5E", B: "#8CCBFF", Y: "#FFE3A1", G: "#9AA3AE", Z: "#F2EFE9" };
+
+  // Sprite format: rows of text, one char per cell, "." is empty; `pal` maps chars to colours.
+
+  const PETS = {
     claude: {
-      colors: { c: "#D97757", s: "#B5603F", o: "#141413", z: "#F2EFE9" },
+      pal: { c: "#D77757", o: "#0E0E0D" },
+      // Official grid from the claude binary; arms live in the arms layer so they can go up.
       body: [
-        "...cccccccccc...",
         "..cccccccccccc..",
-        "..ccoccccccocc..",
-        "..ccoccccccocc..",
         "..cccccccccccc..",
-        "cccccccccccccccc",
-        ".cccccccccccccc.",
-        "..ssssssssssss..",
+        "..cccccccccccc..",
+        "..cccccccccccc..",
+        "..cccccccccccc..",
+        "..cccccccccccc..",
+        "..cccccccccccc..",
+        "..cccccccccccc..",
       ],
-      shut: ["..cccccccccccc..", "..ccsccccccscc.."],
       legs: [
-        ["..s.s......s.s..", "..s.s......s.s.."],
-        ["...s.s....s.s...", "...s.s....s.s..."],
+        ["...c.c....c.c...", "...c.c....c.c..."],
+        ["...c.c....c.c...", "..........c.c..."],
+        ["...c.c....c.c...", "...c.c.........."],
       ],
+      eyes: [[4, 2], [11, 2]], eye: "o", shut: "o",
+      arms: {
+        down: [[0, 4], [1, 4], [0, 5], [1, 5], [14, 4], [15, 4], [14, 5], [15, 5]],
+        up: [[0, 1], [0, 2], [1, 3], [1, 4], [15, 1], [15, 2], [14, 3], [14, 4]],
+        c: "c",
+      },
+      book: 5,
     },
-    // Gemini: blue ghost with twin horns and a wavy hem.
-    gemini: {
-      colors: { b: "#4285F4", s: "#2F63C0", o: "#141413", z: "#E8F0FE" },
-      body: [
-        "..bb........bb..",
-        "..bbbbbbbbbbbb..",
-        ".bbbobbbbbbobbb.",
-        ".bbbobbbbbbobbb.",
-        ".bbbbbbbbbbbbbb.",
-        ".bbbbbbbbbbbbbb.",
-        ".bbbbbbbbbbbbbb.",
-        ".ssssssssssssss.",
-      ],
-      shut: [".bbbbbbbbbbbbbb.", ".bbbsbbbbbbsbbb."],
-      legs: [
-        [".s.s.s.ss.s.s.s.", ".s.s.s.ss.s.s.s."],
-        ["..s.s.s..s.s.s..", "..s.s.s..s.s.s.."],
-      ],
-    },
-    // Codex: teal square robot with an antenna and two stubby feet.
     codex: {
-      colors: { g: "#10A37F", s: "#0B7A5E", o: "#0B1F1A", z: "#E6F6F1" },
+      pal: { b: "#5B7CFA", s: "#3D57CC", q: "#9AB0FF", v: "#131833", t: "#BFEFFF", e: "#7FE3FF", a: "#7FE3FF", d: "#2E3D8F", p: "#8CA0FF" },
       body: [
-        ".......gg.......",
-        ".gggggggggggggg.",
-        ".ggoogggggggoog.",
-        ".ggoogggggggoog.",
-        ".gggggggggggggg.",
-        ".gggggggggggggg.",
-        ".gggggggggggggg.",
-        ".ssssssssssssss.",
+        "................",
+        ".......b........",
+        "..bbbbbbbbbbbb..",
+        ".bqqbbbbbbbbbbb.",
+        ".bvvvvvvvvvvvvb.",
+        ".bvvvvvvvvvvvvb.",
+        ".bvvvvvvvvvvvvb.",
+        ".bvvvvvvvvvvvvb.",
+        "..bbbbbbbbbbbb..",
+        "....ssssssss....",
+        "....bbbbbbbb....",
+        "....btbbbbbb....",
+        "....bbtbbbbb....",
+        "....btbttbbb....",
+        "....ssssssss....",
       ],
-      shut: [".gggggggggggggg.", ".ggssgggggggssg."],
-      legs: [
-        ["..ss........ss..", "..ss........ss.."],
-        ["...ss......ss...", "...ss......ss..."],
-      ],
+      legs: ["....ss....ss....", "..........ss....", "....ss.........."],
+      eyes: [[4, 5], [11, 5]], eye: "e", shut: "e",
+      arms: { down: [[3, 11], [3, 12], [12, 11], [12, 12]], up: [[3, 9], [3, 10], [12, 9], [12, 10]], c: "b" },
+      book: 10,
+      decor: (t) => [[7, 0, t % 12 < 6 ? "a" : "d"]],
+      work: (t) => (t % 4 < 2 ? [] : [[7, 13, "b"], [8, 13, "b"]]),
     },
-    // Grok: dark cat with ear tufts; the white rim (CSS, see .mascot[data-pet]) lifts it off black.
+    gemini: {
+      pal: { b: "#4285F4", q: "#8AB4F8", m: "#6F78E8", n: "#9B72CB", o: "#0E1430", w: "#E8F0FE", k: "#A8C7FA", s: "#5B4BA8" },
+      body: [
+        "................",
+        "................",
+        "................",
+        "....bbbbbbbb....",
+        "..bqqbbbbbbbbb..",
+        ".bqbbbbbbbbbbbb.",
+        ".bbbbbbbbbbbbbb.",
+        ".bbbbbbbbbbbbbb.",
+        ".mmmmmmmmmmmmmm.",
+        ".mmmmmmmmmmmmmm.",
+        ".nnnnnnnnnnnnnn.",
+      ],
+      legs: [".nn.nnn..nnn.nn.", "..nnn..nn..nnn..", "..nnn..nn..nnn.."],
+      float: true,
+      eyes: [[4, 6], [11, 6]], eye: "o", shut: "o",
+      arms: { down: [[0, 8], [15, 8]], up: [[0, 5], [0, 6], [15, 5], [15, 6]], c: "m" },
+      book: 9,
+      decor: (t) => {
+        const big = t % 10 < 6;
+        const star = big ? [[7, 0, "k"], [6, 1, "k"], [7, 1, "w"], [8, 1, "k"], [7, 2, "k"]] : [[7, 1, "w"], [7, 0, "k"], [7, 2, "k"]];
+        const twin = (t + 5) % 10 < 4 ? [[18, 3, "w"], [17, 4, "k"], [18, 4, "w"], [19, 4, "k"], [18, 5, "w"]] : [[18, 4, "k"]];
+        return star.concat(twin);
+      },
+    },
     grok: {
-      colors: { g: "#2E2E2E", s: "#1C1C1C", o: "#F2F2F2", l: "#8A8A8A", z: "#F2F2F2" },
+      pal: { g: "#2E2E31", s: "#1A1A1C", q: "#4B4B52", w: "#EDEDED", p: "#6E5C66", o: "#F2F2F2", l: "#8A8A8A" },
       body: [
-        "..gg........gg..",
-        "..gggggggggggg..",
-        ".gggoggggggoggg.",
-        ".gggoggggggoggg.",
+        "................",
+        "..g..........g..",
+        "..gp........pg..",
+        "..gggggggwgggg..",
+        ".gqgggggwgggggg.",
         ".gggggggggggggg.",
         ".gggggggggggggg.",
+        ".gggggggggggggg.",
+        ".ggggggqqgggggg.",
         "..gggggggggggg..",
         "..ssssssssssss..",
       ],
-      shut: [".gggggggggggggg.", ".gggllggggllggg."],
-      legs: [
-        ["..ss........ss..", "..ss........ss.."],
-        ["...ss......ss...", "...ss......ss..."],
-      ],
+      legs: ["..qq........qq..", "............qq..", "..qq............"],
+      eyes: [[4, 6], [11, 6]], eye: "o", shut: "l",
+      rim: true,
+      book: 9,
+      decor: (t) => {
+        const f = Math.floor(t / 3) % 4;
+        return [
+          [[15, 9, "g"], [16, 8, "g"], [16, 7, "g"], [17, 6, "g"]],
+          [[15, 9, "g"], [16, 9, "g"], [17, 8, "g"], [17, 7, "g"]],
+          [[15, 9, "g"], [16, 8, "g"], [17, 8, "g"], [18, 7, "g"]],
+          [[15, 9, "g"], [16, 9, "g"], [17, 8, "g"], [17, 7, "g"]],
+        ][f];
+      },
     },
-    // Cursor: violet cube-headed bot with an antenna.
     cursor: {
-      colors: { g: "#A78BFA", s: "#6D52C9", o: "#1B1530", l: "#6D52C9", z: "#E9E3FF" },
+      pal: { g: "#A78BFA", q: "#D4C6FF", s: "#6D52C9", p: "#E2A6E6", o: "#1B1530", w: "#FFFFFF" },
       body: [
-        ".......ss.......",
-        "..gggggggggggg..",
-        "..ggooggggoogg..",
-        "..ggooggggoogg..",
-        "..gggggggggggg..",
-        "..gggssssssggg..",
-        "..gggggggggggg..",
-        "..ssssssssssss..",
+        "................",
+        "................",
+        "...qqqqqqqqqqq..",
+        "..qqqqqqqqqqqs..",
+        ".gggggggggggss..",
+        ".gggggggggggss..",
+        ".gggggggggggss..",
+        ".gpgggggggpgss..",
+        ".gggggggggggs...",
+        ".sssssssssss....",
       ],
-      shut: ["..gggggggggggg..", "..ggllggggllgg.."],
-      legs: [
-        ["...ss......ss...", "...ss......ss..."],
-        ["....ss....ss....", "....ss....ss...."],
-      ],
+      legs: ["...ss...ss......", "........ss......", "...ss..........."],
+      eyes: [[3, 5], [9, 5]], eye: "o", shut: "o",
+      arms: { down: [[0, 7], [14, 7]], up: [[0, 4], [0, 5], [14, 4], [14, 5]], c: "g" },
+      book: 8, bookX: 2,
+      decor: (t) => {
+        const k = t % 32;
+        return k < 11 ? [[3 + k, 2, "w"]] : [];
+      },
+      workProp: (t) => {
+        const press = t % 6 < 2 ? 1 : 0;
+        const ax = 16 + press, ay = 3 + press;
+        const arrow = ["w...", "ww..", "wqw.", "wqqw", "ww..", "w..."];
+        const cells = [];
+        arrow.forEach((r, y) => [...r].forEach((ch, x) => { if (ch !== ".") cells.push([ax + x, ay + y, ch]); }));
+        if (press) cells.push([ax - 1, ay - 1, "q"], [ax - 2, ay, "q"], [ax, ay - 2, "q"]);
+        return cells;
+      },
     },
-    // OpenCode: amber terminal block with a prompt cursor for a mouth.
     opencode: {
-      colors: { g: "#F5C451", s: "#B98A22", o: "#2A2110", l: "#B98A22", z: "#FFF3D1" },
+      pal: { g: "#F5C451", s: "#B98A22", q: "#FFE6A3", p: "#F7A85B", o: "#2A2110" },
       body: [
+        "................",
+        "................",
+        ".ssssssssssssss.",
+        ".sqsqsqssssssss.",
+        ".gggggggggggggg.",
+        ".gqgggggggggggg.",
         ".gggggggggggggg.",
         ".gggggggggggggg.",
-        ".ggoogggggggoog.",
-        ".ggoogggggggoog.",
-        ".gggggggggggggg.",
-        ".gggggooooggggg.",
+        ".ggpggggggggpgg.",
         ".gggggggggggggg.",
         ".ssssssssssssss.",
       ],
-      shut: [".gggggggggggggg.", ".ggllggggggllgg."],
-      legs: [
-        ["..ss........ss..", "..ss........ss.."],
-        ["...ss......ss...", "...ss......ss..."],
-      ],
+      legs: ["..ss........ss..", "............ss..", "..ss............"],
+      eyes: [[4, 6], [11, 6]], eye: "o", shut: "o",
+      arms: { down: [[0, 8], [15, 8]], up: [[0, 5], [0, 6], [15, 5], [15, 6]], c: "g" },
+      book: 9,
+      decor: (t) => (t % 8 < 5 ? [[7, 8, "o"], [8, 8, "o"]] : []),
+      work: (t) => (t % 2 ? [[7, 8, "g"], [8, 8, "g"]] : []),
     },
   };
-  const Z = ["zzz", ".z.", "zzz"];
+  // Eye shapes, drawn on top of the body at each anchor; side is -1 for the left eye, 1 for the right.
+  function eyeCells(kind, x, y, side) {
+    switch (kind) {
+      case "down": return [[x, y + 1], [x, y + 2]];
+      case "shut": return side < 0 ? [[x - 1, y + 1], [x, y + 1]] : [[x, y + 1], [x + 1, y + 1]];
+      case "happy": return [[x - 1, y + 1], [x, y], [x + 1, y + 1]];
+      case "angry": return side < 0 ? [[x - 1, y - 1], [x, y], [x, y + 1]] : [[x + 1, y - 1], [x, y], [x, y + 1]];
+      case "wide": return [[x, y], [x, y + 1], [x + side, y], [x + side, y + 1]];
+      default: return [[x, y], [x, y + 1]];
+    }
+  }
+
+  function rowsToCells(rows, dy = 0, dx = 0) {
+    const out = [];
+    rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch !== ".") out.push([x + dx, y + dy, ch]); }));
+    return out;
+  }
+
+  // Builds one frame: a list of [x, y, colour, alpha] in sprite space plus the whole-sprite offset.
+  function frame(pet, state, t, seed) {
+    const H = pet.body.length;
+    const rowsOf = (L) => (Array.isArray(L) ? L : [L]);
+    const legH = rowsOf(pet.legs[0]).length;
+    let ox = 0, oy = 0;
+    let eye = "open", dx = 0, legs = 0, arms = "down", sit = false;
+    const props = [];
+    const still = reduced.matches;
+
+    const blinkAt = (t + seed * 11) % 41;
+    const blink = !still && (blinkAt === 0 || blinkAt === 3);
+
+    if (state === "idle") {
+      dx = still ? 0 : [0, 1, 0, -1][Math.floor((t + seed * 17) / 26) % 4];
+      if (blink) eye = "shut";
+      if (pet.float && !still) legs = Math.floor(t / 4) % 2 ? 1 : 0;
+    } else if (state === "reading") {
+      eye = blink ? "shut" : "down";
+      oy = !still && Math.floor(t / 3) % 2 ? 1 : 0;
+      const by = pet.book, bx = pet.bookX ?? 4;
+      const turn = !still && Math.floor(t / 9) % 2;
+      const book = turn ? ["WWWKKWWW", "WLWKKWLW", "WWWKKWWW"] : ["WWWKKWWW", "WLLKKLLW", "WWWKKWWW"];
+      rowsToCells(book, by, bx).forEach((c) => props.push([c[0], c[1], C[c[2]], 1, true]));
+    } else if (state === "working") {
+      dx = 1;
+      if (blink) eye = "shut";
+      legs = still ? 0 : [1, 0, 2, 0][Math.floor(t / 2) % 4];
+      if (pet.workProp) props.push(...pet.workProp(still ? 0 : t).map((c) => [c[0], c[1], pet.pal[c[2]] || c[2], 1]));
+      else {
+        const g = Math.floor(t / 2) % 2
+          ? ["..G..", ".GGG.", "GG.GG", ".GGG.", "..G.."]
+          : ["G...G", ".GGG.", ".G.G.", ".GGG.", "G...G"];
+        rowsToCells(still ? ["..G..", ".GGG.", "GG.GG", ".GGG.", "..G.."] : g, 0, 16).forEach((c) => props.push([c[0], c[1], C.G, 1]));
+      }
+    } else if (state === "happy") {
+      eye = "happy"; arms = "up";
+      const k = t % 8;
+      oy = still ? 0 : [0, -1, -3, -4, -3, -1, 0, 0][k];
+      const on = (i) => still || (t + i * 3) % 6 < 3;
+      [[-2, 3], [17, 2], [-1, 10], [18, 9]].forEach(([x, y], i) => {
+        if (on(i)) props.push([x, y, C.Y, 1], [x - 1, y, C.Y, .7], [x + 1, y, C.Y, .7], [x, y - 1, C.Y, .7], [x, y + 1, C.Y, .7]);
+        else props.push([x, y, C.Y, .8]);
+      });
+    } else if (state === "error") {
+      eye = "angry";
+      const k = t % 24;
+      ox = !still && k < 6 ? [1, -1, 1, -1, 1, 0][k] : 0;
+      const top = firstRow(pet);
+      [[0, 0], [0, 1], [0, 2], [0, 4]].forEach(([x, y]) => props.push([17 + x, top + y - 1, C.R, 1]));
+      const sw = !still ? (t % 16) / 16 : 0;
+      props.push([-1, pet.eyes[0][1] + Math.floor(sw * 3), C.B, 1 - sw * .6], [-1, pet.eyes[0][1] + 1 + Math.floor(sw * 3), C.B, .7 - sw * .5]);
+    } else if (state === "sleeping") {
+      eye = "shut"; sit = true;
+      const top = firstRow(pet);
+      for (let i = 0; i < 2; i++) {
+        const life = still ? 6 : (t + i * 9) % 18;
+        const zx = 15 + Math.floor(life / 6), zy = top - 1 - Math.floor(life / 3);
+        const a = still ? 1 : 1 - life / 18;
+        const glyph = i === 0 ? ["ZZZZ", "..Z.", ".Z..", "ZZZZ"] : ["ZZ", "ZZ"];
+        rowsToCells(glyph, zy, zx).forEach((c) => props.push([c[0], c[1], C.Z, a]));
+      }
+    } else if (state === "dangle") {
+      eye = "wide";
+      oy = -3;
+      ox = still ? 0 : [0, 1, 0, -1][Math.floor(t / 3) % 4];
+    }
+
+    const cells = [];
+    const P = pet.pal;
+    const bodyDy = sit ? legH : 0;
+    rowsToCells(pet.body, bodyDy).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
+    if (pet.decor) pet.decor(still ? 0 : t).forEach((c) => cells.push([c[0], c[1] + bodyDy, P[c[2]], 1]));
+    if (state === "working" && pet.work) pet.work(t).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
+
+    // Legs sit under the body; sitting hides them, dangling stretches them.
+    if (!sit) {
+      if (state === "dangle") {
+        const f = still ? 0 : Math.floor(t / 2) % 2;
+        const a = rowsOf(f ? pet.legs[2] : pet.legs[0]), b = rowsOf(f ? pet.legs[1] : pet.legs[0]);
+        rowsToCells([...a, b[b.length - 1]], H).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
+      } else {
+        rowsToCells(rowsOf(pet.legs[legs]), H).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
+      }
+    }
+
+    if (pet.arms) {
+      const set = arms === "up" || state === "dangle" ? pet.arms.up : pet.arms.down;
+      set.forEach(([x, y]) => cells.push([x, y + bodyDy, P[pet.arms.c], 1]));
+    }
+
+    pet.eyes.forEach(([x, y], i) => {
+      const side = i === 0 ? -1 : 1;
+      const col = eye === "shut" ? P[pet.shut] : P[pet.eye];
+      eyeCells(eye, x + (eye === "open" ? dx : 0), y + bodyDy, side).forEach(([ex, ey]) => cells.push([ex, ey, col, 1]));
+    });
+
+    props.forEach((p) => cells.push(p));
+    return { cells, ox, oy, h: H + legH };
+  }
+
+  function firstRow(pet) {
+    return pet.body.findIndex((r) => /[^.]/.test(r));
+  }
 
   const SLEEP_AFTER = 60_000;
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
   const canvas = document.createElement("canvas");
   canvas.className = "mascot";
@@ -138,13 +316,14 @@ const mascot = (() => {
   const ctx = canvas.getContext("2d");
 
   let agent = "";
-  let sprite = SPRITES.claude;
+  let pet = PETS.claude;
   let swapAnims = []; // running swap animations, cancelled when the agent changes again
   let swapping = false;
   let squash = null; // landing squash, one at a time
-  let state = "idle"; // idle | reading | sleeping
+  let state = "idle"; // idle | reading | working | sleeping: what the agent is doing
+  let burst = null; // happy | error, for `burstLeft` ticks after a turn ends
+  let burstLeft = 0;
   let tick = 0;
-  let blink = false;
   let lastActivity = performance.now();
   let timer = 0;
   // Drag offset from the resting spot; y <= 0 means above the composer's edge.
@@ -166,58 +345,60 @@ const mascot = (() => {
     ctx.setTransform(dpr * PX, 0, 0, dpr * PX, 0, 0);
   }
 
-  function paint(rows, top, left = 0) {
-    rows.forEach((row, y) => {
-      [...row].forEach((cell, x) => {
-        if (cell === ".") return;
-        ctx.fillStyle = sprite.colors[cell];
-        ctx.fillRect(left + x, top + y, 1, 1);
-      });
-    });
-  }
+  const shown = () => (dragging ? "dangle" : burst || state);
 
+  let painted = ""; // the frame on the canvas: most ticks (idle, reduced motion) change nothing
   function draw() {
+    const f = frame(pet, shown(), tick, 1);
+    const key = JSON.stringify(f);
+    if (key === painted) return;
+    painted = key;
     ctx.clearRect(0, 0, COLS, ROWS);
-    const reading = state === "reading" && !reduced.matches;
-    const bob = reading && tick % 2 ? -1 : 0;
-    const body = [...sprite.body];
-    if (blink || state === "sleeping") body.splice(2, 2, ...sprite.shut);
-    paint(body, BODY_TOP + bob);
-    paint(sprite.legs[reading ? tick % 2 : 0], BODY_TOP + sprite.body.length);
-    if (state === "sleeping" && !reduced.matches) {
-      // The "z" drifts up and to the side over three ticks, then starts again.
-      const step = tick % 3;
-      paint(Z, 2 - step, 12 - step);
+    const top = ROWS - f.h;
+    for (const [x, y, col, a] of f.cells) {
+      if (!col) continue;
+      ctx.globalAlpha = a ?? 1;
+      ctx.fillStyle = col;
+      ctx.fillRect(OX + x + f.ox, top + y + f.oy, 1, 1);
     }
+    ctx.globalAlpha = 1;
   }
 
+  // One discrete clock, like prism's.
   function schedule() {
     clearTimeout(timer);
-    if (swapping || document.hidden) return;
-    let wait;
-    if (state === "reading") wait = 220;
-    else if (state === "sleeping") wait = 600;
-    else wait = blink ? 140 : 2200 + Math.random() * 3000;
-    timer = setTimeout(step, wait);
+    // frame() holds still under reduced motion. Hidden (setting off, split pane): no clock at all.
+    if (swapping || document.hidden || document.documentElement.dataset.mascot === "off") return;
+    timer = setTimeout(step, TICK);
   }
 
   function step() {
     tick++;
-    if (state === "idle") {
-      blink = !blink;
-      if (!blink && performance.now() - lastActivity > SLEEP_AFTER) state = "sleeping";
-    }
+    if (burst && --burstLeft <= 0) burst = null;
+    if (state === "idle" && performance.now() - lastActivity > SLEEP_AFTER) state = "sleeping";
+    draw();
+    schedule();
+  }
+
+  function setState(next) {
+    if (next === state) return;
+    state = next;
+    draw();
+  }
+
+  // A turn's end shows for a moment (2.4s), then the pet goes back to what it was doing.
+  function flash(kind) {
+    burst = kind;
+    burstLeft = 24;
+    lastActivity = performance.now();
+    if (state === "sleeping") state = "idle";
     draw();
     schedule();
   }
 
   function wake() {
     lastActivity = performance.now();
-    if (state === "sleeping") {
-      state = "idle";
-      draw();
-      schedule();
-    }
+    if (state === "sleeping") setState("idle");
   }
 
   function place() {
@@ -309,6 +490,7 @@ const mascot = (() => {
     samples = [];
     canvas.classList.add("held");
     wake();
+    draw(); // dangling
   });
   canvas.addEventListener("pointermove", (e) => {
     if (!dragging) return;
@@ -322,6 +504,7 @@ const mascot = (() => {
     if (!dragging) return;
     dragging = null;
     canvas.classList.remove("held");
+    draw();
     vx = vy = 0;
     const a = samples[0];
     const b = samples[samples.length - 1];
@@ -344,11 +527,12 @@ const mascot = (() => {
   canvas.addEventListener("pointerup", drop);
   canvas.addEventListener("pointercancel", drop);
   document.addEventListener("visibilitychange", schedule);
+  new MutationObserver(schedule).observe(document.documentElement, { attributeFilter: ["data-mascot"] });
 
   // Draw the saved pet from the first frame; app.js only calls setAgent after fonts load.
   const saved = document.documentElement.dataset.agent || ""; // theme.js sets it before paint, pinned pet included
-  if (SPRITES[saved]) {
-    sprite = SPRITES[saved];
+  if (PETS[saved]) {
+    pet = PETS[saved];
     canvas.dataset.pet = saved;
   }
 
@@ -374,7 +558,7 @@ const mascot = (() => {
       swapAnims = [];
       const apply = () => {
         swapping = false;
-        sprite = SPRITES[agent] || SPRITES.claude; // the latest pick, even if it changed meanwhile
+        pet = PETS[agent] || PETS.claude; // the latest pick, even if it changed meanwhile
         canvas.dataset.pet = agent; // not data-agent: the theme's [data-agent] selectors would match the canvas too
         draw();
         schedule();
@@ -412,13 +596,17 @@ const mascot = (() => {
         if (!reduce) swapAnims.push(...sparks());
       };
     },
+    // While a reply comes in; `working` while a tool runs in it.
     setReading(on) {
-      state = on ? "reading" : "idle";
-      blink = false;
+      if (on) burst = null; // a new message right after the last turn ended
       wake();
-      draw();
-      schedule();
+      setState(on ? "reading" : "idle");
     },
+    setWorking(on) {
+      if (state === "reading" || state === "working") setState(on ? "working" : "reading");
+    },
+    happy: () => flash("happy"),
+    error: () => flash("error"),
     activity: wake,
   };
 })();

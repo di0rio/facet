@@ -699,7 +699,8 @@ textarea:focus-visible { outline: none; }
 
 /* ---------- Mascot: sits on the composer's top edge; dragged, it falls back with a bounce. */
 .mascot {
-  position: absolute; right: 72px; bottom: calc(100% - 1px); z-index: 2;
+  /* The canvas is wider than the pet (room for props): 57px puts the body where it always was. */
+  position: absolute; right: 57px; bottom: calc(100% - 1px); z-index: 2;
   cursor: grab; touch-action: none;
   image-rendering: pixelated;
   transform-origin: 50% 100%; /* landing squash and swap pop flatten against the composer */
@@ -826,9 +827,9 @@ textarea:focus-visible { outline: none; }
 .login-code pre { flex: 1; min-width: 0; margin: 0; font: 11.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
 /* ---------- Setup card above the composer: the selected agent is not ready */
-/* Bottom gap clears the mascot (14 rows x 3px = 42px) perched on the composer's top edge;
+/* Bottom gap clears the mascot (22 rows x 3px = 66px) perched on the composer's top edge;
    with 10px the pet covered the card's right-hand button and took its clicks. */
-.setup { width: min(780px, 100%); margin-bottom: 48px; padding: 10px 12px; box-shadow: none; animation: rise var(--t-enter) var(--ease) both; }
+.setup { width: min(780px, 100%); margin-bottom: 72px; padding: 10px 12px; box-shadow: none; animation: rise var(--t-enter) var(--ease) both; }
 .setup[hidden] { display: none; }
 .setup-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .setup-text { font-size: 13px; color: var(--fg-2); }
