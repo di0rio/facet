@@ -162,6 +162,7 @@
 .agent[data-status="running"] .tool-dot { background: var(--primary); animation: breathe-dot 1.2s ease-in-out infinite; }
 .agent[data-status="done"] .tool-dot { background: color-mix(in oklab, var(--primary) 50%, transparent); }
 .agent[data-status="failed"] .tool-dot { background: var(--danger); }
+.agent[data-status="stopped"] .tool-dot { background: var(--fg-4); }
 .agents-pill { align-self: center; margin: 0 auto 6px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: inherit; font: 500 11.5px/1.4 inherit; opacity: .8; cursor: pointer; transition: opacity var(--t-fast) var(--ease), transform 160ms var(--ease); }
 .agents-pill:hover { opacity: 1; }
 .agents-pill:active { transform: scale(.97); }

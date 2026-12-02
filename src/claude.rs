@@ -4,7 +4,7 @@
 //! keeps the partial reply in the session. If the process dies, the next prompt starts a new
 //! one with `--resume`, so the conversation carries on.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -33,6 +33,30 @@ struct Proc {
     /// Last lines of stderr, drained all the time so a chatty process never blocks on a
     /// full pipe; shown when the process dies.
     stderr: Arc<Mutex<VecDeque<String>>>,
+    /// Subagents started and not finished. They live inside this process, so when it goes
+    /// (crash, `/compact`, a restart for new flags) their end never comes: `out` is told instead,
+    /// or the UI shows them running forever.
+    agents: HashSet<String>,
+    out: Option<Out>,
+}
+
+impl Proc {
+    fn stop_agents(&mut self) {
+        let Some(out) = &self.out else { return };
+        for id in self.agents.drain() {
+            out.emit(ChatEvent::Agent {
+                id,
+                title: None,
+                role: None,
+                background: None,
+                activity: None,
+                tokens: None,
+                tools: None,
+                ms: None,
+                status: Some("stopped".to_owned()),
+            });
+        }
+    }
 }
 
 // `claude` starts hooks and MCP servers of its own. On Unix it runs in its own process
@@ -40,6 +64,7 @@ struct Proc {
 #[cfg(unix)]
 impl Drop for Proc {
     fn drop(&mut self) {
+        self.stop_agents();
         if let Some(pid) = self
             .child
             .id()
@@ -54,6 +79,7 @@ impl Drop for Proc {
 #[cfg(windows)]
 impl Drop for Proc {
     fn drop(&mut self) {
+        self.stop_agents();
         use std::os::windows::process::CommandExt;
         if let Some(pid) = self.child.id() {
             let _ = std::process::Command::new("taskkill")
@@ -289,6 +315,8 @@ fn spawn(
         stdin,
         lines: BufReader::new(stdout).lines(),
         stderr,
+        agents: HashSet::new(),
+        out: None,
     })
 }
 
@@ -489,6 +517,7 @@ fn handle(
     turn: &mut Turn,
     session_id: &mut Option<String>,
     ctx: &Ctx,
+    agents: &mut HashSet<String>,
 ) -> Line {
     let Ok(v) = serde_json::from_str::<Value>(line) else {
         return Line::Continue;
@@ -502,6 +531,7 @@ fn handle(
     if v["type"] == "system"
         && let Some(ev) = agent_event(&v)
     {
+        track(agents, &ev);
         out.emit(ev);
         return Line::Continue;
     }
@@ -753,6 +783,21 @@ fn context(out: &Out, result: &Value) {
     }
 }
 
+/// Keeps `agents` (see `Proc::agents`) in step with an `Agent` event. Only the ones the UI has a
+/// card for: shell tasks send `running` updates too.
+fn track(agents: &mut HashSet<String>, ev: &ChatEvent) {
+    if let ChatEvent::Agent {
+        id, title, status, ..
+    } = ev
+    {
+        match status.as_deref() {
+            Some("running") if title.is_some() => agents.insert(id.clone()),
+            Some("running") | None => false,
+            Some(_) => agents.remove(id),
+        };
+    }
+}
+
 /// Claude's `task_*` system events about subagents, as `Agent` events. Background shell tasks
 /// send the same events with another `task_type`; only agents are shown.
 fn agent_event(v: &Value) -> Option<ChatEvent> {
@@ -889,7 +934,7 @@ pub async fn run(
                             // Not idle while a background subagent works.
                             idle_due = idle_due.map(|_| tokio::time::Instant::now() + IDLE_COMPACT_AFTER);
                             let mut idle = Turn::default();
-                            if let Line::End(ev) = handle(&out, &line, &mut idle, &mut session_id, &ctx) {
+                            if let Line::End(ev) = handle(&out, &line, &mut idle, &mut session_id, &ctx, &mut p.agents) {
                                 out.emit(ev);
                             }
                         }
@@ -1029,7 +1074,10 @@ pub async fn run(
                         home.as_deref(),
                         rtk.as_ref().filter(|_| rtk_on),
                     ) {
-                        Ok(p) => proc = Some(p),
+                        Ok(mut p) => {
+                            p.out = Some(out.clone());
+                            proc = Some(p);
+                        }
                         Err(message) => {
                             spawn_error = Some(message);
                             break;
@@ -1058,7 +1106,7 @@ pub async fn run(
                 tokio::select! {
                     line = p.lines.next_line() => match line {
                         Ok(Some(line)) => {
-                            if let Line::End(ev) = handle(&out, &line, &mut turn, &mut session_id, &ctx) {
+                            if let Line::End(ev) = handle(&out, &line, &mut turn, &mut session_id, &ctx, &mut p.agents) {
                                 break ev;
                             }
                         }
@@ -1152,6 +1200,34 @@ mod tests {
                 .unwrap()
                 .starts_with(CHAT_PROMPT)
         );
+    }
+
+    #[test]
+    fn subagents_are_tracked_until_they_end() {
+        let mut agents = HashSet::new();
+        let line = |agents: &mut HashSet<String>, v: Value| {
+            track(agents, &agent_event(&v).expect("a task event"));
+        };
+        line(
+            &mut agents,
+            json!({ "subtype": "task_started", "task_id": "a",
+            "task_type": "local_agent", "description": "review" }),
+        );
+        line(
+            &mut agents,
+            json!({ "subtype": "task_updated", "task_id": "sh",
+            "patch": { "status": "running" } }),
+        );
+        line(
+            &mut agents,
+            json!({ "subtype": "task_progress", "task_id": "a", "description": "reading" }),
+        );
+        assert_eq!(agents, HashSet::from(["a".to_owned()]));
+        line(
+            &mut agents,
+            json!({ "subtype": "task_notification", "task_id": "a", "status": "completed" }),
+        );
+        assert!(agents.is_empty());
     }
 
     #[test]
