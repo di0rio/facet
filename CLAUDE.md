@@ -21,7 +21,7 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 ## Mapa do código
 
 - `src/chat.rs`: comandos `send`/`cancel`, sessões por conversa (até 4 processos vivos), evento `chat` com `conv` e `id`. Quem grava o histórico é o Rust (`Out`), não a interface.
-- `src/claude.rs`: processo `claude` vivo entre turnos; parar = `control_request` interrupt; morreu = `--resume`. Chat roda enxuto (`chat_args`); Código, com `lean.rs`.
+- `src/claude.rs`: processo `claude` vivo entre turnos; parar = `control_request` interrupt; morreu = `--resume`; refazer/editar/"Voltar até aqui" com menos de 55 min retomam no ponto (`--resume-session-at`), e "Enxugar" com cache quente roda `/compact` num processo à parte. Chat roda enxuto (`chat_args`); Código, com `lean.rs`.
 - `src/acp.rs`: agentes ACP (`acp::spec(id)`), `session/load` para retomar.
 - `src/store.rs`: SQLite, migrações por `PRAGMA user_version` (só acrescentar no fim de `MIGRATIONS`).
 - `src/code.rs`, `snapshot.rs`, `workspace.rs`: modo Código (pasta, worktree, permissões, "Voltar até aqui").
@@ -31,8 +31,8 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 
 ## Próximo passo
 
-1. Tornar o repo público, gerar a chave do updater e testar o primeiro release (`docs/RELEASE.md`).
-2. Login no Gemini e no Grok e testar; testar Cursor e OpenCode de ponta a ponta.
+1. Login no Gemini e no Grok e testar; testar Cursor e OpenCode de ponta a ponta.
+2. Medir na nossa conta o efeito do `CLAUDE_CODE_ENTRYPOINT=facet` na janela de 5h.
 3. Motor de mola (item 3 de `docs/ANALISE-PRISM.md`).
 
 ## Armadilhas conhecidas
