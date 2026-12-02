@@ -376,6 +376,8 @@ pub enum Command {
         auto: bool,
         /// "Resumir conversa parada": Claude summarizes a big idle chat before its cache expires.
         idle_compact: bool,
+        /// "Web e instruções no Chat": see `claude::chat_args`.
+        web: bool,
     },
     /// Claude only: summarize the session now (`/compact`), answering with the context size
     /// it was summarized to.
@@ -562,6 +564,9 @@ pub struct SendOpts {
     /// "Resumir conversa parada", off unless asked for: see `claude::run`.
     #[serde(default)]
     idle_compact: bool,
+    /// "Web e instruções no Chat", off unless asked for.
+    #[serde(default)]
+    web: bool,
 }
 
 fn yes() -> bool {
@@ -720,6 +725,7 @@ pub async fn send(
         attachments: opts.attachments,
         auto: opts.auto,
         idle_compact: opts.idle_compact,
+        web: opts.web,
     })
     .map_err(|_| "the agent exited; send again".to_owned())?;
     if let Some(used) = cold {

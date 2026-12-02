@@ -130,6 +130,11 @@ fn agents(dir: &Path) -> Map<String, Value> {
     out
 }
 
+/// The user's global instructions (see `instructions`), for Chat's "Web e instruções".
+pub fn user_instructions() -> String {
+    user_dir().as_deref().map(instructions).unwrap_or_default()
+}
+
 /// The user's global `CLAUDE.md` and `rules/*.md`: `--setting-sources project` no longer loads
 /// them, and they are what the user wants the agent to follow everywhere.
 fn instructions(dir: &Path) -> String {

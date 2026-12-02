@@ -95,22 +95,40 @@ pub const TERSE: &str = "Reply short and direct: no preamble, filler, pleasantri
 /// (plugins and their hooks, MCP servers, skills, agents, coding tools), which measured about
 /// 61k tokens on turn 1 and again, cached, on every later one. Código mode skips them: there
 /// the agent is meant to have its tools and the user's own setup.
-fn chat_args(terse: bool) -> [String; 8] {
-    let prompt = if terse {
+/// `web` ("Web e instruções no Chat", off unless asked for) brings back what improves answers:
+/// web search and fetch, pre-approved since Chat has nobody to ask, and the user's global
+/// CLAUDE.md and rules. Measured: 3.2k tokens of prefix instead of 1.0k, plus what each search
+/// brings into the context.
+fn chat_args(terse: bool, web: bool) -> Vec<String> {
+    let mut prompt = if terse {
         format!("{CHAT_PROMPT} {TERSE}")
     } else {
         CHAT_PROMPT.to_owned()
     };
-    [
-        "--strict-mcp-config".to_owned(),
-        "--setting-sources".to_owned(),
-        "project".to_owned(),
-        "--disable-slash-commands".to_owned(),
-        "--tools".to_owned(),
-        String::new(),
-        "--system-prompt".to_owned(),
-        prompt,
+    let rules = if web {
+        crate::lean::user_instructions()
+    } else {
+        String::new()
+    };
+    if !rules.is_empty() {
+        prompt = format!("{prompt}\n\n{rules}");
+    }
+    let tools = if web { "WebSearch,WebFetch" } else { "" };
+    let mut a: Vec<String> = [
+        "--strict-mcp-config",
+        "--setting-sources",
+        "project",
+        "--disable-slash-commands",
+        "--tools",
+        tools,
     ]
+    .map(String::from)
+    .into();
+    if web {
+        a.extend(["--allowedTools".into(), tools.into()]);
+    }
+    a.extend(["--system-prompt".into(), prompt]);
+    a
 }
 
 /// How Facet's `claude` processes name themselves to Anthropic (`cc_entrypoint` in the billing
@@ -146,6 +164,8 @@ struct Pick<'a> {
     lean: Option<(&'a [String], bool, &'a Path)>,
     /// A process that only runs `/compact` (see `compact`): it keeps slash commands.
     compacting: bool,
+    /// Chat: web tools and the user's instructions (see `chat_args`).
+    web: bool,
 }
 
 /// Every start goes through here (first prompt, new model, restart after a crash, a conversation
@@ -167,6 +187,7 @@ fn spawn(
         auto,
         lean,
         compacting,
+        web,
     } = pick;
     let slash = |a: &String| !(compacting && a == "--disable-slash-commands");
     // Resolved like the ACP agents: a `claude` outside this process's PATH still starts.
@@ -208,7 +229,7 @@ fn spawn(
             cmd.arg("--settings").arg(f);
         }
     } else {
-        cmd.args(chat_args(terse).into_iter().filter(slash));
+        cmd.args(chat_args(terse, web).into_iter().filter(slash));
     }
     if let Some(id) = resume {
         cmd.args(["--resume", id]);
@@ -831,6 +852,7 @@ pub async fn run(
     let mut lean_set = false;
     let mut rtk_on = false;
     let mut auto = false;
+    let mut web = false;
     let mut proc: Option<Proc> = None;
     // "Resumir conversa parada" (see `IDLE_COMPACT_AFTER`): when the idle summary is due.
     let mut idle_due: Option<tokio::time::Instant> = None;
@@ -848,6 +870,7 @@ pub async fn run(
                     .zip(lean_dir.as_deref())
                     .map(|((m, s), d)| (m.as_slice(), *s, d)),
                 compacting: $compacting,
+                web,
             }
         };
     }
@@ -937,6 +960,7 @@ pub async fn run(
             no_subagents,
             attachments,
             idle_compact,
+            web: wanted_web,
         } = cmd
         else {
             continue; // nothing running to cancel
@@ -951,12 +975,15 @@ pub async fn run(
         let wanted_rtk = wanted_rtk && rtk.is_some();
         // Chat has no tools to approve: the switch must not restart its process.
         let wanted_auto = wanted_auto && code;
+        // Código has its own tools and instructions.
+        let wanted_web = wanted_web && !code;
         if wanted != model
             || wanted_compact != autocompact
             || wanted_effort != effort
             || wanted_terse != terse
             || wanted_rtk != rtk_on
             || wanted_auto != auto
+            || wanted_web != web
         {
             model = wanted;
             autocompact = wanted_compact;
@@ -964,6 +991,7 @@ pub async fn run(
             terse = wanted_terse;
             rtk_on = wanted_rtk;
             auto = wanted_auto;
+            web = wanted_web;
             proc = None;
         }
 
@@ -1107,6 +1135,25 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_gets_web_tools_only_when_asked() {
+        let bare = chat_args(true, false);
+        let at = |a: &[String], k: &str| a.iter().position(|x| x == k).map(|i| a[i + 1].clone());
+        assert_eq!(at(&bare, "--tools").as_deref(), Some(""));
+        assert_eq!(at(&bare, "--allowedTools"), None);
+        let web = chat_args(true, true);
+        assert_eq!(at(&web, "--tools").as_deref(), Some("WebSearch,WebFetch"));
+        assert_eq!(
+            at(&web, "--allowedTools").as_deref(),
+            Some("WebSearch,WebFetch")
+        );
+        assert!(
+            at(&web, "--system-prompt")
+                .unwrap()
+                .starts_with(CHAT_PROMPT)
+        );
+    }
 
     #[test]
     fn a_gone_resume_point_is_told_apart_from_other_errors() {
