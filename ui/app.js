@@ -1258,7 +1258,8 @@ async function copyWithToast(text) {
 }
 
 // Regenerate and edit both redo the last turn: the history from the last user message on is
-// dropped (Rust also resets the agent's session, see conv_truncate) and the text is sent again.
+// dropped (Rust resumes the agent's session at the reply before it while that is still cached,
+// or restarts it from the chat's text: see Store::truncate) and the text is sent again.
 let redoing = false;
 async function redo(newText) {
   const id = openId;
@@ -1322,7 +1323,9 @@ async function rewind(msg) {
     draft.focus();
     refreshActions();
     invoke("conv_get", { id }).then((d) => id === openId && setTotals(d.totals));
-    addNotice(done.files ? t.app.rewoundFiles : t.app.rewound);
+    addNotice(done.files
+      ? (done.resumed ? t.app.rewoundFilesKept : t.app.rewoundFiles)
+      : (done.resumed ? t.app.rewoundKept : t.app.rewound));
     dockRefresh();
   } catch (e) {
     toast(t.app.rewindFailed({ error: e }));

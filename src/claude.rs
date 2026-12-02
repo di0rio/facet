@@ -151,6 +151,7 @@ struct Pick<'a> {
 fn spawn(
     cwd: &Path,
     resume: Option<&str>,
+    at: Option<&str>,
     pick: Pick<'_>,
     code: bool,
     home: Option<&Path>,
@@ -209,6 +210,9 @@ fn spawn(
     }
     if let Some(id) = resume {
         cmd.args(["--resume", id]);
+        if let Some(at) = at {
+            cmd.args(["--resume-session-at", at]);
+        }
     }
     if let Some(m) = model {
         cmd.args(["--model", m]);
@@ -481,6 +485,17 @@ fn handle(
     if !v["parent_tool_use_id"].is_null() {
         return Line::Continue;
     }
+    // Each content block comes as its own message; the last one with text is where a later
+    // cut of the conversation resumes (`Store::truncate`). Not a tool call: resuming right after
+    // one would leave it without its result.
+    if v["type"] == "assistant"
+        && v["message"]["content"]
+            .as_array()
+            .is_some_and(|c| c.iter().any(|b| b["type"] == "text"))
+        && let Some(id) = v["uuid"].as_str()
+    {
+        out.reached(id);
+    }
     match v["type"].as_str() {
         Some("system") if v["subtype"] == "init" => {
             if let Some(id) = v["model"].as_str() {
@@ -619,15 +634,30 @@ fn handle(
             context(out, &v);
             Line::End(done(&v))
         }
-        Some("result") if v["is_error"] == true => Line::End(ChatEvent::error(
-            v["result"].as_str().unwrap_or("Claude ended with an error"),
-        )),
+        Some("result") if v["is_error"] == true => Line::End(ChatEvent::error(error_text(&v))),
         Some("result") => {
             context(out, &v);
             Line::End(done(&v))
         }
         _ => Line::Continue,
     }
+}
+
+/// A failed turn's reason. Errors raised before any request (a bad flag value, say) leave
+/// `result` empty and come in `errors`.
+fn error_text(result: &Value) -> &str {
+    result["result"]
+        .as_str()
+        .filter(|t| !t.is_empty())
+        .or_else(|| result["errors"][0].as_str())
+        .unwrap_or("Claude ended with an error")
+}
+
+/// How the CLI refuses a `--resume-session-at` id its session does not hold, before any request.
+const MISSING_POINT: &str = "No message found with message.uuid";
+
+fn missing_point(end: &ChatEvent) -> bool {
+    matches!(end, ChatEvent::Error { message, .. } if message.starts_with(MISSING_POINT))
 }
 
 /// The context the next turn starts from: the prompt of the turn's last API call (a turn with
@@ -839,107 +869,138 @@ pub async fn run(
                 continue;
             }
         };
-        let msg = json!({ "type": "user", "message": { "role": "user", "content": content } });
-        // A process that died between turns only shows it when written to: start a new one
-        // with `--resume` and try once more before giving up.
-        let mut sent = false;
-        let mut spawn_error = None;
-        let mut how = "live";
-        for _ in 0..2 {
-            if proc.is_none() {
-                how = if session_id.is_some() {
-                    "resume"
-                } else if out.seeding() {
-                    "seed"
-                } else {
-                    "new"
-                };
-                match spawn(
-                    &ctx.cwd,
-                    session_id.as_deref(),
-                    Pick {
-                        model: model.as_deref(),
-                        autocompact: autocompact.as_deref(),
-                        effort: effort.as_deref(),
-                        terse,
-                        auto,
-                        lean: lean
-                            .as_ref()
-                            .zip(lean_dir.as_deref())
-                            .map(|((m, s), d)| (m.as_slice(), *s, d)),
-                    },
-                    code,
-                    home.as_deref(),
-                    rtk.as_ref().filter(|_| rtk_on),
-                ) {
-                    Ok(p) => proc = Some(p),
-                    Err(message) => {
-                        spawn_error = Some(message);
-                        break;
-                    }
-                }
-            }
-            let p = proc.as_mut().expect("process was just started");
-            if p.send(&msg).await.is_ok() {
-                sent = true;
-                break;
-            }
-            proc = None;
-        }
-        // Every failure must end the turn with an error, or the UI waits for it forever.
-        if !sent {
-            out.emit(ChatEvent::error(spawn_error.unwrap_or_else(|| {
-                "could not send the message to `claude`".to_owned()
-            })));
-            continue;
-        }
-        out.started(how);
-        let p = proc.as_mut().expect("message was just sent");
-
-        let mut turn = Turn::default();
-        let mut dead = false;
+        let mut msg = json!({ "type": "user", "message": { "role": "user", "content": content } });
+        // After regenerate, edit or rewind the session resumes at the reply before the cut
+        // (`Store::truncate`). Read when a process starts and used for one turn: after it, a
+        // plain `--resume` continues the branch that turn began.
+        let mut at: Option<String> = None;
+        // Runs twice only when that resume point turns out to be gone.
         let end = loop {
-            tokio::select! {
-                line = p.lines.next_line() => match line {
-                    Ok(Some(line)) => {
-                        if let Line::End(ev) = handle(&out, &line, &mut turn, &mut session_id, &ctx) {
-                            break ev;
+            // A process that died between turns only shows it when written to: start a new one
+            // with `--resume` and try once more before giving up.
+            let mut sent = false;
+            let mut spawn_error = None;
+            let mut how = "live";
+            for _ in 0..2 {
+                if proc.is_none() {
+                    at = session_id.as_ref().and_then(|_| out.resume_point());
+                    how = match (&session_id, &at) {
+                        (Some(_), Some(_)) => "resume_at",
+                        (Some(_), None) => "resume",
+                        (None, _) if out.seeding() => "seed",
+                        (None, _) => "new",
+                    };
+                    match spawn(
+                        &ctx.cwd,
+                        session_id.as_deref(),
+                        at.as_deref(),
+                        Pick {
+                            model: model.as_deref(),
+                            autocompact: autocompact.as_deref(),
+                            effort: effort.as_deref(),
+                            terse,
+                            auto,
+                            lean: lean
+                                .as_ref()
+                                .zip(lean_dir.as_deref())
+                                .map(|((m, s), d)| (m.as_slice(), *s, d)),
+                        },
+                        code,
+                        home.as_deref(),
+                        rtk.as_ref().filter(|_| rtk_on),
+                    ) {
+                        Ok(p) => proc = Some(p),
+                        Err(message) => {
+                            spawn_error = Some(message);
+                            break;
                         }
-                    }
-                    // stdout closed mid-turn: the process died, and stderr says why.
-                    _ => {
-                        dead = true;
-                        break ChatEvent::error(p.death_note().await);
-                    }
-                },
-                // The user's answer to a permission request, for the process to go on.
-                Some(reply) = answers_rx.recv() => {
-                    if p.send(&reply).await.is_err() {
-                        dead = true;
-                        break ChatEvent::error(p.death_note().await);
                     }
                 }
-                cmd = rx.recv() => match cmd {
-                    Some(Command::Cancel) if !turn.interrupted => {
-                        turn.interrupted = true;
-                        let req = json!({
-                            "type": "control_request",
-                            "request_id": "facet-interrupt",
-                            "request": { "subtype": "interrupt" },
-                        });
-                        if p.send(&req).await.is_err() {
+                let p = proc.as_mut().expect("process was just started");
+                if p.send(&msg).await.is_ok() {
+                    sent = true;
+                    break;
+                }
+                proc = None;
+            }
+            // Every failure must end the turn with an error, or the UI waits for it forever.
+            if !sent {
+                break ChatEvent::error(
+                    spawn_error
+                        .unwrap_or_else(|| "could not send the message to `claude`".to_owned()),
+                );
+            }
+            out.started(how);
+            let p = proc.as_mut().expect("message was just sent");
+
+            let mut turn = Turn::default();
+            let mut dead = false;
+            let end = loop {
+                tokio::select! {
+                    line = p.lines.next_line() => match line {
+                        Ok(Some(line)) => {
+                            if let Line::End(ev) = handle(&out, &line, &mut turn, &mut session_id, &ctx) {
+                                break ev;
+                            }
+                        }
+                        // stdout closed mid-turn: the process died, and stderr says why.
+                        _ => {
                             dead = true;
-                            break ChatEvent::Done { usage: None };
+                            break ChatEvent::error(p.death_note().await);
+                        }
+                    },
+                    // The user's answer to a permission request, for the process to go on.
+                    Some(reply) = answers_rx.recv() => {
+                        if p.send(&reply).await.is_err() {
+                            dead = true;
+                            break ChatEvent::error(p.death_note().await);
                         }
                     }
-                    Some(_) => {} // a second stop, or a prompt: the UI only sends between turns
-                    None => return,
-                },
+                    cmd = rx.recv() => match cmd {
+                        Some(Command::Cancel) if !turn.interrupted => {
+                            turn.interrupted = true;
+                            let req = json!({
+                                "type": "control_request",
+                                "request_id": "facet-interrupt",
+                                "request": { "subtype": "interrupt" },
+                            });
+                            if p.send(&req).await.is_err() {
+                                dead = true;
+                                break ChatEvent::Done { usage: None };
+                            }
+                        }
+                        Some(_) => {} // a second stop, or a prompt: the UI only sends between turns
+                        None => return,
+                    },
+                }
+            };
+            if dead {
+                proc = None;
             }
+            if at.take().is_some() {
+                out.resumed();
+                // Compacted away, or from an older session: the CLI refused before any request
+                // and exits. The same prompt goes to a fresh session with the chat's text.
+                if missing_point(&end) {
+                    proc = None;
+                    session_id = None;
+                    let text = out.restart_from_text(text.clone());
+                    match crate::attach::claude_content(&text, &attachments) {
+                        Ok(c) => {
+                            msg = json!({ "type": "user", "message": { "role": "user", "content": c } });
+                        }
+                        Err(message) => {
+                            break ChatEvent::Error {
+                                message,
+                                auth: false,
+                            };
+                        }
+                    }
+                    continue;
+                }
+            }
+            break end;
         };
-        if dead {
-            proc = None;
-        }
         out.emit(end);
     }
 }
@@ -947,6 +1008,23 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gone_resume_point_is_told_apart_from_other_errors() {
+        // As claude 2.1.334 refuses an unknown `--resume-session-at` id.
+        let refused = json!({
+            "type": "result", "subtype": "error_during_execution", "is_error": true,
+            "errors": ["No message found with message.uuid of: 00000000-0000-0000-0000-000000000000"],
+        });
+        assert!(missing_point(&ChatEvent::error(error_text(&refused))));
+        let failed = json!({ "type": "result", "is_error": true, "result": "API Error: 500" });
+        assert_eq!(error_text(&failed), "API Error: 500");
+        assert!(!missing_point(&ChatEvent::error(error_text(&failed))));
+        assert_eq!(
+            error_text(&json!({ "is_error": true })),
+            "Claude ended with an error"
+        );
+    }
 
     #[test]
     fn effort_only_passes_levels_the_cli_knows() {

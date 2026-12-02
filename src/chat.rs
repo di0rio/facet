@@ -258,6 +258,33 @@ impl Out {
         self.app.state::<Store>().seed_of(&self.db)
     }
 
+    /// Claude's id for the reply's latest message with text (see `store::ReplyMeta::uuid`).
+    pub fn reached(&self, uuid: &str) {
+        self.meta.lock().expect("meta lock").uuid = Some(uuid.to_owned());
+    }
+
+    /// The reply a cut conversation's session resumes at (see `Store::truncate`).
+    pub fn resume_point(&self) -> Option<String> {
+        self.app.state::<Store>().resume_at(&self.db)
+    }
+
+    pub fn resumed(&self) {
+        log_err(self.app.state::<Store>().clear_resume_at(&self.db));
+    }
+
+    /// The resume point is not in the agent's session (compacted away, or from an older one):
+    /// the session is dropped and `text` goes to a fresh one with the chat's text, as after a
+    /// cut that could not resume.
+    pub fn restart_from_text(&self, text: String) -> String {
+        let store = self.app.state::<Store>();
+        log_err(
+            store
+                .clear_agent_session(&self.db)
+                .and_then(|()| store.set_seed(&self.db, true)),
+        );
+        seeded(&store, &self.db, text)
+    }
+
     /// Saves what the agent said so far (a cancelled turn keeps its partial text), then the
     /// error if there is one.
     fn save_reply(&self, error: Option<&str>, usage: Option<TurnUsage>) {
@@ -774,11 +801,11 @@ fn new_conv_seed(store: &Store, db: &str) -> bool {
         .is_some_and(|d| d.messages.iter().any(|m| m.role != "error"))
 }
 
-/// Regenerate and edit redo a turn, but neither `claude --resume` nor ACP `session/load` can
-/// rewind a session to the middle (claude 2.1 has `--fork-session`, which copies the whole
-/// thing, and no resume-at option). So the truncated conversation starts a fresh agent session
-/// and the surviving messages go in as a transcript with the first prompt. Tool state and
-/// reasoning from the older turns are lost; the visible dialogue is kept.
+/// A fresh agent session catching up: the surviving messages go in as a transcript with the
+/// first prompt. Tool state and reasoning from the older turns are lost; the visible dialogue is
+/// kept. Used when a session cannot go on as it is: ACP's `session/load` cannot rewind to the
+/// middle, and Claude's `--resume-session-at` only pays off while the cut point is cached (see
+/// `Store::truncate`). Also after "Enxugar contexto" and an account switch.
 fn seeded(store: &Store, db: &str, text: String) -> String {
     let Ok(Some(detail)) = store.get(db) else {
         return text;
@@ -833,7 +860,8 @@ fn with_transcript(prior: &[(bool, &str)], text: String) -> String {
 }
 
 /// Deletes the message `from` and all after it so the UI can send the turn again. A live
-/// session is closed: see `seeded` for how the agent catches up.
+/// session is closed; the next one resumes at the reply before the cut, or catches up from the
+/// text (see `Store::truncate` and `seeded`).
 #[tauri::command]
 pub async fn conv_truncate(
     app: AppHandle,
@@ -846,9 +874,9 @@ pub async fn conv_truncate(
     if let Some(old) = chat.sessions.remove(&id) {
         old.shutdown().await;
     }
-    let gone = store.truncate(&id, from).map_err(|e| e.to_string())?;
+    let (gone, kept) = store.truncate(&id, from).map_err(|e| e.to_string())?;
     snapshot::forget(store.code_of(&id), gone);
-    store.set_seed(&id, true).map_err(|e| e.to_string())?;
+    store.set_seed(&id, !kept).map_err(|e| e.to_string())?;
     store::changed(&app);
     Ok(())
 }
@@ -885,12 +913,17 @@ pub async fn conv_lighten(
 pub struct Rewound {
     /// Whether the project's files were put back too.
     files: bool,
+    /// Whether the agent's session goes on from the chosen point (see `Store::truncate`)
+    /// instead of starting with a fresh context.
+    resumed: bool,
 }
 
 /// "Voltar até aqui": the message `from` and everything after it go, and in Código mode the
-/// files return to how they were before it. The agent's session is dropped and nothing is
-/// replayed (unlike regenerate): the next turn starts with a fresh context, so a rewind never
-/// adds tokens by itself.
+/// files return to how they were before it. While the cut point is still cached the agent's
+/// session resumes there, with what it knew up to it, for about a cache read (see
+/// `Store::truncate`). Otherwise the session is dropped and nothing is replayed (unlike
+/// regenerate): the next turn starts with a fresh context, so a rewind never rewrites the old
+/// one.
 #[tauri::command]
 pub async fn conv_rewind(
     app: AppHandle,
@@ -911,11 +944,11 @@ pub async fn conv_rewind(
             .map_err(|e| e.to_string())??;
         files = true;
     }
-    let gone = store.truncate(&id, from).map_err(|e| e.to_string())?;
+    let (gone, resumed) = store.truncate(&id, from).map_err(|e| e.to_string())?;
     snapshot::forget(store.code_of(&id), gone);
     store.set_seed(&id, false).map_err(|e| e.to_string())?;
     store::changed(&app);
-    Ok(Rewound { files })
+    Ok(Rewound { files, resumed })
 }
 
 #[cfg(test)]

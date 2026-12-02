@@ -85,6 +85,12 @@ const MIGRATIONS: &[&str] = &[
     // How the Claude turn behind an agent reply began (see `ReplyMeta`), so the history shows
     // what each way of carrying a conversation on really costs. NULL for other agents.
     "ALTER TABLE messages ADD COLUMN start TEXT;",
+    // Claude's id for the last text message of a reply in its own session, and the one a
+    // conversation cut by regenerate, edit or rewind resumes at (`--resume-session-at`).
+    "
+    ALTER TABLE messages ADD COLUMN agent_uuid TEXT;
+    ALTER TABLE conversations ADD COLUMN resume_at TEXT;
+",
 ];
 
 /// Claude Code's prompt cache lives one hour (subscription default); past it, every token of
@@ -92,6 +98,11 @@ const MIGRATIONS: &[&str] = &[
 const CACHE_TTL_MS: i64 = 60 * 60 * 1000;
 /// Below this a cold resend costs little, and the transcript would not be much smaller.
 const COLD_MIN_TOKENS: u64 = 50_000;
+/// How recent a cut message must be for its session to resume at the reply before it. The
+/// cache entry holding that prefix was last read when the cut message was sent (later turns read
+/// longer entries and leave it to expire), so its age is measured from then, with a margin under
+/// `CACHE_TTL_MS`.
+const RESUME_WARM_MS: i64 = 55 * 60 * 1000;
 
 /// Whether to restart a conversation from its text instead of resuming it: the cache has
 /// expired, the context is big, and the chat's own text (about 4 characters per token) is under
@@ -130,9 +141,11 @@ pub struct TurnUsage {
 #[derive(Debug, Default)]
 pub struct ReplyMeta {
     /// How the turn began: `live` (the process of the last turn), `resume` (a new process with
-    /// `--resume`), `seed` (a fresh session given the chat's text) or `new` (a fresh session
-    /// with nothing before it).
+    /// `--resume`), `resume_at` (a `--resume` cut by `--resume-session-at`), `seed` (a fresh
+    /// session given the chat's text) or `new` (a fresh session with nothing before it).
     pub start: Option<&'static str>,
+    /// Claude's id for the reply's last message with text, where a cut conversation resumes.
+    pub uuid: Option<String>,
 }
 
 /// An attachment as the history remembers it: enough for a chip, never the file itself.
@@ -304,8 +317,8 @@ impl Store {
     ) -> rusqlite::Result<()> {
         let id = self.insert_message(conv_id, "agent", content, usage, None, None)?;
         self.db().execute(
-            "UPDATE messages SET start = ?2 WHERE id = ?1",
-            params![id, meta.start],
+            "UPDATE messages SET start = ?2, agent_uuid = ?3 WHERE id = ?1",
+            params![id, meta.start, meta.uuid],
         )?;
         Ok(())
     }
@@ -426,7 +439,8 @@ impl Store {
     /// old account's home, so the new one starts fresh (and is caught up from the history).
     pub fn set_account(&self, conv_id: &str, account: Option<&str>) -> rusqlite::Result<()> {
         self.db().execute(
-            "UPDATE conversations SET account = ?2, agent_session = NULL WHERE id = ?1",
+            "UPDATE conversations SET account = ?2, agent_session = NULL, resume_at = NULL
+             WHERE id = ?1",
             params![conv_id, account],
         )?;
         Ok(())
@@ -447,7 +461,8 @@ impl Store {
     pub fn clear_worktree(&self, conv_id: &str) -> rusqlite::Result<()> {
         self.db().execute(
             "UPDATE conversations
-             SET worktree_dir = NULL, worktree_branch = NULL, agent_session = NULL, seed = 1
+             SET worktree_dir = NULL, worktree_branch = NULL, agent_session = NULL,
+                 resume_at = NULL, seed = 1
              WHERE id = ?1",
             [conv_id],
         )?;
@@ -505,7 +520,28 @@ impl Store {
 
     pub fn clear_agent_session(&self, conv_id: &str) -> rusqlite::Result<()> {
         self.db().execute(
-            "UPDATE conversations SET agent_session = NULL WHERE id = ?1",
+            "UPDATE conversations SET agent_session = NULL, resume_at = NULL WHERE id = ?1",
+            [conv_id],
+        )?;
+        Ok(())
+    }
+
+    /// Where the next `claude` process resumes the session (see `truncate`), until a turn ran.
+    pub fn resume_at(&self, conv_id: &str) -> Option<String> {
+        self.db()
+            .query_row(
+                "SELECT resume_at FROM conversations WHERE id = ?1",
+                [conv_id],
+                |r| r.get(0),
+            )
+            .ok()
+            .flatten()
+    }
+
+    /// The point was used: from now on a plain `--resume` continues the branch it started.
+    pub fn clear_resume_at(&self, conv_id: &str) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations SET resume_at = NULL WHERE id = ?1",
             [conv_id],
         )?;
         Ok(())
@@ -770,25 +806,56 @@ impl Store {
         })
     }
 
-    /// Drops the message `from_id` and everything after it (regenerate and edit redo a turn).
-    /// The agent's own session still holds the dropped turns, so its id is forgotten too: the
-    /// next prompt starts a fresh session instead of resuming one that disagrees with the history.
-    /// Returns the snapshots no message points to anymore (see `orphaned`).
-    pub fn truncate(&self, conv_id: &str, from_id: i64) -> rusqlite::Result<Vec<String>> {
+    /// Drops the message `from_id` and everything after it (regenerate, edit, "Voltar até
+    /// aqui"). The agent's own session still holds the dropped turns. When the message right
+    /// before the cut is a Claude reply with a known id and the cut message is recent (see
+    /// `RESUME_WARM_MS`), the session stays and the next process resumes at that reply: the
+    /// prefix is still cached, so the agent keeps its tools' output and reasoning for about the
+    /// price of a cache read. Otherwise the session id is forgotten and the next prompt starts a
+    /// fresh session instead of resuming one that disagrees with the history.
+    /// Returns the snapshots no message points to anymore (see `orphaned`) and whether the
+    /// session stays.
+    pub fn truncate(&self, conv_id: &str, from_id: i64) -> rusqlite::Result<(Vec<String>, bool)> {
         let mut db = self.db();
         let tx = db.transaction()?;
+        let point: Option<String> = tx
+            .query_row(
+                "SELECT p.role, p.agent_uuid, f.created_at, c.agent_session
+                 FROM messages f
+                 JOIN conversations c ON c.id = f.conv_id
+                 JOIN messages p ON p.id = (SELECT MAX(id) FROM messages
+                                            WHERE conv_id = f.conv_id AND id < f.id)
+                 WHERE f.conv_id = ?1 AND f.id = ?2",
+                params![conv_id, from_id],
+                |r| {
+                    let (role, uuid, sent, session): (String, Option<String>, i64, Option<String>) =
+                        (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
+                    let warm = now_ms() - sent < RESUME_WARM_MS;
+                    Ok(uuid.filter(|_| role == "agent" && warm && session.is_some()))
+                },
+            )
+            .optional()?
+            .flatten();
         let snaps = snapshots_from(&tx, conv_id, from_id)?;
         tx.execute(
             "DELETE FROM messages WHERE conv_id = ?1 AND id >= ?2",
             params![conv_id, from_id],
         )?;
-        tx.execute(
-            "UPDATE conversations SET agent_session = NULL WHERE id = ?1",
-            [conv_id],
-        )?;
+        let kept = point.is_some();
+        if kept {
+            tx.execute(
+                "UPDATE conversations SET resume_at = ?2 WHERE id = ?1",
+                params![conv_id, point],
+            )?;
+        } else {
+            tx.execute(
+                "UPDATE conversations SET agent_session = NULL, resume_at = NULL WHERE id = ?1",
+                [conv_id],
+            )?;
+        }
         let gone = orphaned(&tx, snaps)?;
         tx.commit()?;
-        Ok(gone)
+        Ok((gone, kept))
     }
 
     pub fn rename(&self, id: &str, title: &str) -> rusqlite::Result<()> {
@@ -1064,6 +1131,7 @@ mod tests {
         s.add_user_message(&c, "oi", &[], &[]).unwrap();
         let meta = ReplyMeta {
             start: Some("resume"),
+            ..ReplyMeta::default()
         };
         s.add_reply(&c, "olá", None, &meta).unwrap();
         s.add_reply(&c, "de novo", None, &ReplyMeta::default())
@@ -1198,12 +1266,66 @@ mod tests {
         s.set_snapshot(ids[0], "aaa").unwrap();
         s.set_snapshot(ids[2], "aaa").unwrap();
         s.set_snapshot(ids[3], "bbb").unwrap();
-        assert_eq!(s.truncate(&a, ids[2]).unwrap(), ["bbb"]);
+        // The reply before the cut has no Claude id: nothing to resume at.
+        assert_eq!(
+            s.truncate(&a, ids[2]).unwrap(),
+            (vec!["bbb".to_owned()], false)
+        );
         assert_eq!(s.get(&a).unwrap().unwrap().messages.len(), 2);
-        assert_eq!(s.delete(&a).unwrap(), ["aaa"]);
         assert_eq!(s.agent_session(&a), None);
+        assert_eq!(s.delete(&a).unwrap(), ["aaa"]);
         // Other conversations are untouched, even with higher ids.
         assert_eq!(s.get(&b).unwrap().unwrap().messages.len(), 1);
+    }
+
+    #[test]
+    fn truncate_resumes_at_a_recent_claude_reply() {
+        let s = mem();
+        let reply = |c: &str, uuid: &str| {
+            let meta = ReplyMeta {
+                uuid: Some(uuid.to_owned()),
+                ..ReplyMeta::default()
+            };
+            s.add_reply(c, "r", None, &meta).unwrap();
+        };
+        let user = |c: &str| s.add_user_message(c, "q", &[], &[]).unwrap();
+
+        let a = s.create_conv("claude", None, "t").unwrap();
+        user(&a);
+        reply(&a, "u1");
+        let cut = user(&a);
+        reply(&a, "u2");
+        s.set_agent_session(&a, "sess").unwrap();
+        assert_eq!(s.truncate(&a, cut).unwrap(), (vec![], true));
+        assert_eq!(s.resume_at(&a).as_deref(), Some("u1"));
+        assert_eq!(s.agent_session(&a).as_deref(), Some("sess"));
+        // Any other way of dropping the session drops the point with it.
+        s.clear_agent_session(&a).unwrap();
+        assert_eq!(s.resume_at(&a), None);
+
+        // Sent too long ago: its cache entry has expired, so the session goes.
+        let b = s.create_conv("claude", None, "t").unwrap();
+        user(&b);
+        reply(&b, "u1");
+        let cut = user(&b);
+        s.set_agent_session(&b, "sess").unwrap();
+        s.db()
+            .execute(
+                "UPDATE messages SET created_at = created_at - ?2 WHERE id = ?1",
+                params![cut, RESUME_WARM_MS],
+            )
+            .unwrap();
+        assert_eq!(s.truncate(&b, cut).unwrap(), (vec![], false));
+        assert_eq!((s.agent_session(&b), s.resume_at(&b)), (None, None));
+
+        // The turn before the cut ended in an error: the session may hold more than the history.
+        let c = s.create_conv("claude", None, "t").unwrap();
+        user(&c);
+        reply(&c, "u1");
+        s.add_message(&c, "error", "boom", None).unwrap();
+        let cut = user(&c);
+        s.set_agent_session(&c, "sess").unwrap();
+        assert_eq!(s.truncate(&c, cut).unwrap(), (vec![], false));
     }
 
     #[test]

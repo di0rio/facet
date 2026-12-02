@@ -110,6 +110,8 @@ const MESSAGES = {
     rewindAsk: { en: "Go back to before this message? It and everything after it disappear.", pt: "Voltar para antes desta mensagem? Ela e o que veio depois somem." },
     rewind: { en: "Rewind", pt: "Voltar" },
     rewoundFiles: { en: "Messages and files are back at the chosen point. The agent starts over without remembering what came after.", pt: "Mensagens e arquivos voltaram ao ponto escolhido. O agente recomeça sem lembrar do que veio antes." },
+    rewoundFilesKept: { en: "Messages and files are back at the chosen point. The agent goes on from there, without what came after.", pt: "Mensagens e arquivos voltaram ao ponto escolhido. O agente continua dali, sem o que veio depois." },
+    rewoundKept: { en: "Messages are back at the chosen point. The agent goes on from there, without what came after.", pt: "As mensagens voltaram ao ponto escolhido. O agente continua dali, sem o que veio depois." },
     rewound: { en: "Messages are back at the chosen point. The agent starts over without remembering what came after.", pt: "As mensagens voltaram ao ponto escolhido. O agente recomeça sem lembrar do que veio antes." },
     rewindFailed: { en: "Couldn't rewind: {error}", pt: "Não foi possível voltar: {error}" },
     editMessage: { en: "Edit message", pt: "Editar mensagem" },
