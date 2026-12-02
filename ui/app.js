@@ -438,6 +438,16 @@ modelMenu.addEventListener("transitionend", (e) => {
 
 const menuOpen = () => modelMenu.hasAttribute("data-open");
 
+// Claude's prompt cache belongs to one model: after a switch the next message sends the whole
+// context again at the cache-write price (twice fresh input). Said when the pick is made, so it
+// can be undone. Only with a context this run of the app saw, still cached and worth the line.
+function warnModelSwitch(agent, pick) {
+  const ctx = openId && ctxById.get(openId);
+  if (agent !== "claude" || !ctx?.at || !pick || pick === models[agent].value) return;
+  if (Date.now() - ctx.at > 60 * 60 * 1000 || ctx.used < 20000) return;
+  addNotice(t.app.modelSwitchCost({ k: Math.round(ctx.used / 1000) }));
+}
+
 function setModelMenu(open) {
   if (open) {
     if (menuStale) buildMenuItems();
@@ -462,6 +472,7 @@ modelMenu.addEventListener("click", (e) => {
     setModelMenu(false);
     return pickAccountEverywhere(agent, pickedAccount(agent));
   }
+  if (item.dataset.kind === "model") warnModelSwitch(agent, item.dataset.value);
   store.set(`facet.${item.dataset.kind}.${agent}`, item.dataset.value);
   // Until the agent confirms on the next message, show the pick, not the old one.
   models[agent].name = null;
@@ -1649,6 +1660,7 @@ function sharedEvent(agent, payload) {
   switch (payload.kind) {
     case "model":
       models[agent].name = payload.name;
+      models[agent].value = payload.value; // the alias really running, for warnModelSwitch
       if (payload.options.length) {
         models[agent].options = payload.options;
         store.set(`facet.modelopts.${agent}`, JSON.stringify(payload.options)); // for the Settings default
@@ -1696,7 +1708,7 @@ listen("chat", ({ payload }) => {
       thinkDelta(payload.text);
       break;
     case "context":
-      if (payload.id) ctxById.set(payload.id, payload);
+      if (payload.id) ctxById.set(payload.id, { ...payload, at: Date.now() });
       setContext(payload);
       break;
     case "tool":
@@ -1950,7 +1962,7 @@ function bgEvent(p) {
   e.id ??= p.id;
   if (sharedEvent(e.agent, p)) return;
   switch (p.kind) {
-    case "context": if (p.id) ctxById.set(p.id, p); return;
+    case "context": if (p.id) ctxById.set(p.id, { ...p, at: Date.now() }); return;
     case "delta": e.text += p.text; break;
     case "permission": e.perms.push(p); break;
     case "done":

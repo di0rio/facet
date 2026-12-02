@@ -123,6 +123,7 @@ const MESSAGES = {
     accountEverywhereDone: { en: "Every open chat now uses {name}", pt: "Todos os chats abertos agora usam {name}" },
     nowUsing: { en: "Now using {name}. Send the message again.", pt: "Agora usando {name}. Envie a mensagem de novo." },
     queueHint: { en: "Press ↑ to edit the queue", pt: "Pressione ↑ para editar a fila" },
+    modelSwitchCost: { en: "Each model has its own cache: the next message sends the whole context again (~{k}k tokens) at the cache-write price", pt: "Cada modelo tem o próprio cache: a próxima mensagem reenvia o contexto inteiro (~{k} mil tokens) pelo preço de gravação" },
     lightenedIdle: { en: "Idle over an hour: restarted from the chat's text instead of resending {k}k tokens", pt: "Parado há mais de 1h: recomeçou do texto da conversa em vez de reenviar {k} mil tokens" },
     sendNow: { en: "Send now", pt: "Enviar agora" },
     projects: { en: "Projects", pt: "Projetos" },
