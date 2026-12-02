@@ -113,6 +113,13 @@ fn chat_args(terse: bool) -> [String; 8] {
     ]
 }
 
+/// How Facet's `claude` processes name themselves to Anthropic (`cc_entrypoint` in the billing
+/// header and the User-Agent). Left alone, `-p` reports `sdk-cli`, which independent A/B tests
+/// (anthropics/claude-code#97074) measured using the 5h window about 2-3x faster per token than
+/// the interactive CLI, while an app's own label was metered at the interactive rate. It is
+/// Facet's own name and never `cli`: that would be passing as the terminal.
+const ENTRYPOINT: &str = "facet";
+
 /// The levels `claude --effort` accepts; anything else is dropped instead of failing the start.
 fn effort_level(wanted: &str) -> Option<&'static str> {
     ["low", "medium", "high", "xhigh", "max"]
@@ -217,6 +224,9 @@ fn spawn(
     if let Some(r) = rtk {
         cmd.envs(r.env());
     }
+    // Set last and not only when missing: a Facet opened from inside a Claude session inherits
+    // that session's label.
+    cmd.env("CLAUDE_CODE_ENTRYPOINT", ENTRYPOINT);
     // Own group: terminal and job-control signals aimed at Facet's group don't reach the
     // agent, and the agent's don't reach Facet.
     #[cfg(unix)]

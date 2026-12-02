@@ -75,6 +75,9 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - "Enxugar contexto" (`conv_lighten`): acima de 150k tokens o anel de contexto fica âmbar e clicável; o agente recomeça só com o texto da conversa (`seeded`), sem as saídas de ferramenta, e a tela fica igual. Compensa em sessão longa ou depois de pausa com o cache frio; logo depois, custa uma escrita do texto.
   - `conv_open` não apaga mais a marca de seed: depois de refazer ou enxugar, sair e voltar fazia o agente começar sem contexto.
   - Preferências do usuário (modelo, esforço, resumo automático) não são mudadas pelo Facet.
+- **Rótulo de entrypoint (2026-12-02, #29):** o `claude` do chat sobe com `CLAUDE_CODE_ENTRYPOINT=facet`. Sem isso o `-p` se identifica como `sdk-cli`, que pesa ~2–3× mais na janela de 5h por token que o `cli` interativo (nossa medição na #29: 2,7×; anthropics/claude-code#97074 e pingdotgg/t3code#24649: 1,7–3×, e rótulo próprio medido na taxa do interativo). A Anthropic não respondeu se o peso é intencional, e a variável não é documentada.
+  - Conferido com o `claude -p` direto, numa API falsa local (2.1.334, sem gastar plano): com a variável, o request passa de `cc_entrypoint=sdk-cli` para `cc_entrypoint=facet` e `User-Agent: claude-cli/2.1.334 (external, facet)`. O `cc_turn_origin=sdk` continua: o rótulo diz qual app chama, não esconde que é headless.
+  - **Não medido na nossa conta:** o efeito na janela de 5h com o rótulo `facet`. Nunca usar `cli` nem o rótulo de outro cliente.
 - **Próximo passo:**
   1. tornar o repo público, gerar a chave do updater e testar o primeiro release;
   2. fazer login no Gemini e no Grok e testar; testar Cursor e OpenCode de ponta a ponta;
