@@ -74,6 +74,11 @@ pub enum ChatEvent {
     Lightened {
         used: u64,
     },
+    /// Claude summarized the idle chat while its cache was still warm (`idle_compact`), so
+    /// coming back rewrites the summary instead of `used` tokens of context.
+    Compacted {
+        used: u64,
+    },
     /// A muted line in the thread. Not part of the history.
     Notice {
         text: String,
@@ -191,6 +196,9 @@ pub struct Out {
     reply: Arc<StdMutex<String>>,
     /// Saved with the reply, then cleared for the next turn.
     meta: Arc<StdMutex<store::ReplyMeta>>,
+    /// The context size and the 5h window's use the agent last reported, for `idle_compact`.
+    context: Arc<AtomicU64>,
+    window_5h: Arc<StdMutex<Option<f64>>>,
 }
 
 impl Out {
@@ -211,7 +219,13 @@ impl Out {
             ChatEvent::Delta { text } => self.reply.lock().expect("reply lock").push_str(text),
             // Kept with its time, so a send after the cache expired can restart from the text.
             ChatEvent::Context { used, .. } => {
+                self.context.store(*used, Ordering::Relaxed);
                 log_err(self.app.state::<Store>().set_context(&self.db, *used));
+            }
+            ChatEvent::Usage { windows, .. } => {
+                if let Some(w) = windows.iter().find(|w| w.name == "5h") {
+                    *self.window_5h.lock().expect("window lock") = Some(w.used);
+                }
             }
             ChatEvent::Done { usage } => {
                 self.busy.store(false, Ordering::Relaxed);
@@ -270,6 +284,27 @@ impl Out {
 
     pub fn resumed(&self) {
         log_err(self.app.state::<Store>().clear_resume_at(&self.db));
+    }
+
+    /// The context the agent last reported, in tokens.
+    pub fn context_used(&self) -> u64 {
+        self.context.load(Ordering::Relaxed)
+    }
+
+    /// The 5h window is almost used up: a summary nobody asked for could be what hits the limit.
+    pub fn near_limit(&self) -> bool {
+        self.window_5h
+            .lock()
+            .expect("window lock")
+            .is_some_and(|u| u >= 0.9)
+    }
+
+    /// The session was summarized down to `post` tokens. Kept as the context size, so a send
+    /// after the cache expired resumes the summary instead of restarting from the chat's text
+    /// (see `Store::cold_context`).
+    pub fn compacted(&self, post: u64) {
+        self.context.store(post, Ordering::Relaxed);
+        log_err(self.app.state::<Store>().set_context(&self.db, post));
     }
 
     /// The resume point is not in the agent's session (compacted away, or from an older one):
@@ -339,7 +374,12 @@ pub enum Command {
         attachments: Vec<Attachment>,
         /// Código mode: Claude's auto mode (a classifier approves safe actions, so fewer asks).
         auto: bool,
+        /// "Resumir conversa parada": Claude summarizes a big idle chat before its cache expires.
+        idle_compact: bool,
     },
+    /// Claude only: summarize the session now (`/compact`), answering with the context size
+    /// it was summarized to.
+    Compact(tokio::sync::oneshot::Sender<Result<u64, String>>),
     Cancel,
     /// The conversation is being left: ACP agents release their session, then the process
     /// is killed. Claude has nothing to release.
@@ -455,6 +495,8 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
         db: db.to_owned(),
         reply: Arc::default(),
         meta: Arc::default(),
+        context: Arc::default(),
+        window_5h: Arc::default(),
     };
     let task = match agent {
         "claude" => tauri::async_runtime::spawn(claude::run(
@@ -517,6 +559,9 @@ pub struct SendOpts {
     /// "Enxugar depois de 1h parado": see `Store::cold_context`.
     #[serde(default = "yes")]
     lighten_idle: bool,
+    /// "Resumir conversa parada", off unless asked for: see `claude::run`.
+    #[serde(default)]
+    idle_compact: bool,
 }
 
 fn yes() -> bool {
@@ -674,6 +719,7 @@ pub async fn send(
         no_subagents: opts.no_subagents,
         attachments: opts.attachments,
         auto: opts.auto,
+        idle_compact: opts.idle_compact,
     })
     .map_err(|_| "the agent exited; send again".to_owned())?;
     if let Some(used) = cold {
@@ -881,32 +927,63 @@ pub async fn conv_truncate(
     Ok(())
 }
 
-/// "Enxugar contexto": the agent's session restarts with only the conversation's text (see
-/// `seeded`), and the history on screen stays. Every request rereads the whole context, tool
-/// output included, so a long working session costs more per turn the longer it gets; the text
-/// alone is usually a small part of it. No model call: the next prompt carries the transcript.
+/// "Enxugar contexto". Every request rereads the whole context, tool output included, so a long
+/// working session costs more per turn the longer it gets. While Claude's cache is warm and its
+/// process alive, Claude summarizes the session itself (`/compact`): the summary request reads
+/// the conversation from the cache and keeps what the tools found. Otherwise, or if that fails,
+/// the agent's session restarts with only the conversation's text (see `seeded`), with no model
+/// call: the next prompt carries the transcript. The history on screen stays either way.
+/// Answers whether Claude summarized it.
 #[tauri::command]
 pub async fn conv_lighten(
     chat: State<'_, Chat>,
     store: State<'_, Store>,
     id: String,
-) -> Result<(), String> {
-    let mut chat = chat.0.lock().await;
-    if chat
+) -> Result<bool, String> {
+    let mut asked = None;
+    {
+        let inner = chat.0.lock().await;
+        if let Some(s) = inner.sessions.get(&id) {
+            if s.out.busy.load(Ordering::Relaxed) {
+                return Err("wait for the reply to finish".to_owned());
+            }
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            if s.agent == "claude"
+                && store.cache_warm(&id)
+                && s.tx.send(Command::Compact(tx)).is_ok()
+            {
+                asked = Some(rx);
+            }
+        }
+    }
+    // The lock is not held while Claude writes the summary: other chats go on meanwhile.
+    if let Some(rx) = asked
+        && let Ok(Ok(Ok(_))) = tokio::time::timeout(COMPACT_WAIT, rx).await
+    {
+        return Ok(true);
+    }
+    lighten_from_text(&chat, &store, &id).await.map(|()| false)
+}
+
+/// How long "Enxugar contexto" waits for Claude's summary before restarting from the text.
+const COMPACT_WAIT: Duration = Duration::from_secs(300);
+
+async fn lighten_from_text(chat: &Chat, store: &Store, id: &str) -> Result<(), String> {
+    let mut inner = chat.0.lock().await;
+    if inner
         .sessions
-        .get(&id)
+        .get(id)
         .is_some_and(|s| s.out.busy.load(Ordering::Relaxed))
     {
         return Err("wait for the reply to finish".to_owned());
     }
-    if let Some(old) = chat.sessions.remove(&id) {
+    if let Some(old) = inner.sessions.remove(id) {
         old.shutdown().await;
     }
     store
-        .clear_agent_session(&id)
-        .and_then(|()| store.set_seed(&id, true))
-        .map_err(|e| e.to_string())?;
-    Ok(())
+        .clear_agent_session(id)
+        .and_then(|()| store.set_seed(id, true))
+        .map_err(|e| e.to_string())
 }
 
 #[derive(Serialize)]

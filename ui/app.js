@@ -1628,6 +1628,7 @@ async function send(queued) {
   const auto = store.get("facet.autoMode") !== "off";
   const noSubagents = store.get("facet.subagents") === "off";
   const lightenIdle = store.get("facet.lightenIdle") !== "off";
+  const idleCompact = store.get("facet.idleCompact") === "on"; // off unless turned on
   let mcps = [];
   try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
@@ -1635,7 +1636,7 @@ async function send(queued) {
   const mineId = openId; // read now: the user may open another conversation while mentions load
   const code = codeArgs();
   sending = readMentions(ments)
-    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, auto, mcps, noSubagents, lightenIdle, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
+    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, auto, mcps, noSubagents, lightenIdle, idleCompact, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
     .then((id) => {
       if (conv !== mine) {
         // The user moved on before the conversation had an id; it runs in the background now.
@@ -1703,6 +1704,11 @@ listen("chat", ({ payload }) => {
       break;
     case "lightened":
       addNotice(t.app.lightenedIdle({ k: Math.round(payload.used / 1000) }));
+      break;
+    case "compacted":
+      ctxById.delete(payload.id);
+      setContext(null);
+      addNotice(t.app.compactedIdle({ k: Math.round(payload.used / 1000) }));
       break;
     case "thinking":
       thinkDelta(payload.text);

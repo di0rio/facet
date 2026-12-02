@@ -500,6 +500,19 @@ impl Store {
         should_lighten(used, now_ms() - at, chars).then_some(used)
     }
 
+    /// The last turn is recent enough that its context is still in the prompt cache.
+    pub fn cache_warm(&self, conv_id: &str) -> bool {
+        self.db()
+            .query_row(
+                "SELECT context_at FROM conversations WHERE id = ?1",
+                [conv_id],
+                |r| r.get::<_, Option<i64>>(0),
+            )
+            .ok()
+            .flatten()
+            .is_some_and(|at| now_ms() - at < RESUME_WARM_MS)
+    }
+
     pub fn set_seed(&self, conv_id: &str, seed: bool) -> rusqlite::Result<()> {
         self.db().execute(
             "UPDATE conversations SET seed = ?2 WHERE id = ?1",
@@ -1326,6 +1339,22 @@ mod tests {
         let cut = user(&c);
         s.set_agent_session(&c, "sess").unwrap();
         assert_eq!(s.truncate(&c, cut).unwrap(), (vec![], false));
+    }
+
+    #[test]
+    fn cache_is_warm_only_shortly_after_the_last_turn() {
+        let s = mem();
+        let c = s.create_conv("claude", None, "t").unwrap();
+        assert!(!s.cache_warm(&c));
+        s.set_context(&c, 90_000).unwrap();
+        assert!(s.cache_warm(&c));
+        s.db()
+            .execute(
+                "UPDATE conversations SET context_at = context_at - ?2 WHERE id = ?1",
+                params![c, RESUME_WARM_MS],
+            )
+            .unwrap();
+        assert!(!s.cache_warm(&c));
     }
 
     #[test]

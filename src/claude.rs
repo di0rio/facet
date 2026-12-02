@@ -144,6 +144,8 @@ struct Pick<'a> {
     /// "Código enxuto": the ticked MCP servers, whether subagents stay, and the folder for the
     /// files handed to `claude`.
     lean: Option<(&'a [String], bool, &'a Path)>,
+    /// A process that only runs `/compact` (see `compact`): it keeps slash commands.
+    compacting: bool,
 }
 
 /// Every start goes through here (first prompt, new model, restart after a crash, a conversation
@@ -164,7 +166,9 @@ fn spawn(
         terse,
         auto,
         lean,
+        compacting,
     } = pick;
+    let slash = |a: &String| !(compacting && a == "--disable-slash-commands");
     // Resolved like the ACP agents: a `claude` outside this process's PATH still starts.
     let argv = crate::acp::argv(&["claude"]);
     let mut cmd = Process::new(&argv[0]);
@@ -190,13 +194,11 @@ fn spawn(
             cmd.args(["--permission-mode", "auto"]);
         }
         if let Some((mcps, subagents, dir)) = lean {
-            cmd.args(crate::lean::args(
-                dir,
-                home,
-                mcps,
-                subagents,
-                terse.then_some(TERSE),
-            ));
+            cmd.args(
+                crate::lean::args(dir, home, mcps, subagents, terse.then_some(TERSE))
+                    .into_iter()
+                    .filter(slash),
+            );
             cmd.envs(crate::lean::env());
         } else if terse {
             cmd.args(["--append-system-prompt", TERSE]);
@@ -206,7 +208,7 @@ fn spawn(
             cmd.arg("--settings").arg(f);
         }
     } else {
-        cmd.args(chat_args(terse));
+        cmd.args(chat_args(terse).into_iter().filter(slash));
     }
     if let Some(id) = resume {
         cmd.args(["--resume", id]);
@@ -643,6 +645,51 @@ fn handle(
     }
 }
 
+/// "Resumir conversa parada": Claude Code's own idle compaction (2.1.290+) summarizes a chat of
+/// 200k tokens or more at 90% of the cache's hour, while the summary request can still read the
+/// chat from the cache. It only runs in interactive sessions, never in `-p`; same numbers here.
+const IDLE_COMPACT_MIN: u64 = 200_000;
+const IDLE_COMPACT_AFTER: Duration = Duration::from_secs(54 * 60);
+
+/// Claude's own `/compact` on `session`, in a process of its own. `/compact` is a slash command,
+/// which the conversation's processes run without (see `chat_args`). With the same model and
+/// setup, the summary request reads the conversation from the cache instead of resending it
+/// (measured: 10.2k read from cache, 2.2k sent fresh). Answers the context size it ended with.
+async fn compact(
+    cwd: &Path,
+    session: &str,
+    pick: Pick<'_>,
+    code: bool,
+    home: Option<&Path>,
+    rtk: Option<&Rtk>,
+) -> Result<u64, String> {
+    let mut p = spawn(cwd, Some(session), None, pick, code, home, rtk)?;
+    let msg = json!({ "type": "user", "message": { "role": "user", "content": "/compact" } });
+    p.send(&msg).await.map_err(|e| e.to_string())?;
+    let mut post = None;
+    loop {
+        let Ok(Some(line)) = p.lines.next_line().await else {
+            return Err(p.death_note().await);
+        };
+        let Ok(v) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        match v["type"].as_str() {
+            Some("system") if v["subtype"] == "compact_boundary" => {
+                post = v["compact_metadata"]["post_tokens"].as_u64();
+            }
+            // A refused `/compact` ends as a plain success with a sentence and no boundary.
+            Some("result") => {
+                return match post {
+                    Some(n) if v["is_error"] != true => Ok(n),
+                    _ => Err(error_text(&v).to_owned()),
+                };
+            }
+            _ => {}
+        }
+    }
+}
+
 /// A failed turn's reason. Errors raised before any request (a bad flag value, say) leave
 /// `result` empty and come in `errors`.
 fn error_text(result: &Value) -> &str {
@@ -785,6 +832,25 @@ pub async fn run(
     let mut rtk_on = false;
     let mut auto = false;
     let mut proc: Option<Proc> = None;
+    // "Resumir conversa parada" (see `IDLE_COMPACT_AFTER`): when the idle summary is due.
+    let mut idle_due: Option<tokio::time::Instant> = None;
+    // The setup of the conversation's processes; `compact` needs the same to hit the cache.
+    macro_rules! pick {
+        ($compacting:expr) => {
+            Pick {
+                model: model.as_deref(),
+                autocompact: autocompact.as_deref(),
+                effort: effort.as_deref(),
+                terse,
+                auto,
+                lean: lean
+                    .as_ref()
+                    .zip(lean_dir.as_deref())
+                    .map(|((m, s), d)| (m.as_slice(), *s, d)),
+                compacting: $compacting,
+            }
+        };
+    }
 
     loop {
         // Between turns the process keeps talking when a background subagent runs: its progress,
@@ -796,6 +862,8 @@ pub async fn run(
                 line = p.lines.next_line() => {
                     match line {
                         Ok(Some(line)) => {
+                            // Not idle while a background subagent works.
+                            idle_due = idle_due.map(|_| tokio::time::Instant::now() + IDLE_COMPACT_AFTER);
                             let mut idle = Turn::default();
                             if let Line::End(ev) = handle(&out, &line, &mut idle, &mut session_id, &ctx) {
                                 out.emit(ev);
@@ -811,12 +879,51 @@ pub async fn run(
                     }
                     continue;
                 }
+                () = tokio::time::sleep_until(idle_due.unwrap_or_else(tokio::time::Instant::now)),
+                    if idle_due.is_some() =>
+                {
+                    idle_due = None;
+                    let used = out.context_used();
+                    if let Some(id) = session_id.as_deref()
+                        && used >= IDLE_COMPACT_MIN
+                        && !out.near_limit()
+                    {
+                        // Its context is from before the summary, and two processes on one
+                        // session is asking for trouble; the next prompt resumes the summary.
+                        proc = None;
+                        let rtk = rtk.as_ref().filter(|_| rtk_on);
+                        if let Ok(post) =
+                            compact(&ctx.cwd, id, pick!(true), code, home.as_deref(), rtk).await
+                        {
+                            out.compacted(post);
+                            out.emit(ChatEvent::Compacted { used });
+                        }
+                    }
+                    continue;
+                }
             },
             None => rx.recv().await,
         };
         let Some(cmd) = cmd else {
             return;
         };
+        if let Command::Compact(done) = cmd {
+            let r = match session_id.as_deref() {
+                Some(id) => {
+                    // As for the idle summary: the next prompt resumes whatever the session holds.
+                    proc = None;
+                    let rtk = rtk.as_ref().filter(|_| rtk_on);
+                    compact(&ctx.cwd, id, pick!(true), code, home.as_deref(), rtk).await
+                }
+                None => Err("nothing to summarize yet".to_owned()),
+            };
+            if let Ok(post) = r {
+                out.compacted(post);
+                idle_due = None;
+            }
+            let _ = done.send(r);
+            continue;
+        }
         let Command::Prompt {
             text,
             model: wanted,
@@ -829,6 +936,7 @@ pub async fn run(
             mcps,
             no_subagents,
             attachments,
+            idle_compact,
         } = cmd
         else {
             continue; // nothing running to cancel
@@ -894,17 +1002,7 @@ pub async fn run(
                         &ctx.cwd,
                         session_id.as_deref(),
                         at.as_deref(),
-                        Pick {
-                            model: model.as_deref(),
-                            autocompact: autocompact.as_deref(),
-                            effort: effort.as_deref(),
-                            terse,
-                            auto,
-                            lean: lean
-                                .as_ref()
-                                .zip(lean_dir.as_deref())
-                                .map(|((m, s), d)| (m.as_slice(), *s, d)),
-                        },
+                        pick!(false),
                         code,
                         home.as_deref(),
                         rtk.as_ref().filter(|_| rtk_on),
@@ -1002,6 +1100,7 @@ pub async fn run(
             break end;
         };
         out.emit(end);
+        idle_due = idle_compact.then(|| tokio::time::Instant::now() + IDLE_COMPACT_AFTER);
     }
 }
 

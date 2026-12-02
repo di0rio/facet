@@ -344,9 +344,10 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && settingsOpen()) closeSettings();
 });
 
-function bindSwitch(sel, key, apply) {
+// `def` is the state before the user touches the switch.
+function bindSwitch(sel, key, apply, def = "on") {
   const sw = $(sel);
-  const on = () => store.get(`facet.${key}`) !== "off";
+  const on = () => (store.get(`facet.${key}`) ?? def) !== "off";
   const sync = () => {
     sw.setAttribute("aria-checked", String(on()));
     apply(on() ? "on" : "off");
@@ -368,6 +369,8 @@ bindSwitch("#sw-lean", "leanCode", () => {});
 bindSwitch("#sw-sub", "subagents", () => {});
 bindSwitch("#sw-auto", "autoMode", () => {});
 bindSwitch("#sw-idle", "lightenIdle", () => {});
+// Off unless asked for: a summary for a chat the user never comes back to is spent for nothing.
+bindSwitch("#sw-idle-compact", "idleCompact", () => {}, "off");
 window.__TAURI__.core.invoke("lean_mcps").then((names) => {
   if (!names.length) return;
   const picked = () => { try { return JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch { return []; } };
