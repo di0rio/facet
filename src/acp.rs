@@ -634,6 +634,10 @@ pub async fn run(
                         return Ok(());
                     }
                     Command::Cancel => continue,
+                    Command::Compact(done) => {
+                        let _ = done.send(Err("only Claude summarizes its own session".into()));
+                        continue;
+                    }
                 };
                 let mut blocks = match prompt_blocks(&text, &attachments, caps) {
                     Ok(b) => b,
@@ -700,6 +704,9 @@ pub async fn run(
                                 return Ok(());
                             }
                             Some(Command::Prompt { .. }) => {} // the UI only sends between turns
+                            Some(Command::Compact(done)) => {
+                                let _ = done.send(Err("only Claude summarizes its own session".into()));
+                            }
                             None => return Ok(()),
                         },
                     }

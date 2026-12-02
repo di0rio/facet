@@ -130,6 +130,11 @@ fn agents(dir: &Path) -> Map<String, Value> {
     out
 }
 
+/// The user's global instructions (see `instructions`), for Chat's "Web e instruções".
+pub fn user_instructions() -> String {
+    user_dir().as_deref().map(instructions).unwrap_or_default()
+}
+
 /// The user's global `CLAUDE.md` and `rules/*.md`: `--setting-sources project` no longer loads
 /// them, and they are what the user wants the agent to follow everywhere.
 fn instructions(dir: &Path) -> String {
@@ -183,6 +188,11 @@ pub fn args(
         "--setting-sources",
         "project,local",
         "--disable-slash-commands",
+        // The folder, git status and other per-session lines move from the system prompt to
+        // the first message, so conversations in other folders share the cached prefix within
+        // the hour. Measured on a new conversation in a second folder: 6.2k tokens read from
+        // cache instead of 4.5k, 2.2k written instead of 4.1k. Same text, other place.
+        "--exclude-dynamic-system-prompt-sections",
     ]
     .map(String::from)
     .into();

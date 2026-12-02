@@ -22,6 +22,14 @@ repo=$(git -C "${1:-.}" rev-parse --show-toplevel)
 [ ${#configs[@]} -gt 0 ] || { echo "usage: $0 <config>... [-- <repo>]" >&2; exit 2; }
 
 model=${BENCH_MODEL:-sonnet}
+# A cache read's price as a share of fresh input (CHANGELOG pricing): 0.05 on Opus and Sonnet
+# 5.5, 0.025 on Fable 5.2. Others (Haiku 5.5 has no published read price, older models) keep
+# the long-standing 0.1, which overweighs reads rather than hides them.
+case $model in
+  opus|sonnet|*opus-5-5*|*sonnet-5-5*) cr_share=0.05 ;;
+  fable|*fable-5-2*) cr_share=0.025 ;;
+  *) cr_share=0.1 ;;
+esac
 tasks=${BENCH_TASKS:-find review followup}
 out=${BENCH_OUT:-$(mktemp -d)}
 mkdir -p "$out"
@@ -125,15 +133,15 @@ for c in "${configs[@]}"; do
           --model "$model" --permission-mode auto \
           --debug-file "$log" "${args[@]}") > "$res" 2>/dev/null || true
     # Per-turn usage, summed; 1-hour cache writes cost 2x fresh input, 5-minute ones 1.25x,
-    # reads 0.1x and output 5x (list price ratios).
-    jq -rs --arg c "$c" --arg t "$t" '
+    # reads `cr_share` and output 5x (list price ratios).
+    jq -rs --arg c "$c" --arg t "$t" --argjson crs "$cr_share" '
       [ .[] | select(.type=="result") | .usage ] as $u
       | ($u|map(.input_tokens)|add // 0) as $in
       | ($u|map(.cache_creation.ephemeral_1h_input_tokens // 0)|add // 0) as $w1
       | ($u|map(.cache_creation.ephemeral_5m_input_tokens // 0)|add // 0) as $w5
       | ($u|map(.cache_read_input_tokens)|add // 0) as $cr
       | ($u|map(.output_tokens)|add // 0) as $o
-      | [$c, $t, ($w1+$w5), $cr, $o, ($in + 2*$w1 + 1.25*$w5 + 0.1*$cr + 5*$o | floor), ($in+$w1+$w5)]
+      | [$c, $t, ($w1+$w5), $cr, $o, ($in + 2*$w1 + 1.25*$w5 + $crs*$cr + 5*$o | floor), ($in+$w1+$w5)]
       | @tsv' "$res" | while IFS=$'\t' read -r cc tt cw cr o w fresh; do
         calls=$(grep -c '\[API REQUEST\] /v1/messages' "$log" 2>/dev/null || echo 0)
         src=$(grep -o 'API REQUEST\] /v1/messages.*source=[a-z_:]*' "$log" 2>/dev/null \

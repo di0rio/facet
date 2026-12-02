@@ -151,6 +151,14 @@
               <button class="switch" type="button" role="switch" id="sw-idle" aria-checked="true" aria-label="Lighten after an hour idle"></button>
             </div>
             <div class="s-row">
+              <div><div class="s-name">Summarize idle chats before the cache expires</div><div class="s-sub">Claude only. A chat over 200k tokens left idle for 54 minutes is summarized while its cache still holds, so coming back writes the summary instead of all of it. If you don't come back, the summary was spent for nothing.</div></div>
+              <button class="switch" type="button" role="switch" id="sw-idle-compact" aria-checked="false" aria-label="Summarize idle chats before the cache expires"></button>
+            </div>
+            <div class="s-row">
+              <div><div class="s-name">Web and your instructions in Chat</div><div class="s-sub">Claude only. Chat can search the web and follows your global CLAUDE.md. It does not open pages: a page could make it send your chat to another site. Each chat's prompt grows by about 2k tokens, and every search brings its results into the context. Applies from the next message (it restarts the process).</div></div>
+              <button class="switch" type="button" role="switch" id="sw-chat-web" aria-checked="false" aria-label="Web and your instructions in Chat"></button>
+            </div>
+            <div class="s-row">
               <div><div class="s-name">Short replies</div><div class="s-sub">Asks the agents for direct replies, no fluff, to spend fewer tokens. Applies from the next message (on Claude, it restarts the process).</div></div>
               <button class="switch" type="button" role="switch" id="sw-terse" aria-checked="true" aria-label="Short replies"></button>
             </div>
