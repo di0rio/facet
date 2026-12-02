@@ -34,8 +34,9 @@ Settings shows which CLIs are installed and signed in, with the install command 
 - **Compressed command output** with rtk in Code mode, for Claude and Codex, without touching your config.
 - **Several chats at once**, up to 4 side by side (`Ctrl+T` adds one, `Ctrl+\` splits). The layout comes back when you reopen the app.
 - **Subagent cards**: each subagent Claude starts shows up in the chat with its task, what it is doing, its tools and its tokens.
-- **Lighten context**: past 80k tokens the context ring turns amber; one click restarts the agent with the chat's text only, without old tool output. After an hour idle (the prompt cache is gone) Claude does this by itself, so a big chat is not written again at twice the price.
-- **History** in SQLite, with search, rename, export to Markdown and rewind to a message.
+- **Lighten context**: past 80k tokens the context ring turns amber. One click and, while the prompt cache is still warm, Claude summarizes the chat with its own `/compact`; when the cache is cold, the agent restarts with the chat's text only, without old tool output. After an hour idle (the cache is gone) Claude does this by itself, so a big chat is not written again at twice the price.
+- **History** in SQLite, with search, rename, export to Markdown and rewind to a message. On Claude, regenerate, edit and rewind within 55 minutes resume the session at that point, so the agent keeps what it knew (tool output and reasoning) at the price of a cache read.
+- **Cache-aware Claude**: switching the model with a big cached context warns that the next message rewrites it, and token counts weigh cache reads at each model's price. Two opt-in settings: summarize chats of 200k+ tokens before their cache expires, and web search plus your global `CLAUDE.md` in Chat.
 - **Plan usage** for Claude and Codex (5h and 7d windows; click the ring for details and, on Claude, what weighs on your usage), and OpenCode's weekly tokens and cost, read from what the CLIs report locally. Facet never reads your auth tokens.
 - **Model and reasoning effort** per agent. Claude's top level is **Ultracode** (`--effort max`).
 - **English or Brazilian Portuguese** UI (Settings → Interface → Language), with zoom on `Ctrl +` / `Ctrl −` / `Ctrl 0`.
