@@ -99,10 +99,10 @@ const LIGHTEN_AT = 80_000;
 async function lightenContext() {
   if (!ctxEl.classList.contains("act") || !openId) return;
   try {
-    await invoke("conv_lighten", { id: openId });
+    const summarized = await invoke("conv_lighten", { id: openId });
     ctxById.delete(openId);
     setContext(null);
-    toast(t.think.lightened);
+    toast(summarized ? t.think.summarized : t.think.lightened);
   } catch (e) {
     toast(String(e));
   }

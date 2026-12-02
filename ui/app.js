@@ -438,6 +438,16 @@ modelMenu.addEventListener("transitionend", (e) => {
 
 const menuOpen = () => modelMenu.hasAttribute("data-open");
 
+// Claude's prompt cache belongs to one model: after a switch the next message sends the whole
+// context again at the cache-write price (twice fresh input). Said when the pick is made, so it
+// can be undone. Only with a context this run of the app saw, still cached and worth the line.
+function warnModelSwitch(agent, pick) {
+  const ctx = openId && ctxById.get(openId);
+  if (agent !== "claude" || !ctx?.at || !pick || pick === models[agent].value) return;
+  if (Date.now() - ctx.at > 60 * 60 * 1000 || ctx.used < 20000) return;
+  addNotice(t.app.modelSwitchCost({ k: Math.round(ctx.used / 1000) }));
+}
+
 function setModelMenu(open) {
   if (open) {
     if (menuStale) buildMenuItems();
@@ -462,6 +472,7 @@ modelMenu.addEventListener("click", (e) => {
     setModelMenu(false);
     return pickAccountEverywhere(agent, pickedAccount(agent));
   }
+  if (item.dataset.kind === "model") warnModelSwitch(agent, item.dataset.value);
   store.set(`facet.${item.dataset.kind}.${agent}`, item.dataset.value);
   // Until the agent confirms on the next message, show the pick, not the old one.
   models[agent].name = null;
@@ -1258,7 +1269,8 @@ async function copyWithToast(text) {
 }
 
 // Regenerate and edit both redo the last turn: the history from the last user message on is
-// dropped (Rust also resets the agent's session, see conv_truncate) and the text is sent again.
+// dropped (Rust resumes the agent's session at the reply before it while that is still cached,
+// or restarts it from the chat's text: see Store::truncate) and the text is sent again.
 let redoing = false;
 async function redo(newText) {
   const id = openId;
@@ -1322,7 +1334,9 @@ async function rewind(msg) {
     draft.focus();
     refreshActions();
     invoke("conv_get", { id }).then((d) => id === openId && setTotals(d.totals));
-    addNotice(done.files ? t.app.rewoundFiles : t.app.rewound);
+    addNotice(done.files
+      ? (done.resumed ? t.app.rewoundFilesKept : t.app.rewoundFiles)
+      : (done.resumed ? t.app.rewoundKept : t.app.rewound));
     dockRefresh();
   } catch (e) {
     toast(t.app.rewindFailed({ error: e }));
@@ -1504,11 +1518,17 @@ function editQueue() {
 // Compact in the UI locale: 1900 reads "1.9K" (en) or "1,9 mil" (pt-BR). Only what the agent
 // reported is shown.
 const tokenFmt = new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: 1 });
-// One number for what the turn cost the plan: cache reads weigh a tenth, as they are priced.
-// The CLI rereads the whole context from cache on every model call (a tool-using turn makes
-// several), so counted in full a normal coding turn read "200K tokens". The split stays in the
-// tooltip.
-const usageTotal = (u) => u.tokensIn + u.cacheWrite + u.tokensOut + Math.round(u.cacheRead / 10);
+// One number for what the turn cost the plan: cache reads weigh what they are priced at, a
+// twentieth of fresh input on Claude's Opus and Sonnet 5.5, a fortieth on Fable 5.2, a tenth
+// elsewhere. The CLI rereads the whole context from cache on every model call (a tool-using
+// turn makes several), so counted in full a normal coding turn read "200K tokens". The split
+// stays in the tooltip.
+function cacheShare() {
+  const agent = convAgent ?? currentAgent();
+  if (agent !== "claude") return 10;
+  return { fable: 40, haiku: 10 }[pickedModel(agent)] ?? 20;
+}
+const usageTotal = (u) => u.tokensIn + u.cacheWrite + u.tokensOut + Math.round(u.cacheRead / cacheShare());
 const usageLine = (u) => t.app.tokens({ n: tokenFmt.format(usageTotal(u)) });
 const usageTip = (u) => t.app.usageTip({
   fresh: tokenFmt.format(u.tokensIn + u.cacheWrite),
@@ -1608,6 +1628,8 @@ async function send(queued) {
   const auto = store.get("facet.autoMode") !== "off";
   const noSubagents = store.get("facet.subagents") === "off";
   const lightenIdle = store.get("facet.lightenIdle") !== "off";
+  const idleCompact = store.get("facet.idleCompact") === "on"; // off unless turned on
+  const web = store.get("facet.chatWeb") === "on"; // off unless turned on
   let mcps = [];
   try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
@@ -1615,7 +1637,7 @@ async function send(queued) {
   const mineId = openId; // read now: the user may open another conversation while mentions load
   const code = codeArgs();
   sending = readMentions(ments)
-    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, auto, mcps, noSubagents, lightenIdle, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
+    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, auto, mcps, noSubagents, lightenIdle, idleCompact, web, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
     .then((id) => {
       if (conv !== mine) {
         // The user moved on before the conversation had an id; it runs in the background now.
@@ -1640,6 +1662,7 @@ function sharedEvent(agent, payload) {
   switch (payload.kind) {
     case "model":
       models[agent].name = payload.name;
+      models[agent].value = payload.value; // the alias really running, for warnModelSwitch
       if (payload.options.length) {
         models[agent].options = payload.options;
         store.set(`facet.modelopts.${agent}`, JSON.stringify(payload.options)); // for the Settings default
@@ -1683,11 +1706,16 @@ listen("chat", ({ payload }) => {
     case "lightened":
       addNotice(t.app.lightenedIdle({ k: Math.round(payload.used / 1000) }));
       break;
+    case "compacted":
+      ctxById.delete(payload.id);
+      setContext(null);
+      addNotice(t.app.compactedIdle({ k: Math.round(payload.used / 1000) }));
+      break;
     case "thinking":
       thinkDelta(payload.text);
       break;
     case "context":
-      if (payload.id) ctxById.set(payload.id, payload);
+      if (payload.id) ctxById.set(payload.id, { ...payload, at: Date.now() });
       setContext(payload);
       break;
     case "tool":
@@ -1941,7 +1969,7 @@ function bgEvent(p) {
   e.id ??= p.id;
   if (sharedEvent(e.agent, p)) return;
   switch (p.kind) {
-    case "context": if (p.id) ctxById.set(p.id, p); return;
+    case "context": if (p.id) ctxById.set(p.id, { ...p, at: Date.now() }); return;
     case "delta": e.text += p.text; break;
     case "permission": e.perms.push(p); break;
     case "done":

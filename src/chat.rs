@@ -74,6 +74,11 @@ pub enum ChatEvent {
     Lightened {
         used: u64,
     },
+    /// Claude summarized the idle chat while its cache was still warm (`idle_compact`), so
+    /// coming back rewrites the summary instead of `used` tokens of context.
+    Compacted {
+        used: u64,
+    },
     /// A muted line in the thread. Not part of the history.
     Notice {
         text: String,
@@ -189,6 +194,11 @@ pub struct Out {
     /// The conversation's row in the history.
     db: String,
     reply: Arc<StdMutex<String>>,
+    /// Saved with the reply, then cleared for the next turn (see `Store::add_reply`).
+    uuid: Arc<StdMutex<Option<String>>>,
+    /// The context size and the 5h window's use the agent last reported, for `idle_compact`.
+    context: Arc<AtomicU64>,
+    window_5h: Arc<StdMutex<Option<f64>>>,
 }
 
 impl Out {
@@ -209,7 +219,13 @@ impl Out {
             ChatEvent::Delta { text } => self.reply.lock().expect("reply lock").push_str(text),
             // Kept with its time, so a send after the cache expired can restart from the text.
             ChatEvent::Context { used, .. } => {
+                self.context.store(*used, Ordering::Relaxed);
                 log_err(self.app.state::<Store>().set_context(&self.db, *used));
+            }
+            ChatEvent::Usage { windows, .. } => {
+                if let Some(w) = windows.iter().find(|w| w.name == "5h") {
+                    *self.window_5h.lock().expect("window lock") = Some(w.used);
+                }
             }
             ChatEvent::Done { usage } => {
                 self.busy.store(false, Ordering::Relaxed);
@@ -246,13 +262,62 @@ impl Out {
         log_err(store.set_agent_session(&self.db, id));
     }
 
+    /// Claude's id for the reply's latest message with text (see `Store::add_reply`).
+    pub fn reached(&self, uuid: &str) {
+        *self.uuid.lock().expect("uuid lock") = Some(uuid.to_owned());
+    }
+
+    /// The reply a cut conversation's session resumes at (see `Store::truncate`).
+    pub fn resume_point(&self) -> Option<String> {
+        self.app.state::<Store>().resume_at(&self.db)
+    }
+
+    pub fn resumed(&self) {
+        log_err(self.app.state::<Store>().clear_resume_at(&self.db));
+    }
+
+    /// The context the agent last reported, in tokens.
+    pub fn context_used(&self) -> u64 {
+        self.context.load(Ordering::Relaxed)
+    }
+
+    /// The 5h window is almost used up: a summary nobody asked for could be what hits the limit.
+    pub fn near_limit(&self) -> bool {
+        self.window_5h
+            .lock()
+            .expect("window lock")
+            .is_some_and(|u| u >= 0.9)
+    }
+
+    /// The session was summarized down to `post` tokens. Kept as the context size, so a send
+    /// after the cache expired resumes the summary instead of restarting from the chat's text
+    /// (see `Store::cold_context`).
+    pub fn compacted(&self, post: u64) {
+        self.context.store(post, Ordering::Relaxed);
+        log_err(self.app.state::<Store>().set_context(&self.db, post));
+    }
+
+    /// The resume point is not in the agent's session (compacted away, or from an older one):
+    /// the session is dropped and `text` goes to a fresh one with the chat's text, as after a
+    /// cut that could not resume.
+    pub fn restart_from_text(&self, text: String) -> String {
+        let store = self.app.state::<Store>();
+        log_err(
+            store
+                .clear_agent_session(&self.db)
+                .and_then(|()| store.set_seed(&self.db, true)),
+        );
+        seeded(&store, &self.db, text)
+    }
+
     /// Saves what the agent said so far (a cancelled turn keeps its partial text), then the
     /// error if there is one.
     fn save_reply(&self, error: Option<&str>, usage: Option<TurnUsage>) {
         let text = std::mem::take(&mut *self.reply.lock().expect("reply lock"));
+        let uuid = self.uuid.lock().expect("uuid lock").take();
         let store = self.app.state::<Store>();
         if !text.trim().is_empty() {
-            log_err(store.add_message(&self.db, "agent", &text, usage));
+            log_err(store.add_reply(&self.db, &text, usage, uuid.as_deref()));
         }
         if let Some(message) = error {
             log_err(store.add_message(&self.db, "error", message, None));
@@ -299,7 +364,14 @@ pub enum Command {
         attachments: Vec<Attachment>,
         /// Código mode: Claude's auto mode (a classifier approves safe actions, so fewer asks).
         auto: bool,
+        /// "Resumir conversa parada": Claude summarizes a big idle chat before its cache expires.
+        idle_compact: bool,
+        /// "Web e instruções no Chat": see `claude::chat_args`.
+        web: bool,
     },
+    /// Claude only: summarize the session now (`/compact`), answering with the context size
+    /// it was summarized to.
+    Compact(tokio::sync::oneshot::Sender<Result<u64, String>>),
     Cancel,
     /// The conversation is being left: ACP agents release their session, then the process
     /// is killed. Claude has nothing to release.
@@ -414,6 +486,9 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
         busy: Arc::default(),
         db: db.to_owned(),
         reply: Arc::default(),
+        uuid: Arc::default(),
+        context: Arc::default(),
+        window_5h: Arc::default(),
     };
     let task = match agent {
         "claude" => tauri::async_runtime::spawn(claude::run(
@@ -476,6 +551,12 @@ pub struct SendOpts {
     /// "Enxugar depois de 1h parado": see `Store::cold_context`.
     #[serde(default = "yes")]
     lighten_idle: bool,
+    /// "Resumir conversa parada", off unless asked for: see `claude::run`.
+    #[serde(default)]
+    idle_compact: bool,
+    /// "Web e instruções no Chat", off unless asked for.
+    #[serde(default)]
+    web: bool,
 }
 
 fn yes() -> bool {
@@ -550,6 +631,12 @@ pub async fn send(
         if new_conv_seed(&store, &db) {
             store.set_seed(&db, true).map_err(|e| e.to_string())?;
         }
+    }
+    // A resume point left past its cache's life (see `Store::expire_resume`); its session goes.
+    if store.expire_resume(&db).map_err(|e| e.to_string())?
+        && let Some(old) = chat.sessions.remove(&db)
+    {
+        old.shutdown().await;
     }
     // Claude's cache expired while the chat sat idle: resuming would write the whole context
     // again at twice the input price. Starting from the chat's text writes far less; what is
@@ -633,6 +720,8 @@ pub async fn send(
         no_subagents: opts.no_subagents,
         attachments: opts.attachments,
         auto: opts.auto,
+        idle_compact: opts.idle_compact,
+        web: opts.web,
     })
     .map_err(|_| "the agent exited; send again".to_owned())?;
     if let Some(used) = cold {
@@ -760,11 +849,11 @@ fn new_conv_seed(store: &Store, db: &str) -> bool {
         .is_some_and(|d| d.messages.iter().any(|m| m.role != "error"))
 }
 
-/// Regenerate and edit redo a turn, but neither `claude --resume` nor ACP `session/load` can
-/// rewind a session to the middle (claude 2.1 has `--fork-session`, which copies the whole
-/// thing, and no resume-at option). So the truncated conversation starts a fresh agent session
-/// and the surviving messages go in as a transcript with the first prompt. Tool state and
-/// reasoning from the older turns are lost; the visible dialogue is kept.
+/// A fresh agent session catching up: the surviving messages go in as a transcript with the
+/// first prompt. Tool state and reasoning from the older turns are lost; the visible dialogue is
+/// kept. Used when a session cannot go on as it is: ACP's `session/load` cannot rewind to the
+/// middle, and Claude's `--resume-session-at` only pays off while the cut point is cached (see
+/// `Store::truncate`). Also after "Enxugar contexto" and an account switch.
 fn seeded(store: &Store, db: &str, text: String) -> String {
     let Ok(Some(detail)) = store.get(db) else {
         return text;
@@ -819,7 +908,8 @@ fn with_transcript(prior: &[(bool, &str)], text: String) -> String {
 }
 
 /// Deletes the message `from` and all after it so the UI can send the turn again. A live
-/// session is closed: see `seeded` for how the agent catches up.
+/// session is closed; the next one resumes at the reply before the cut, or catches up from the
+/// text (see `Store::truncate` and `seeded`).
 #[tauri::command]
 pub async fn conv_truncate(
     app: AppHandle,
@@ -832,51 +922,87 @@ pub async fn conv_truncate(
     if let Some(old) = chat.sessions.remove(&id) {
         old.shutdown().await;
     }
-    let gone = store.truncate(&id, from).map_err(|e| e.to_string())?;
+    let (gone, kept) = store.truncate(&id, from).map_err(|e| e.to_string())?;
     snapshot::forget(store.code_of(&id), gone);
-    store.set_seed(&id, true).map_err(|e| e.to_string())?;
+    store.set_seed(&id, !kept).map_err(|e| e.to_string())?;
     store::changed(&app);
     Ok(())
 }
 
-/// "Enxugar contexto": the agent's session restarts with only the conversation's text (see
-/// `seeded`), and the history on screen stays. Every request rereads the whole context, tool
-/// output included, so a long working session costs more per turn the longer it gets; the text
-/// alone is usually a small part of it. No model call: the next prompt carries the transcript.
+/// "Enxugar contexto". Every request rereads the whole context, tool output included, so a long
+/// working session costs more per turn the longer it gets. While Claude's cache is warm and its
+/// process alive, Claude summarizes the session itself (`/compact`): the summary request reads
+/// the conversation from the cache and keeps what the tools found. Otherwise, or if that fails,
+/// the agent's session restarts with only the conversation's text (see `seeded`), with no model
+/// call: the next prompt carries the transcript. The history on screen stays either way.
+/// Answers whether Claude summarized it.
 #[tauri::command]
 pub async fn conv_lighten(
     chat: State<'_, Chat>,
     store: State<'_, Store>,
     id: String,
-) -> Result<(), String> {
-    let mut chat = chat.0.lock().await;
-    if chat
+) -> Result<bool, String> {
+    let mut asked = None;
+    {
+        let inner = chat.0.lock().await;
+        if let Some(s) = inner.sessions.get(&id) {
+            if s.out.busy.load(Ordering::Relaxed) {
+                return Err("wait for the reply to finish".to_owned());
+            }
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            if s.agent == "claude"
+                && store.cache_warm(&id)
+                && s.tx.send(Command::Compact(tx)).is_ok()
+            {
+                asked = Some(rx);
+            }
+        }
+    }
+    // The lock is not held while Claude writes the summary: other chats go on meanwhile.
+    if let Some(rx) = asked
+        && let Ok(Ok(Ok(_))) = tokio::time::timeout(COMPACT_WAIT, rx).await
+    {
+        return Ok(true);
+    }
+    lighten_from_text(&chat, &store, &id).await.map(|()| false)
+}
+
+/// How long "Enxugar contexto" waits for Claude's summary before restarting from the text.
+const COMPACT_WAIT: Duration = Duration::from_secs(300);
+
+async fn lighten_from_text(chat: &Chat, store: &Store, id: &str) -> Result<(), String> {
+    let mut inner = chat.0.lock().await;
+    if inner
         .sessions
-        .get(&id)
+        .get(id)
         .is_some_and(|s| s.out.busy.load(Ordering::Relaxed))
     {
         return Err("wait for the reply to finish".to_owned());
     }
-    if let Some(old) = chat.sessions.remove(&id) {
+    if let Some(old) = inner.sessions.remove(id) {
         old.shutdown().await;
     }
     store
-        .clear_agent_session(&id)
-        .and_then(|()| store.set_seed(&id, true))
-        .map_err(|e| e.to_string())?;
-    Ok(())
+        .clear_agent_session(id)
+        .and_then(|()| store.set_seed(id, true))
+        .map_err(|e| e.to_string())
 }
 
 #[derive(Serialize)]
 pub struct Rewound {
     /// Whether the project's files were put back too.
     files: bool,
+    /// Whether the agent's session goes on from the chosen point (see `Store::truncate`)
+    /// instead of starting with a fresh context.
+    resumed: bool,
 }
 
 /// "Voltar até aqui": the message `from` and everything after it go, and in Código mode the
-/// files return to how they were before it. The agent's session is dropped and nothing is
-/// replayed (unlike regenerate): the next turn starts with a fresh context, so a rewind never
-/// adds tokens by itself.
+/// files return to how they were before it. While the cut point is still cached the agent's
+/// session resumes there, with what it knew up to it, for about a cache read (see
+/// `Store::truncate`). Otherwise the session is dropped and nothing is replayed (unlike
+/// regenerate): the next turn starts with a fresh context, so a rewind never rewrites the old
+/// one.
 #[tauri::command]
 pub async fn conv_rewind(
     app: AppHandle,
@@ -897,11 +1023,11 @@ pub async fn conv_rewind(
             .map_err(|e| e.to_string())??;
         files = true;
     }
-    let gone = store.truncate(&id, from).map_err(|e| e.to_string())?;
+    let (gone, resumed) = store.truncate(&id, from).map_err(|e| e.to_string())?;
     snapshot::forget(store.code_of(&id), gone);
     store.set_seed(&id, false).map_err(|e| e.to_string())?;
     store::changed(&app);
-    Ok(Rewound { files })
+    Ok(Rewound { files, resumed })
 }
 
 #[cfg(test)]

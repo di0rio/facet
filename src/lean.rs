@@ -130,6 +130,11 @@ fn agents(dir: &Path) -> Map<String, Value> {
     out
 }
 
+/// The user's global instructions (see `instructions`), for Chat's "Web e instruções".
+pub fn user_instructions() -> String {
+    user_dir().as_deref().map(instructions).unwrap_or_default()
+}
+
 /// The user's global `CLAUDE.md` and `rules/*.md`: `--setting-sources project` no longer loads
 /// them, and they are what the user wants the agent to follow everywhere.
 fn instructions(dir: &Path) -> String {
@@ -144,6 +149,23 @@ fn instructions(dir: &Path) -> String {
     }
     parts.retain(|p| !p.is_empty());
     parts.join("\n\n")
+}
+
+/// The built-in tools Código enxuto keeps. The default set (27 in 2.1.334: cron, worktrees,
+/// remote triggers, notifications...) is never used by Facet's UI, yet every request sends their
+/// definitions again: a plain "oi" measured 19.9k tokens of context with it, 12k with this one.
+/// There is no Glob or Grep to keep: since 2.1.33x search goes through Bash. `Agent` (listed as
+/// `Task` in `init`) only when the user wants subagents, since each one starts from zero (41k to
+/// 66k tokens written to the cache); `ToolSearch` loads the deferred tools of the picked MCPs.
+fn tools(subagents: bool, mcp: bool) -> String {
+    let mut t = vec!["Bash", "Read", "Edit", "Write", "WebSearch", "WebFetch"];
+    if subagents {
+        t.push("Agent");
+    }
+    if mcp {
+        t.push("ToolSearch");
+    }
+    t.join(",")
 }
 
 /// The extra `claude` arguments of one conversation. Files go to `out` (Facet's folder), and
@@ -166,6 +188,11 @@ pub fn args(
         "--setting-sources",
         "project,local",
         "--disable-slash-commands",
+        // The folder, git status and other per-session lines move from the system prompt to
+        // the first message, so conversations in other folders share the cached prefix within
+        // the hour. Measured on a new conversation in a second folder: 6.2k tokens read from
+        // cache instead of 4.5k, 2.2k written instead of 4.1k. Same text, other place.
+        "--exclude-dynamic-system-prompt-sections",
     ]
     .map(String::from)
     .into();
@@ -186,14 +213,10 @@ pub fn args(
     {
         a.extend(["--mcp-config".into(), f]);
     }
+    // MCP tools are not affected by `--tools`: the picked servers keep all of theirs.
+    a.extend(["--tools".into(), tools(subagents, !chosen.is_empty())]);
     let dir = user_dir();
-    // Each subagent starts from zero: its own system prompt, tools and instructions, written to
-    // the cache again (measured: 41k to 66k tokens for one). Off, the tool is gone, so a global
-    // CLAUDE.md that says "delegate" can't make every task pay for that.
-    if !subagents {
-        // The tool is `Agent` in tool calls and `Task` in the init list (2.1.332): both go.
-        a.extend(["--disallowedTools".into(), "Agent Task".into()]);
-    } else if let Some(dir) = &dir {
+    if subagents && let Some(dir) = &dir {
         let ag = agents(dir);
         if !ag.is_empty()
             && let Some(f) = put("agents.json", &Value::Object(ag).to_string())
@@ -225,6 +248,18 @@ pub fn lean_mcps(accounts: tauri::State<'_, crate::accounts::Accounts>) -> Vec<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tools_add_agent_and_search_only_when_needed() {
+        assert_eq!(
+            tools(false, false),
+            "Bash,Read,Edit,Write,WebSearch,WebFetch"
+        );
+        assert_eq!(
+            tools(true, true),
+            "Bash,Read,Edit,Write,WebSearch,WebFetch,Agent,ToolSearch"
+        );
+    }
 
     #[test]
     fn settings_env_keeps_scalars_as_text() {
