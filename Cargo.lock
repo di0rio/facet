@@ -1118,7 +1118,7 @@ dependencies = [
 
 [[package]]
 name = "facet"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "agent-client-protocol",
  "base64 0.22.1",

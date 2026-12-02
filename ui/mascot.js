@@ -346,11 +346,7 @@ const mascot = (() => {
   document.addEventListener("visibilitychange", schedule);
 
   // Draw the saved pet from the first frame; app.js only calls setAgent after fonts load.
-  let saved = "";
-  try {
-    saved = localStorage.getItem("facet.agent") || "";
-  } catch {}
-  saved ||= document.documentElement.dataset.agent || ""; // theme.js sets it before paint
+  const saved = document.documentElement.dataset.agent || ""; // theme.js sets it before paint, pinned pet included
   if (SPRITES[saved]) {
     sprite = SPRITES[saved];
     canvas.dataset.pet = saved;

@@ -597,7 +597,9 @@ function agentEvent(ev) {
   Object.assign(a.ev, Object.fromEntries(Object.entries(ev).filter(([, v]) => v != null)));
   const { activity, tokens, tools: used, status, background } = a.ev;
   if (ev.ms != null && !a.end) a.start = Date.now() - ev.ms;
-  a.card.dataset.status = status === "running" || !status ? "running" : status === "completed" ? "done" : "failed";
+  // "stopped": Facet ended the process it lived in (`/compact`, a restart), not a failure.
+  a.card.dataset.status = status === "running" || !status ? "running"
+    : status === "completed" ? "done" : status === "stopped" ? "stopped" : "failed";
   if (a.card.dataset.status !== "running" && !a.end) a.end = Date.now();
   const bits = [];
   if (a.card.dataset.status === "running" && activity) bits.push(activity);

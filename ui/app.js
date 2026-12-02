@@ -190,15 +190,26 @@ function placeThumb() {
   thumb.style.translate = `${active.offsetLeft}px 0`;
 }
 
+// Settings > Interface > Pet and theme. Unset, the pet and the colors follow the agent; set,
+// they stay on that pet whatever agent the chat uses.
+const pinnedPet = () => {
+  const p = store.get("facet.pet");
+  return Object.hasOwn(AGENT_NAMES, p) ? p : null;
+};
+function applyLook(agent) {
+  const look = pinnedPet() || agent;
+  root.dataset.agent = look;
+  mascot.setAgent(look);
+}
+
 function setAgent(name) {
   for (const b of seg.querySelectorAll("button")) {
     b.setAttribute("aria-checked", String(b.dataset.agent === name));
     b.tabIndex = b.dataset.agent === name ? 0 : -1; // roving: arrows move inside the group
   }
   draft.placeholder = name === "claude" ? t.app.askAnything : t.app.askAgent({ agent: AGENT_NAMES[name] });
-  root.dataset.agent = name;
+  applyLook(name);
   placeThumb();
-  mascot.setAgent(name);
   store.set("facet.agent", name);
   renderModel();
   renderUsage();
@@ -223,6 +234,19 @@ seg.addEventListener("keydown", (e) => {
 });
 
 const currentAgent = () => seg.querySelector('[aria-checked="true"]').dataset.agent;
+
+const petSelect = $("#pet");
+petSelect.value = pinnedPet() || "";
+petSelect.addEventListener("change", () => {
+  store.set("facet.pet", petSelect.value);
+  applyLook(currentAgent());
+});
+// Split panes are separate documents: they hear the change through storage events.
+addEventListener("storage", (e) => {
+  if (e.key !== "facet.pet") return;
+  petSelect.value = pinnedPet() || "";
+  petSelect.dispatchEvent(new Event("change")); // also refreshes select.js's label
+});
 
 // Opens a popover above or below its control, wherever there is more room, and never taller than
 // that room: a long list scrolls inside the menu instead of running off the window. `wrap` is the
