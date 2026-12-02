@@ -38,6 +38,7 @@ Settings shows which CLIs are installed and signed in, with the install command 
 - **History** in SQLite, with search, rename, export to Markdown and rewind to a message. On Claude, regenerate, edit and rewind within 55 minutes resume the session at that point, so the agent keeps what it knew (tool output and reasoning) at the price of a cache read.
 - **Cache-aware Claude**: switching the model with a big cached context warns that the next message rewrites it, and token counts weigh cache reads at each model's price. Two opt-in settings: summarize chats of 200k+ tokens before their cache expires, and web search plus your global `CLAUDE.md` in Chat.
 - **Plan usage** for Claude and Codex (5h and 7d windows; click the ring for details and, on Claude, what weighs on your usage), and OpenCode's weekly tokens and cost, read from what the CLIs report locally. Facet never reads your auth tokens.
+- **Pet and theme**: by default the mascot and the colors follow the agent. Settings → Interface → Pet and theme pins one pet and its colors (say, Claude with the cat) whatever agent you chat with.
 - **Model and reasoning effort** per agent. Claude's top level is **Ultracode** (`--effort max`).
 - **English or Brazilian Portuguese** UI (Settings → Interface → Language), with zoom on `Ctrl +` / `Ctrl −` / `Ctrl 0`.
 - **Auto-update** from GitHub Releases on Windows, Linux and macOS (see [docs/RELEASE.md](docs/RELEASE.md)).

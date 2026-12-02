@@ -106,4 +106,8 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - Opção nova, desligada por padrão: WebSearch e o CLAUDE.md global no Chat. O prefixo vai de 1,0k para 2,8k. O WebFetch ficou de fora: aprovado sem ninguém perguntar, uma página poderia mandar o modelo abrir um endereço com o conteúdo da conversa.
   - O subagente `fork`, que lê o cache do pai, já vem ligado no `-p`, segundo o CHANGELOG. Não precisou de nada.
   - O stream-json também aceita `control_request` de `rewind_conversation`, `fork_conversation` e `set_model`, sem reiniciar o processo. Ainda não são usados.
+- **v0.6.0 (2026-12-02, PR #35):**
+  - Pet e tema fixos (`facet.pet`, Configurações → Interface): vazio, pet e cores seguem o agente como antes; com um pet escolhido, `applyLook` em `ui/app.js` aplica o pet e o `data-agent` dele com qualquer agente, e o seletor de agente continua mostrando o agente real. O `theme.js` lê a escolha antes da pintura (sem piscar a cor errada) e os painéis do split recebem a troca por evento `storage`.
+  - Campo de mensagem no fim de painel curto: com saudação, mapa e cards escondidos pelas container queries, nada empurrava o composer para baixo; `.home` ganhou `justify-content: flex-end`.
+  - Conversa presa em "rodando" depois do `/compact`: os subagentes vivem dentro do processo `claude`, e quando o Facet o encerra (`/compact`, resumo por inatividade, crash, reinício por flags novas) o evento final do `task_*` nunca chega. O `Proc` guarda os subagentes em andamento e, ao ser descartado, manda `stopped` para cada um; a interface mostra uma bolinha cinza, não erro. Não testado de ponta a ponta (precisa de um subagente rodando durante um `/compact`).
 - **Próximo passo:** veja `CLAUDE.md`.

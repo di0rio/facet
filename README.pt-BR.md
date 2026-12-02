@@ -38,6 +38,7 @@ As Configurações mostram quais CLIs estão instaladas e com login, e o comando
 - **Histórico** em SQLite, com busca, renomear, exportar em Markdown e voltar até uma mensagem. No Claude, refazer, editar e voltar até uma mensagem em até 55 minutos retomam a sessão naquele ponto: o agente guarda o que sabia (saídas de ferramenta e raciocínio) pelo preço de uma leitura de cache.
 - **Claude atento ao cache**: trocar o modelo com muito contexto em cache avisa que a próxima mensagem regrava tudo, e a contagem de tokens pesa a leitura de cache pelo preço de cada modelo. Duas opções, desligadas por padrão: resumir conversas de 200 mil tokens ou mais antes de o cache expirar, e busca na web mais o seu `CLAUDE.md` global no Chat.
 - **Uso do plano** do Claude e do Codex (janelas de 5h e 7d; clique no anel para ver os detalhes e, no Claude, o que pesa no seu uso) e os tokens e o custo da semana do OpenCode, lidos do que as CLIs informam localmente. O Facet nunca lê os seus tokens de login.
+- **Pet e tema**: por padrão o mascote e as cores seguem o agente. Em Configurações → Interface → Pet e tema dá para fixar um pet e as cores dele (o Claude com o gato, por exemplo) com qualquer agente.
 - **Modelo e esforço de raciocínio** por agente. O nível mais alto do Claude é o **Ultracode** (`--effort max`).
 - Interface em **inglês ou português do Brasil** (Configurações → Interface → Idioma), com zoom em `Ctrl +` / `Ctrl −` / `Ctrl 0`.
 - **Atualização automática** pelos GitHub Releases no Windows, no Linux e no macOS (veja [docs/RELEASE.md](docs/RELEASE.md)).
