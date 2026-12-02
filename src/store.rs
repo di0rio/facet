@@ -82,6 +82,9 @@ const MIGRATIONS: &[&str] = &[
     // an account switch). Kept until that session reports its id: in memory it was lost when the
     // agent died first or the app closed, and the agent then started with no context at all.
     "ALTER TABLE conversations ADD COLUMN seed INTEGER NOT NULL DEFAULT 0;",
+    // How the Claude turn behind an agent reply began (see `ReplyMeta`), so the history shows
+    // what each way of carrying a conversation on really costs. NULL for other agents.
+    "ALTER TABLE messages ADD COLUMN start TEXT;",
 ];
 
 /// Claude Code's prompt cache lives one hour (subscription default); past it, every token of
@@ -121,6 +124,15 @@ pub struct TurnUsage {
     pub cache_write: u64,
     pub cache_read: u64,
     pub tokens_out: u64,
+}
+
+/// What the agent's session says about a reply, saved next to it.
+#[derive(Debug, Default)]
+pub struct ReplyMeta {
+    /// How the turn began: `live` (the process of the last turn), `resume` (a new process with
+    /// `--resume`), `seed` (a fresh session given the chat's text) or `new` (a fresh session
+    /// with nothing before it).
+    pub start: Option<&'static str>,
 }
 
 /// An attachment as the history remembers it: enough for a chip, never the file itself.
@@ -281,6 +293,21 @@ impl Store {
     ) -> rusqlite::Result<()> {
         self.insert_message(conv_id, role, content, usage, None, None)
             .map(drop)
+    }
+
+    pub fn add_reply(
+        &self,
+        conv_id: &str,
+        content: &str,
+        usage: Option<TurnUsage>,
+        meta: &ReplyMeta,
+    ) -> rusqlite::Result<()> {
+        let id = self.insert_message(conv_id, "agent", content, usage, None, None)?;
+        self.db().execute(
+            "UPDATE messages SET start = ?2 WHERE id = ?1",
+            params![id, meta.start],
+        )?;
+        Ok(())
     }
 
     pub fn add_user_message(
@@ -1028,6 +1055,28 @@ mod tests {
             )
             .unwrap();
         assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn reply_keeps_how_its_turn_began() {
+        let s = mem();
+        let c = s.create_conv("claude", None, "t").unwrap();
+        s.add_user_message(&c, "oi", &[], &[]).unwrap();
+        let meta = ReplyMeta {
+            start: Some("resume"),
+        };
+        s.add_reply(&c, "olá", None, &meta).unwrap();
+        s.add_reply(&c, "de novo", None, &ReplyMeta::default())
+            .unwrap();
+        let starts: Vec<Option<String>> = s
+            .db()
+            .prepare("SELECT start FROM messages WHERE conv_id = ?1 ORDER BY id")
+            .unwrap()
+            .query_map([&c], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(starts, [None, Some("resume".to_owned()), None]);
     }
 
     #[test]

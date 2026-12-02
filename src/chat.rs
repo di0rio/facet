@@ -189,6 +189,8 @@ pub struct Out {
     /// The conversation's row in the history.
     db: String,
     reply: Arc<StdMutex<String>>,
+    /// Saved with the reply, then cleared for the next turn.
+    meta: Arc<StdMutex<store::ReplyMeta>>,
 }
 
 impl Out {
@@ -246,13 +248,24 @@ impl Out {
         log_err(store.set_agent_session(&self.db, id));
     }
 
+    /// How the turn under way began (see `store::ReplyMeta::start`).
+    pub fn started(&self, how: &'static str) {
+        self.meta.lock().expect("meta lock").start = Some(how);
+    }
+
+    /// A fresh session started now gets the chat's text with its first prompt (see `seeded`).
+    pub fn seeding(&self) -> bool {
+        self.app.state::<Store>().seed_of(&self.db)
+    }
+
     /// Saves what the agent said so far (a cancelled turn keeps its partial text), then the
     /// error if there is one.
     fn save_reply(&self, error: Option<&str>, usage: Option<TurnUsage>) {
         let text = std::mem::take(&mut *self.reply.lock().expect("reply lock"));
+        let meta = std::mem::take(&mut *self.meta.lock().expect("meta lock"));
         let store = self.app.state::<Store>();
         if !text.trim().is_empty() {
-            log_err(store.add_message(&self.db, "agent", &text, usage));
+            log_err(store.add_reply(&self.db, &text, usage, &meta));
         }
         if let Some(message) = error {
             log_err(store.add_message(&self.db, "error", message, None));
@@ -414,6 +427,7 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
         busy: Arc::default(),
         db: db.to_owned(),
         reply: Arc::default(),
+        meta: Arc::default(),
     };
     let task = match agent {
         "claude" => tauri::async_runtime::spawn(claude::run(

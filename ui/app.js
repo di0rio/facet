@@ -1504,11 +1504,17 @@ function editQueue() {
 // Compact in the UI locale: 1900 reads "1.9K" (en) or "1,9 mil" (pt-BR). Only what the agent
 // reported is shown.
 const tokenFmt = new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: 1 });
-// One number for what the turn cost the plan: cache reads weigh a tenth, as they are priced.
-// The CLI rereads the whole context from cache on every model call (a tool-using turn makes
-// several), so counted in full a normal coding turn read "200K tokens". The split stays in the
-// tooltip.
-const usageTotal = (u) => u.tokensIn + u.cacheWrite + u.tokensOut + Math.round(u.cacheRead / 10);
+// One number for what the turn cost the plan: cache reads weigh what they are priced at, a
+// twentieth of fresh input on Claude's Opus and Sonnet 5.5, a fortieth on Fable 5.2, a tenth
+// elsewhere. The CLI rereads the whole context from cache on every model call (a tool-using
+// turn makes several), so counted in full a normal coding turn read "200K tokens". The split
+// stays in the tooltip.
+function cacheShare() {
+  const agent = convAgent ?? currentAgent();
+  if (agent !== "claude") return 10;
+  return { fable: 40, haiku: 10 }[pickedModel(agent)] ?? 20;
+}
+const usageTotal = (u) => u.tokensIn + u.cacheWrite + u.tokensOut + Math.round(u.cacheRead / cacheShare());
 const usageLine = (u) => t.app.tokens({ n: tokenFmt.format(usageTotal(u)) });
 const usageTip = (u) => t.app.usageTip({
   fresh: tokenFmt.format(u.tokensIn + u.cacheWrite),

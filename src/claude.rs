@@ -844,8 +844,16 @@ pub async fn run(
         // with `--resume` and try once more before giving up.
         let mut sent = false;
         let mut spawn_error = None;
+        let mut how = "live";
         for _ in 0..2 {
             if proc.is_none() {
+                how = if session_id.is_some() {
+                    "resume"
+                } else if out.seeding() {
+                    "seed"
+                } else {
+                    "new"
+                };
                 match spawn(
                     &ctx.cwd,
                     session_id.as_deref(),
@@ -885,6 +893,7 @@ pub async fn run(
             })));
             continue;
         }
+        out.started(how);
         let p = proc.as_mut().expect("message was just sent");
 
         let mut turn = Turn::default();
