@@ -1,14 +1,38 @@
-# Facet
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/logo/final/facet-horizontal-on-light.svg">
+  <img src="docs/logo/final/facet-horizontal.svg" alt="Facet" width="280">
+</picture>
+
+**Claude, Codex, Gemini, Grok, Cursor and OpenCode in one window, on your own plans.**
+
+Rust and Tauri · the official CLIs, never the model APIs · fewer tokens than the terminal · up to 4 chats side by side
+
+[Download](https://github.com/di0rio/facet/releases/latest) · [How it works](#how-it-works) · [How much it saves](#how-much-it-saves) · [A quick tour](#a-quick-tour)
 
 **English** · [Português (Brasil)](README.pt-BR.md)
 
-![Facet: home screen with activity, plan usage and the composer](docs/screenshots/home.png)
+<br>
+
+<img src=".github/assets/facet-agents.webp" alt="Facet's home screen switching between Claude, Codex, Gemini, Grok, Cursor and OpenCode: the colors, the mascot and the composer follow the agent" width="100%">
+
+</div>
+
+<br>
 
 A desktop client in Rust (Tauri) to chat with Claude, Codex, Gemini, Grok, Cursor and OpenCode in one window, as a replacement for the Claude desktop app. The look follows [obsidian-prism](https://github.com/RMvdesi/obsidian-prism).
 
-Facet never calls the model APIs. It runs each vendor's official CLI as a child process and talks to it over ACP (Agent Client Protocol), or over `claude`'s headless stream-json. Each agent uses its owner's own paid plan, the way each vendor's terms allow. The reasoning is in [docs/PLANO.md](docs/PLANO.md) (Portuguese).
-
 Personal, open-source project (MIT, see [LICENSE](LICENSE)). Facet is not affiliated with Anthropic, OpenAI, Google, xAI, Anysphere or the OpenCode team. Everyone uses their own accounts and follows each service's terms.
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/facet-how-it-works-light.png">
+  <img src=".github/assets/facet-how-it-works-dark.png" alt="Facet runs each official CLI as a child process: claude -p over stream-json, and codex-acp, agy acp, grok agent stdio, cursor-agent acp and opencode acp over ACP. Each CLI signs in with its own command. Facet never calls the model APIs and never reads your auth tokens." width="100%">
+</picture>
+
+Facet never calls the model APIs. It runs each vendor's official CLI as a child process and talks to it over ACP (Agent Client Protocol), or over `claude`'s headless stream-json. Each agent uses its owner's own paid plan, the way each vendor's terms allow. The reasoning is in [docs/PLANO.md](docs/PLANO.md) (Portuguese).
 
 ## Agents
 
@@ -74,6 +98,14 @@ Settings shows which CLIs are installed and signed in, with the install command 
 
 Your plan has 5-hour and weekly limits, and every token sent to the model counts. Facet only sends what the chat needs. Measured with the official CLIs:
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/facet-savings-light.png">
+  <img src=".github/assets/facet-savings-dark.png" alt="Terminal against Facet. Edit the project and test it (Code mode, 2 turns, Sonnet): $0.20 against $0.08, 60% less. Refactor, add 4 commands with tests and review (Code mode, 3 turns, Sonnet): $1.28 against $0.74, 42% less. Fixed context sent on every turn (Chat mode, Opus): about 61,500 tokens against about 1,900." width="100%">
+</picture>
+
+<details>
+<summary>The same numbers as a table</summary>
+
 **Code mode**, the same Claude on the same project, with the same prompts. Amounts are API prices, which is how plan limits are counted:
 
 | Task | Terminal (`claude`) | Facet |
@@ -83,6 +115,8 @@ Your plan has 5-hour and weekly limits, and every token sent to the model counts
 | The same, with "Subagents" off | — | **$0.53**, finished with 20 tests passing |
 
 **Chat mode**, fixed context sent on every turn (Opus): terminal **~61,500 tokens**, Facet **~1,900**.
+
+</details>
 
 **Codex:** Facet costs the same as `codex` in Code mode (+1.5% on a "hi") and less in Chat (16,842 against 21,682 tokens). With rtk, shell commands come back shorter.
 

@@ -1,14 +1,38 @@
-# Facet
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/logo/final/facet-horizontal-on-light.svg">
+  <img src="docs/logo/final/facet-horizontal.svg" alt="Facet" width="280">
+</picture>
+
+**Claude, Codex, Gemini, Grok, Cursor e OpenCode numa janela só, no seu próprio plano.**
+
+Rust e Tauri · as CLIs oficiais, nunca as APIs dos modelos · menos tokens que o terminal · até 4 conversas lado a lado
+
+[Baixar](https://github.com/di0rio/facet/releases/latest) · [Como funciona](#como-funciona) · [Quanto ele economiza](#quanto-ele-economiza) · [Um tour rápido](#um-tour-rápido)
 
 [English](README.md) · **Português (Brasil)**
 
-![Facet: tela inicial com atividade, uso do plano e o campo de mensagem](docs/screenshots/home.png)
+<br>
+
+<img src=".github/assets/facet-agents.webp" alt="Tela inicial do Facet trocando entre Claude, Codex, Gemini, Grok, Cursor e OpenCode: as cores, o mascote e o campo de mensagem seguem o agente" width="100%">
+
+</div>
+
+<br>
 
 Cliente desktop em Rust (Tauri) para conversar com Claude, Codex, Gemini, Grok, Cursor e OpenCode numa janela só, no lugar do Claude desktop. O visual segue o [obsidian-prism](https://github.com/RMvdesi/obsidian-prism).
 
-O Facet não chama as APIs dos modelos. Ele roda a CLI oficial de cada empresa como processo filho e conversa com ela pelo ACP (Agent Client Protocol), ou pelo stream-json do `claude` em modo headless. Cada agente usa o plano pago do próprio usuário, do jeito que os termos de cada empresa permitem. O motivo está em [docs/PLANO.md](docs/PLANO.md).
-
 Projeto pessoal e de código aberto (licença MIT, veja [LICENSE](LICENSE)). O Facet não é afiliado à Anthropic, à OpenAI, ao Google, à xAI, à Anysphere nem ao time do OpenCode. Cada pessoa usa as próprias contas e segue os termos de cada serviço.
+
+## Como funciona
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/facet-how-it-works-light.png">
+  <img src=".github/assets/facet-how-it-works-dark.png" alt="O Facet roda cada CLI oficial como processo filho: claude -p pelo stream-json, e codex-acp, agy acp, grok agent stdio, cursor-agent acp e opencode acp pelo ACP. Cada CLI faz login com o próprio comando. O Facet nunca chama as APIs dos modelos e nunca lê seus tokens de login." width="100%">
+</picture>
+
+O Facet não chama as APIs dos modelos. Ele roda a CLI oficial de cada empresa como processo filho e conversa com ela pelo ACP (Agent Client Protocol), ou pelo stream-json do `claude` em modo headless. Cada agente usa o plano pago do próprio usuário, do jeito que os termos de cada empresa permitem. O motivo está em [docs/PLANO.md](docs/PLANO.md).
 
 ## Agentes
 
@@ -76,6 +100,14 @@ As capturas estão com a interface em inglês, que é o padrão; o português fi
 
 Seu plano tem limite de uso por 5 horas e por semana, e todo token que vai para o modelo conta. O Facet manda só o que a conversa precisa. Medido com as CLIs oficiais:
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/facet-savings-light.png">
+  <img src=".github/assets/facet-savings-dark.png" alt="Terminal contra Facet. Editar o projeto e testar (modo Código, 2 turnos, Sonnet): US$ 0,20 contra US$ 0,08, 60% a menos. Refatorar, criar 4 comandos com testes e revisar (modo Código, 3 turnos, Sonnet): US$ 1,28 contra US$ 0,74, 42% a menos. Contexto fixo que vai em todo turno (modo Chat, Opus): cerca de 61.500 tokens contra cerca de 1.900." width="100%">
+</picture>
+
+<details>
+<summary>Os mesmos números em tabela</summary>
+
 **Modo Código**, o mesmo Claude no mesmo projeto, com os mesmos prompts. Os valores estão em preço de API, que é como o limite do plano é contado:
 
 | Tarefa | Terminal (`claude`) | Facet |
@@ -85,6 +117,8 @@ Seu plano tem limite de uso por 5 horas e por semana, e todo token que vai para 
 | O mesmo, com "Subagentes" desligado | — | **US$ 0,53**, terminou com 20 testes passando |
 
 **Modo Chat**, contexto fixo que vai em todo turno (Opus): terminal **~61.500 tokens**, Facet **~1.900**.
+
+</details>
 
 **Codex:** o Facet gasta o mesmo que o `codex` no modo Código (+1,5% num "oi") e menos no Chat (16.842 contra 21.682 tokens). Com o rtk, os comandos de shell voltam mais curtos.
 
