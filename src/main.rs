@@ -90,6 +90,7 @@ fn main() {
             chat::conv_truncate,
             chat::conv_lighten,
             chat::conv_rewind,
+            chat::conv_handoff,
             code::permission_answer,
             code::project_info,
             code::project_pick,

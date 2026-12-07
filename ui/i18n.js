@@ -152,6 +152,11 @@ const MESSAGES = {
     newChatName: { en: "New chat name", pt: "Novo nome da conversa" },
     savedTo: { en: "Saved to {path}", pt: "Salvo em {path}" },
     exportFailed: { en: "Couldn't export: {error}", pt: "Não foi possível exportar: {error}" },
+    handedOff: {
+      en: "Continues with {agent}. It gets the recent messages as text; earlier tool results and files read don't carry over.",
+      pt: "Continua com {agent}. Ele recebe as mensagens recentes como texto; resultados de ferramentas e arquivos lidos antes não vão junto.",
+    },
+    handoffFailed: { en: "Couldn't continue with {agent}: {error}", pt: "Não foi possível continuar com {agent}: {error}" },
   },
   effort: {
     low: { en: "Low", pt: "Baixo" },
@@ -435,6 +440,7 @@ const MARKUP_PT = new Map([
   ["Open again", "Abrir de novo"],
   ["Rename", "Renomear"],
   ["Export Markdown", "Exportar Markdown"],
+  ["Continue with", "Continuar com"],
   ["Remove worktree", "Remover worktree"],
   ["Delete", "Apagar"],
   ["Chat actions", "Ações da conversa"],

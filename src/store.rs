@@ -503,12 +503,65 @@ impl Store {
             .is_some_and(|at| now_ms() - at < RESUME_WARM_MS)
     }
 
+    /// `seed` is 0 (none), 1 (the whole transcript) or 2 (a handoff's shortened one), so turning
+    /// it on keeps a pending handoff's kind.
     pub fn set_seed(&self, conv_id: &str, seed: bool) -> rusqlite::Result<()> {
         self.db().execute(
-            "UPDATE conversations SET seed = ?2 WHERE id = ?1",
+            "UPDATE conversations SET seed = CASE WHEN ?2 THEN MAX(seed, 1) ELSE 0 END
+             WHERE id = ?1",
             params![conv_id, seed],
         )?;
         Ok(())
+    }
+
+    /// A handoff still waiting for the new agent's first session (see `handoff`).
+    pub fn handoff_of(&self, conv_id: &str) -> bool {
+        self.db()
+            .query_row(
+                "SELECT seed = 2 FROM conversations WHERE id = ?1",
+                [conv_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(false)
+    }
+
+    /// A copy of the conversation for `agent`, in the same folder and worktree. The original is
+    /// left as it was, so it can still resume its own session later. Its messages go to the new
+    /// agent as a shortened transcript with the first prompt (seed 2). Errors and "Voltar até
+    /// aqui" snapshots stay behind: the snapshots belong to the original's turns.
+    pub fn handoff(&self, src: &str, agent: &str) -> rusqlite::Result<String> {
+        let id = new_id();
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let n = tx.execute(
+            "INSERT INTO conversations (id, agent, title, created_at, updated_at, mode,
+                                        project_dir, worktree_dir, worktree_branch, seed)
+             SELECT ?2, ?3, title, ?4, ?4, mode, project_dir, worktree_dir, worktree_branch, 2
+             FROM conversations WHERE id = ?1",
+            params![src, id, agent, now_ms()],
+        )?;
+        if n == 0 {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        tx.execute(
+            "INSERT INTO messages (conv_id, role, content, created_at, attachments, skills)
+             SELECT ?2, role, content, created_at, attachments, skills FROM messages
+             WHERE conv_id = ?1 AND role != 'error' ORDER BY id",
+            params![src, id],
+        )?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    /// Whether a conversation other than `conv_id` runs in this worktree (after a handoff).
+    pub fn worktree_shared(&self, conv_id: &str, worktree: &str) -> bool {
+        self.db()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM conversations WHERE worktree_dir = ?2 AND id != ?1)",
+                params![conv_id, worktree],
+                |r| r.get(0),
+            )
+            .unwrap_or(false)
     }
 
     pub fn seed_of(&self, conv_id: &str) -> bool {
@@ -1005,7 +1058,7 @@ pub async fn conv_delete(
     if let Some((project, wt)) = code
         .as_ref()
         .and_then(|c| Some((c.project.clone(), c.worktree.clone()?)))
-        .filter(|(_, wt)| Path::new(wt).exists())
+        .filter(|(_, wt)| Path::new(wt).exists() && !store.worktree_shared(&id, wt))
     {
         tokio::task::spawn_blocking(move || {
             crate::code::remove_blocking(Path::new(&project), Path::new(&wt))
@@ -1214,6 +1267,32 @@ mod tests {
         );
         s.set_agent_session(&a, "new").unwrap();
         assert!(!s.seed_of(&a));
+    }
+
+    #[test]
+    fn handoff_copies_the_chat_for_another_agent() {
+        let s = mem();
+        let a = s.create_conv("claude", Some("opus"), "t").unwrap();
+        s.set_code(&a, "/p", Some("/p/wt"), Some("b")).unwrap();
+        s.add_message(&a, "user", "oi", None).unwrap();
+        s.add_message(&a, "agent", "olá", None).unwrap();
+        s.add_message(&a, "error", "limit", None).unwrap();
+        s.set_agent_session(&a, "sess").unwrap();
+        let b = s.handoff(&a, "codex").unwrap();
+        let d = s.get(&b).unwrap().unwrap();
+        assert_eq!((d.conv.agent.as_str(), d.conv.model), ("codex", None));
+        assert_eq!(d.conv.worktree.as_deref(), Some("/p/wt"));
+        let roles: Vec<_> = d.messages.iter().map(|m| m.role.as_str()).collect();
+        assert_eq!(roles, ["user", "agent"]);
+        assert_eq!(s.agent_session(&b), None);
+        assert!(s.seed_of(&b) && s.handoff_of(&b));
+        // An account switch before the first send keeps the handoff's kind.
+        s.set_seed(&b, true).unwrap();
+        assert!(s.handoff_of(&b));
+        assert!(s.worktree_shared(&a, "/p/wt") && s.worktree_shared(&b, "/p/wt"));
+        // The original is untouched.
+        assert_eq!(s.agent_session(&a).as_deref(), Some("sess"));
+        assert!(s.handoff("missing", "codex").is_err());
     }
 
     #[test]
