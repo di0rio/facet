@@ -139,7 +139,7 @@ fn typed_parts(content: &Value, kind: &str) -> Option<String> {
 }
 
 /// One line of a Claude Code session: (is_user, text) for a message worth keeping.
-fn claude_line(v: &Value) -> Option<(bool, String)> {
+pub(crate) fn claude_line(v: &Value) -> Option<(bool, String)> {
     if v["isSidechain"].as_bool() == Some(true) || v["isMeta"].as_bool() == Some(true) {
         return None;
     }
@@ -241,7 +241,7 @@ fn parse(agent: &'static str, path: &Path, full: bool) -> Option<Parsed> {
 
 /// The folder name Claude Code files a session under: its launch directory with every
 /// character but ASCII letters and digits turned into `-`.
-fn project_folder(cwd: &str) -> String {
+pub(crate) fn project_folder(cwd: &str) -> String {
     cwd.chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect()

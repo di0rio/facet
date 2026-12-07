@@ -638,6 +638,10 @@ pub async fn run(
                         let _ = done.send(Err("only Claude summarizes its own session".into()));
                         continue;
                     }
+                    Command::Remote { done, .. } => {
+                        let _ = done.send(Err("only Claude has Remote Control".into()));
+                        continue;
+                    }
                 };
                 let mut blocks = match prompt_blocks(&text, &attachments, caps) {
                     Ok(b) => b,
@@ -706,6 +710,9 @@ pub async fn run(
                             Some(Command::Prompt { .. }) => {} // the UI only sends between turns
                             Some(Command::Compact(done)) => {
                                 let _ = done.send(Err("only Claude summarizes its own session".into()));
+                            }
+                            Some(Command::Remote { done, .. }) => {
+                                let _ = done.send(Err("only Claude has Remote Control".into()));
                             }
                             None => return Ok(()),
                         },

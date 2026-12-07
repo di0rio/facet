@@ -34,7 +34,7 @@ pub struct ClaudeCatalog {
 
 /// Claude Code's config folder for an account: the account's own, else `CLAUDE_CONFIG_DIR`, else
 /// `~/.claude`.
-fn config_dir(home: Option<&Path>) -> Option<PathBuf> {
+pub(crate) fn config_dir(home: Option<&Path>) -> Option<PathBuf> {
     home.map(Path::to_path_buf)
         .or_else(|| std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from))
         .or_else(|| crate::agents::home().map(|h| h.join(".claude")))
