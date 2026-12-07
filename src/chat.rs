@@ -865,7 +865,11 @@ fn seeded(store: &Store, db: &str, text: String) -> String {
         .filter(|m| m.role != "error")
         .map(|m| (m.role == "user", m.content.as_str()))
         .collect();
-    with_transcript(&prior, text)
+    if store.handoff_of(db) {
+        with_handoff(&prior, text)
+    } else {
+        with_transcript(&prior, text)
+    }
 }
 
 /// The skills to put in this prompt, each with whether the user asked for it now (`true`: a
@@ -905,6 +909,91 @@ fn with_transcript(prior: &[(bool, &str)], text: String) -> String {
     out.push_str("---\nCurrent user message:\n");
     out.push_str(&text);
     out
+}
+
+// A handoff's transcript, after Synara's (apps/server/src/orchestration/handoff.ts): the last
+// messages nearly whole, the older ones as short lines, newest first until the budget is spent.
+// It goes as one uncached prompt, so a long chat drops its oldest lines instead of growing it.
+const HANDOFF_RECENT: usize = 6;
+const HANDOFF_RECENT_CHARS: usize = 2_400;
+const HANDOFF_EARLIER_CHARS: usize = 320;
+const HANDOFF_BUDGET: usize = 32_000;
+
+fn clip_chars(text: &str, max: usize) -> String {
+    let text = text.trim();
+    match text.char_indices().nth(max) {
+        Some((at, _)) => format!("{}…", text[..at].trim_end()),
+        None => text.to_owned(),
+    }
+}
+
+fn with_handoff(prior: &[(bool, &str)], text: String) -> String {
+    if prior.is_empty() {
+        return text;
+    }
+    let who = |user: bool| if user { "User" } else { "Assistant" };
+    let split = prior.len().saturating_sub(HANDOFF_RECENT);
+    let recent: Vec<String> = prior[split..]
+        .iter()
+        .map(|(u, t)| format!("{}:\n{}", who(*u), clip_chars(t, HANDOFF_RECENT_CHARS)))
+        .collect();
+    let mut room = HANDOFF_BUDGET.saturating_sub(recent.iter().map(|r| r.len() + 2).sum::<usize>());
+    let mut earlier = Vec::new();
+    for (u, t) in prior[..split].iter().rev() {
+        let flat = t.split_whitespace().collect::<Vec<_>>().join(" ");
+        let line = format!(
+            "- {}: {}",
+            who(*u),
+            clip_chars(&flat, HANDOFF_EARLIER_CHARS)
+        );
+        if line.len() + 1 > room {
+            break;
+        }
+        room -= line.len() + 1;
+        earlier.push(line);
+    }
+    earlier.reverse();
+    let mut out = String::from(
+        "This chat was started with another AI assistant and is handed to you to continue. \
+         Only the text below carries over: earlier tool calls, their results and the files read \
+         are not in your context, so check the workspace again before relying on them. \
+         Use it as context, do not reply to it.\n\n",
+    );
+    if !earlier.is_empty() || split > 0 {
+        let omitted = split - earlier.len();
+        if omitted > 0 {
+            out.push_str(&format!("Earlier messages ({omitted} oldest left out):\n"));
+        } else {
+            out.push_str("Earlier messages:\n");
+        }
+        for line in &earlier {
+            out.push_str(line);
+            out.push('\n');
+        }
+        out.push('\n');
+    }
+    out.push_str("Most recent messages:\n\n");
+    out.push_str(&recent.join("\n\n"));
+    out.push_str("\n\n---\nCurrent user message:\n");
+    out.push_str(&text);
+    out
+}
+
+/// Continues the conversation `id` with another agent, in a new conversation (`Store::handoff`).
+/// Returns its id.
+#[tauri::command]
+pub fn conv_handoff(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: String,
+    agent: String,
+) -> Result<String, String> {
+    if agent != "claude" && acp::spec(&agent).is_none() {
+        return Err(format!("unknown agent: {agent}"));
+    }
+    let new = store.handoff(&id, &agent).map_err(|e| e.to_string())?;
+    store::changed(&app);
+    Ok(new)
 }
 
 /// Deletes the message `from` and all after it so the UI can send the turn again. A live
@@ -1048,6 +1137,31 @@ mod tests {
             [("a".to_owned(), true), ("c".to_owned(), false)]
         );
         assert!(skills_to_send(&[], &v(&["a"]), false).is_empty());
+    }
+
+    #[test]
+    fn handoff_keeps_recent_messages_and_shortens_old_ones() {
+        assert_eq!(with_handoff(&[], "oi".into()), "oi");
+        let long = "x".repeat(5_000);
+        let mut prior: Vec<(bool, &str)> = vec![(true, "first   question\nwith lines")];
+        prior.extend(std::iter::repeat_n((false, long.as_str()), 6));
+        let t = with_handoff(&prior, "next".into());
+        assert!(t.contains("Earlier messages:\n- User: first question with lines\n"));
+        assert!(t.contains(&format!(
+            "Assistant:\n{}…",
+            "x".repeat(HANDOFF_RECENT_CHARS)
+        )));
+        assert!(!t.contains(&"x".repeat(HANDOFF_RECENT_CHARS + 1)));
+        assert!(t.ends_with("Current user message:\nnext"));
+    }
+
+    #[test]
+    fn handoff_drops_the_oldest_lines_past_the_budget() {
+        let line = "y".repeat(400);
+        let prior: Vec<(bool, &str)> = std::iter::repeat_n((true, line.as_str()), 500).collect();
+        let t = with_handoff(&prior, "c".into());
+        assert!(t.len() < HANDOFF_BUDGET + 1_000);
+        assert!(t.contains("oldest left out"));
     }
 
     #[test]

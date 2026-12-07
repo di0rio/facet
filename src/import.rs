@@ -177,8 +177,13 @@ fn codex_line(v: &Value) -> Option<(bool, String)> {
 /// the picker needs (Claude Code alone can have gigabytes of sessions).
 fn parse(agent: &'static str, path: &Path, full: bool) -> Option<Parsed> {
     let file = fs::File::open(path).ok()?;
+    let folder = path.parent().and_then(Path::file_name);
     let mut session = None;
     let mut cwd = None;
+    // Claude's cwd changes inside a session: the Claude desktop app starts it in a scratch
+    // folder it deletes later, and `cd` moves it. The folder the file sits in names where the
+    // session was launched, which is also where `claude --resume` looks for it.
+    let mut launch = agent != "claude";
     let mut summary = None;
     let mut messages: Vec<(bool, String, i64)> = Vec::new();
     let updated = mtime(path);
@@ -192,8 +197,11 @@ fn parse(agent: &'static str, path: &Path, full: bool) -> Option<Parsed> {
             if session.is_none() {
                 session = v["sessionId"].as_str().map(str::to_owned);
             }
-            if cwd.is_none() {
-                cwd = v["cwd"].as_str().map(str::to_owned);
+            if let Some(c) = v["cwd"].as_str().filter(|_| !launch) {
+                launch = folder.is_some_and(|f| *f == *project_folder(c));
+                if launch || cwd.is_none() {
+                    cwd = Some(c.to_owned());
+                }
             }
             if v["type"] == "summary" {
                 summary = v["summary"].as_str().map(str::to_owned);
@@ -215,7 +223,7 @@ fn parse(agent: &'static str, path: &Path, full: bool) -> Option<Parsed> {
             }
             _ => messages.push((user, text, at)),
         }
-        if !full && messages.iter().any(|m| m.0) && session.is_some() {
+        if !full && launch && messages.iter().any(|m| m.0) && session.is_some() {
             break;
         }
     }
@@ -229,6 +237,14 @@ fn parse(agent: &'static str, path: &Path, full: bool) -> Option<Parsed> {
         updated,
         messages,
     })
+}
+
+/// The folder name Claude Code files a session under: its launch directory with every
+/// character but ASCII letters and digits turned into `-`.
+fn project_folder(cwd: &str) -> String {
+    cwd.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
 }
 
 fn files(agent: &str) -> Vec<PathBuf> {
@@ -408,6 +424,35 @@ mod tests {
         assert_eq!(claude_line(&queued), Some((true, "e o mac?".to_owned())));
         let reminder = serde_json::json!({"type":"user","message":{"content":"<task-notification>done</task-notification>"}});
         assert_eq!(claude_line(&reminder), None);
+    }
+
+    #[test]
+    fn claude_session_takes_its_launch_folder() {
+        let dir = std::env::temp_dir().join(format!("facet-import-cwd-{}", std::process::id()));
+        let home = dir.join("-p-app");
+        fs::create_dir_all(&home).unwrap();
+        let f = home.join("s.jsonl");
+        // As the Claude desktop app writes it: a scratch folder first, the project after.
+        fs::write(
+            &f,
+            [
+                r#"{"type":"user","sessionId":"abc","cwd":"/tmp/scratch-1","message":{"content":"oi"}}"#,
+                r#"{"type":"assistant","sessionId":"abc","cwd":"/p/app","message":{"content":[{"type":"text","text":"ok"}]}}"#,
+                r#"{"type":"user","sessionId":"abc","cwd":"/p/app/sub","message":{"content":"e agora"}}"#,
+            ]
+            .join("\n"),
+        )
+        .unwrap();
+        for full in [false, true] {
+            let p = parse("claude", &f, full).unwrap();
+            assert_eq!(p.cwd.as_deref(), Some("/p/app"));
+        }
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn project_folder_matches_claude_naming() {
+        assert_eq!(project_folder("/home/u/.config/a_b"), "-home-u--config-a-b");
     }
 
     #[test]

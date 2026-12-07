@@ -2418,6 +2418,8 @@ function setTbMenu(open) {
   tbMenu.toggleAttribute("data-open", open);
   tbMore.setAttribute("aria-expanded", String(open));
   if (!open) return;
+  // Handing off to the agent the chat already uses would only copy it.
+  for (const b of tbMenu.querySelectorAll('[data-act="handoff"]')) b.hidden = b.dataset.agent === convAgent;
   const r = tbMore.getBoundingClientRect();
   const w = tbMenu.offsetWidth;
   tbMenu.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
@@ -2425,10 +2427,37 @@ function setTbMenu(open) {
   tbMenu.querySelector(".menu-item").focus({ preventScroll: true });
 }
 tbMore.addEventListener("click", () => setTbMenu(!tbMenu.hasAttribute("data-open")));
-tbMenu.addEventListener("click", () => {
+tbMenu.addEventListener("click", (e) => {
+  const item = e.target.closest("[data-act]");
+  if (!item) return;
   setTbMenu(false);
-  if (openId) exportConv(openId);
+  if (!openId) return;
+  if (item.dataset.act === "handoff") handoff(openId, item.dataset.agent);
+  else exportConv(openId);
 });
+tbMenu.addEventListener("keydown", (e) => {
+  const items = [...tbMenu.querySelectorAll(".menu-item:not([hidden])")];
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (step) {
+    e.preventDefault();
+    items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
+  } else if (e.key === "Escape") {
+    e.stopPropagation();
+    setTbMenu(false);
+    tbMore.focus();
+  }
+});
+
+// A copy of the chat for another agent (src/store.rs `handoff`); the original stays as it was.
+async function handoff(id, agent) {
+  const name = AGENT_NAMES[agent];
+  try {
+    await openConv(await invoke("conv_handoff", { id, agent }));
+    addNotice(t.app.handedOff({ agent: name }));
+  } catch (e) {
+    toast(t.app.handoffFailed({ agent: name, error: e }));
+  }
+}
 document.addEventListener("pointerdown", (e) => {
   if (tbMenu.hasAttribute("data-open") && !tbMenu.contains(e.target) && !tbMore.contains(e.target)) setTbMenu(false);
 });
