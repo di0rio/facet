@@ -141,6 +141,16 @@ function buildProjectMenu() {
   open.innerHTML = '<svg><use href="#i-folder"/></svg>';
   open.append(t.code.openFolder);
   projectMenu.append(open);
+  // The path was only in a tooltip, which cannot be selected.
+  if (codeState.project) {
+    const copy = make("button", "menu-item");
+    copy.type = "button";
+    copy.dataset.act = "copy-path";
+    copy.dataset.tip = codeState.project.path;
+    copy.innerHTML = '<svg><use href="#i-copy"/></svg>';
+    copy.append(t.code.copyPath);
+    projectMenu.append(copy);
+  }
   const wt = make("button", "menu-item wt-row");
   wt.type = "button";
   wt.dataset.act = "worktree";
@@ -256,6 +266,10 @@ projectMenu.addEventListener("click", async (e) => {
   const item = e.target.closest(".menu-item");
   if (!item) return;
   if (item.dataset.act === "pick") return pickProject();
+  if (item.dataset.act === "copy-path") {
+    setProjectMenu(false);
+    return copyWithToast(codeState.project.path);
+  }
   if (item.dataset.act === "worktree") {
     // The menu stays open: it is a checkbox, not a choice.
     if (item.getAttribute("aria-disabled") === "true") return;

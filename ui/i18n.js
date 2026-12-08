@@ -20,6 +20,7 @@ document.documentElement.lang = LOCALE_TAG;
 const MESSAGES = {
   common: {
     cancel: { en: "Cancel", pt: "Cancelar" },
+    close: { en: "Close", pt: "Fechar" },
     copy: { en: "Copy", pt: "Copiar" },
     copied: { en: "Copied", pt: "Copiado" },
     copyFailed: { en: "Couldn't copy", pt: "Não foi possível copiar" },
@@ -91,6 +92,7 @@ const MESSAGES = {
     usageWhy: { en: "What weighs on your usage", pt: "O que pesa no seu uso" },
     usagePasses: { en: "Guest passes and usage credits are only on claude.ai, under Settings → Usage: Facet never reads your login.", pt: "Passes de convidado e créditos de uso ficam só no claude.ai, em Configurações → Uso: o Facet nunca lê o seu login." },
     viewImage: { en: "View {name}", pt: "Ver {name}" },
+    toEnd: { en: "Jump to latest", pt: "Ir para o fim" },
     removeItem: { en: "Remove {name}", pt: "Remover {name}" },
     usesFiles: { en: "uses files — works best in Code mode", pt: "usa arquivos — funciona melhor no modo Código" },
     maxFiles: { en: "At most {n} attachments per message.", pt: "No máximo {n} anexos por mensagem." },
@@ -235,6 +237,7 @@ const MESSAGES = {
     recent: { en: "Recent projects", pt: "Projetos recentes" },
     noneYet: { en: "None yet", pt: "Nenhum ainda" },
     openFolder: { en: "Open folder…", pt: "Abrir pasta…" },
+    copyPath: { en: "Copy project path", pt: "Copiar caminho do projeto" },
     worktreeTip: { en: "Creates a branch and a folder next to the repository; the agent only touches that folder.", pt: "Cria um branch e uma pasta ao lado do repositório; o agente mexe só nela." },
     gitOnly: { en: "Only for folders that are a git repository.", pt: "Só para pastas que são um repositório git." },
     useWorktree: { en: "Work in a worktree", pt: "Trabalhar numa worktree" },
