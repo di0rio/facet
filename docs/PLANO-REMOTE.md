@@ -38,4 +38,4 @@ Bug conhecido da Anthropic: depois de bater o limite de 5h, o remote control nã
 
 ## Estado
 
-Começado no branch `feat/remote-control`: `Command::Remote`, os eventos `Remote` e `Remoteturn`, `Out.remote`, o comando `remote_control` e os braços no ACP. Faltam as etapas 2 a 6.
+Etapas 1 a 5 feitas no branch `feat/remote-control` (v0.9.0, ver `docs/HISTORICO.md`). Da 6 falta o teste real com uma mensagem mandada do celular.

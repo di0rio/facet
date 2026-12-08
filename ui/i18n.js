@@ -157,6 +157,19 @@ const MESSAGES = {
       pt: "Continua com {agent}. Ele recebe as mensagens recentes como texto; resultados de ferramentas e arquivos lidos antes não vão junto.",
     },
     handoffFailed: { en: "Couldn't continue with {agent}: {error}", pt: "Não foi possível continuar com {agent}: {error}" },
+    remoteOn: { en: "Remote Control", pt: "Remote Control" },
+    remoteOff: { en: "Turn off Remote Control", pt: "Desligar Remote Control" },
+    remoteLinked: {
+      en: "Remote Control is on: continue this chat in the Claude app or at {url} (link copied).",
+      pt: "Remote Control ligado: continue esta conversa no app do Claude ou em {url} (link copiado).",
+    },
+    remoteRelinked: {
+      en: "Claude restarted, so Remote Control has a new link: {url}",
+      pt: "O Claude reiniciou, então o Remote Control tem um link novo: {url}",
+    },
+    remoteDropped: { en: "Remote Control dropped: {error}", pt: "O Remote Control caiu: {error}" },
+    remoteEnded: { en: "Remote Control is off.", pt: "Remote Control desligado." },
+    remoteFailed: { en: "Couldn't change Remote Control: {error}", pt: "Não foi possível mudar o Remote Control: {error}" },
   },
   effort: {
     low: { en: "Low", pt: "Baixo" },
