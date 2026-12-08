@@ -4,7 +4,6 @@
   // A once-a-day check missed releases published right after it (the draft is not "latest" yet),
   // so check on every launch and again every few hours while the app stays open.
   const RECHECK = 6 * 36e5;
-  const NOT_CONFIGURED = t.updater.notConfigured;
   let pending = null; // Update found by check()
   let dismissed = null; // version the user closed the banner for; not shown again this session
   let busy = false;
@@ -37,14 +36,8 @@
     listeners.forEach((f) => f(msg));
   };
 
-  const configured = () => T.core.invoke("updater_configured").catch(() => false);
-
   async function check({ silent } = {}) {
     if (busy) return;
-    if (!(await configured())) {
-      if (!silent) emit(NOT_CONFIGURED);
-      return;
-    }
     try {
       if (!silent) emit(t.updater.checking);
       pending = await T.updater.check();
@@ -100,7 +93,6 @@
     const show = (m) => { out.textContent = m || ""; };
     listeners.add(show);
     show(notice);
-    configured().then((ok) => { if (!ok) show(NOT_CONFIGURED); });
   }
   window.facetUpdater = { check, mount };
 

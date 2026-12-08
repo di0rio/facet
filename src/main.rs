@@ -25,18 +25,6 @@ mod workspace;
 
 use tauri::Manager;
 
-/// The UI skips update checks while the pubkey is still the placeholder (see docs/RELEASE.md).
-#[tauri::command]
-fn updater_configured(app: tauri::AppHandle) -> bool {
-    app.config()
-        .plugins
-        .0
-        .get("updater")
-        .and_then(|u| u.get("pubkey"))
-        .and_then(|k| k.as_str())
-        .is_some_and(|k| !k.is_empty() && k != "REPLACE_WITH_PUBLIC_KEY")
-}
-
 /// macOS starts an app from Finder or the Dock with only /usr/bin:/bin:/usr/sbin:/sbin, so the
 /// CLIs (Homebrew, npm) and the `node` their scripts need are not found. The login shell knows
 /// the user's real PATH; it is read once, before any thread exists.
@@ -130,7 +118,6 @@ fn main() {
             agents::agent_status,
             agents::agent_login,
             agents::agent_login_cancel,
-            updater_configured
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Facet")

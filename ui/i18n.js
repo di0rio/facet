@@ -321,7 +321,6 @@ const MESSAGES = {
     closeTip: { en: "Close", pt: "Fechar" },
   },
   updater: {
-    notConfigured: { en: "Updates aren't set up yet (see docs/RELEASE.md).", pt: "Atualizações ainda não configuradas (veja docs/RELEASE.md)." },
     restart: { en: "Update and restart", pt: "Atualizar e reiniciar" },
     later: { en: "Not now", pt: "Agora não" },
     checking: { en: "Checking for updates...", pt: "Procurando atualizações..." },
@@ -340,7 +339,6 @@ const MESSAGES = {
 // Static markup in index.html is English; these are its Portuguese texts and labels.
 const MARKUP_PT = new Map([
   ["Collapse sidebar", "Recolher barra lateral"],
-  ["Split right", "Dividir à direita"],
   ["New pane", "Nova janela"],
   ["Import chats", "Importar conversas"],
   ["Brings chats you had in Claude Code or Codex into Facet. Each one continues in its original folder, where it left off. The CLIs' own files are only read.", "Traz para o Facet as conversas que você teve no Claude Code ou no Codex. Cada uma continua na pasta original, de onde parou. Os arquivos das CLIs são só lidos."],

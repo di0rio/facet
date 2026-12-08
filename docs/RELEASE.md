@@ -20,7 +20,7 @@ Done: the key exists, the secrets are set, the public key is in `tauri.conf.json
    gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/facet.key
    gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD
    ```
-3. Paste the contents of `~/.tauri/facet.key.pub` into `plugins.updater.pubkey` in `tauri.conf.json` (while it holds the placeholder `REPLACE_WITH_PUBLIC_KEY`, the app skips the check and Settings → About says updates are not set up).
+3. Paste the contents of `~/.tauri/facet.key.pub` into `plugins.updater.pubkey` in `tauri.conf.json`.
 4. Back up the private key: if it is lost, installed apps no longer accept updates.
 5. Make the repository public (`gh repo edit di0rio/facet --visibility public --accept-visibility-change-consequences`).
 
@@ -35,4 +35,4 @@ If a build fails, the draft stays and blocks that version: use "Re-run failed jo
 
 `ci.yml` runs fmt, clippy, the tests and a syntax check of `ui/*.js` on every pull request and push to `main`, on Linux and Windows.
 
-The app checks by itself once a day (`localStorage` `facet.updateCheckedAt`) and from the "Check for updates" button in Settings → About (`facetUpdater.mount(el)` in `ui/updater.js`).
+The app checks by itself 5 s after launch and every 6 hours while it stays open, and from the "Check for updates" button in Settings → About (`facetUpdater.mount(el)` in `ui/updater.js`).
