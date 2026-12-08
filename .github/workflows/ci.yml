@@ -37,3 +37,10 @@ jobs:
       - name: UI syntax
         if: runner.os == 'Linux'
         run: for f in ui/*.js; do node --check "$f"; done
+      # A merge to main releases this version (release.yml): both files must agree before it.
+      - name: Same version in Cargo.toml and tauri.conf.json
+        if: runner.os == 'Linux'
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          t=$(jq -r .version tauri.conf.json)
+          [ "$v" = "$t" ] || { echo "Cargo.toml says $v, tauri.conf.json says $t"; exit 1; }
