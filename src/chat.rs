@@ -83,6 +83,17 @@ pub enum ChatEvent {
     Notice {
         text: String,
     },
+    /// Claude only: Remote Control changed by itself, after its process was restarted (a new
+    /// link) or lost (`url` is `None`, with the reason in `error` when there is one).
+    Remote {
+        url: Option<String>,
+        error: Option<String>,
+    },
+    /// Claude only: a turn sent from claude.ai or the Claude app over Remote Control starts.
+    /// `text` is what the user typed there; it is saved like a message sent here.
+    Remoteturn {
+        text: String,
+    },
     /// Código mode: a tool the agent ran. The first event for an `id` carries the title and
     /// the category; later ones only what changed (`status`: `running`, `done`, `failed`).
     Tool {
@@ -191,6 +202,9 @@ pub struct Out {
     conv: Arc<AtomicU64>,
     /// A turn is in progress: the session is not idle, so it must not be evicted.
     busy: Arc<AtomicBool>,
+    /// The claude.ai link while Remote Control is on. claude.ai can send turns at any time, so
+    /// the session is never evicted then.
+    remote: Arc<StdMutex<Option<String>>>,
     /// The conversation's row in the history.
     db: String,
     reply: Arc<StdMutex<String>>,
@@ -235,6 +249,13 @@ impl Out {
                 self.busy.store(false, Ordering::Relaxed);
                 self.save_reply(Some(message), None);
             }
+            ChatEvent::Remoteturn { text } => {
+                self.busy.store(true, Ordering::Relaxed);
+                let store = self.app.state::<Store>();
+                log_err(store.add_user_message(&self.db, text, &[], &[]));
+                store::changed(&self.app);
+            }
+            ChatEvent::Remote { url, .. } => self.set_remote(url.clone()),
             _ => {}
         }
         // Only fails if the window is gone, and then nobody is left to show it to.
@@ -254,6 +275,14 @@ impl Out {
         perms.set_prompt(&id, prompt.clone());
         self.emit(ChatEvent::Permission { id, prompt });
         answer.await.ok().flatten()
+    }
+
+    pub fn set_remote(&self, url: Option<String>) {
+        *self.remote.lock().expect("remote lock") = url;
+    }
+
+    pub fn remote(&self) -> Option<String> {
+        self.remote.lock().expect("remote lock").clone()
     }
 
     /// The agent's own id for this conversation, kept so it can be resumed later.
@@ -342,36 +371,69 @@ fn log_err<T>(r: rusqlite::Result<T>) {
     }
 }
 
+/// The user's picks that a process is started with. Claude fixes them per process (a change
+/// restarts it); ACP agents read the model and effort per prompt.
+#[derive(Clone, Default)]
+pub struct Setup {
+    /// The user's pick, or `None` for the agent's default.
+    pub model: Option<String>,
+    /// Claude's `--autocompact` value; `None` leaves the CLI's own default.
+    pub autocompact: Option<String>,
+    /// Reasoning effort: Claude's `--effort` value, or an ACP effort option's; `None`
+    /// leaves the agent's own default.
+    pub effort: Option<String>,
+    /// The "Respostas curtas" switch: the agent is told to answer tersely.
+    pub terse: bool,
+    /// The "Comprimir saída de comandos" switch (Código mode, when rtk is bundled).
+    pub rtk: bool,
+    /// "Código enxuto" and the MCP servers ticked for it; read once, on the first prompt.
+    pub lean: bool,
+    pub mcps: Vec<String>,
+    /// The "Subagentes" switch off (Código enxuto): no `Task` tool and no `--agents`.
+    pub no_subagents: bool,
+    /// Código mode: Claude's auto mode (a classifier approves safe actions, so fewer asks).
+    pub auto: bool,
+    /// "Web e instruções no Chat": see `claude::chat_args`.
+    pub web: bool,
+}
+
+impl Setup {
+    fn new(model: Option<String>, opts: &SendOpts) -> Self {
+        Self {
+            model,
+            autocompact: opts.autocompact.clone(),
+            effort: opts.effort.clone(),
+            terse: opts.terse,
+            rtk: opts.rtk,
+            lean: opts.lean,
+            mcps: opts.mcps.clone(),
+            no_subagents: opts.no_subagents,
+            auto: opts.auto,
+            web: opts.web,
+        }
+    }
+}
+
 pub enum Command {
-    /// `model` is the user's pick, or `None` for the agent's default.
     Prompt {
         text: String,
-        model: Option<String>,
-        /// Claude's `--autocompact` value; `None` leaves the CLI's own default.
-        autocompact: Option<String>,
-        /// Reasoning effort: Claude's `--effort` value, or an ACP effort option's; `None`
-        /// leaves the agent's own default.
-        effort: Option<String>,
-        /// The "Respostas curtas" switch: the agent is told to answer tersely.
-        terse: bool,
-        /// The "Comprimir saída de comandos" switch (Código mode, when rtk is bundled).
-        rtk: bool,
-        /// "Código enxuto" and the MCP servers ticked for it; read once, on the first prompt.
-        lean: bool,
-        mcps: Vec<String>,
-        /// The "Subagentes" switch off (Código enxuto): no `Task` tool and no `--agents`.
-        no_subagents: bool,
+        setup: Setup,
         attachments: Vec<Attachment>,
-        /// Código mode: Claude's auto mode (a classifier approves safe actions, so fewer asks).
-        auto: bool,
         /// "Resumir conversa parada": Claude summarizes a big idle chat before its cache expires.
         idle_compact: bool,
-        /// "Web e instruções no Chat": see `claude::chat_args`.
-        web: bool,
     },
     /// Claude only: summarize the session now (`/compact`), answering with the context size
     /// it was summarized to.
     Compact(tokio::sync::oneshot::Sender<Result<u64, String>>),
+    /// Claude only: turn Remote Control on or off, answering with the session's link. `name`
+    /// is how claude.ai lists the session. `setup` starts a process the way the next prompt
+    /// would, so that prompt does not restart it (and change the link).
+    Remote {
+        on: bool,
+        name: String,
+        setup: Box<Setup>,
+        done: tokio::sync::oneshot::Sender<Result<Option<String>, String>>,
+    },
     Cancel,
     /// The conversation is being left: ACP agents release their session, then the process
     /// is killed. Claude has nothing to release.
@@ -392,6 +454,23 @@ impl Session {
     async fn shutdown(mut self) {
         if self.agent != "claude" && self.tx.send(Command::Close).is_ok() {
             let _ = tokio::time::timeout(Duration::from_millis(2500), &mut self.task).await;
+        }
+        // A killed process leaves its claude.ai session open, taking messages nobody reads.
+        if self.out.remote().is_some() {
+            let (done, answer) = tokio::sync::oneshot::channel();
+            let off = Command::Remote {
+                on: false,
+                name: String::new(),
+                setup: Box::default(),
+                done,
+            };
+            if self.tx.send(off).is_ok() {
+                let _ = tokio::time::timeout(Duration::from_millis(2500), answer).await;
+            }
+            self.out.emit(ChatEvent::Remote {
+                url: None,
+                error: None,
+            });
         }
     }
 }
@@ -484,6 +563,7 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
         app: app.clone(),
         conv: Arc::new(AtomicU64::new(conv)),
         busy: Arc::default(),
+        remote: Arc::default(),
         db: db.to_owned(),
         reply: Arc::default(),
         uuid: Arc::default(),
@@ -578,6 +658,7 @@ pub async fn send(
     if agent != "claude" && acp::spec(&agent).is_none() {
         return Err(format!("unknown agent: {agent}"));
     }
+    let setup = Setup::new(model.clone(), &opts);
     // Fetched here instead of as parameters to stay under clippy's argument limit.
     let store = app.state::<Store>();
     let chat = app.state::<Chat>();
@@ -710,18 +791,9 @@ pub async fn send(
     s.last_used = Instant::now();
     s.tx.send(Command::Prompt {
         text: prompt,
-        model,
-        autocompact: opts.autocompact,
-        effort: opts.effort,
-        terse: opts.terse,
-        rtk: opts.rtk,
-        lean: opts.lean,
-        mcps: opts.mcps,
-        no_subagents: opts.no_subagents,
+        setup,
         attachments: opts.attachments,
-        auto: opts.auto,
         idle_compact: opts.idle_compact,
-        web: opts.web,
     })
     .map_err(|_| "the agent exited; send again".to_owned())?;
     if let Some(used) = cold {
@@ -766,7 +838,7 @@ impl Inner {
             let Some(oldest) = self
                 .sessions
                 .iter()
-                .filter(|(_, s)| !s.out.busy.load(Ordering::Relaxed))
+                .filter(|(_, s)| !s.out.busy.load(Ordering::Relaxed) && s.out.remote().is_none())
                 .min_by_key(|(_, s)| s.last_used)
                 .map(|(id, _)| id.clone())
             else {
@@ -787,13 +859,16 @@ pub struct Live {
     text: String,
     /// Questions still waiting for an answer, as `permission` events carry them.
     perms: Vec<serde_json::Value>,
+    /// The claude.ai link while Remote Control is on.
+    remote: Option<String>,
 }
 
 /// Opens a conversation from the history. Its session, if one is still alive, is reused;
 /// otherwise the next `send` starts the agent again with the stored session id (see `start`).
 /// A turn still running is handed to the view opening it (`conv`, its number): its events
 /// carried the number of the view that sent it, so another pane, or the same one after a
-/// reload, ignored them, the answer never showed and the user sent it again.
+/// reload, ignored them, the answer never showed and the user sent it again. So is a session
+/// with Remote Control on, whose turns from claude.ai can start at any time.
 #[tauri::command]
 pub async fn conv_open(
     chat: State<'_, Chat>,
@@ -808,20 +883,22 @@ pub async fn conv_open(
         .agent_of(&id)
         .ok_or_else(|| "chat not found".to_owned())?;
     let chat = chat.0.lock().await;
-    let Some(s) = chat
-        .sessions
-        .get(&id)
-        .filter(|s| s.out.busy.load(Ordering::Relaxed))
-    else {
+    let s = chat.sessions.get(&id);
+    let remote = s.and_then(|s| s.out.remote());
+    if let Some(s) = s
+        && let Some(c) = conv
+        && (remote.is_some() || s.out.busy.load(Ordering::Relaxed))
+    {
+        s.out.conv.store(c, Ordering::Relaxed);
+    }
+    let Some(s) = s.filter(|s| s.out.busy.load(Ordering::Relaxed)) else {
         return Ok(Live {
             busy: false,
             text: String::new(),
             perms: Vec::new(),
+            remote,
         });
     };
-    if let Some(c) = conv {
-        s.out.conv.store(c, Ordering::Relaxed);
-    }
     let text = s.out.reply.lock().expect("reply lock").clone();
     let perms = perms
         .waiting(&id)
@@ -837,6 +914,7 @@ pub async fn conv_open(
         busy: true,
         text,
         perms,
+        remote,
     })
 }
 
@@ -995,6 +1073,72 @@ pub fn conv_handoff(
     store::changed(&app);
     Ok(new)
 }
+
+/// Turns Remote Control on or off for a Claude conversation (`conv` is the view showing it).
+/// Answers the claude.ai link while on. The session must already hold the whole chat: a
+/// pending transcript or resume point only goes to Claude with the next message sent here.
+/// `name` is how claude.ai lists it; `model` and `opts` are what a send would carry, so a
+/// process started here is the one the next prompt uses.
+#[tauri::command]
+pub async fn remote_control(
+    app: AppHandle,
+    conv: u64,
+    id: String,
+    on: bool,
+    name: String,
+    model: Option<String>,
+    opts: SendOpts,
+) -> Result<Option<String>, String> {
+    let store = app.state::<Store>();
+    if store.agent_of(&id).as_deref() != Some("claude") {
+        return Err("only Claude has Remote Control".to_owned());
+    }
+    if on && (store.seed_of(&id) || store.resume_at(&id).is_some()) {
+        return Err("send a message here first, then turn Remote Control on".to_owned());
+    }
+    let chat = app.state::<Chat>();
+    let rx = {
+        let mut chat = chat.0.lock().await;
+        let alive = chat
+            .sessions
+            .get(&id)
+            .is_some_and(|s| s.agent == "claude" && !s.tx.is_closed());
+        if !alive {
+            if !on {
+                return Ok(None);
+            }
+            if let Some(old) = chat.sessions.remove(&id) {
+                old.shutdown().await;
+            }
+            chat.evict_idle().await;
+            chat.sessions
+                .insert(id.clone(), start(&app, "claude", conv, &id)?);
+        }
+        let s = chat.sessions.get_mut(&id).expect("session was just set");
+        if s.out.busy.load(Ordering::Relaxed) {
+            return Err("wait for the reply to finish".to_owned());
+        }
+        s.out.conv.store(conv, Ordering::Relaxed);
+        s.last_used = Instant::now();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        s.tx.send(Command::Remote {
+            on,
+            name,
+            setup: Box::new(Setup::new(model, &opts)),
+            done: tx,
+        })
+        .map_err(|_| "the session has ended".to_owned())?;
+        rx
+    };
+    // The lock is not held while `claude` registers with claude.ai.
+    match tokio::time::timeout(REMOTE_WAIT, rx).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(_)) => Err("wait for the reply to finish".to_owned()),
+        Err(_) => Err("claude.ai did not answer in time".to_owned()),
+    }
+}
+
+const REMOTE_WAIT: Duration = Duration::from_secs(60);
 
 /// Deletes the message `from` and all after it so the UI can send the turn again. A live
 /// session is closed; the next one resumes at the reply before the cut, or catches up from the

@@ -471,7 +471,7 @@ pub async fn run(
     // Codex only reads hooks from files (its global `hooks.json` or the project's `.codex/`), and
     // Facet writes neither. So rtk goes on this process's PATH and the first prompt asks for the
     // `rtk` prefix, the way rtk's own instructions-only setup works. Fixed for the session.
-    let rtk = rtk.filter(|_| matches!(&first, Command::Prompt { rtk: true, .. }));
+    let rtk = rtk.filter(|_| matches!(&first, Command::Prompt { setup, .. } if setup.rtk));
     if let Some(r) = &rtk {
         env.extend(r.env());
     }
@@ -623,12 +623,10 @@ pub async fn run(
                 let (text, model, effort, terse, attachments) = match cmd {
                     Command::Prompt {
                         text,
-                        model,
-                        effort,
-                        terse,
+                        setup,
                         attachments,
                         ..
-                    } => (text, model, effort, terse, attachments),
+                    } => (text, setup.model, setup.effort, setup.terse, attachments),
                     Command::Close => {
                         close_session(&cx, &session, can_close).await;
                         return Ok(());
@@ -636,6 +634,10 @@ pub async fn run(
                     Command::Cancel => continue,
                     Command::Compact(done) => {
                         let _ = done.send(Err("only Claude summarizes its own session".into()));
+                        continue;
+                    }
+                    Command::Remote { done, .. } => {
+                        let _ = done.send(Err("only Claude has Remote Control".into()));
                         continue;
                     }
                 };
@@ -706,6 +708,9 @@ pub async fn run(
                             Some(Command::Prompt { .. }) => {} // the UI only sends between turns
                             Some(Command::Compact(done)) => {
                                 let _ = done.send(Err("only Claude summarizes its own session".into()));
+                            }
+                            Some(Command::Remote { done, .. }) => {
+                                let _ = done.send(Err("only Claude has Remote Control".into()));
                             }
                             None => return Ok(()),
                         },

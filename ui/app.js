@@ -745,6 +745,7 @@ let busy = false;
 let stopping = false;
 let sending = Promise.resolve();
 let reply = null; // the assistant message being streamed: { el, text }
+let remoteUrl = null; // the claude.ai link while the open chat has Remote Control on
 // Messages typed while the agent is still answering wait here and go out when it ends,
 // like Claude Code's queue. Arrow up pulls them back into the draft to edit.
 const queue = [];
@@ -1611,6 +1612,40 @@ function finish(error, usage) {
   sendingNow = false;
 }
 
+// What a send carries besides the message. Remote Control starts Claude with the same, so the
+// next send does not restart it (and change its link).
+function picks(agent) {
+  let mcps = [];
+  try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
+  return {
+    model: pickedModel(agent) || null,
+    opts: {
+      autocompact: store.get("facet.autocompact") === "off" ? null : "auto",
+      terse: store.get("facet.terse") !== "off",
+      rtk: store.get("facet.rtk") !== "off",
+      lean: store.get("facet.leanCode") !== "off",
+      auto: store.get("facet.autoMode") !== "off",
+      mcps,
+      noSubagents: store.get("facet.subagents") === "off",
+      lightenIdle: store.get("facet.lightenIdle") !== "off",
+      idleCompact: store.get("facet.idleCompact") === "on", // off unless turned on
+      web: store.get("facet.chatWeb") === "on", // off unless turned on
+      account: pickedAccount(agent),
+      effort: pickedEffort(agent) || null,
+    },
+  };
+}
+
+// The reply bubble a turn streams into, whoever sent the message.
+function beginReply() {
+  reply = { el: addMessage("assistant", ""), text: "", all: "" };
+  reply.el.classList.add("streaming");
+  // The thread is a live region: while streaming, announce once when done, not every frame.
+  thread.setAttribute("aria-busy", "true");
+  setBusy(true);
+  spinStart();
+}
+
 async function send(queued) {
   const text = queued ?? draft.value.trim();
   if (!text && !(queued === undefined && (attached.length || mentions.length))) return;
@@ -1638,30 +1673,14 @@ async function send(queued) {
   renderChips();
   const shown = [...files, ...ments.filter((m) => !m.big).map((m) => ({ name: m.path, size: m.size, kind: "text" }))];
   addMessage("user", text, false, shown, skills);
-  reply = { el: addMessage("assistant", ""), text: "", all: "" };
-  reply.el.classList.add("streaming");
-  // The thread is a live region: while streaming, announce once when done, not every frame.
-  thread.setAttribute("aria-busy", "true");
-  setBusy(true);
-  spinStart();
-  const model = pickedModel(agent) || null;
-  const autocompact = store.get("facet.autocompact") === "off" ? null : "auto";
-  const terse = store.get("facet.terse") !== "off";
-  const rtk = store.get("facet.rtk") !== "off";
-  const lean = store.get("facet.leanCode") !== "off";
-  const auto = store.get("facet.autoMode") !== "off";
-  const noSubagents = store.get("facet.subagents") === "off";
-  const lightenIdle = store.get("facet.lightenIdle") !== "off";
-  const idleCompact = store.get("facet.idleCompact") === "on"; // off unless turned on
-  const web = store.get("facet.chatWeb") === "on"; // off unless turned on
-  let mcps = [];
-  try { mcps = JSON.parse(store.get("facet.leanCode.mcps") || "[]"); } catch {}
+  beginReply();
+  const { model, opts } = picks(agent);
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const mine = conv;
   const mineId = openId; // read now: the user may open another conversation while mentions load
   const code = codeArgs();
   sending = readMentions(ments)
-    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { autocompact, terse, rtk, lean, auto, mcps, noSubagents, lightenIdle, idleCompact, web, account: pickedAccount(agent), effort: pickedEffort(agent) || null, skills, attachments: [...attachments, ...extra], code } }))
+    .then((extra) => invoke("send", { conv, id: mineId, agent, text, model, opts: { ...opts, skills, attachments: [...attachments, ...extra], code } }))
     .then((id) => {
       if (conv !== mine) {
         // The user moved on before the conversation had an id; it runs in the background now.
@@ -1727,6 +1746,17 @@ listen("chat", ({ payload }) => {
       break;
     case "notice":
       addNotice(payload.text);
+      break;
+    // A message typed in the Claude app or at claude.ai, over Remote Control.
+    case "remoteturn":
+      addMessage("user", payload.text, false);
+      beginReply();
+      break;
+    case "remote":
+      remoteUrl = payload.url ?? null;
+      if (payload.url) addNotice(t.app.remoteRelinked({ url: payload.url }));
+      else if (payload.error) addNotice(t.app.remoteDropped({ error: payload.error }));
+      else addNotice(t.app.remoteEnded);
       break;
     case "lightened":
       addNotice(t.app.lightenedIdle({ k: Math.round(payload.used / 1000) }));
@@ -1859,6 +1889,7 @@ function resetThread() {
   conv = ++convSeq;
   convAgent = null;
   openId = null;
+  remoteUrl = null;
   termDrop("draft"); // a new chat never inherits the last new chat's shell
   reply = null;
   thread.setAttribute("aria-busy", "false");
@@ -2004,6 +2035,11 @@ function bgEvent(p) {
     case "context": if (p.id) ctxById.set(p.id, { ...p, at: Date.now() }); return;
     case "delta": e.text += p.text; break;
     case "permission": e.perms.push(p); break;
+    case "remoteturn":
+      e.busy = true;
+      e.done = false;
+      e.text = "";
+      break;
     case "done":
     case "error":
       e.busy = false;
@@ -2233,6 +2269,7 @@ async function openConv(id) {
   conv = target;
   const { conv: c, messages } = data;
   openId = id;
+  remoteUrl = state?.remote ?? null;
   convAgent = c.agent;
   // The agent is fixed per conversation, and so is the model it was last using.
   store.set(`facet.model.${c.agent}`, c.model ?? "");
@@ -2420,6 +2457,10 @@ function setTbMenu(open) {
   if (!open) return;
   // Handing off to the agent the chat already uses would only copy it.
   for (const b of tbMenu.querySelectorAll('[data-act="handoff"]')) b.hidden = b.dataset.agent === convAgent;
+  // Only Claude has it, and only for a chat that already exists.
+  const remote = tbMenu.querySelector('[data-act="remote"]');
+  remote.hidden = convAgent !== "claude" || !openId;
+  remote.querySelector("span").textContent = remoteUrl ? t.app.remoteOff : t.app.remoteOn;
   const r = tbMore.getBoundingClientRect();
   const w = tbMenu.offsetWidth;
   tbMenu.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
@@ -2433,6 +2474,7 @@ tbMenu.addEventListener("click", (e) => {
   setTbMenu(false);
   if (!openId) return;
   if (item.dataset.act === "handoff") handoff(openId, item.dataset.agent);
+  else if (item.dataset.act === "remote") toggleRemote();
   else exportConv(openId);
 });
 tbMenu.addEventListener("keydown", (e) => {
@@ -2447,6 +2489,24 @@ tbMenu.addEventListener("keydown", (e) => {
     tbMore.focus();
   }
 });
+
+// Remote Control (src/claude.rs `set_remote`): the Claude app or claude.ai continue this chat
+// in the same Claude process, so a turn from there costs what one sent here does.
+async function toggleRemote() {
+  const on = !remoteUrl;
+  const mine = conv;
+  try {
+    const { model, opts } = picks("claude");
+    const url = await invoke("remote_control", { conv, id: openId, on, name: openTitle || "Facet", model, opts });
+    if (conv !== mine) return;
+    remoteUrl = url ?? null;
+    if (!url) return addNotice(t.app.remoteEnded);
+    await copyText(url);
+    addNotice(t.app.remoteLinked({ url }));
+  } catch (e) {
+    toast(t.app.remoteFailed({ error: e }));
+  }
+}
 
 // A copy of the chat for another agent (src/store.rs `handoff`); the original stays as it was.
 async function handoff(id, agent) {

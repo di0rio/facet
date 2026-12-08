@@ -624,6 +624,8 @@ textarea:focus-visible { outline: none; }
 .conv-edit:focus-visible { outline: none; }
 /* Over the page, not inside the composer: same glass menu, placed at the pointer. */
 .conv-menu { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 168px; z-index: 20; transform-origin: 0 0; }
+/* "Turn off Remote Control" is longer than the 168px the chat list's menu fits in. */
+#tb-menu { width: max-content; min-width: 168px; }
 .msg.restored { animation: none; }
 .msg-notice {
   width: min(780px, 100%); margin: 0 auto 22px;

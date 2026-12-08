@@ -15,7 +15,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command as Process};
 use tokio::sync::mpsc;
 
-use crate::chat::{ChatEvent, Command, Out, UsageWindow, clip};
+use crate::chat::{ChatEvent, Command, Out, Setup, UsageWindow, clip};
 use crate::code::{DiffView, PermOption, Prompt};
 use crate::rtk::Rtk;
 use crate::store::TurnUsage;
@@ -333,10 +333,12 @@ struct Turn {
     interrupted: bool,
 }
 
-/// What Código mode needs while reading the stream.
+/// What reading the stream needs besides the line.
 struct Ctx {
     code: bool,
     cwd: PathBuf,
+    /// The account's config folder, `None` for the principal (see `catalog::config_dir`).
+    home: Option<PathBuf>,
     /// Control responses (permission answers) waiting to be written to the process.
     answers: mpsc::UnboundedSender<Value>,
 }
@@ -624,6 +626,19 @@ fn handle(
             });
             Line::Continue
         }
+        // Remote Control dropped by claude.ai's side. `reconnecting` sorts itself out.
+        Some("system") if v["subtype"] == "bridge_state" && v["state"] == "failed" => {
+            out.emit(ChatEvent::Remote {
+                url: None,
+                error: Some(
+                    v["detail"]
+                        .as_str()
+                        .unwrap_or("Remote Control was disconnected")
+                        .to_owned(),
+                ),
+            });
+            Line::Continue
+        }
         Some("rate_limit_event") => {
             if let Some(windows) = v["rate_limit_info"]["unifiedWindows"].as_object() {
                 let windows = windows
@@ -694,6 +709,157 @@ fn handle(
             Line::End(done(&v))
         }
         _ => Line::Continue,
+    }
+}
+
+/// Between turns: a background subagent's progress, the turn Claude starts by itself when one
+/// ends, and with Remote Control the turns sent from claude.ai.
+#[derive(Default)]
+struct Idle {
+    /// Lasts the whole turn, not one line: text and thinking blocks are joined across lines.
+    turn: Turn,
+    /// A turn sent from claude.ai is running: a stop applies to it, and a prompt waits.
+    remote: bool,
+}
+
+async fn idle_line(
+    out: &Out,
+    line: &str,
+    idle: &mut Idle,
+    session_id: &mut Option<String>,
+    ctx: &Ctx,
+    agents: &mut HashSet<String>,
+) {
+    if line.contains("command_lifecycle")
+        && let Ok(v) = serde_json::from_str::<Value>(line)
+        && let Some(uuid) = started_command(&v)
+        && let Some(session) = session_id.as_deref()
+        && let Some(text) = remote_prompt(ctx, session, uuid).await
+    {
+        idle.turn = Turn::default();
+        idle.remote = true;
+        out.emit(ChatEvent::Remoteturn { text });
+    }
+    if let Line::End(ev) = handle(out, line, &mut idle.turn, session_id, ctx, agents) {
+        *idle = Idle::default();
+        out.emit(ev);
+    }
+}
+
+/// The command a turn starts from, when a queued one starts: a message sent from claude.ai.
+/// Prompts written to stdin are not queued commands.
+fn started_command(v: &Value) -> Option<&str> {
+    (v["type"] == "command_lifecycle" && v["state"] == "started")
+        .then(|| v["command_uuid"].as_str())
+        .flatten()
+}
+
+/// What the user typed on claude.ai for the command `uuid`. Without `--replay-user-messages`
+/// (which would echo Facet's own prompts too) stdout never carries it; the session's jsonl
+/// does, a few ms after the command starts. `None` for a turn nobody typed.
+async fn remote_prompt(ctx: &Ctx, session: &str, uuid: &str) -> Option<String> {
+    let path = crate::catalog::config_dir(ctx.home.as_deref())?
+        .join("projects")
+        .join(crate::import::project_folder(&ctx.cwd.to_string_lossy()))
+        .join(format!("{session}.jsonl"));
+    for _ in 0..20 {
+        if let Ok(jsonl) = tokio::fs::read_to_string(&path).await
+            && let Some(v) = command_line(&jsonl, uuid)
+        {
+            return typed_remotely(&v);
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    None
+}
+
+/// The jsonl entry with `uuid`. Searched from the end, where the new one is.
+fn command_line(jsonl: &str, uuid: &str) -> Option<Value> {
+    jsonl
+        .lines()
+        .rev()
+        .filter(|l| l.contains(uuid))
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .find(|v| v["uuid"] == uuid)
+}
+
+fn typed_remotely(v: &Value) -> Option<String> {
+    if v["origin"]["kind"] != "human" {
+        return None;
+    }
+    match crate::import::claude_line(v)? {
+        (true, text) => Some(text),
+        _ => None,
+    }
+}
+
+const REMOTE_ID: &str = "facet-remote";
+/// Measured under 2 s; past this, claude.ai is not coming.
+const REMOTE_ANSWER: Duration = Duration::from_secs(30);
+
+/// Turns Remote Control on or off in `p`, answering the claude.ai link while on. Lines that
+/// come before the answer are read as between turns.
+async fn set_remote(
+    p: &mut Proc,
+    on: bool,
+    name: &str,
+    out: &Out,
+    idle: &mut Idle,
+    session_id: &mut Option<String>,
+    ctx: &Ctx,
+) -> Result<Option<String>, String> {
+    let mut request = json!({ "subtype": "remote_control", "enabled": on });
+    if on {
+        request["name"] = json!(name);
+    }
+    let msg = json!({ "type": "control_request", "request_id": REMOTE_ID, "request": request });
+    if p.send(&msg).await.is_err() {
+        return Err(p.death_note().await);
+    }
+    let read = async {
+        loop {
+            let Ok(Some(line)) = p.lines.next_line().await else {
+                return Err(p.death_note().await);
+            };
+            if let Some(answer) = remote_answer(&line) {
+                return answer;
+            }
+            idle_line(out, &line, idle, session_id, ctx, &mut p.agents).await;
+        }
+    };
+    tokio::time::timeout(REMOTE_ANSWER, read)
+        .await
+        .unwrap_or_else(|_| Err("claude.ai did not answer in time".to_owned()))
+}
+
+/// The answer to `set_remote`'s request, if `line` is it.
+fn remote_answer(line: &str) -> Option<Result<Option<String>, String>> {
+    if !line.contains(REMOTE_ID) {
+        return None;
+    }
+    let v = serde_json::from_str::<Value>(line).ok()?;
+    let r = &v["response"];
+    if v["type"] != "control_response" || r["request_id"] != REMOTE_ID {
+        return None;
+    }
+    Some(if r["subtype"] == "success" {
+        Ok(r["response"]["session_url"].as_str().map(str::to_owned))
+    } else {
+        Err(r["error"]
+            .as_str()
+            .unwrap_or("Remote Control was refused")
+            .to_owned())
+    })
+}
+
+/// A restart's relink, for the UI: the new link, or why there is none.
+fn remote_event(r: Result<Option<String>, String>) -> ChatEvent {
+    match r {
+        Ok(url) => ChatEvent::Remote { url, error: None },
+        Err(e) => ChatEvent::Remote {
+            url: None,
+            error: Some(e),
+        },
     }
 }
 
@@ -874,6 +1040,55 @@ fn model_event(id: &str) -> ChatEvent {
     }
 }
 
+/// What the user picked, as the running process was started with.
+#[derive(Default)]
+struct Flags {
+    model: Option<String>,
+    autocompact: Option<String>,
+    effort: Option<String>,
+    terse: bool,
+    rtk: bool,
+    auto: bool,
+    web: bool,
+    /// Fixed at the first pick: a mid-conversation change would rewrite the cached prefix.
+    lean: Option<(Vec<String>, bool)>,
+    lean_set: bool,
+}
+
+impl Flags {
+    /// Takes the user's picks; `true` when the process must restart for them. `--model`,
+    /// `--effort`, `--autocompact`, the terse prompt and the rtk hook are fixed per process,
+    /// and `--resume` keeps the conversation.
+    fn apply(&mut self, s: Setup, code: bool, has_rtk: bool) -> bool {
+        if !self.lean_set {
+            self.lean_set = true;
+            self.lean = (code && s.lean).then_some((s.mcps, !s.no_subagents));
+        }
+        let rtk = s.rtk && has_rtk;
+        // Chat has no tools to approve: the switch must not restart its process.
+        let auto = s.auto && code;
+        // Código has its own tools and instructions.
+        let web = s.web && !code;
+        let changed = s.model != self.model
+            || s.autocompact != self.autocompact
+            || s.effort != self.effort
+            || s.terse != self.terse
+            || rtk != self.rtk
+            || auto != self.auto
+            || web != self.web;
+        if changed {
+            self.model = s.model;
+            self.autocompact = s.autocompact;
+            self.effort = s.effort;
+            self.terse = s.terse;
+            self.rtk = rtk;
+            self.auto = auto;
+            self.web = web;
+        }
+        changed
+    }
+}
+
 /// `resume` is the session of a conversation opened from the history: the first process
 /// continues it exactly as one restarted after a crash would.
 pub async fn run(
@@ -887,36 +1102,75 @@ pub async fn run(
 ) {
     let Extras { rtk, lean_dir } = extras;
     let (answers, mut answers_rx) = mpsc::unbounded_channel();
-    let ctx = Ctx { code, cwd, answers };
+    let ctx = Ctx {
+        code,
+        cwd,
+        home,
+        answers,
+    };
     let mut session_id = resume;
-    let mut model: Option<String> = None;
-    let mut autocompact: Option<String> = None;
-    let mut effort: Option<String> = None;
-    let mut terse = true;
-    // Fixed at the first prompt: a mid-conversation change would rewrite the cached prefix.
-    let mut lean: Option<(Vec<String>, bool)> = None;
-    let mut lean_set = false;
-    let mut rtk_on = false;
-    let mut auto = false;
-    let mut web = false;
+    let mut flags = Flags::default();
     let mut proc: Option<Proc> = None;
     // "Resumir conversa parada" (see `IDLE_COMPACT_AFTER`): when the idle summary is due.
     let mut idle_due: Option<tokio::time::Instant> = None;
+    let mut idle = Idle::default();
+    // Remote Control as the user left it, and the name claude.ai lists it under. It survives
+    // a restart of the process: the new one is linked again, with a new link.
+    let mut remote_on = false;
+    let mut remote_name = String::new();
+    // A prompt sent while a turn from claude.ai runs; it goes when that turn ends.
+    let mut pending: Option<Command> = None;
     // The setup of the conversation's processes; `compact` needs the same to hit the cache.
     macro_rules! pick {
         ($compacting:expr) => {
             Pick {
-                model: model.as_deref(),
-                autocompact: autocompact.as_deref(),
-                effort: effort.as_deref(),
-                terse,
-                auto,
-                lean: lean
+                model: flags.model.as_deref(),
+                autocompact: flags.autocompact.as_deref(),
+                effort: flags.effort.as_deref(),
+                terse: flags.terse,
+                auto: flags.auto,
+                lean: flags
+                    .lean
                     .as_ref()
                     .zip(lean_dir.as_deref())
                     .map(|((m, s), d)| (m.as_slice(), *s, d)),
                 compacting: $compacting,
-                web,
+                web: flags.web,
+            }
+        };
+    }
+    macro_rules! spawn_at {
+        ($at:expr) => {
+            spawn(
+                &ctx.cwd,
+                session_id.as_deref(),
+                $at,
+                pick!(false),
+                code,
+                ctx.home.as_deref(),
+                rtk.as_ref().filter(|_| flags.rtk),
+            )
+            .map(|mut p| {
+                p.out = Some(out.clone());
+                p
+            })
+        };
+    }
+    // After a restart: Remote Control is turned on again in the new process.
+    macro_rules! relink {
+        ($p:expr) => {
+            if remote_on {
+                let r = set_remote(
+                    $p,
+                    true,
+                    &remote_name,
+                    &out,
+                    &mut idle,
+                    &mut session_id,
+                    &ctx,
+                )
+                .await;
+                out.emit(remote_event(r));
             }
         };
     }
@@ -925,119 +1179,161 @@ pub async fn run(
         // Between turns the process keeps talking when a background subagent runs: its progress,
         // its permission requests, and the turn Claude starts by itself when it finishes. Read
         // here, or it would pile up and be taken for the reply to the next prompt.
-        let cmd = match proc.as_mut() {
-            Some(p) => tokio::select! {
-                cmd = rx.recv() => cmd,
-                line = p.lines.next_line() => {
-                    match line {
-                        Ok(Some(line)) => {
-                            // Not idle while a background subagent works.
-                            idle_due = idle_due.map(|_| tokio::time::Instant::now() + IDLE_COMPACT_AFTER);
-                            let mut idle = Turn::default();
-                            if let Line::End(ev) = handle(&out, &line, &mut idle, &mut session_id, &ctx, &mut p.agents) {
-                                out.emit(ev);
+        let cmd = if let Some(c) = pending.take_if(|_| !idle.remote) {
+            Some(c)
+        } else {
+            match proc.as_mut() {
+                Some(p) => tokio::select! {
+                    cmd = rx.recv() => cmd,
+                    line = p.lines.next_line() => {
+                        match line {
+                            Ok(Some(line)) => {
+                                // Not idle while a background subagent works.
+                                idle_due = idle_due.map(|_| tokio::time::Instant::now() + IDLE_COMPACT_AFTER);
+                                idle_line(&out, &line, &mut idle, &mut session_id, &ctx, &mut p.agents).await;
+                            }
+                            _ => {
+                                let note = p.death_note().await;
+                                if idle.remote {
+                                    out.emit(ChatEvent::error(note.clone()));
+                                }
+                                if remote_on {
+                                    out.emit(ChatEvent::Remote { url: None, error: Some(note) });
+                                }
+                                idle = Idle::default();
+                                proc = None;
                             }
                         }
-                        _ => proc = None,
+                        continue;
                     }
-                    continue;
-                }
-                Some(reply) = answers_rx.recv() => {
-                    if p.send(&reply).await.is_err() {
-                        proc = None;
-                    }
-                    continue;
-                }
-                () = tokio::time::sleep_until(idle_due.unwrap_or_else(tokio::time::Instant::now)),
-                    if idle_due.is_some() =>
-                {
-                    idle_due = None;
-                    let used = out.context_used();
-                    if let Some(id) = session_id.as_deref()
-                        && used >= IDLE_COMPACT_MIN
-                        && !out.near_limit()
-                    {
-                        // Its context is from before the summary, and two processes on one
-                        // session is asking for trouble; the next prompt resumes the summary.
-                        proc = None;
-                        let rtk = rtk.as_ref().filter(|_| rtk_on);
-                        if let Ok(post) =
-                            compact(&ctx.cwd, id, pick!(true), code, home.as_deref(), rtk).await
-                        {
-                            out.compacted(post);
-                            out.emit(ChatEvent::Compacted { used });
+                    Some(reply) = answers_rx.recv() => {
+                        if p.send(&reply).await.is_err() {
+                            proc = None;
                         }
+                        continue;
                     }
-                    continue;
-                }
-            },
-            None => rx.recv().await,
+                    () = tokio::time::sleep_until(idle_due.unwrap_or_else(tokio::time::Instant::now)),
+                        if idle_due.is_some() =>
+                    {
+                        idle_due = None;
+                        let used = out.context_used();
+                        // With Remote Control on, the process must stay up for claude.ai.
+                        if let Some(id) = session_id.as_deref()
+                            && used >= IDLE_COMPACT_MIN
+                            && !out.near_limit()
+                            && !remote_on
+                        {
+                            // Its context is from before the summary, and two processes on one
+                            // session is asking for trouble; the next prompt resumes the summary.
+                            proc = None;
+                            let rtk = rtk.as_ref().filter(|_| flags.rtk);
+                            if let Ok(post) =
+                                compact(&ctx.cwd, id, pick!(true), code, ctx.home.as_deref(), rtk).await
+                            {
+                                out.compacted(post);
+                                out.emit(ChatEvent::Compacted { used });
+                            }
+                        }
+                        continue;
+                    }
+                },
+                None => rx.recv().await,
+            }
         };
         let Some(cmd) = cmd else {
             return;
         };
-        if let Command::Compact(done) = cmd {
-            let r = match session_id.as_deref() {
-                Some(id) => {
-                    // As for the idle summary: the next prompt resumes whatever the session holds.
-                    proc = None;
-                    let rtk = rtk.as_ref().filter(|_| rtk_on);
-                    compact(&ctx.cwd, id, pick!(true), code, home.as_deref(), rtk).await
+        let cmd = match cmd {
+            Command::Cancel if idle.remote => {
+                if !idle.turn.interrupted
+                    && let Some(p) = proc.as_mut()
+                {
+                    idle.turn.interrupted = true;
+                    if p.send(&interrupt()).await.is_err() {
+                        proc = None;
+                    }
                 }
-                None => Err("nothing to summarize yet".to_owned()),
-            };
-            if let Ok(post) = r {
-                out.compacted(post);
-                idle_due = None;
+                continue;
             }
-            let _ = done.send(r);
-            continue;
-        }
+            c @ Command::Prompt { .. } if idle.remote => {
+                pending = Some(c);
+                continue;
+            }
+            Command::Compact(done) => {
+                let r = match session_id.as_deref() {
+                    Some(id) => {
+                        // As for the idle summary: the next prompt resumes whatever the session
+                        // holds.
+                        proc = None;
+                        let rtk = rtk.as_ref().filter(|_| flags.rtk);
+                        compact(&ctx.cwd, id, pick!(true), code, ctx.home.as_deref(), rtk).await
+                    }
+                    None => Err("nothing to summarize yet".to_owned()),
+                };
+                if let Ok(post) = r {
+                    out.compacted(post);
+                    idle_due = None;
+                }
+                let _ = done.send(r);
+                // claude.ai can only reach a running process: start the next one now.
+                if remote_on && proc.is_none() {
+                    match spawn_at!(None) {
+                        Ok(p) => {
+                            let p = proc.insert(p);
+                            relink!(p);
+                        }
+                        Err(e) => out.emit(remote_event(Err(e))),
+                    }
+                }
+                continue;
+            }
+            Command::Remote {
+                on,
+                name,
+                setup,
+                done,
+            } => {
+                if on {
+                    if flags.apply(*setup, code, rtk.is_some()) {
+                        proc = None;
+                    }
+                    remote_name = name;
+                }
+                let r = match proc.as_mut() {
+                    Some(p) => {
+                        set_remote(p, on, &remote_name, &out, &mut idle, &mut session_id, &ctx)
+                            .await
+                    }
+                    None if on => match spawn_at!(None) {
+                        Ok(p) => {
+                            let p = proc.insert(p);
+                            set_remote(p, on, &remote_name, &out, &mut idle, &mut session_id, &ctx)
+                                .await
+                        }
+                        Err(e) => Err(e),
+                    },
+                    None => Ok(None),
+                };
+                // Off is off even when the process could not be told: it is gone or going.
+                let r = if on { r } else { Ok(None) };
+                let url = r.clone().ok().flatten();
+                remote_on = url.is_some();
+                out.set_remote(url);
+                let _ = done.send(r);
+                continue;
+            }
+            c => c,
+        };
         let Command::Prompt {
             text,
-            model: wanted,
-            autocompact: wanted_compact,
-            effort: wanted_effort,
-            terse: wanted_terse,
-            rtk: wanted_rtk,
-            auto: wanted_auto,
-            lean: wanted_lean,
-            mcps,
-            no_subagents,
+            setup,
             attachments,
             idle_compact,
-            web: wanted_web,
         } = cmd
         else {
             continue; // nothing running to cancel
         };
-        // `--model`, `--effort` and `--autocompact` are fixed per process: restart it, and
-        // `--resume` keeps the conversation.
-        if !lean_set {
-            lean_set = true;
-            lean = (code && wanted_lean).then_some((mcps, !no_subagents));
-        }
-        // The terse prompt and the rtk hook are fixed per process the same way.
-        let wanted_rtk = wanted_rtk && rtk.is_some();
-        // Chat has no tools to approve: the switch must not restart its process.
-        let wanted_auto = wanted_auto && code;
-        // Código has its own tools and instructions.
-        let wanted_web = wanted_web && !code;
-        if wanted != model
-            || wanted_compact != autocompact
-            || wanted_effort != effort
-            || wanted_terse != terse
-            || wanted_rtk != rtk_on
-            || wanted_auto != auto
-            || wanted_web != web
-        {
-            model = wanted;
-            autocompact = wanted_compact;
-            effort = wanted_effort;
-            terse = wanted_terse;
-            rtk_on = wanted_rtk;
-            auto = wanted_auto;
-            web = wanted_web;
+        if flags.apply(setup, code, rtk.is_some()) {
             proc = None;
         }
 
@@ -1065,18 +1361,10 @@ pub async fn run(
             for _ in 0..2 {
                 if proc.is_none() {
                     at = session_id.as_ref().and_then(|_| out.resume_point());
-                    match spawn(
-                        &ctx.cwd,
-                        session_id.as_deref(),
-                        at.as_deref(),
-                        pick!(false),
-                        code,
-                        home.as_deref(),
-                        rtk.as_ref().filter(|_| rtk_on),
-                    ) {
-                        Ok(mut p) => {
-                            p.out = Some(out.clone());
-                            proc = Some(p);
+                    match spawn_at!(at.as_deref()) {
+                        Ok(p) => {
+                            let p = proc.insert(p);
+                            relink!(p);
                         }
                         Err(message) => {
                             spawn_error = Some(message);
@@ -1126,15 +1414,14 @@ pub async fn run(
                     cmd = rx.recv() => match cmd {
                         Some(Command::Cancel) if !turn.interrupted => {
                             turn.interrupted = true;
-                            let req = json!({
-                                "type": "control_request",
-                                "request_id": "facet-interrupt",
-                                "request": { "subtype": "interrupt" },
-                            });
-                            if p.send(&req).await.is_err() {
+                            if p.send(&interrupt()).await.is_err() {
                                 dead = true;
                                 break ChatEvent::Done { usage: None };
                             }
+                        }
+                        // The UI only sends between turns; one that still got here is told.
+                        Some(Command::Remote { done, .. }) => {
+                            let _ = done.send(Err("wait for the reply to finish".to_owned()));
                         }
                         Some(_) => {} // a second stop, or a prompt: the UI only sends between turns
                         None => return,
@@ -1143,6 +1430,12 @@ pub async fn run(
             };
             if dead {
                 proc = None;
+                if remote_on {
+                    out.emit(ChatEvent::Remote {
+                        url: None,
+                        error: Some("`claude` exited".to_owned()),
+                    });
+                }
             }
             if at.take().is_some() {
                 // Compacted away, or from an older session: the CLI refused before any request
@@ -1180,6 +1473,15 @@ pub async fn run(
         out.emit(end);
         idle_due = idle_compact.then(|| tokio::time::Instant::now() + IDLE_COMPACT_AFTER);
     }
+}
+
+/// Stops the running turn; the partial reply stays in the session.
+fn interrupt() -> Value {
+    json!({
+        "type": "control_request",
+        "request_id": "facet-interrupt",
+        "request": { "subtype": "interrupt" },
+    })
 }
 
 #[cfg(test)]
@@ -1245,6 +1547,85 @@ mod tests {
             error_text(&json!({ "is_error": true })),
             "Claude ended with an error"
         );
+    }
+
+    #[test]
+    fn remote_answer_reads_the_link_or_the_refusal() {
+        let ok = r#"{"type":"control_response","response":{"subtype":"success","request_id":"facet-remote","response":{"session_url":"https://claude.ai/code/session_01","bridge_session_id":"cse_01"}}}"#;
+        assert_eq!(
+            remote_answer(ok),
+            Some(Ok(Some("https://claude.ai/code/session_01".to_owned())))
+        );
+        let off = r#"{"type":"control_response","response":{"subtype":"success","request_id":"facet-remote"}}"#;
+        assert_eq!(remote_answer(off), Some(Ok(None)));
+        let refused = r#"{"type":"control_response","response":{"subtype":"error","request_id":"facet-remote","error":"not allowed"}}"#;
+        assert_eq!(remote_answer(refused), Some(Err("not allowed".to_owned())));
+        // Another request's answer, or any other line, is not it.
+        let other = r#"{"type":"control_response","response":{"subtype":"success","request_id":"facet-interrupt"}}"#;
+        assert_eq!(remote_answer(other), None);
+        assert_eq!(
+            remote_answer(r#"{"type":"system","subtype":"bridge_state","state":"ready"}"#),
+            None
+        );
+    }
+
+    #[test]
+    fn only_a_started_command_starts_a_remote_turn() {
+        let started = json!({"type":"command_lifecycle","command_uuid":"7b2f","state":"started"});
+        assert_eq!(started_command(&started), Some("7b2f"));
+        let queued = json!({"type":"command_lifecycle","command_uuid":"7b2f","state":"queued"});
+        assert_eq!(started_command(&queued), None);
+    }
+
+    #[test]
+    fn the_remote_prompt_is_read_from_the_session_file() {
+        // As claude.ai's message was written (measured with `claude` 2.1.337).
+        let jsonl = concat!(
+            r#"{"type":"user","message":{"role":"user","content":"older"},"uuid":"aaaa","origin":{"kind":"human"}}"#,
+            "
+",
+            r#"{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"oi"},"uuid":"7b2f","origin":{"kind":"human"},"clientPlatform":"web_claude_ai"}"#,
+            "
+",
+            r#"{"parentUuid":"7b2f","type":"assistant","message":{"content":[{"type":"text","text":"Oi!"}]},"uuid":"cccc"}"#,
+            "
+",
+        );
+        let line = command_line(jsonl, "7b2f").expect("the line is there");
+        assert_eq!(typed_remotely(&line), Some("oi".to_owned()));
+        assert!(command_line(jsonl, "dddd").is_none());
+        // A turn nobody typed (a subagent's report, say) is not a message from the user.
+        let task = json!({"type":"user","message":{"role":"user","content":"done"},"uuid":"eeee","origin":{"kind":"task-notification"}});
+        assert_eq!(typed_remotely(&task), None);
+    }
+
+    #[test]
+    fn a_change_of_picks_restarts_the_process_and_the_same_does_not() {
+        let mut flags = Flags::default();
+        let setup = Setup {
+            model: Some("opus".to_owned()),
+            terse: true,
+            ..Setup::default()
+        };
+        assert!(flags.apply(setup.clone(), false, false));
+        assert!(!flags.apply(setup.clone(), false, false));
+        // Auto mode means nothing in Chat, and the web switch nothing in Código.
+        assert!(!flags.apply(
+            Setup {
+                auto: true,
+                ..setup.clone()
+            },
+            false,
+            false
+        ));
+        assert!(flags.apply(
+            Setup {
+                effort: Some("high".to_owned()),
+                ..setup
+            },
+            false,
+            false
+        ));
     }
 
     #[test]
