@@ -87,6 +87,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
+      # The interface is built with Bun and Vite (tauri.conf.json `beforeBuildCommand`).
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
       - name: Fetch rtk (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

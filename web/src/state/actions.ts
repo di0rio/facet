@@ -1,6 +1,6 @@
 // What the chat does, apart from drawing it: sending, the queue, opening and leaving chats,
 // redoing a turn. The agents run in Rust (src/chat.rs), which also writes the history.
-import { type Agent, AGENT_NAMES } from "../lib/agents";
+import { AGENT_NAMES, type Agent } from "../lib/agents";
 import { invoke, notify } from "../lib/api";
 import { baseName, copyText } from "../lib/format";
 import { t } from "../lib/i18n";
@@ -37,13 +37,13 @@ import {
   putEntry,
   replay,
   setChatHooks,
-  updateEntry,
   type Usage,
+  updateEntry,
   userItem,
   withNotice,
 } from "./chats";
+import { getPane, lastMode, layout, type Mention, type Pane, paneAgent, paneOf, setPane } from "./panes";
 import { signal } from "./signals";
-import { getPane, layout, lastMode, type Mention, type Pane, paneAgent, paneOf, setPane } from "./panes";
 import { loadConvs, toast, ui } from "./ui";
 
 export const pickedAccount = (p: Pane, agent: Agent) => p.accountPick[agent] ?? activeAccount(agent);
@@ -290,6 +290,9 @@ function turnEnded(e: Entry, ev: Record<string, unknown>, stopped: boolean) {
 
 setChatHooks({
   shared,
+  delta: (e) => {
+    if (paneOfConv(e.conv)?.key === 0) signal(0, "mascotRead");
+  },
   turnEnd: (e, ev, stopped) => turnEnded(e, ev, stopped),
   tool: (e, ev) => {
     const pane = paneOfConv(e.conv);
@@ -320,7 +323,7 @@ function leave(key: number) {
   if (!p) return;
   const e = getEntry(p.conv);
   if (e && !e.busy && !e.queue.length) dropEntry(p.conv);
-  if (!p.openId) signal(key, "termDrop", `draft-${key}`); // a new chat never inherits the last one's shell
+  if (!p.openId) signal(-1, "termDrop", `draft-${key}`); // a new chat never inherits the last one's shell
 }
 
 export function newChat(key: number) {
@@ -346,6 +349,7 @@ export function newChat(key: number) {
     mentions: [],
   });
   signal(key, "focusDraft");
+  signal(-1, "home"); // the activity card reads the history again
 }
 
 type ConvRow = {
@@ -374,16 +378,16 @@ function historyItems(messages: Message[]): Item[] {
   let lastReply: (Item & { k: "assistant" }) | null = null; // an error right after a reply belongs under it
   for (const m of messages) {
     if (m.role === "user") {
-      items.push(userItem(m.content, m.attachments ?? [], m.skills ?? []));
+      items.push({ ...userItem(m.content, m.attachments ?? [], m.skills ?? []), restored: true } as Item);
       lastReply = null;
     } else if (m.role === "agent") {
-      lastReply = { ...assistantItem(m.content), usage: m.usage };
+      lastReply = { ...assistantItem(m.content), usage: m.usage, restored: true };
       items.push(lastReply);
     } else {
       if (lastReply) {
         const at = items.indexOf(lastReply);
         items[at] = { ...lastReply, error: m.content };
-      } else items.push({ ...assistantItem(""), error: m.content });
+      } else items.push({ ...assistantItem(""), error: m.content, restored: true });
       lastReply = null;
     }
   }
@@ -416,6 +420,7 @@ export async function openConv(key: number, id: string) {
   }
   if (key === 0) ui.setState({ settings: false });
   leave(key);
+  signal(key, "instant"); // the thread is already there: the composer has nothing to fly from
   const c = data.conv;
   // The agent is fixed per conversation, and so is the model it was last using.
   prefs.set(`facet.model.${c.agent}`, c.model ?? "");
@@ -667,3 +672,13 @@ export const fetchOfferFor = (key: number, agent: Agent) => {
   const p = getPane(key);
   if (p) fetchOffer(agent, pickedAccount(p, agent));
 };
+
+// Rust names a chat after its first message and says so with "conversations": the panes showing
+// it pick the new title up from the list.
+ui.subscribe((s, prev) => {
+  if (s.convs === prev.convs) return;
+  for (const p of Object.values(layout.getState().panes)) {
+    const hit = p.openId ? s.convs.find((c) => c.id === p.openId) : undefined;
+    if (hit && hit.title !== p.title) setPane(p.key, { title: hit.title });
+  }
+});

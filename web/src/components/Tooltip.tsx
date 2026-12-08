@@ -28,7 +28,10 @@ export function Tooltip() {
           tip.hidden = false;
           const r = el.getBoundingClientRect();
           // offset* because the entrance animation scales the tip (.96) and would skew its rect.
-          const left = Math.max(8, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 8));
+          const left = Math.max(
+            8,
+            Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 8),
+          );
           const above = r.top - tip.offsetHeight - 8;
           tip.style.left = `${left}px`;
           tip.style.top = `${above > 8 ? above : r.bottom + 8}px`;

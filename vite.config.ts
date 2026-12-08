@@ -14,5 +14,7 @@ export default defineConfig({
     emptyOutDir: true,
     // WebKitGTK 2.4x on the oldest supported distros: no newer syntax than this.
     target: "safari16",
+    // The files ship inside the app and load from disk: one big chunk costs nothing to download.
+    chunkSizeWarningLimit: 2000,
   },
 });

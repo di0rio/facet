@@ -77,9 +77,7 @@ export function setPick(kind: "model" | "effort", agent: Agent, value: string) {
 /** The active account, or the last one seen active before the list arrives: falling back to
  * "main" made every launch read and show the principal account's usage. */
 export function activeAccount(agent: Agent) {
-  return (
-    catalog.getState().accounts[agent].find((a) => a.active)?.id ?? prefs.get(`facet.account.${agent}`) ?? "main"
-  );
+  return catalog.getState().accounts[agent].find((a) => a.active)?.id ?? prefs.get(`facet.account.${agent}`) ?? "main";
 }
 
 // ---------- Claude's lineup with real names ("Fable 5.2"), from the catalog Claude Code keeps
@@ -102,7 +100,9 @@ function claudeOptions(c: ClaudeCatalog | null): Option[] {
     def
       ? { value: "", name: t.app.defaultIs({ name: def.name }), chip: def.name, sub: t.app.defaultSub, tip: def.id }
       : { value: "", name: t.common.default },
-    ...c.models.filter((m) => m.main).map((m) => ({ value: aliasOf.get(m.id) ?? m.id, name: m.name, sub: sub(m), tip: m.id })),
+    ...c.models
+      .filter((m) => m.main)
+      .map((m) => ({ value: aliasOf.get(m.id) ?? m.id, name: m.name, sub: sub(m), tip: m.id })),
     ...c.models.filter((m) => !m.main).map((m) => ({ value: m.id, name: m.name, older: true, tip: m.id })),
   ];
 }
@@ -181,7 +181,8 @@ function parseResetText(text?: string) {
   if (m[5].toLowerCase() === "pm") hour += 12;
   const now = new Date();
   let d = new Date(now.getFullYear(), month, Number(m[2]), hour, Number(m[4] ?? 0));
-  if (d.getTime() < now.getTime() - 36e5 * 36) d = new Date(now.getFullYear() + 1, month, Number(m[2]), hour, Number(m[4] ?? 0));
+  if (d.getTime() < now.getTime() - 36e5 * 36)
+    d = new Date(now.getFullYear() + 1, month, Number(m[2]), hour, Number(m[4] ?? 0));
   return Math.floor(d.getTime() / 1000);
 }
 export const normWindows = (ws: Window[] | undefined) =>

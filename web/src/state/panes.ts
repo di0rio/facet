@@ -2,7 +2,7 @@
 // is the first pane, which can never close. What a pane shows lives here so the title bar, the
 // sidebar and the shortcuts can read and drive any pane, not only the one they sit in.
 import { createStore } from "zustand/vanilla";
-import { AGENTS, type Agent, isAgent } from "../lib/agents";
+import { type Agent, isAgent } from "../lib/agents";
 import { prefs } from "../lib/storage";
 import { nextConv } from "./chats";
 
@@ -42,7 +42,7 @@ export type Pane = {
   dockTab: DockTab;
 };
 
-export type Tree = { leaf: number; box?: Box } | { dir: "row" | "col"; ratio: number; a: Tree; b: Tree; box?: Box };
+export type Tree = { leaf: number } | { dir: "row" | "col"; ratio: number; a: Tree; b: Tree };
 export type Box = { x: number; y: number; w: number; h: number };
 
 export const MAX_PANES = 4;
@@ -104,9 +104,14 @@ export function setPane(key: number, patch: Partial<Pane> | ((p: Pane) => Partia
   });
 }
 
-export const leaves = (n: Tree = layout.getState().tree): number[] => ("leaf" in n ? [n.leaf] : [...leaves(n.a), ...leaves(n.b)]);
+export const leaves = (n: Tree = layout.getState().tree): number[] =>
+  "leaf" in n ? [n.leaf] : [...leaves(n.a), ...leaves(n.b)];
 
-export function parentOf(key: number, n: Tree = layout.getState().tree, up: Tree | null = null): { node: Tree; up: Tree | null } | null {
+export function parentOf(
+  key: number,
+  n: Tree = layout.getState().tree,
+  up: Tree | null = null,
+): { node: Tree; up: Tree | null } | null {
   if ("leaf" in n) return n.leaf === key ? { node: n, up } : null;
   return parentOf(key, n.a, n) ?? parentOf(key, n.b, n);
 }
@@ -119,5 +124,3 @@ export function paneOf(id: string): number | null {
   for (const p of Object.values(layout.getState().panes)) if (p.openId === id) return p.key;
   return null;
 }
-
-export const isAgentList = AGENTS;

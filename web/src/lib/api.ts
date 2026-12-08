@@ -10,7 +10,8 @@ import { isPermissionGranted, requestPermission, sendNotification } from "@tauri
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
 
-export const invoke = <T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> => tauriInvoke<T>(cmd, args);
+export const invoke = <T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
+  tauriInvoke<T>(cmd, args);
 
 export function listen<T>(event: string, handler: (payload: T) => void): () => void {
   const off = tauriListen<T>(event, (e) => handler(e.payload));

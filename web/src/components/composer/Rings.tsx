@@ -1,6 +1,6 @@
 // The two rings in the composer bar: plan usage (with its popover) and how full the context is.
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Agent, AGENT_NAMES } from "../../lib/agents";
+import { AGENT_NAMES, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
 import { cx, fmtReset, tokenFmt } from "../../lib/format";
 import { LOCALE_TAG, t } from "../../lib/i18n";
@@ -17,7 +17,14 @@ function Ring({ fill }: { fill: number }) {
   return (
     <svg className="ring" viewBox="0 0 20 20" aria-hidden="true">
       <circle className="ring-track" cx="10" cy="10" r="7" />
-      <circle className="ring-fill" cx="10" cy="10" r="7" pathLength="100" style={{ strokeDashoffset: String(100 - fill) }} />
+      <circle
+        className="ring-fill"
+        cx="10"
+        cy="10"
+        r="7"
+        pathLength="100"
+        style={{ strokeDashoffset: String(100 - fill) }}
+      />
     </svg>
   );
 }
@@ -57,10 +64,14 @@ export function UsageRing({ paneKey, composer }: { paneKey: number; composer: Re
   const pop = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const refs = useRef([ring, pop]).current;
-  useDismiss(open, (byKey) => {
-    setOpen(false);
-    if (byKey) ring.current?.focus();
-  }, refs);
+  useDismiss(
+    open,
+    (byKey) => {
+      setOpen(false);
+      if (byKey) ring.current?.focus();
+    },
+    refs,
+  );
 
   // Fresh numbers when the agent changes, at most once per 2 minutes.
   useEffect(() => {
@@ -98,7 +109,11 @@ export function UsageRing({ paneKey, composer }: { paneKey: number; composer: Re
     aria = t.app.planUsage({ list: windows.map((w) => `${w.name} ${pct(w)}`).join(", ") });
     level = top.used >= 0.9 ? "high" : top.used >= 0.7 ? "warn" : "";
     tip = windows
-      .map((w) => t.app.windowUsed({ window: w.name, pct: pct(w) }) + (w.resetsAt ? t.app.resets({ when: fmtReset(w.resetsAt) }) : ""))
+      .map(
+        (w) =>
+          t.app.windowUsed({ window: w.name, pct: pct(w) }) +
+          (w.resetsAt ? t.app.resets({ when: fmtReset(w.resetsAt) }) : ""),
+      )
       .join("\n");
   }
 
@@ -126,7 +141,13 @@ export function UsageRing({ paneKey, composer }: { paneKey: number; composer: Re
         <Ring fill={fill} />
         <span className="usage-text">{text}</span>
       </div>
-      <div className="menu glass usage-pop" ref={pop} role="dialog" aria-label={t.app.usageTitle} data-open={open ? "" : undefined}>
+      <div
+        className="menu glass usage-pop"
+        ref={pop}
+        role="dialog"
+        aria-label={t.app.usageTitle}
+        data-open={open ? "" : undefined}
+      >
         <div className="menu-label">{t.app.usageOf({ agent: AGENT_NAMES[agent] })}</div>
         {(windows ?? []).map((w) => {
           const p = Math.round(w.used * 100);
@@ -182,25 +203,25 @@ export function CtxRing({ paneKey }: { paneKey: number }) {
       toast(String(e));
     }
   };
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: a ring that turns into a button when heavy
-    <div
-      className={cx("usage ctx", pct >= 90 ? "high" : (pct >= 70 || heavy) && "warn", heavy && "act")}
-      id="ctx"
-      tabIndex={0}
-      role={heavy ? "button" : "img"}
-      data-tip={tip}
-      aria-label={tip}
-      onClick={lighten}
-      onKeyDown={(e) => {
-        if (e.key !== "Enter" && e.key !== " ") return;
-        e.preventDefault();
-        lighten();
-      }}
-    >
+  const ring = (
+    <>
       <Ring fill={pct} />
       {/* A 1M window rounds a whole short chat to 0%, which reads as "nothing". */}
       <span className="usage-text">{pct === 0 && c.used > 0 ? "<1%" : `${pct}%`}</span>
-    </div>
+    </>
+  );
+  const cls = cx("usage ctx", pct >= 90 ? "high" : (pct >= 70 || heavy) && "warn", heavy && "act");
+  if (!heavy) {
+    return (
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: reachable by keyboard for its tooltip
+      <div className={cls} id="ctx" tabIndex={0} role="img" data-tip={tip} aria-label={tip}>
+        {ring}
+      </div>
+    );
+  }
+  return (
+    <button className={cls} id="ctx" type="button" data-tip={tip} aria-label={tip} onClick={lighten}>
+      {ring}
+    </button>
   );
 }

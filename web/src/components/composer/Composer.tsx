@@ -22,18 +22,18 @@ import {
   editQueue,
   fetchOfferFor,
   loadSkills,
+  type Skill,
   send,
   sendNow,
   setAgent,
-  type Skill,
   stopReply,
 } from "../../state/actions";
+import { useAgentStates } from "../../state/agents";
 import { addFiles, addMention } from "../../state/attach";
 import { useEntry, usePane } from "../../state/hooks";
 import { getPane, type Mode, paneAgent, setPane } from "../../state/panes";
 import { useSignal } from "../../state/signals";
 import { Icon } from "../Icon";
-import { useAgentStates } from "../../state/agents";
 import { Tray } from "./Chips";
 import { EffortMenu } from "./EffortMenu";
 import { ModelMenu, useModelLabel } from "./ModelMenu";
@@ -93,6 +93,11 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   useEffect(() => {
     if (paneKey === 0) mascot.setReading(busy);
   }, [paneKey, busy]);
+  // What the first pane's agent is doing, as the mascot shows it.
+  useSignal(paneKey, "mascotHappy", () => paneKey === 0 && mascot.happy());
+  useSignal(paneKey, "mascotError", () => paneKey === 0 && mascot.error());
+  useSignal(paneKey, "mascotWork", () => paneKey === 0 && mascot.setWorking(true));
+  useSignal(paneKey, "mascotRead", () => paneKey === 0 && mascot.setWorking(false));
 
   // The agent's model list, for an agent never seen before.
   useEffect(() => {
@@ -100,6 +105,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   }, [paneKey, agent]);
 
   // ---------- Autosize, up to 200px.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the height follows the text
   useLayoutEffect(() => {
     const el = ta.current;
     if (!el) return;
@@ -154,6 +160,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   };
 
   const menuRef = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the picked row scrolls into view
   useLayoutEffect(() => {
     if (suggest && menuRef.current && box.current) placeMenu(menuRef.current, box.current, null, 280);
     menuRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
@@ -247,7 +254,9 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
     {
       value: "code",
       label: m("Code"),
-      tip: m("The agent works in a folder on your computer: it reads, edits and runs commands, and asks permission first."),
+      tip: m(
+        "The agent works in a folder on your computer: it reads, edits and runs commands, and asks permission first.",
+      ),
     },
   ];
   const project = mode === "code" ? <ProjectMenu paneKey={paneKey} /> : null;
@@ -319,7 +328,6 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
         value={draft}
         placeholder={agent === "claude" ? t.app.askAnything : t.app.askAgent({ agent: AGENT_NAMES[agent] })}
         aria-label={m("Message")}
-        aria-expanded={!!suggest}
         onChange={(e) => {
           setPane(paneKey, { draft: e.target.value });
           updateSuggest(e.target.value, e.target.selectionStart);
@@ -331,7 +339,13 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
         onBlur={() => setSuggest(null)}
       />
       <div className="composer-bar">
-        <button className="icon-btn round" type="button" id="attach" aria-label={m("Attach files")} onClick={() => file.current?.click()}>
+        <button
+          className="icon-btn round"
+          type="button"
+          id="attach"
+          aria-label={m("Attach files")}
+          onClick={() => file.current?.click()}
+        >
           <Icon id="i-plus" />
         </button>
         {chatting && project}
@@ -397,7 +411,13 @@ function SuggestItem(props: { on: boolean; onPick: () => void; head?: string; ch
   return (
     <>
       {props.head && <div className="menu-label">{props.head}</div>}
-      <button type="button" className="menu-item skill-item" role="option" aria-selected={props.on} onClick={props.onPick}>
+      <button
+        type="button"
+        className="menu-item skill-item"
+        role="option"
+        aria-selected={props.on}
+        onClick={props.onPick}
+      >
         {props.children}
       </button>
     </>

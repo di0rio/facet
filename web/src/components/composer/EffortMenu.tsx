@@ -41,16 +41,26 @@ export function EffortMenu({
   const menu = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const refs = useRef([wrap]).current;
-  useDismiss(open, (byKey) => {
-    setOpen(false);
-    if (byKey) chip.current?.focus();
-  }, refs);
+  useDismiss(
+    open,
+    (byKey) => {
+      setOpen(false);
+      if (byKey) chip.current?.focus();
+    },
+    refs,
+  );
 
   // Where the slider sits: the pick, else what the agent says it runs (ACP agents list no
   // "default" stop), else the first stop (Claude's "Default").
   const want = picked || real || "";
   const found = opts.findIndex((o) => o.value === want);
-  const i = found >= 0 ? found : Math.max(0, opts.findIndex((o) => o.value === ""));
+  const i =
+    found >= 0
+      ? found
+      : Math.max(
+          0,
+          opts.findIndex((o) => o.value === ""),
+        );
   const label = opts[i] ? effortName(opts[i]) : "";
   // On "Default" the agent's own level is what really runs, so the pill says that.
   const realName =
@@ -167,7 +177,6 @@ export function EffortMenu({
             <Icon id="i-chevron" className="chev" />
           </button>
         </div>
-        {/* biome-ignore lint/a11y/useSemanticElements: a custom slider with discrete stops */}
         <div
           className="effort-track"
           ref={track}

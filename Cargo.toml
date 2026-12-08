@@ -1,6 +1,6 @@
 [package]
 name = "facet"
-version = "0.9.2"
+version = "0.10.0"
 license = "MIT"
 edition = "2024"
 description = "Desktop client for Claude, Codex, Gemini and Grok over ACP, styled after obsidian-prism."
@@ -10,7 +10,7 @@ publish = false
 tauri-build = "2.7"
 
 [dependencies]
-# Tauri 2 (stable). The UI is HTML/CSS in ui/ so it can match prism's CSS effects exactly;
+# Tauri 2 (stable). The UI is React in web/ (built to dist/) so it can match prism's CSS effects exactly;
 # everything else (ACP, agent processes, storage) stays in Rust.
 tauri = "2.12"
 # Official plugin: native toast when a reply finishes with the window unfocused. The web

@@ -12,4 +12,5 @@ export const useUi = <T>(sel: (s: Ui) => T) => useStore(ui, sel);
 export const useCatalog = <T>(sel: (s: Cat) => T) => useStore(catalog, sel);
 export const useLayout = <T>(sel: (s: Lay) => T) => useStore(layout, sel);
 export const usePane = <T>(key: number, sel: (p: Pane) => T) => useStore(layout, (s) => sel(s.panes[key]));
-export const useEntry = <T>(conv: number, sel: (e: Entry | undefined) => T) => useStore(chats, (s) => sel(s.entries[conv]));
+export const useEntry = <T>(conv: number, sel: (e: Entry | undefined) => T) =>
+  useStore(chats, (s) => sel(s.entries[conv]));

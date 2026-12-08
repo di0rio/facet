@@ -63,3 +63,15 @@ export function startConvs() {
   loadConvs();
   return listen("conversations", () => loadConvs());
 }
+
+// ---------- Search (title bar button or Ctrl+K)
+export function openSearch() {
+  setCollapsed(false);
+  ui.setState({ searchOpen: true });
+}
+export function closeSearch() {
+  const { searchOpen, query } = ui.getState();
+  if (!searchOpen) return;
+  ui.setState({ searchOpen: false, query: "" });
+  if (query) loadConvs();
+}

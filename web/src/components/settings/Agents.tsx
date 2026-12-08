@@ -1,0 +1,403 @@
+// Settings > Agents: install and login status, the default model, and each agent's accounts.
+// Extra accounts are separate CLI home folders made by Facet (src/accounts.rs); the CLI does its
+// own login inside it, so the UI never sees a credential.
+import { useEffect, useRef, useState } from "react";
+import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
+import { invoke } from "../../lib/api";
+import { cx } from "../../lib/format";
+import { t } from "../../lib/i18n";
+import { prefs } from "../../lib/storage";
+import { pickAccount } from "../../state/actions";
+import {
+  cancelLogin,
+  loggingIn,
+  refreshStatus,
+  type Status,
+  startLogin,
+  stateOf,
+  TERMINAL_LOGIN,
+  useAgents,
+} from "../../state/agents";
+import { loadAccounts, normWindows, pickedModel, setPick, type Window } from "../../state/catalog";
+import { useCatalog } from "../../state/hooks";
+import { layout } from "../../state/panes";
+import { CopyButton, LoginBox } from "../home/Setup";
+import { Icon } from "../Icon";
+import { Select } from "./Controls";
+
+const PILLS: Record<string, [string, string]> = {
+  ok: [t.agents.connected, "ok"],
+  login: [t.agents.needsLogin, "warn"],
+  missing: [t.agents.notInstalled, "off"],
+  wait: [t.agents.checking, "wait"],
+};
+
+function Actions({ agent, st }: { agent: Agent; st: Status | undefined }) {
+  const s = useAgents((x) => x);
+  if (!st) return null;
+  if (s.login?.agent === agent && s.login.running) {
+    return (
+      <button className="btn" type="button" onClick={cancelLogin}>
+        {t.common.cancel}
+      </button>
+    );
+  }
+  const busy = loggingIn();
+  const state = stateOf(s, agent);
+  return (
+    <>
+      {state === "missing" && <CopyButton text={st.install_cmd} label={t.common.copyCommand} tip={st.install_cmd} />}
+      {state === "login" && TERMINAL_LOGIN.includes(agent) && (
+        <CopyButton
+          text={st.login_hint}
+          label={t.common.copyCommand}
+          tip={agent === "claude" ? t.common.runInTerminalLogin : t.common.runInTerminal}
+        />
+      )}
+      {state === "login" && !TERMINAL_LOGIN.includes(agent) && (
+        <>
+          <button className="btn primary" type="button" aria-disabled={busy} onClick={() => !busy && startLogin(agent)}>
+            {t.common.signIn}
+          </button>
+          {agent === "grok" && (
+            <button
+              className="btn link"
+              type="button"
+              aria-disabled={busy}
+              onClick={() => !busy && startLogin(agent, true)}
+            >
+              {t.agents.useCode}
+            </button>
+          )}
+        </>
+      )}
+      <button className="btn link" type="button" onClick={() => refreshStatus(true)}>
+        {t.agents.checkAgain}
+      </button>
+    </>
+  );
+}
+
+function Hint({ agent, st }: { agent: Agent; st: Status | undefined }) {
+  const state = useAgents((s) => stateOf(s, agent));
+  if (!st) return <p className="agent-hint" hidden />;
+  let parts: [string, string, string?] | null = null;
+  if (state === "missing") parts = [t.agents.installWith, st.install_cmd];
+  else if (state === "login" && agent === "claude") parts = [t.agents.run, st.login_hint, t.agents.inTerminalLogin];
+  else if (state === "login" && TERMINAL_LOGIN.includes(agent))
+    parts = [t.agents.run, st.login_hint, t.agents.inTerminal];
+  if (!parts) return <p className="agent-hint" hidden />;
+  return (
+    <p className="agent-hint">
+      {parts[0]}
+      <code>{parts[1]}</code>
+      {parts[2] ?? ""}
+    </p>
+  );
+}
+
+// ACP agents only know their models after a session; the last list is cached for this.
+function DefaultModel({ agent }: { agent: Agent }) {
+  const opts = useCatalog((s) => s.models[agent]);
+  useCatalog((s) => s.picks);
+  const list = opts.length ? opts : prefs.json<{ value: string; name: string }[]>(`facet.modelopts.${agent}`, []);
+  const choices = [
+    { value: "", label: t.common.default },
+    ...list.filter((o) => o.value !== "").map((o) => ({ value: o.value, label: o.name })),
+  ];
+  const picked = pickedModel(agent);
+  return (
+    <div className="agent-model">
+      <span>{t.common.defaultModel}</span>
+      <Select
+        value={choices.some((c) => c.value === picked) ? picked : ""}
+        choices={choices}
+        label={t.agents.defaultModelOf({ agent: AGENT_NAMES[agent] })}
+        onChange={(v) => setPick("model", agent, v)}
+      />
+    </div>
+  );
+}
+
+// ---------- Accounts
+type AcctState = {
+  status: Record<string, { installed: boolean; logged_in: boolean }>;
+  hint: Record<string, string>;
+  usage: Record<string, Window[] | "…" | "none">;
+};
+const acctKey = (agent: Agent, id: string) => `${agent}:${id}`;
+// The hint is "email (plan)"; two accounts with the same email are one login and share one limit.
+const hintEmail = (h?: string) => h?.split(" (")[0] || null;
+
+function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: (id: string) => void }) {
+  const list = useCatalog((s) => s.accounts[agent]);
+  const [adding, setAdding] = useState(false);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const busy = useAgents((s) => s.login?.running === true);
+  const input = useRef<HTMLInputElement>(null);
+
+  const create = async () => {
+    const label = input.current?.value.trim();
+    if (!label) return;
+    try {
+      const id = await invoke<string>("account_add", { agent, label });
+      setAdding(false);
+      await loadAccounts();
+      startLogin(agent, false, id); // the login runs inside the new account's folder
+    } catch (e) {
+      input.current?.setCustomValidity(String(e));
+      input.current?.reportValidity();
+    }
+  };
+
+  return (
+    <div className="agent-accounts">
+      <div className="acct-title">{t.accounts.title}</div>
+      {list.map((a) => {
+        const k = acctKey(agent, a.id);
+        const s = acct.status[k];
+        const [label, cls] = !s ? PILLS.wait : !s.installed ? PILLS.missing : s.logged_in ? PILLS.ok : PILLS.login;
+        const twin = a.principal
+          ? null
+          : list.find(
+              (o) =>
+                o.id !== a.id &&
+                hintEmail(acct.hint[acctKey(agent, o.id)]) &&
+                hintEmail(acct.hint[acctKey(agent, o.id)]) === hintEmail(acct.hint[k]),
+            );
+        const u = acct.usage[k];
+        return (
+          <div className="acct-row" key={a.id}>
+            <div className="acct-head">
+              {editing === k ? (
+                <input
+                  className="acct-input"
+                  defaultValue={a.label}
+                  maxLength={40}
+                  aria-label={t.accounts.name}
+                  // biome-ignore lint/a11y/noAutofocus: renaming starts from the user's click
+                  autoFocus
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                    else if (e.key === "Escape") {
+                      e.stopPropagation();
+                      e.currentTarget.value = a.label;
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  onBlur={(e) => {
+                    const v = e.currentTarget.value.trim();
+                    setEditing(null);
+                    if (v && v !== a.label) invoke("account_rename", { id: a.id, label: v }).catch(() => {});
+                  }}
+                />
+              ) : (
+                // biome-ignore lint/a11y/noStaticElementInteractions: a label that turns into an input
+                <span
+                  className="acct-name"
+                  tabIndex={a.principal ? undefined : 0}
+                  data-tip={a.principal ? undefined : t.accounts.clickRename}
+                  onClick={() => !a.principal && setEditing(k)}
+                  onKeyDown={(e) => e.key === "Enter" && !a.principal && setEditing(k)}
+                >
+                  {a.label}
+                </span>
+              )}
+              {a.active && <span className="pill ok">{t.accounts.inUse}</span>}
+              <span className={`pill ${cls}`}>{label}</span>
+              <span className="grow" />
+              <div className="agent-actions">
+                {!a.active && (
+                  <button
+                    className="btn sm"
+                    type="button"
+                    onClick={() => pickAccount(layout.getState().focused, agent, a.id)}
+                  >
+                    {t.accounts.useThis}
+                  </button>
+                )}
+                {s?.installed && !s.logged_in && !(agent === "claude" && a.principal) && (
+                  <button
+                    className="btn sm primary"
+                    type="button"
+                    aria-disabled={busy}
+                    onClick={() => !busy && startLogin(agent, false, a.id)}
+                  >
+                    {t.common.signIn}
+                  </button>
+                )}
+                {s?.logged_in && u === undefined && agent !== "gemini" && (
+                  <button className="btn sm link" type="button" onClick={() => read(a.id)}>
+                    {t.accounts.seeUsage}
+                  </button>
+                )}
+                {!a.principal &&
+                  (confirm === k ? (
+                    <>
+                      <span className="acct-ask">{t.accounts.deleteAsk}</span>
+                      <button
+                        className="btn sm danger"
+                        type="button"
+                        onClick={() => {
+                          setConfirm(null);
+                          invoke("account_remove", { id: a.id });
+                        }}
+                      >
+                        {t.common.remove}
+                      </button>
+                      <button className="btn sm link" type="button" onClick={() => setConfirm(null)}>
+                        {t.common.cancel}
+                      </button>
+                    </>
+                  ) : (
+                    <button className="btn sm link" type="button" onClick={() => setConfirm(k)}>
+                      {t.common.remove}
+                    </button>
+                  ))}
+              </div>
+            </div>
+            {acct.hint[k] && <p className="acct-sub">{acct.hint[k]}</p>}
+            {twin && (
+              <p className="acct-sub acct-warn">
+                {t.accounts.sameLogin({ other: twin.principal ? t.accounts.main : twin.label })}{" "}
+                <button className="btn sm link" type="button" onClick={() => startLogin(agent, false, a.id)}>
+                  {t.accounts.signInAgain}
+                </button>
+              </p>
+            )}
+            {Array.isArray(u) && u.length > 0 && (
+              <span className="acct-usage">
+                <span className="acct-bar">
+                  <i style={{ width: `${Math.round(Math.min(1, u[0].used) * 100)}%` }} />
+                </span>
+                <span>{`${Math.round(u[0].used * 100)}% · ${u[0].name}`}</span>
+              </span>
+            )}
+            {u === "…" && <p className="acct-sub">{t.accounts.checking}</p>}
+            {u === "none" && <p className="acct-sub">{t.accounts.unavailable}</p>}
+          </div>
+        );
+      })}
+      {agent === "claude" && list.length > 1 && <p className="acct-sub">{t.accounts.extraNote}</p>}
+      {adding ? (
+        <div className="acct-add">
+          <input
+            className="acct-input"
+            ref={input}
+            placeholder={t.accounts.namePlaceholder}
+            maxLength={40}
+            aria-label={t.accounts.newName}
+            // biome-ignore lint/a11y/noAutofocus: the form opens on the user's click
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === "Enter") create();
+              else if (e.key === "Escape") {
+                e.stopPropagation();
+                setAdding(false);
+              }
+            }}
+          />
+          <button className="btn sm primary" type="button" onClick={create}>
+            {t.accounts.create}
+          </button>
+          <button className="btn sm link" type="button" onClick={() => setAdding(false)}>
+            {t.common.cancel}
+          </button>
+        </div>
+      ) : (
+        <button className="btn sm link" type="button" onClick={() => setAdding(true)}>
+          {t.accounts.add}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function AgentRows() {
+  const status = useAgents((s) => s.status);
+  const states = useAgents((s) => s);
+  const accounts = useCatalog((s) => s.accounts);
+  const [acct, setAcct] = useState<AcctState>({ status: {}, hint: {}, usage: {} });
+  const asking = useRef(new Set<string>());
+
+  const refreshAccounts = async () => {
+    const next: AcctState = { status: { ...acct.status }, hint: { ...acct.hint }, usage: acct.usage };
+    const jobs: Promise<unknown>[] = [];
+    for (const agent of AGENTS) {
+      for (const a of accounts[agent]) {
+        const k = acctKey(agent, a.id);
+        jobs.push(
+          invoke<{ installed: boolean; logged_in: boolean }>("agent_status", { agent, force: false, account: a.id })
+            .then((s) => {
+              next.status[k] = s;
+            })
+            .catch(() => {}),
+        );
+        // Asked again until it answers: an account made a moment ago is still logging in.
+        if (agent === "claude" && !next.hint[k] && !asking.current.has(k)) {
+          asking.current.add(k);
+          jobs.push(
+            invoke<string>("account_hint", { agent, account: a.id })
+              .then((h) => {
+                next.hint[k] = h;
+              })
+              .catch(() => {})
+              .finally(() => asking.current.delete(k)),
+          );
+        }
+      }
+    }
+    await Promise.all(jobs);
+    setAcct((cur) => ({ ...cur, status: next.status, hint: next.hint }));
+  };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh when the lists change
+  useEffect(() => {
+    refreshStatus();
+    refreshAccounts();
+    const focus = () => refreshAccounts();
+    addEventListener("focus", focus);
+    return () => removeEventListener("focus", focus);
+  }, [accounts]);
+
+  const read = async (agent: Agent, id: string) => {
+    const k = acctKey(agent, id);
+    setAcct((c) => ({ ...c, usage: { ...c.usage, [k]: "…" } }));
+    let v: Window[] | "none" = "none";
+    try {
+      const found = await invoke<{ windows?: Window[] } | null>("plan_usage", { agent, account: id });
+      if (found?.windows?.length) v = normWindows(found.windows);
+    } catch {
+      /* none */
+    }
+    setAcct((c) => ({ ...c, usage: { ...c.usage, [k]: v } }));
+  };
+
+  return (
+    <>
+      {AGENTS.map((a) => {
+        const [label, cls] = PILLS[stateOf(states, a)];
+        return (
+          <div className="agent-row" key={a}>
+            <div className="agent-head">
+              <Icon id={`g-${a}`} className="glyph logo" />
+              <span className="agent-name" data-tip={a === "gemini" ? t.agents.viaAntigravity : undefined}>
+                {AGENT_NAMES[a]}
+              </span>
+              <span className={cx("pill", cls)}>{label}</span>
+              <span className="grow" />
+              <div className="agent-actions">
+                <Actions agent={a} st={status[a]} />
+              </div>
+            </div>
+            <Hint agent={a} st={status[a]} />
+            <LoginBox agent={a} />
+            <DefaultModel agent={a} />
+            <Accounts agent={a} acct={acct} read={(id) => read(a, id)} />
+          </div>
+        );
+      })}
+    </>
+  );
+}

@@ -56,10 +56,14 @@ export function ModelMenu({
   const menu = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const refs = useRef([wrap]).current;
-  useDismiss(open, (byKey) => {
-    setOpen(false);
-    if (byKey) chip.current?.focus();
-  }, refs);
+  useDismiss(
+    open,
+    (byKey) => {
+      setOpen(false);
+      if (byKey) chip.current?.focus();
+    },
+    refs,
+  );
 
   useLayoutEffect(() => {
     if (open && menu.current && wrap.current) placeMenu(menu.current, wrap.current, chip.current);
@@ -88,7 +92,11 @@ export function ModelMenu({
             data-kind={kind}
             aria-pressed={o.value === picked[kind]}
             data-tip={o.tip}
-            onClick={() => (kind === "account" ? (pickAccount(paneKey, agent, o.value), setOpen(false)) : pickModel(o.value))}
+            onClick={() => {
+              if (kind === "model") return pickModel(o.value);
+              pickAccount(paneKey, agent, o.value);
+              setOpen(false);
+            }}
           >
             {o.sub ? (
               <span className="mi-text">
@@ -126,8 +134,16 @@ export function ModelMenu({
         <Icon id="i-chevron" className="chev" />
       </button>
       <div className="menu glass model-menu" ref={menu} data-open={open ? "" : undefined}>
-        {section("model", t.app.model, options.filter((o) => !o.older))}
-        {section("model", t.app.olderVersions, options.filter((o) => o.older))}
+        {section(
+          "model",
+          t.app.model,
+          options.filter((o) => !o.older),
+        )}
+        {section(
+          "model",
+          t.app.olderVersions,
+          options.filter((o) => o.older),
+        )}
         {/* Only worth a section when there is a choice. */}
         {section(
           "account",

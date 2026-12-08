@@ -2,11 +2,7 @@ import { type RefObject, useEffect, useRef } from "react";
 
 /** Closes a popover on a click outside it (and outside `keep`) and on Esc. Esc runs in the
  * capture phase so it does not also stop the reply. */
-export function useDismiss(
-  open: boolean,
-  close: (byKey: boolean) => void,
-  refs: RefObject<HTMLElement | null>[],
-) {
+export function useDismiss(open: boolean, close: (byKey: boolean) => void, refs: RefObject<HTMLElement | null>[]) {
   const fn = useRef(close);
   fn.current = close;
   useEffect(() => {

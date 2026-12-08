@@ -60,7 +60,13 @@ export const loggingIn = () => agents.getState().login?.running === true;
 export async function startLogin(agent: Agent, device = false, account: string | null = null) {
   if (loggingIn()) return;
   agents.setState({
-    login: { agent, running: true, failed: false, msg: device ? t.agents.makingCode : t.agents.openingBrowser, lines: [] },
+    login: {
+      agent,
+      running: true,
+      failed: false,
+      msg: device ? t.agents.makingCode : t.agents.openingBrowser,
+      lines: [],
+    },
   });
   try {
     await invoke("agent_login", { agent, device, account });
@@ -91,7 +97,9 @@ export function startAgents() {
           if (agents.getState().login === done) agents.setState({ login: null });
         }, 3000);
       } else if (state === "error") {
-        agents.setState({ login: { agent, running: false, failed: true, msg: text || t.agents.loginUnfinished, lines: [] } });
+        agents.setState({
+          login: { agent, running: false, failed: true, msg: text || t.agents.loginUnfinished, lines: [] },
+        });
       }
     }),
     onSignal(-1, "auth", (agent) => {

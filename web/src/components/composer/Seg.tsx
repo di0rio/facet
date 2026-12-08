@@ -58,6 +58,7 @@ export function Seg(props: {
   }, []);
 
   // A new pick slides; the observer above handles size changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the thumb moves when the pick does
   useLayoutEffect(() => {
     const el = seg.current;
     const active = el?.querySelector<HTMLElement>('[aria-checked="true"]');
@@ -78,7 +79,6 @@ export function Seg(props: {
   };
 
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a styled radio group, as in the original markup
     <div
       className={`seg${className ? ` ${className}` : ""}`}
       role="radiogroup"

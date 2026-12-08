@@ -47,7 +47,13 @@ export async function addFiles(key: number, files: File[]) {
     else {
       try {
         const mime = c.kind === "text" ? file.type || "text/plain" : c.kind === "pdf" ? "application/pdf" : file.type;
-        added.push({ name: file.name || t.app.pasted, mime, size: file.size, data: await readBase64(file), kind: c.kind });
+        added.push({
+          name: file.name || t.app.pasted,
+          mime,
+          size: file.size,
+          data: await readBase64(file),
+          kind: c.kind,
+        });
       } catch {
         errors.push(t.app.readFailed({ name: file.name }));
       }

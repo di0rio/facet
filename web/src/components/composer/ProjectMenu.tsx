@@ -15,7 +15,10 @@ import { Icon } from "../Icon";
 
 const MAX_PROJECTS = 8;
 function remember(p: Project) {
-  prefs.set("facet.projects", JSON.stringify([p, ...recents().filter((r) => r.path !== p.path)].slice(0, MAX_PROJECTS)));
+  prefs.set(
+    "facet.projects",
+    JSON.stringify([p, ...recents().filter((r) => r.path !== p.path)].slice(0, MAX_PROJECTS)),
+  );
 }
 function forget(path: string) {
   prefs.set("facet.projects", JSON.stringify(recents().filter((r) => r.path !== path)));
@@ -34,10 +37,14 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
   const chip = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const refs = useRef([wrap]).current;
-  useDismiss(open, (byKey) => {
-    setOpen(false);
-    if (byKey) chip.current?.focus();
-  }, refs);
+  useDismiss(
+    open,
+    (byKey) => {
+      setOpen(false);
+      if (byKey) chip.current?.focus();
+    },
+    refs,
+  );
   useSignal(paneKey, "pickProject", () => setOpen(true));
 
   useLayoutEffect(() => {
@@ -111,7 +118,13 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
         )}
         <Icon id="i-chevron" className="chev" />
       </button>
-      <div className="menu glass project-menu" ref={menu} role="menu" aria-label={m("Project")} data-open={open ? "" : undefined}>
+      <div
+        className="menu glass project-menu"
+        ref={menu}
+        role="menu"
+        aria-label={m("Project")}
+        data-open={open ? "" : undefined}
+      >
         <div className="menu-label">{t.code.recent}</div>
         {recents().length === 0 && <div className="menu-empty">{t.code.noneYet}</div>}
         {recents().map((r) => (
@@ -173,7 +186,9 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
                   onChange={(e) => setSetup({ ...setup, script: e.target.value })}
                   onBlur={(e) => saveSetup({ ...setup, script: e.target.value })}
                 />
-                <div className="setup-hint">{setup.detected && setup.script ? t.code.setupDetected : t.code.setupHint}</div>
+                <div className="setup-hint">
+                  {setup.detected && setup.script ? t.code.setupDetected : t.code.setupHint}
+                </div>
               </div>
             </>
           )}

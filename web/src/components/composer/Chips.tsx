@@ -18,15 +18,40 @@ export function FileChips({ files, onRemove }: { files: FileChip[]; onRemove?: (
         const src = image ? `data:${f.mime};base64,${f.data}` : "";
         // Clicking an image chip shows it big, to check it is the right one before sending.
         const open = () => image && setView({ src, name: f.name });
+        const body = (
+          <>
+            {image && <img alt="" src={src} />}
+            <span className="chip-name">{f.name}</span>
+            <span className="chip-size">{fmtSize(f.size)}</span>
+            {onRemove && (
+              <button
+                className="chip-x"
+                type="button"
+                aria-label={t.app.removeItem({ name: f.name })}
+                onClick={() => onRemove(i)}
+              >
+                ×
+              </button>
+            )}
+          </>
+        );
+        if (!image) {
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the tray only grows at the end or is cleared
+            <div key={i} className="chip file">
+              {body}
+            </div>
+          );
+        }
         return (
-          // biome-ignore lint/a11y/noStaticElementInteractions: role is set when it is clickable
+          // biome-ignore lint/a11y/useSemanticElements: a chip that holds its own remove button
           <div
             // biome-ignore lint/suspicious/noArrayIndexKey: the tray only grows at the end or is cleared
             key={i}
-            className={cx("chip", !image && "file", image && "zoomable")}
-            tabIndex={image ? 0 : undefined}
-            role={image ? "button" : undefined}
-            aria-label={image ? t.app.viewImage({ name: f.name }) : undefined}
+            className="chip zoomable"
+            tabIndex={0}
+            role="button"
+            aria-label={t.app.viewImage({ name: f.name })}
             onClick={(e) => !(e.target as Element).closest(".chip-x") && open()}
             onKeyDown={(e) => {
               if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
@@ -35,14 +60,7 @@ export function FileChips({ files, onRemove }: { files: FileChip[]; onRemove?: (
               }
             }}
           >
-            {image && <img alt="" src={src} />}
-            <span className="chip-name">{f.name}</span>
-            <span className="chip-size">{fmtSize(f.size)}</span>
-            {onRemove && (
-              <button className="chip-x" type="button" aria-label={t.app.removeItem({ name: f.name })} onClick={() => onRemove(i)}>
-                ×
-              </button>
-            )}
+            {body}
           </div>
         );
       })}
@@ -90,7 +108,9 @@ export function Tray({ paneKey }: { paneKey: number }) {
           <span className="chip-at">@</span>
           <span className="chip-name">{mt.path.slice(mt.path.lastIndexOf("/") + 1)}</span>
           <span className="chip-size">
-            {mt.big ? t.mention.tooBigShort({ size: fmtSize(mt.size) }) : `~${tokenFmt.format(Math.ceil(mt.size / 4))} tokens`}
+            {mt.big
+              ? t.mention.tooBigShort({ size: fmtSize(mt.size) })
+              : `~${tokenFmt.format(Math.ceil(mt.size / 4))} tokens`}
           </span>
           <button
             className="chip-x"

@@ -15,8 +15,16 @@ export type PermOption = { id: string; kind: string; name: string };
 export type Diff = { path: string; old: string; new: string };
 
 export type Item =
-  | { k: "user"; key: number; text: string; files: FileChip[]; skills: string[] }
-  | { k: "assistant"; key: number; text: string; streaming: boolean; usage?: Usage | null; error?: string }
+  | { k: "user"; key: number; text: string; files: FileChip[]; skills: string[]; restored?: boolean }
+  | {
+      k: "assistant";
+      key: number;
+      text: string;
+      streaming: boolean;
+      usage?: Usage | null;
+      error?: string;
+      restored?: boolean;
+    }
   | { k: "notice"; key: number; text: string }
   | {
       k: "tool";
@@ -209,7 +217,7 @@ function insertBlock(e: Entry, block: Item): Entry {
 function thinkEnd(e: Entry): Entry {
   if (e.think === null) return e;
   const th = e.items.find((it) => it.key === e.think);
-  if (!th || th.k !== "think" || th.done) return e;
+  if (th?.k !== "think" || th.done) return e;
   const secs = Math.max(1, Math.round((Date.now() - th.from) / 1000));
   return setItem({ ...e, think: null }, th.key, (it) => ({ ...it, done: true, secs }) as Item);
 }
@@ -218,7 +226,7 @@ function thinkDelta(e: Entry, text: string): Entry {
   if (e.reply === null) return e;
   const reply = e.items.find((it) => it.key === e.reply) as (Item & { k: "assistant" }) | undefined;
   const cur = e.think === null ? undefined : e.items.find((it) => it.key === e.think);
-  if (!cur || cur.k !== "think" || cur.done || reply?.text) {
+  if (cur?.k !== "think" || cur.done || reply?.text) {
     const block: Item = { k: "think", key: nextKey(), text, from: Date.now(), done: false };
     return { ...insertBlock(e, block), think: block.key };
   }
@@ -231,7 +239,13 @@ function toolEvent(e: Entry, ev: ChatEvent): Entry {
   const id = String(ev.id_ ?? ev.toolId ?? "");
   let row = e.items.find((it) => it.k === "tool" && it.id === id);
   if (!row) {
-    row = { k: "tool", key: nextKey(), id, title: (ev.title as string) ?? t.code.tool, tool: (ev.tool as string) ?? "other" };
+    row = {
+      k: "tool",
+      key: nextKey(),
+      id,
+      title: (ev.title as string) ?? t.code.tool,
+      tool: (ev.tool as string) ?? "other",
+    };
     e = insertBlock(e, row);
   }
   const live = ev.status === "running" || ev.status === "pending";
@@ -298,7 +312,14 @@ function agentEvent(e: Entry, ev: ChatEvent): Entry {
     const status = ev.status as string | undefined;
     if (status) {
       // "stopped": Facet ended the process it lived in (`/compact`, a restart), not a failure.
-      a.status = status === "running" ? "running" : status === "completed" ? "done" : status === "stopped" ? "stopped" : "failed";
+      a.status =
+        status === "running"
+          ? "running"
+          : status === "completed"
+            ? "done"
+            : status === "stopped"
+              ? "stopped"
+              : "failed";
     }
     if (a.status !== "running" && a.end === undefined) a.end = Date.now();
     return a;
@@ -328,7 +349,8 @@ export function expire(e: Entry): Entry {
     ...e,
     items: e.items.map((it) => {
       if (it.k === "perm" && !it.settled) return { ...it, settled: { label: t.code.noAnswer, ok: null } };
-      if (it.k === "tool" && it.start !== undefined && it.end === undefined) return { ...it, end: now, status: "stopped" };
+      if (it.k === "tool" && it.start !== undefined && it.end === undefined)
+        return { ...it, end: now, status: "stopped" };
       return it;
     }),
   };
@@ -352,14 +374,20 @@ export function finishTurn(e: Entry, error: string | null, usage?: Usage | null)
     const key = e.reply;
     const reply = e.items.find((it) => it.key === key) as (Item & { k: "assistant" }) | undefined;
     if (reply) {
-      if (!reply.text && !error) e = { ...e, items: e.items.filter((it) => it.key !== key) }; // stopped before any text came
+      if (!reply.text && !error)
+        e = { ...e, items: e.items.filter((it) => it.key !== key) }; // stopped before any text came
       else {
-        e = setItem(e, key, (it) => ({
-          ...it,
-          streaming: false,
-          usage: usage && reply.text ? usage : undefined,
-          error: error ?? undefined,
-        }) as Item);
+        e = setItem(
+          e,
+          key,
+          (it) =>
+            ({
+              ...it,
+              streaming: false,
+              usage: usage && reply.text ? usage : undefined,
+              error: error ?? undefined,
+            }) as Item,
+        );
         if (usage && reply.text) e = { ...e, totals: sumUsage(e.totals, usage) };
       }
     }
@@ -374,6 +402,8 @@ type Hooks = {
   shared(agent: Agent, ev: ChatEvent): void;
   /** The turn ended, in or out of view: notification, mascot, queue. */
   turnEnd(e: Entry, ev: ChatEvent, stopped: boolean): void;
+  /** Text came in: the agent is writing, not running a tool. */
+  delta(e: Entry): void;
   tool(e: Entry, ev: ChatEvent): void;
 };
 let hooks: Hooks | null = null;
@@ -401,7 +431,9 @@ function apply(e: Entry, ev: ChatEvent, after: (() => void)[]): Entry {
       e = thinkEnd(e);
       const text = ev.text as string;
       e = setItem(e, key, (it) => ({ ...it, text: (it as { text: string }).text + text }) as Item);
-      return { ...e, turnText: e.turnText + text };
+      const next = { ...e, turnText: e.turnText + text };
+      after.push(() => hooks?.delta(next));
+      return next;
     }
     case "notice":
       return withNotice(e, ev.text as string);
