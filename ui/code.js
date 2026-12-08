@@ -43,6 +43,14 @@ function placeModeThumb() {
   modeThumb.style.translate = `${active.offsetLeft}px 0`;
 }
 
+// Measured while the switch is hidden (an open conversation hides it), the thumb has no size:
+// place it again once it shows, without sliding there from 0.
+function snapModeThumb() {
+  modeSeg.classList.remove("ready");
+  placeModeThumb();
+  requestAnimationFrame(() => requestAnimationFrame(() => modeSeg.classList.add("ready")));
+}
+
 function setMode(mode) {
   codeState.mode = mode;
   for (const b of modeSeg.querySelectorAll("button")) {
@@ -54,9 +62,17 @@ function setMode(mode) {
   renderProject();
 }
 
+// The user's own pick, kept for the next new conversation and the next launch. An opened
+// conversation shows its own mode (restoreCode) without changing it.
+function pickMode(mode) {
+  store.set("facet.mode", mode);
+  setMode(mode);
+}
+const lastMode = () => (store.get("facet.mode") === "code" ? "code" : "chat");
+
 modeSeg.addEventListener("click", (e) => {
   const b = e.target.closest("button");
-  if (b && !chatting()) setMode(b.dataset.mode);
+  if (b && !chatting()) pickMode(b.dataset.mode);
 });
 modeSeg.addEventListener("keydown", (e) => {
   const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
@@ -64,7 +80,7 @@ modeSeg.addEventListener("keydown", (e) => {
   e.preventDefault();
   const radios = [...modeSeg.querySelectorAll("button")];
   const next = radios[(radios.indexOf(document.activeElement) + step + radios.length) % radios.length];
-  setMode(next.dataset.mode);
+  pickMode(next.dataset.mode);
   next.focus();
 });
 
@@ -73,6 +89,7 @@ function codeLock(on) {
   modeSeg.setAttribute("aria-disabled", String(on));
   if (on) modeSeg.dataset.tip = t.code.modeFixed;
   else delete modeSeg.dataset.tip;
+  if (!on) snapModeThumb();
   renderProject();
 }
 
@@ -275,15 +292,16 @@ function codeArgs() {
   return { project: codeState.project.path, worktree: codeState.worktree && codeState.project.git };
 }
 
-// A new conversation starts in Chat again, with the folder remembered in the picker.
+// A new conversation starts in the mode the user last picked, with the folder remembered.
 function resetCode() {
   codeState.locked = null;
   codeState.dir = codeState.project?.path ?? null;
   pending.length = 0;
   tools.clear();
+  toolClock.clear();
   agents.clear();
-  renderAgents();
-  setMode("chat");
+  tick();
+  setMode(lastMode());
 }
 
 // An opened conversation: its mode and folder show, and nothing can be changed.
@@ -317,8 +335,9 @@ function icon(id) {
   svg.innerHTML = `<use href="#${id}"/>`;
   return svg;
 }
+// "write" (a new or rewritten file) only comes from Claude; ACP agents call both "edit".
 const TOOL_ICONS = {
-  read: "i-file", edit: "i-edit", delete: "i-trash", move: "i-edit", search: "i-search",
+  read: "i-eye", write: "i-feather", edit: "i-edit", delete: "i-trash", move: "i-move", search: "i-search",
   execute: "i-terminal", fetch: "i-globe", think: "i-chat", other: "i-tool",
 };
 const toolIcon = (t) => TOOL_ICONS[t] ?? "i-tool";
@@ -338,6 +357,9 @@ function insertBlock(node) {
 }
 
 const tools = new Map(); // tool id -> row, for this conversation on screen
+// row -> { start, end } in ms, measured here from the tool's own events. A tool first seen
+// already finished has no entry: its time was never measured, so none is shown.
+const toolClock = new Map();
 
 function toolRow(ev) {
   let row = tools.get(ev.id);
@@ -346,7 +368,9 @@ function toolRow(ev) {
     row.dataset.tool = ev.tool ?? "other";
     const head = make("button", "tool-head");
     head.type = "button";
-    head.append(icon(toolIcon(ev.tool)), make("span", "tool-title", ev.title ?? t.code.tool), make("i", "tool-dot"));
+    const ico = icon(toolIcon(ev.tool));
+    ico.classList.add("ico");
+    head.append(ico, make("span", "tool-title", ev.title ?? t.code.tool), make("span", "tool-time"));
     const chev = icon("i-chevron");
     chev.classList.add("chev");
     head.append(chev);
@@ -368,17 +392,50 @@ function toolRow(ev) {
 
 function toolEvent(ev) {
   const row = toolRow(ev);
-  if (ev.title) row.querySelector(".tool-title").textContent = ev.title;
+  if (ev.title) {
+    row.querySelector(".tool-title").textContent = ev.title;
+    row.querySelector(".tool-head").dataset.tip = ev.title; // cut with "…" when long
+  }
   if (ev.tool) {
     row.dataset.tool = ev.tool;
     row.querySelector(".tool-head svg use").setAttribute("href", `#${toolIcon(ev.tool)}`);
   }
-  if (ev.status) row.dataset.status = ev.status;
+  if (ev.status) {
+    row.dataset.status = ev.status;
+    const live = ev.status === "running" || ev.status === "pending";
+    const clock = toolClock.get(row);
+    if (live && !clock) toolClock.set(row, { start: Date.now(), end: null });
+    else if (!live && clock && !clock.end) clock.end = Date.now();
+    tick();
+  }
   if (ev.output) {
     const out = row.querySelector(".tool-out");
     out.textContent = ev.output;
     row.querySelector(".tool-head").disabled = false;
   }
+  if (ev.image) toolImage(row, ev.image);
+}
+
+// The picture the tool gave the agent (an image it read), shown small under the row; a click
+// toggles its full size.
+function toolImage(row, src) {
+  let btn = row.querySelector(".tool-img");
+  if (!btn) {
+    btn = make("button", "tool-img");
+    btn.type = "button";
+    btn.setAttribute("aria-label", t.code.imageZoom);
+    btn.setAttribute("aria-expanded", "false");
+    const img = make("img");
+    img.alt = row.querySelector(".tool-title").textContent;
+    img.decoding = "async";
+    btn.append(img);
+    btn.addEventListener("click", () => {
+      const full = btn.classList.toggle("full");
+      btn.setAttribute("aria-expanded", String(full));
+    });
+    row.querySelector(".tool-head").after(btn);
+  }
+  btn.querySelector("img").src = src;
 }
 
 // The worktree's setup script: one row, its output appended as it comes.
@@ -516,14 +573,29 @@ function permissionEvent(ev) {
   card.append(actions);
   pending.push(entry);
   insertBlock(card);
-  // Take the keyboard unless the user is in the middle of typing.
-  if (!(document.activeElement === draft && draft.value)) card.focus({ preventScroll: true });
+  // Take the keyboard only from this pane, and not while the user types in it. With split
+  // panes each one is its own document: a question in another pane used to pull the keyboard
+  // away mid-sentence. The pane that asks shows it in the sidebar ("needs") instead.
+  if (ownsKeyboard() && !(document.activeElement === draft && draft.value)) card.focus({ preventScroll: true });
   thread.scrollTop = thread.scrollHeight;
 }
 
+// This document has the keyboard itself. The main window still reports focus while the user
+// types in a pane (an iframe inside it), so that case is ruled out too.
+const ownsKeyboard = () => document.hasFocus() && !(document.activeElement instanceof HTMLIFrameElement);
+
 // The turn ended (or was stopped) with questions open: the agent is not waiting any more.
+// Tools still running then never get their end (a stop cuts them off): they show as stopped
+// with the time they had, instead of a clock that never ends.
 function expirePermissions() {
   for (const entry of [...pending]) settle(entry, t.code.noAnswer, null);
+  const now = Date.now();
+  for (const [row, clock] of toolClock) {
+    if (clock.end) continue;
+    clock.end = now;
+    row.dataset.status = "stopped";
+  }
+  tick();
 }
 
 // Enter allows and Esc denies the oldest open question, but only when that cannot be mistaken
@@ -534,7 +606,7 @@ document.addEventListener("keydown", (e) => {
   if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
   const focus = document.activeElement;
   // Enter on a focused button is that button's own click, whichever it is.
-  if (e.key === "Enter" && t instanceof HTMLButtonElement) return;
+  if (e.key === "Enter" && focus instanceof HTMLButtonElement) return;
   if (!(focus === document.body || entry.card.contains(focus) || (focus === draft && !draft.value))) return;
   if (menuOpen() || projectOpen()) return;
   e.preventDefault();
@@ -550,7 +622,7 @@ document.addEventListener("keydown", (e) => {
 // ---------- Subagents: one card each where Claude started it, with what it does now and for how
 // long; the pill above the composer counts the ones still running.
 const agents = new Map(); // task id -> { card, start, end, ev }
-let agentTick = null;
+let clockTimer = null; // one per view, for every running tool and subagent
 const fmtElapsed = (ms) => {
   const s = Math.max(0, Math.round(ms / 1000));
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -558,13 +630,16 @@ const fmtElapsed = (ms) => {
 const agentsPill = make("button", "agents-pill");
 agentsPill.type = "button";
 agentsPill.hidden = true;
+const agentsPillText = make("span");
+agentsPill.append(icon("i-agent"), agentsPillText);
 agentsPill.addEventListener("click", () => {
   const first = [...agents.values()].find((a) => !a.end) ?? [...agents.values()].at(-1);
   first?.card.scrollIntoView({ behavior: "smooth", block: "center" });
 });
 $("#composer").before(agentsPill);
 
-function renderAgents() {
+// Redraws every elapsed time; the timer runs only while something is still running.
+function tick() {
   const now = Date.now();
   let running = 0;
   for (const a of agents.values()) {
@@ -573,11 +648,16 @@ function renderAgents() {
   }
   if (agentsPill.hidden !== (running === 0)) queueMicrotask(markActive); // sidebar dot
   agentsPill.hidden = running === 0;
-  agentsPill.textContent = t.code.agentsRunning({ n: running, total: agents.size });
-  if (!running && agentTick) {
-    clearInterval(agentTick);
-    agentTick = null;
-  } else if (running && !agentTick) agentTick = setInterval(renderAgents, 1000);
+  agentsPillText.textContent = t.code.agentsRunning({ n: running, total: agents.size });
+  let busy = running > 0;
+  for (const [row, c] of toolClock) {
+    if (!c.end) busy = true;
+    row.querySelector(".tool-time").textContent = fmtElapsed((c.end ?? now) - c.start);
+  }
+  if (!busy && clockTimer) {
+    clearInterval(clockTimer);
+    clockTimer = null;
+  } else if (busy && !clockTimer) clockTimer = setInterval(tick, 1000);
 }
 
 function agentEvent(ev) {
@@ -587,7 +667,7 @@ function agentEvent(ev) {
     const card = make("div", "agent");
     const head = make("div", "agent-head");
     head.append(icon("i-agent"), make("span", "agent-role", ev.role ?? "agent"),
-      make("span", "agent-title", ev.title), make("span", "agent-time", "0s"), make("i", "tool-dot"));
+      make("span", "agent-title", ev.title), make("span", "agent-time", "0s"));
     card.append(head, make("div", "agent-meta", ""));
     if (ev.background) card.classList.add("bg");
     a = { card, start: Date.now() - (ev.ms ?? 0), end: null, ev: {} };
@@ -607,7 +687,7 @@ function agentEvent(ev) {
   if (tokens) bits.push(t.code.agentTokens({ n: tokenFmt.format(tokens) }));
   if (background) bits.push(t.code.agentBg);
   a.card.querySelector(".agent-meta").textContent = bits.join(" · ");
-  renderAgents();
+  tick();
 }
 
 // Called by app.js for the events only Código mode produces.
@@ -623,12 +703,11 @@ function codeEvent(ev) {
 
 // ---------- Start
 document.fonts.ready.then(() => {
-  setMode("chat");
+  // After a restart Código opens on the last folder used, as the picker lists it first.
+  codeState.project ??= recents()[0] ?? null;
+  codeState.dir ??= codeState.project?.path ?? null;
+  setMode(lastMode());
   requestAnimationFrame(() => modeSeg.classList.add("ready"));
 });
 // Same as the agent switch: the spring must not chase a window being resized.
-addEventListener("resize", () => {
-  modeSeg.classList.remove("ready");
-  placeModeThumb();
-  requestAnimationFrame(() => requestAnimationFrame(() => modeSeg.classList.add("ready")));
-});
+addEventListener("resize", snapModeThumb);

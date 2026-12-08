@@ -50,6 +50,11 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-11-30 — Split view adds no agent calls: status data comes from what the CLIs already report — splitting must not cost tokens by itself.
 - 2026-11-30 — Split view: at most 4 panes; the sidebar opens a chat in the focused pane and dragging a chat onto a pane's edge splits it — the same gesture as the Claude desktop reference.
 - 2026-11-30 — Only the main pane draws the glyph field and the mascot; panes use 13px text and tighter padding — CPU, and more conversation per pane.
+- 2026-12-08 — Tool rows are pills (1px border, 28px tall) with an icon per action, the title and the time measured from the tool's own events — same shape as the reference the owner picked; a tool first seen already finished shows no time, never an invented one.
+- 2026-12-08 — Only a running tool or subagent takes the agent's colour (icon, softly breathing); done goes grey, failed shows red in the icon and edge only, stopped goes dim — the busy one stands out in a long list, and a long red command no longer outshouts it.
+- 2026-12-08 — Claude's Write gets its own icon (feather) apart from Edit (pencil); ACP agents only report "edit", so they keep the pencil for both.
+- 2026-12-08 — Tools still running when a turn ends show as stopped, and the time keeps counting while a permission waits — the clock never runs forever, and it never pretends a tool finished.
+- 2026-12-08 — A permission card takes the keyboard only from its own pane — with split panes, another pane's question pulled the keyboard away mid-sentence; that pane shows "needs" in the sidebar instead.
 
 ## Open questions
 

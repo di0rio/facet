@@ -369,7 +369,10 @@ fn tool_row(name: &str, input: &Value, cwd: &Path) -> (String, &'static str) {
     let text = |k: &str| first_line(input[k].as_str().unwrap_or(""));
     match name {
         "Read" => (format!("Reading {path}"), "read"),
-        "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => (format!("Editing {path}"), "edit"),
+        // A new or rewritten file is "write" (its own icon); a change inside one is "edit". ACP
+        // agents only have "edit" for both.
+        "Write" => (format!("Writing {path}"), "write"),
+        "Edit" | "MultiEdit" | "NotebookEdit" => (format!("Editing {path}"), "edit"),
         "Bash" => (format!("Running {}", text("command")), "execute"),
         "Grep" => (format!("Searching {}", text("pattern")), "search"),
         "Glob" => (format!("Listing {}", text("pattern")), "search"),
@@ -390,6 +393,18 @@ fn result_text(content: &Value) -> String {
             .join("\n"),
         _ => String::new(),
     }
+}
+
+/// The first picture in a tool result: what `Read` gives back for an image file.
+fn result_image(content: &Value) -> Option<String> {
+    let b = content
+        .as_array()?
+        .iter()
+        .find(|b| b["type"] == "image" && b["source"]["type"] == "base64")?;
+    crate::chat::image_url(
+        b["source"]["media_type"].as_str()?,
+        b["source"]["data"].as_str()?,
+    )
 }
 
 /// An existing file's text for the diff, unless it is not text or is too big to show.
@@ -444,7 +459,7 @@ fn permission_prompt(tool: &str, input: &Value, suggestions: &Value, cwd: &Path)
             let verb = if old.is_some() { "Rewrite" } else { "Create" };
             (
                 format!("{verb} file {}", rel(cwd, file)),
-                "edit",
+                "write",
                 None,
                 Some(DiffView {
                     path: rel(cwd, file),
@@ -573,6 +588,7 @@ fn handle(
                         tool: Some(tool.to_owned()),
                         status: Some("running".to_owned()),
                         output: None,
+                        image: None,
                     });
                 }
             }
@@ -597,6 +613,7 @@ fn handle(
                             .to_owned(),
                         ),
                         output: (!text.trim().is_empty()).then(|| clip(&text)),
+                        image: result_image(&b["content"]),
                     });
                 }
             }
@@ -1629,6 +1646,22 @@ mod tests {
     }
 
     #[test]
+    fn an_image_read_becomes_a_preview_and_nothing_else_does() {
+        // As `Read` answers for a PNG (claude 2.1.339).
+        let read = json!([{ "type": "image", "source": { "type": "base64", "data": "iVBORw0K", "media_type": "image/png" } }]);
+        assert_eq!(
+            result_image(&read).as_deref(),
+            Some("data:image/png;base64,iVBORw0K")
+        );
+        assert_eq!(result_image(&json!("file contents")), None);
+        // SVG can carry script, and anything else is not a picture to show.
+        let svg = json!([{ "type": "image", "source": { "type": "base64", "data": "PHN2Zz4=", "media_type": "image/svg+xml" } }]);
+        assert_eq!(result_image(&svg), None);
+        let bad = json!([{ "type": "image", "source": { "type": "base64", "data": "a\"><b", "media_type": "image/png" } }]);
+        assert_eq!(result_image(&bad), None);
+    }
+
+    #[test]
     fn effort_only_passes_levels_the_cli_knows() {
         for l in ["low", "medium", "high", "xhigh", "max"] {
             assert_eq!(effort_level(l), Some(l));
@@ -1714,5 +1747,7 @@ mod tests {
             Path::new("/p"),
         );
         assert_eq!(t, "Running cargo test");
+        let (t, k) = tool_row("Write", &json!({ "file_path": "/p/a.md" }), Path::new("/p"));
+        assert_eq!((t.as_str(), k), ("Writing a.md", "write"));
     }
 }

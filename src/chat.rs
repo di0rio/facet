@@ -102,6 +102,9 @@ pub enum ChatEvent {
         tool: Option<String>,
         status: Option<String>,
         output: Option<String>,
+        /// A picture the tool gave the agent (an image file it read), as a `data:` URL, so the
+        /// user sees what the agent saw (see `image_url`).
+        image: Option<String>,
     },
     /// Código mode: a subagent Claude started. The first event for an `id` has the title, the
     /// `role` (subagent type) and `background`; progress events bring `activity` (what it does
@@ -353,6 +356,19 @@ impl Out {
         }
         store::changed(&self.app);
     }
+}
+
+/// A tool result's picture as a `data:` URL for the row's preview. It is the image the agent
+/// itself got back, so Facet reads no file. Only plain raster types, valid base64, and not
+/// past a size that would bog down the event (Claude's own image limit is about 5 MB).
+pub fn image_url(mime: &str, base64: &str) -> Option<String> {
+    const MAX: usize = 8 * 1024 * 1024;
+    let raster = ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(&mime);
+    let clean = base64
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b));
+    (raster && clean && !base64.is_empty() && base64.len() <= MAX)
+        .then(|| format!("data:{mime};base64,{base64}"))
 }
 
 /// Tool output shown under a tool row: a build log would otherwise flood the webview.
@@ -1072,6 +1088,29 @@ pub fn conv_handoff(
     let new = store.handoff(&id, &agent).map_err(|e| e.to_string())?;
     store::changed(&app);
     Ok(new)
+}
+
+/// What a new chat with ACP agent `agent` offers to pick (see `acp::offer`), in the account the
+/// composer shows (`None` is the active one).
+#[tauri::command]
+pub async fn agent_offer(
+    app: AppHandle,
+    agent: String,
+    account: Option<String>,
+) -> Result<acp::Offer, String> {
+    let spec = acp::spec(&agent).ok_or_else(|| format!("unknown agent: {agent}"))?;
+    let accounts = app.state::<Accounts>();
+    let id = account.unwrap_or_else(|| accounts.active(&agent));
+    let home = (id != accounts::MAIN)
+        .then(|| accounts.dir(&agent, Some(&id)))
+        .flatten();
+    let cwd = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("chat");
+    std::fs::create_dir_all(&cwd).map_err(|e| e.to_string())?;
+    acp::offer(spec, cwd, home).await
 }
 
 /// Turns Remote Control on or off for a Claude conversation (`conv` is the view showing it).

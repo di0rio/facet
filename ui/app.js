@@ -212,6 +212,7 @@ function setAgent(name) {
   placeThumb();
   store.set("facet.agent", name);
   renderModel();
+  fetchOffer(name);
   renderUsage();
   refreshUsage(name);
   document.dispatchEvent(new Event("facet:agent")); // agents.js: the setup card follows the agent
@@ -336,6 +337,30 @@ const readCache = (key) => {
 for (const a of ["codex", "gemini", "grok", "cursor", "opencode"]) {
   models[a].options = readCache(`facet.modelopts.${a}`);
   efforts[a].options = readCache(`facet.effortopts.${a}`);
+}
+// An ACP agent's model and effort lists used to arrive only with the first reply, so a new
+// user could not pick either before sending. src/acp.rs `offer` reads them from a session
+// opened without a prompt. Once per launch, and only for an agent whose lists were never
+// seen: a logged-out agent fails quietly and is asked again on the next launch.
+const offered = new Set();
+async function fetchOffer(agent) {
+  if (agent === "claude" || offered.has(agent)) return;
+  if (store.get(`facet.modelopts.${agent}`) !== null && store.get(`facet.effortopts.${agent}`) !== null) return;
+  offered.add(agent);
+  let o;
+  try {
+    o = await invoke("agent_offer", { agent, account: pickedAccount(agent) });
+  } catch {
+    return;
+  }
+  // Saved even when empty: an agent without levels is not asked again.
+  store.set(`facet.modelopts.${agent}`, JSON.stringify(o.models));
+  store.set(`facet.effortopts.${agent}`, JSON.stringify(o.efforts));
+  models[agent].options = o.models;
+  efforts[agent].options = o.efforts;
+  // What a new session runs, until a reply says otherwise.
+  efforts[agent].real ??= o.effort;
+  if (agent === currentAgent()) renderModel();
 }
 // Accounts (src/accounts.rs): extra logins of an agent, each its own CLI home. The pick is per
 // agent and per conversation: a conversation keeps the account it started with, and a new one
@@ -1860,20 +1885,25 @@ draft.addEventListener("paste", async (e) => {
   const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
   addFiles([new File([bytes], `${t.app.pasted}.png`, { type: "image/png" })]);
 });
-// Native file drops are off in tauri.conf.json (dragDropEnabled), so the page gets them.
-composer.addEventListener("dragover", (e) => {
-  if (![...e.dataTransfer.types].includes("Files")) return;
+// Native file drops are off in tauri.conf.json (dragDropEnabled), so the page gets them. Files
+// dropped anywhere on the chat are attached, not only on the composer: the thread is the big
+// target people aim at. The composer lights up as the place they land.
+const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes("Files");
+main.addEventListener("dragover", (e) => {
+  if (!hasFiles(e) || main.classList.contains("settings")) return;
   e.preventDefault();
+  e.dataTransfer.dropEffect = "copy";
   composer.classList.add("drop");
 });
-composer.addEventListener("dragleave", (e) => {
-  if (!composer.contains(e.relatedTarget)) composer.classList.remove("drop");
+main.addEventListener("dragleave", (e) => {
+  if (!main.contains(e.relatedTarget)) composer.classList.remove("drop");
 });
 // A file dropped anywhere else would otherwise make the webview navigate to it.
 for (const t of ["dragover", "drop"]) window.addEventListener(t, (e) => e.preventDefault());
-composer.addEventListener("drop", (e) => {
-  e.preventDefault();
+main.addEventListener("drop", (e) => {
   composer.classList.remove("drop");
+  if (!hasFiles(e) || main.classList.contains("settings")) return;
+  e.preventDefault();
   addFiles([...e.dataTransfer.files]);
 });
 
