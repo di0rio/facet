@@ -5,8 +5,6 @@
   "identifier": "app.facet.desktop",
   "build": {
     "frontendDist": "dist",
-    "devUrl": "http://localhost:1420",
-    "beforeDevCommand": "bun run dev",
     "beforeBuildCommand": "bun run build"
   },
   "app": {
@@ -23,8 +21,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; form-action 'none'; base-uri 'none'; object-src 'none'",
-      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost ws://localhost:1420; form-action 'none'; base-uri 'none'; object-src 'none'"
+      "csp": "default-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; form-action 'none'; base-uri 'none'; object-src 'none'"
     },
     "withGlobalTauri": false
   },

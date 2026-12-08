@@ -39,7 +39,7 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 ## Armadilhas conhecidas
 
 - No Linux o webview é o **WebKitGTK**, não o Chromium. `color-mix`, `backdrop-filter` e `mask-composite` funcionam na versão instalada (2.52), mas teste efeitos novos no app de verdade, não só no navegador.
-- A CSP do `tauri.conf.json` é `default-src 'self'`: nada de `<style>` nem script inline. A prop `style` do React passa (vira `element.style`); `setAttribute("style")` não. Base UI roda dentro de `CSPProvider disableStyleElements`. Em `tauri dev` vale o `devCsp` (o HMR do Vite injeta estilo), então confira a CSP de verdade no build release.
+- A CSP do `tauri.conf.json` é `default-src 'self'`: nada de `<style>` nem script inline. A prop `style` do React passa (vira `element.style`); `setAttribute("style")` não. Base UI roda dentro de `CSPProvider disableStyleElements`.
 - O `seg-thumb` só ganha transição depois da primeira posição (`.seg.ready`, em `Seg.tsx`); sem isso ele desliza a partir de 0 ao abrir o app. A posição é medida depois de `document.fonts.ready`, senão a largura sai com a fonte de fallback.
 - Para conferir o visual, capture a janela real no XWayland: `GDK_BACKEND=x11 env -u WAYLAND_DISPLAY target/release/facet`, depois `xwininfo -name Facet` e `import -window <id>`. Compare com as capturas do prism.
 - A ponte JS↔Rust é `@tauri-apps/api` (npm), sempre por `web/src/lib/api.ts`; `capabilities/default.json` com `core:default` e `connect-src ipc: http://ipc.localhost` na CSP.
@@ -47,14 +47,14 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 - Teste ponta a ponta sem mouse (não há `xdotool`): acrescente temporariamente no fim do `web/src/main.tsx` um `document.fonts.ready.then(...)` que faça `setPane(0, { draft: "..." })` e chame `send(0)`, gere o build release, restaure o arquivo e capture a janela. Rode com `XDG_DATA_HOME` numa pasta temporária para começar com o `localStorage` limpo. Se o app fechar com código 0, alguém fechou a janela: não é crash.
 - Os agentes rodam na pasta `<app_data_dir>/chat`, e não onde o app foi aberto. Assim a conversa não pega arquivos nem instruções de projeto nenhum.
 - A saída do `claude -p` stream-json também traz `rate_limit_event`, com o uso de 5h e de 7 dias. Use isso na fase 6 (vial) antes de ir atrás do endpoint de OAuth.
-- O primeiro `cargo build` do Tauri leva alguns minutos. O binário embute `dist/`: mude `web/`, rode `bun run build` e depois o `cargo build` (só reembute, é rápido). `cargo build` em debug abre o `devUrl` (precisa do `bun run dev`); para testar o que vai pro usuário use `--release`.
+- O primeiro `cargo build` do Tauri leva alguns minutos. O binário embute `dist/` (não há `devUrl`, então `cargo run` funciona sem a CLI do Tauri): mude `web/`, rode `bun run build` (ou `bunx vite build --watch`) e depois o `cargo build`, que só reembute.
 
 ## Convenções
 
 - Responder em português do Brasil.
 - Mensagens de commit em inglês, no padrão Conventional Commits (`feat:`, `fix:`, `chore:`...), no imperativo e curtas.
 - KISS e YAGNI: a menor solução correta. Não adicionar dependência antes da fase que precisa dela.
-- Interface: componentes reutilizáveis, estado fora do componente quando outro painel precisa dele (`state/`), Tailwind para estilo novo (os tokens do prism estão em `@theme`, `web/src/styles/app.css`); o CSS herdado do prism fica fora das camadas e vence as utilities.
+- Interface: componentes reutilizáveis, estado fora do componente quando outro painel precisa dele (`state/`), Tailwind para estilo novo, sempre com prefixo `tw:` (`tw:flex`; sem prefixo ele gera regra para classes do prism como `ring`), com os tokens do prism em `@theme` (`web/src/styles/app.css`); o CSS herdado do prism fica fora das camadas e vence as utilities.
 - Comentários explicam o porquê, não o que o código faz.
 - **Toda mudança que vai para os usuários sobe a versão** (`Cargo.toml` e `tauri.conf.json`, mesmo número; patch para correção, minor para recurso) no próprio PR. Depois do merge, a tag `vX.Y.Z` dispara o `release.yml`, e o auto update entrega a versão nova: ninguém precisa baixar o instalador de novo. Sem versão nova, o updater não vê nada.
 - Antes de dar uma tarefa por concluída:

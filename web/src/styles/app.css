@@ -1,8 +1,10 @@
 /* Tailwind without Preflight: the prism-derived stylesheets below already carry their own base
    (resets, fonts, focus rings), and Preflight would restyle every button and list under them. */
 @layer theme, base, components, utilities;
-@import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/utilities.css" layer(utilities);
+/* Prefixed (`tw:flex`): the prism classes already use names like `ring` and `grow`, and an
+   unprefixed Tailwind would generate its own rule for them (a 1px box-shadow on every `.ring`). */
+@import "tailwindcss/theme.css" layer(theme) prefix(tw);
+@import "tailwindcss/utilities.css" layer(utilities) prefix(tw);
 
 @import "./style.css";
 @import "./hljs-facet.css";

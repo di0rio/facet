@@ -3,6 +3,7 @@
 // needs no work. Reopening the app puts the panes, their sizes and their chats back.
 import { type CSSProperties, type PointerEvent as RPointerEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useShallow } from "zustand/react/shallow";
 import { cx } from "../lib/format";
 import { t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
@@ -178,7 +179,8 @@ export function restoreLayout() {
 export function Split() {
   const tree = useLayout((s) => s.tree);
   const focused = useLayout((s) => s.focused);
-  const keys = useLayout((s) => Object.keys(s.panes).map(Number));
+  // A shallow compare: a fresh array on every read would make React redraw forever.
+  const keys = useLayout(useShallow((s) => Object.keys(s.panes).map(Number)));
   const area = useRef<HTMLDivElement>(null);
   const [dragDir, setDragDir] = useState<"row" | "col" | null>(null);
   const [drop, setDrop] = useState<DropState | null>(null);

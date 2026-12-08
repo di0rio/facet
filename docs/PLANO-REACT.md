@@ -1,0 +1,114 @@
+# Migração da interface para React: o que já foi feito e o que falta
+
+Branch `feat/react-ui`, na worktree `.claude/worktrees/react-ui` (a partir do `9682209`). Versão 0.10.0.
+A pasta `ui/` antiga saiu; a nova é `web/`, construída em `dist/`.
+
+## Decisões (fechadas com o usuário)
+
+- React 19 + TypeScript, Vite como bundler, Bun só como gerenciador e pra rodar scripts, Biome, Tailwind v4 sem Preflight e com prefixo `tw:`, Base UI e Zustand.
+- Sem Next: o Tauri só carrega arquivos estáticos, e o App Router poria script inline (a CSP bloqueia).
+- O estado de cada conversa fica fora do React (`web/src/state/chats.ts`): `listen("chat")` alimenta um store indexado por `conv`, que aplica os eventos uma vez por frame. Cada componente assina só a fatia dele.
+- Os painéis do split são componentes no mesmo documento, não iframes. Cada painel tem seu próprio `data-agent`, `data-ultra` e dock.
+- O markdown é renderizado por bloco, com cache (`web/src/lib/markdown.ts`): só o último bloco é refeito enquanto o texto chega.
+- Primeiro igual, depois bonito: o CSS do prism foi copiado como está (`web/src/styles/`), e o Tailwind entra só em código novo.
+- Não há `devUrl`: o binário sempre carrega o `dist/`, então `cargo run` e `cargo build` continuam funcionando sem a CLI do Tauri.
+
+## Estado atual
+
+- `bun run check` (Biome + tsc) e `bun run build` passam, e `cargo build --release` compila.
+- A tela inicial roda no app de verdade (Xvfb) quase pixel a pixel igual à antiga: glifos, mascote, cards de atividade e cota, composer, seletor de agente e de modo, e o uso real do plano.
+- Bugs achados e corrigidos no teste:
+  - seletores do Zustand que devolviam array novo (erro #185 do React): use `useShallow` ou selecione a referência crua;
+  - a classe `ring` do prism colidindo com a utility do Tailwind (por isso o prefixo `tw:`);
+  - `devUrl` abrindo `localhost` num `cargo build` sem a feature `custom-protocol`.
+
+## O que falta (por prioridade)
+
+### 1. Testar de ponta a ponta no app real (nada disso foi testado ainda)
+
+Como testar: `bun run build && cargo build --release`, depois rodar num Xvfb próprio:
+
+```
+Xvfb :91 -screen 0 1400x900x24 &
+DISPLAY=:91 GDK_BACKEND=x11 XDG_DATA_HOME=<tmp> env -u WAYLAND_DISPLAY timeout 40 target/release/facet
+```
+
+e capturar com `timeout 10 import -display :91 -window root shot.png`. Para comparar com a versão antiga, use o binário da branch principal com o mesmo `XDG_DATA_HOME` limpo.
+
+Para ver erros de JS: cole temporariamente no fim de `web/public/theme.js` um `addEventListener("error", ...)` que escreva a mensagem e o stack num `<pre>` fixo na tela, e gere com `bunx vite build --minify false`. Lembre de tirar depois.
+
+Checklist de paridade:
+
+- [ ] Enviar mensagem e ver o stream: deltas, raciocínio ("Pensou por Xs"), spinner com verbo e tempo, uso por turno e total na barra de título.
+- [ ] Parar (Esc / botão), fila (digitar com o agente ocupado, seta pra cima edita, "Enviar agora", Ctrl+Enter).
+- [ ] Editar, refazer, "Voltar até aqui" (com e sem modo Código).
+- [ ] Abrir conversa do histórico. Trocar de conversa com outra rodando em segundo plano e voltar: o stream continua e o ponto na sidebar vai de "rodando" para "não lida".
+- [ ] Modo Código:
+  - [ ] escolher pasta e worktree, script de setup;
+  - [ ] linhas de ferramenta (pílulas, tempo, imagem lida);
+  - [ ] cartão de permissão (Enter/Esc, diff);
+  - [ ] subagentes e a pílula de subagentes rodando;
+  - [ ] `@arquivo` e `/skill` no composer.
+- [ ] Dock: árvore de arquivos, mudanças com diff, terminal (abas, Ctrl+`, "Abrir de novo", rekey quando a conversa nova ganha id).
+- [ ] Split:
+  - [ ] Ctrl+T, Ctrl+\ e Ctrl+Shift+\, Ctrl+W;
+  - [ ] arrastar divisor;
+  - [ ] arrastar conversa da sidebar pra borda ou pro meio;
+  - [ ] restaurar o layout ao reabrir;
+  - [ ] anel de foco;
+  - [ ] cabeçalho dos painéis.
+- [ ] Sidebar: busca (Ctrl+K), renomear (F2), apagar (Delete + confirmação), menu de contexto (Base UI ContextMenu), grupos por projeto dobráveis, redimensionar.
+- [ ] Menu "…" do título (Base UI Menu): exportar, Remote Control, continuar com outro agente.
+- [ ] Settings:
+  - [ ] login dos agentes, contas extras;
+  - [ ] importação;
+  - [ ] todos os switches (Base UI Switch) e selects (Base UI Select), incluindo idioma (recarrega) e pet;
+  - [ ] lean MCPs, rtk;
+  - [ ] atualização.
+- [ ] Modelo e esforço: menus, Ultracode (borda roxa por painel), aviso de troca de modelo, conta por painel e "usar em todos".
+- [ ] Anexos: colar imagem (inclusive `clipboard_image` no WebKitGTK), arrastar arquivo, lightbox.
+- [ ] Atalhos: Ctrl+N, Ctrl+B, Ctrl+, , Ctrl+1–6, Ctrl+Shift+C, zoom (Ctrl +/-/0), F11.
+- [ ] Notificação ao terminar com a janela fora de foco.
+- [ ] pt-BR: trocar o idioma e conferir textos (o texto fixo usa `m("...")` + `MARKUP_PT`).
+- [ ] Verificar se o Base UI ou o xterm geram `<style>` bloqueado pela CSP (olhar o console com o truque acima).
+
+### 2. Diferenças de comportamento conhecidas (decidir se ficam)
+
+- O menu de contexto da conversa não abre mais pela tecla Menu nem por Shift+F10 (o Base UI ContextMenu só abre pelo ponteiro). F2 e Delete continuam funcionando.
+- A conversa "ativa" na sidebar agora é a do painel focado (antes era sempre a do painel 0).
+- O dock agora é por painel, dentro da caixa dele. Antes, o do painel 0 ocupava a altura toda à direita.
+- O `aria-expanded` do textarea saiu (era ARIA inválido). Se quiser de volta, faça um combobox de verdade.
+- O menu de modelo reconstrói os itens na hora, mesmo durante o fade de saída. O antigo esperava o fade terminar.
+- Conversa em segundo plano: ao voltar, mostra os itens guardados no store (ferramentas inclusive) em vez de recarregar o histórico do disco. A entrada só é apagada quando a conversa fica parada fora de tela.
+
+### 3. Limpeza
+
+- [ ] `biome migrate`: o `linter.rules.recommended` do `biome.json` está marcado como obsoleto.
+- [ ] `web/src/lib/glyphs.ts` e `web/src/lib/mascot.ts` estão com `@ts-nocheck` e fora do Biome (canvas portado como estava). Tipar quando mexer neles.
+- [ ] `web/src/styles/base-ui.css` virou o lugar das regras novas (blocos de markdown, Base UI, `#root`, terminal). Renomear para `react.css` se crescer.
+- [ ] O `useAgentStates` assina o store inteiro de agentes, o que é aceitável. Se pesar, troque por `useShallow`.
+- [ ] `docs/HISTORICO.md`: falta a entrada da v0.10.0 (escrever depois do checklist, com as medições).
+- [ ] `docs/PLANO.md` e `docs/ANALISE-PRISM.md` ainda citam `ui/`: atualizar os caminhos.
+
+### 4. Medir (pedido antes do merge)
+
+- [ ] React Profiler ou contagem de frames com 3 painéis em stream ao mesmo tempo no WebKitGTK.
+- [ ] `<Activity mode="hidden">` não entrou: hoje todos os painéis ficam visíveis. Ele só faz sentido quando houver painel escondido (bots em segundo plano). O listener já está fora do React, então dá pra ligar sem perder evento.
+
+### 5. CI e release (não testados)
+
+- `ci.yml` faz `bun install --frozen-lockfile && bun run build` antes do cargo (o `generate_context` precisa do `dist/`) e `bun run check` no Linux.
+- `release.yml` ganhou `oven-sh/setup-bun@v2` e `bun install`. O `tauri-action` roda o `beforeBuildCommand` (`bun run build`). **Incerto:** como o `tauri-action` acha a CLI agora que existe `package.json` sem `@tauri-apps/cli`. Se falhar, adicione `@tauri-apps/cli` nas devDependencies e um script `"tauri": "tauri"`.
+
+## Mapa rápido
+
+- `web/src/state/`:
+  - `actions.ts`: enviar, abrir, refazer, contas, título;
+  - `chats.ts`: eventos → itens da thread;
+  - `panes.ts`: painéis e árvore do split;
+  - `catalog.ts`: modelos, esforço, contas e uso;
+  - `agents.ts`: login e status;
+  - `ui.ts`: sidebar, lista, toast;
+  - `signals.ts`: avisos pontuais entre a lógica e os componentes.
+- `web/src/components/`: `App` → `TitleBar`, `Sidebar` e `Split` → `Pane` (`Main` com `Thread`, home e `Composer`, mais `Dock`), `settings/`, `Tooltip`, `Toast` e `Updater`.
+- `web/src/lib/api.ts`: única porta pro Rust (é aqui que entra o shim de WebSocket do mobile).

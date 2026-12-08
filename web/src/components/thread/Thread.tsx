@@ -425,7 +425,8 @@ export function Thread({ paneKey }: { paneKey: number }) {
 /** The subagents still running, as a pill above the composer that scrolls to the first one. */
 export function AgentsPill({ paneKey }: { paneKey: number }) {
   const conv = usePane(paneKey, (p) => p.conv);
-  const cards = useEntry(conv, (e) => e?.items.filter((it): it is Item & { k: "agent" } => it.k === "agent") ?? []);
+  const items = useEntry(conv, (e) => e?.items);
+  const cards = (items ?? []).filter((it): it is Item & { k: "agent" } => it.k === "agent");
   const running = cards.filter((a) => a.status === "running");
   if (!cards.length || !running.length) return <button className="agents-pill" type="button" hidden />;
   return (
