@@ -1,0 +1,669 @@
+// What the chat does, apart from drawing it: sending, the queue, opening and leaving chats,
+// redoing a turn. The agents run in Rust (src/chat.rs), which also writes the history.
+import { type Agent, AGENT_NAMES } from "../lib/agents";
+import { invoke, notify } from "../lib/api";
+import { baseName, copyText } from "../lib/format";
+import { t } from "../lib/i18n";
+import { prefs } from "../lib/storage";
+import {
+  activeAccount,
+  bumpPicks,
+  catalog,
+  fetchOffer,
+  forgetUsageFetch,
+  loadClaudeCatalog,
+  normWindows,
+  pickedEffort,
+  pickedModel,
+  refreshUsage,
+  setOptions,
+  setUsage,
+  type Window,
+} from "./catalog";
+import {
+  assistantItem,
+  beginReply,
+  type ChatEvent,
+  chats,
+  ctxById,
+  dropEntry,
+  type Entry,
+  type FileChip,
+  finishTurn,
+  getEntry,
+  type Item,
+  newEntry,
+  nextConv,
+  putEntry,
+  replay,
+  setChatHooks,
+  updateEntry,
+  type Usage,
+  userItem,
+  withNotice,
+} from "./chats";
+import { signal } from "./signals";
+import { getPane, layout, lastMode, type Mention, type Pane, paneAgent, paneOf, setPane } from "./panes";
+import { loadConvs, toast, ui } from "./ui";
+
+export const pickedAccount = (p: Pane, agent: Agent) => p.accountPick[agent] ?? activeAccount(agent);
+
+const sending: Record<number, Promise<unknown>> = {};
+
+/** The pane on screen for view `conv`, if any. */
+const paneOfConv = (conv: number) => Object.values(layout.getState().panes).find((p) => p.conv === conv);
+
+export function addNotice(key: number, text: string) {
+  const p = getPane(key);
+  if (!p) return;
+  const e = getEntry(p.conv);
+  if (e) putEntry(withNotice(e, text));
+  else putEntry(withNotice(newEntry(p.conv, paneAgent(p), p.openId), text));
+}
+
+// What a send carries besides the message. Remote Control starts Claude with the same, so the next
+// send does not restart it (and change its link).
+export function picks(p: Pane, agent: Agent) {
+  return {
+    model: pickedModel(agent) || null,
+    opts: {
+      autocompact: prefs.get("facet.autocompact") === "off" ? null : "auto",
+      terse: prefs.get("facet.terse") !== "off",
+      rtk: prefs.get("facet.rtk") !== "off",
+      lean: prefs.get("facet.leanCode") !== "off",
+      auto: prefs.get("facet.autoMode") !== "off",
+      mcps: prefs.json<string[]>("facet.leanCode.mcps", []),
+      noSubagents: prefs.get("facet.subagents") === "off",
+      lightenIdle: prefs.get("facet.lightenIdle") !== "off",
+      idleCompact: prefs.get("facet.idleCompact") === "on", // off unless turned on
+      web: prefs.get("facet.chatWeb") === "on", // off unless turned on
+      account: pickedAccount(p, agent),
+      effort: pickedEffort(agent) || null,
+    },
+  };
+}
+
+// ---------- Skills on demand (src/skills.rs): loaded ahead so send() can spot named skills.
+export type Skill = { name: string; description: string; usesFiles?: boolean };
+let skillList: Skill[] = [];
+let skillsAt = 0;
+export async function loadSkills() {
+  if (Date.now() - skillsAt < 5000) return skillList; // new installs show up without a restart
+  skillsAt = Date.now();
+  try {
+    skillList = await invoke<Skill[]>("skills_list");
+  } catch {
+    skillList = [];
+  }
+  return skillList;
+}
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Skills the message names, no menu needed: "/name" anywhere. Only with the slash: a bare word
+// ("review", "loop", "goal") matched skill names in normal sentences and pasted their whole text
+// (up to ~9k tokens) into the conversation for good. Not inside a path ("src/caveman.rs").
+function namedSkills(text: string) {
+  return skillList
+    .filter(
+      (sk) =>
+        sk.name.length >= 3 &&
+        new RegExp(`(?:^|[\\s"'(\\[{,;!?])/${escapeRe(sk.name)}(?=$|[\\s"')\\]},;:!?]|\\.(?!\\w))`, "i").test(text),
+    )
+    .map((sk) => sk.name);
+}
+
+// At send time, so the agent gets the file as it is then. Too-big ones were warned about and stay out.
+async function readMentions(dir: string | null, list: Mention[]) {
+  return Promise.all(
+    list
+      .filter((m) => !m.big)
+      .map(async (m) => ({
+        name: m.path,
+        mime: "text/plain",
+        data_base64: await invoke<string>("ws_read", { dir, path: m.path }),
+      })),
+  );
+}
+
+export const attachError = (key: number, msg: string) => signal(key, "attachError", msg);
+
+// ---------- Sending
+export async function send(key: number, queued?: string) {
+  const p = getPane(key);
+  if (!p) return;
+  const text = queued ?? p.draft.trim();
+  if (!text && !(queued === undefined && (p.attached.length || p.mentions.length))) return;
+  const live = getEntry(p.conv);
+  if (live?.busy) {
+    if (queued === undefined && (p.skills.length || p.mentions.length)) return attachError(key, t.app.waitSkills);
+    // Only text waits in the queue; files stay in the tray until the reply ends.
+    if (!text) return attachError(key, t.app.waitAttach);
+    putEntry({ ...live, queue: [...live.queue, text] });
+    setPane(key, { draft: "" });
+    return;
+  }
+  // The first message of a Código conversation needs a folder; asking for it is the picker.
+  if (p.mode === "code" && !p.chatting && !p.project) return signal(key, "pickProject");
+  const agent = paneAgent(p);
+  const files = queued === undefined ? p.attached : [];
+  const skills = queued === undefined ? [...p.skills] : [];
+  for (const name of namedSkills(text)) if (!skills.includes(name)) skills.push(name);
+  const ments = queued === undefined ? p.mentions : [];
+  setPane(key, {
+    convAgent: agent,
+    chatting: true,
+    back: false,
+    ...(queued === undefined ? { draft: "", attached: [], skills: [], mentions: [] } : {}),
+  });
+  const shown: FileChip[] = [
+    ...files,
+    ...ments.filter((m) => !m.big).map((m) => ({ name: m.path, size: m.size, kind: "text" })),
+  ];
+  const base = live ?? newEntry(p.conv, agent, p.openId);
+  putEntry(beginReply({ ...base, agent, stopping: false, items: [...base.items, userItem(text, shown, skills)] }));
+  const { model, opts } = picks(p, agent);
+  const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
+  const conv = p.conv;
+  const mineId = p.openId; // read now: the user may open another conversation while mentions load
+  // Only the first message of a conversation makes the worktree.
+  const code =
+    p.mode === "code" && p.project && !p.openId
+      ? { project: p.project.path, worktree: p.worktree && p.project.git }
+      : null;
+  const run = readMentions(p.dir, ments)
+    .then((extra) =>
+      invoke<string>("send", {
+        conv,
+        id: mineId,
+        agent,
+        text,
+        model,
+        opts: { ...opts, skills, attachments: [...attachments, ...extra], code },
+      }),
+    )
+    .then((id) => {
+      updateEntry(conv, (e) => ({ ...e, id }));
+      const now = getPane(key);
+      if (now?.conv !== conv) return; // the user moved on; it runs in the background now
+      setPane(key, { openId: id });
+      signal(key, "termRekey", id);
+      syncTitle(key);
+      // A worktree is made on the first message; the panel needs to read from it.
+      if (now.mode === "code") {
+        invoke<string | null>("ws_dir", { id }).then((d) => {
+          if (d && getPane(key)?.conv === conv) setPane(key, { dir: d });
+        });
+      }
+    })
+    .catch((e) => endTurn(conv, String(e)));
+  sending[conv] = run;
+  await run;
+}
+
+/** A send that failed before the agent answered: the turn ends with the error. */
+function endTurn(conv: number, error: string) {
+  const e = getEntry(conv);
+  if (!e) return;
+  const next = finishTurn(e, error);
+  putEntry(next);
+  turnEnded(next, { kind: "error", message: error }, false);
+}
+
+export async function stopReply(key: number) {
+  const p = getPane(key);
+  if (!p) return;
+  updateEntry(p.conv, (e) => ({ ...e, stopping: true }));
+  // The stop must reach the agent after the prompt it stops, not before.
+  await sending[p.conv];
+  const id = getPane(key)?.openId;
+  if (id) invoke("cancel", { id });
+}
+
+// Cuts the turn short (thinking or writing) and sends the queue at once. Claude keeps what it had
+// written in its context, as with any stop.
+export function sendNow(key: number) {
+  const p = getPane(key);
+  const e = p && getEntry(p.conv);
+  if (!p || !e?.busy) return;
+  const text = p.draft.trim();
+  const queue = text ? [...e.queue, text] : e.queue;
+  if (text) setPane(key, { draft: "" });
+  if (!queue.length) return;
+  putEntry({ ...e, queue, sendingNow: true });
+  stopReply(key);
+}
+
+// The queue goes back in front of whatever is already in the draft, never over it.
+export function editQueue(key: number) {
+  const p = getPane(key);
+  const e = p && getEntry(p.conv);
+  if (!p || !e) return;
+  const draft = [...e.queue, p.draft].filter((x) => x.trim()).join("\n\n");
+  putEntry({ ...e, queue: [] });
+  setPane(key, { draft });
+  signal(key, "caretEnd");
+}
+
+// What every conversation reports about its agent, whichever is on screen.
+function shared(agent: Agent, ev: Record<string, unknown>) {
+  if (ev.kind === "model") setOptions("models", agent, (ev.options as never) ?? []);
+  else if (ev.kind === "effort") setOptions("efforts", agent, (ev.options as never) ?? []);
+  else if (ev.kind === "usage") {
+    // Each account has its own limits; they are kept per account.
+    setUsage(agent, (ev.account as string) ?? "main", normWindows(ev.windows as Window[]));
+  }
+}
+
+// Only when the window is in the background: in front, the reply itself is the notice.
+function notifyDone(agent: Agent, text: string) {
+  if (prefs.get("facet.notify") === "off" || document.hasFocus()) return;
+  const body = text
+    .replace(/[`*_#>~[\]]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+  notify(AGENT_NAMES[agent], body || t.app.replyReady);
+}
+
+function turnEnded(e: Entry, ev: Record<string, unknown>, stopped: boolean) {
+  const pane = paneOfConv(e.conv);
+  const error = ev.kind === "error";
+  if (pane) {
+    if (!error) signal(pane.key, "pulse");
+    if (pane.key === 0) signal(0, error ? "mascotError" : stopped ? "mascotIdle" : "mascotHappy");
+    signal(pane.key, "dockRefresh");
+    refreshUsage(e.agent, pickedAccount(pane, e.agent)); // the turn just wrote fresh limits to the CLI's own log
+  }
+  if (!error && !stopped) notifyDone(e.agent, e.turnText);
+  if (error && ev.auth) signal(-1, "auth", e.agent);
+  const cur = getEntry(e.conv);
+  if (!cur) return;
+  const { queue, stopping, sendingNow } = cur;
+  putEntry({ ...cur, stopping: false, sendingNow: false, unread: !pane });
+  if (!pane || !queue.length) return;
+  // After a stop or a failure the user decides what happens to the queue; otherwise it goes.
+  if (error || (stopping && !sendingNow)) editQueue(pane.key);
+  else {
+    updateEntry(e.conv, (x) => ({ ...x, queue: [] }));
+    send(pane.key, queue.join("\n\n"));
+  }
+}
+
+setChatHooks({
+  shared,
+  turnEnd: (e, ev, stopped) => turnEnded(e, ev, stopped),
+  tool: (e, ev) => {
+    const pane = paneOfConv(e.conv);
+    if (pane && (ev.status === "done" || ev.status === "failed")) signal(pane.key, "dockRefresh");
+    if (pane?.key === 0) signal(0, ev.status === "running" || ev.status === "pending" ? "mascotWork" : "mascotRead");
+  },
+});
+
+// ---------- Titles
+export async function syncTitle(key: number) {
+  const id = getPane(key)?.openId;
+  if (!id) return setPane(key, { title: null });
+  const hit = ui.getState().convs.find((c) => c.id === id);
+  if (hit) return setPane(key, { title: hit.title });
+  // A search can hide the open conversation from the list.
+  try {
+    const { conv } = await invoke<{ conv: { title: string } }>("conv_get", { id });
+    if (getPane(key)?.openId === id) setPane(key, { title: conv.title });
+  } catch {
+    /* deleted meanwhile */
+  }
+}
+
+// ---------- Leaving, opening, new chat
+/** The chat on screen is replaced: if it is answering it keeps running in the background. */
+function leave(key: number) {
+  const p = getPane(key);
+  if (!p) return;
+  const e = getEntry(p.conv);
+  if (e && !e.busy && !e.queue.length) dropEntry(p.conv);
+  if (!p.openId) signal(key, "termDrop", `draft-${key}`); // a new chat never inherits the last one's shell
+}
+
+export function newChat(key: number) {
+  const p = getPane(key);
+  if (!p) return;
+  leave(key);
+  if (key === 0) ui.setState({ settings: false });
+  setPane(key, {
+    conv: nextConv(),
+    openId: null,
+    convAgent: null,
+    chatting: false,
+    title: null,
+    back: true,
+    mode: lastMode(),
+    worktree: false,
+    locked: null,
+    dir: p.project?.path ?? null,
+    accountPick: {}, // a new conversation: the active account
+    draft: "",
+    attached: [],
+    skills: [],
+    mentions: [],
+  });
+  signal(key, "focusDraft");
+}
+
+type ConvRow = {
+  id: string;
+  title: string;
+  agent: Agent;
+  model?: string | null;
+  account?: string | null;
+  mode?: string;
+  project?: string | null;
+  worktree?: string | null;
+  branch?: string | null;
+};
+type Message = {
+  id: number;
+  role: "user" | "agent" | "error";
+  content: string;
+  attachments?: FileChip[];
+  skills?: string[];
+  usage?: Usage | null;
+};
+type Live = { busy: boolean; text: string; perms: Record<string, unknown>[]; remote: string | null };
+
+function historyItems(messages: Message[]): Item[] {
+  const items: Item[] = [];
+  let lastReply: (Item & { k: "assistant" }) | null = null; // an error right after a reply belongs under it
+  for (const m of messages) {
+    if (m.role === "user") {
+      items.push(userItem(m.content, m.attachments ?? [], m.skills ?? []));
+      lastReply = null;
+    } else if (m.role === "agent") {
+      lastReply = { ...assistantItem(m.content), usage: m.usage };
+      items.push(lastReply);
+    } else {
+      if (lastReply) {
+        const at = items.indexOf(lastReply);
+        items[at] = { ...lastReply, error: m.content };
+      } else items.push({ ...assistantItem(""), error: m.content });
+      lastReply = null;
+    }
+  }
+  return items;
+}
+
+/** Opens `id` in pane `key`, or brings forward the pane that already shows it: two views of one
+ * conversation would fight over its events. */
+export async function openConv(key: number, id: string) {
+  const shown = paneOf(id);
+  if (shown !== null) {
+    focusPane(shown);
+    return;
+  }
+  const p = getPane(key);
+  if (!p) return;
+  focusPane(key);
+  const live = Object.values(chats.getState().entries).find((e) => e.id === id);
+  // This view's number for the conversation: the one its events already carry, or a fresh one.
+  // Rust tags a turn still running with it from now on.
+  const target = live ? live.conv : nextConv();
+  let data: { conv: ConvRow; messages: Message[]; totals: Usage | null };
+  let state: Live;
+  try {
+    state = await invoke<Live>("conv_open", { id, conv: target });
+    data = await invoke("conv_get", { id });
+  } catch {
+    loadConvs(); // gone since the list was drawn
+    return;
+  }
+  if (key === 0) ui.setState({ settings: false });
+  leave(key);
+  const c = data.conv;
+  // The agent is fixed per conversation, and so is the model it was last using.
+  prefs.set(`facet.model.${c.agent}`, c.model ?? "");
+  bumpPicks();
+  const code = c.mode === "code";
+  setPane(key, (cur) => ({
+    conv: target,
+    openId: id,
+    convAgent: c.agent,
+    agent: c.agent,
+    chatting: true,
+    back: false,
+    title: c.title,
+    accountPick: { [c.agent]: c.account ?? "main" },
+    draft: "",
+    attached: [],
+    skills: [],
+    mentions: [],
+    // An opened conversation: its mode and folder show, and nothing can be changed.
+    mode: code ? "code" : "chat",
+    locked: code && c.project ? { project: c.project, branch: c.worktree ? (c.branch ?? null) : null } : null,
+    project: code && c.project ? { path: c.project, name: baseName(c.project), git: !!c.worktree } : cur.project,
+    dir: code ? (c.worktree ?? c.project ?? null) : null,
+    worktree: false,
+  }));
+  prefs.set("facet.agent", c.agent);
+  let entry: Entry;
+  if (live) {
+    entry = { ...live, unread: false, totals: data.totals ?? live.totals, remoteUrl: state.remote ?? null };
+  } else {
+    entry = {
+      ...newEntry(target, c.agent, id),
+      items: historyItems(data.messages),
+      totals: data.totals,
+      context: ctxById.get(id) ?? null,
+      remoteUrl: state.remote ?? null,
+    };
+  }
+  entry = { ...entry, model: null, effortReal: null };
+  // Rust's view of the turn wins: it is current even when this window never saw the turn start
+  // (a turn from claude.ai over Remote Control) or saw it end.
+  if (state.busy && !entry.busy) {
+    entry = beginReply(entry, state.text);
+    putEntry(entry);
+    replay(state.perms.map((perm) => ({ ...perm, conv: target }) as ChatEvent));
+    entry = getEntry(target) ?? entry;
+  } else putEntry(entry);
+  if (!entry.busy && entry.queue.length) {
+    const text = entry.queue.join("\n\n");
+    putEntry({ ...entry, queue: [] });
+    send(key, text);
+  }
+  signal(key, "scrollBottom");
+  signal(key, "focusDraft");
+  if (c.agent === "claude") loadClaudeCatalog(pickedAccount(getPane(key), "claude"));
+}
+
+// ---------- Redo, edit and rewind
+// Regenerate and edit both redo the last turn: the history from the last user message on is
+// dropped (Rust resumes the agent's session at the reply before it while that is still cached,
+// or restarts it from the chat's text: see Store::truncate) and the text is sent again.
+let redoing = false;
+export async function redo(key: number, newText?: string) {
+  const p = getPane(key);
+  const id = p?.openId;
+  if (!p || !id || getEntry(p.conv)?.busy || redoing) return;
+  redoing = true;
+  try {
+    const { messages } = await invoke<{ messages: Message[] }>("conv_get", { id });
+    const last = messages.findLast((m) => m.role === "user");
+    if (!last) return;
+    await invoke("conv_truncate", { id, from: last.id });
+    if (getPane(key)?.openId !== id) return;
+    updateEntry(p.conv, (e) => {
+      const at = e.items.findLastIndex((it) => it.k === "user");
+      return at < 0 ? e : { ...e, items: e.items.slice(0, at) };
+    });
+    send(key, newText ?? last.content);
+  } catch (e) {
+    toast(t.app.redoFailed({ error: e }));
+  } finally {
+    redoing = false;
+  }
+}
+
+// "Rewind here": the turn and what came after go, the files return to how they were before it
+// (Código mode), and the message goes back to the box to edit.
+export async function rewind(key: number, itemKey: number) {
+  const p = getPane(key);
+  const id = p?.openId;
+  const e = p && getEntry(p.conv);
+  if (!p || !id || !e || e.busy || redoing) return;
+  redoing = true;
+  try {
+    const users = e.items.filter((it) => it.k === "user");
+    const index = users.findIndex((it) => it.key === itemKey);
+    const { messages } = await invoke<{ messages: Message[] }>("conv_get", { id });
+    const target = messages.filter((m) => m.role === "user")[index];
+    if (!target) return;
+    const done = await invoke<{ files: boolean; resumed: boolean }>("conv_rewind", { id, from: target.id });
+    if (getPane(key)?.openId !== id) return;
+    updateEntry(p.conv, (x) => {
+      const at = x.items.findIndex((it) => it.key === itemKey);
+      return at < 0 ? x : { ...x, items: x.items.slice(0, at) };
+    });
+    setPane(key, { draft: target.content });
+    signal(key, "focusDraft");
+    invoke<{ totals: Usage | null }>("conv_get", { id }).then((d) => {
+      if (getPane(key)?.openId === id) updateEntry(p.conv, (x) => ({ ...x, totals: d.totals }));
+    });
+    addNotice(
+      key,
+      done.files
+        ? done.resumed
+          ? t.app.rewoundFilesKept
+          : t.app.rewoundFiles
+        : done.resumed
+          ? t.app.rewoundKept
+          : t.app.rewound,
+    );
+    signal(key, "dockRefresh");
+  } catch (err) {
+    toast(t.app.rewindFailed({ error: err }));
+  } finally {
+    redoing = false;
+  }
+}
+
+// ---------- Accounts
+/** The vial and the status describe one account. In a conversation already under way the next
+ * send moves it (Rust catches the new session up). */
+export function pickAccount(key: number, agent: Agent, id: string) {
+  setPane(key, (p) => ({ accountPick: { ...p.accountPick, [agent]: id } }));
+  prefs.set(`facet.account.${agent}`, id);
+  invoke("account_use", { agent, id }).catch(() => {}); // also the default for new conversations
+  forgetUsageFetch(agent, id);
+  refreshUsage(agent, id);
+  signal(-1, "statusRefresh");
+  if (agent === "claude") loadClaudeCatalog(id);
+}
+
+/** Split view: the other panes move to the account too, each on its next message. */
+export function pickAccountEverywhere(agent: Agent, id: string) {
+  for (const k of Object.keys(layout.getState().panes)) pickAccount(Number(k), agent, id);
+  const name = catalog.getState().accounts[agent].find((a) => a.id === id)?.label ?? id;
+  toast(t.app.accountEverywhereDone({ name }));
+}
+
+// ---------- Title bar menu: export, Remote Control, hand off
+export async function exportConv(id: string) {
+  try {
+    toast(t.app.savedTo({ path: await invoke<string>("conv_export", { id }) }));
+  } catch (e) {
+    toast(t.app.exportFailed({ error: e }));
+  }
+}
+
+// Remote Control (src/claude.rs `set_remote`): the Claude app or claude.ai continue this chat in
+// the same Claude process, so a turn from there costs what one sent here does.
+export async function toggleRemote(key: number) {
+  const p = getPane(key);
+  if (!p?.openId) return;
+  const e = getEntry(p.conv) ?? newEntry(p.conv, "claude", p.openId);
+  if (!getEntry(p.conv)) putEntry(e);
+  const on = !e.remoteUrl;
+  const conv = p.conv;
+  try {
+    const { model, opts } = picks(p, "claude");
+    const url = await invoke<string | null>("remote_control", {
+      conv,
+      id: p.openId,
+      on,
+      name: p.title || "Facet",
+      model,
+      opts,
+    });
+    if (getPane(key)?.conv !== conv) return;
+    updateEntry(conv, (x) => ({ ...x, remoteUrl: url ?? null }));
+    if (!url) return addNotice(key, t.app.remoteEnded);
+    await copyText(url);
+    addNotice(key, t.app.remoteLinked({ url }));
+  } catch (err) {
+    toast(t.app.remoteFailed({ error: err }));
+  }
+}
+
+// A copy of the chat for another agent (src/store.rs `handoff`); the original stays as it was.
+export async function handoff(key: number, id: string, agent: Agent) {
+  const name = AGENT_NAMES[agent];
+  try {
+    await openConv(key, await invoke<string>("conv_handoff", { id, agent }));
+    addNotice(key, t.app.handedOff({ agent: name }));
+  } catch (e) {
+    toast(t.app.handoffFailed({ agent: name, error: e }));
+  }
+}
+
+export async function deleteConv(id: string) {
+  // Leave first: the live session must stop writing into a row that is about to go.
+  const shown = paneOf(id);
+  if (shown !== null) newChat(shown);
+  for (const e of Object.values(chats.getState().entries)) if (e.id === id) dropEntry(e.conv);
+  signal(-1, "termDrop", id);
+  // A dirty worktree stops the delete; the reason is shown and the row comes back.
+  try {
+    await invoke("conv_delete", { id });
+  } catch (e) {
+    toast(String(e));
+    loadConvs();
+  }
+}
+
+export async function removeWorktree(id: string) {
+  const shown = paneOf(id);
+  try {
+    await invoke("worktree_remove", { id });
+    if (shown !== null) {
+      setPane(shown, (p) => ({ locked: p.locked ? { ...p.locked, branch: null } : null }));
+      addNotice(shown, t.code.worktreeRemoved);
+    }
+  } catch (e) {
+    if (shown !== null) addNotice(shown, String(e));
+    else toast(String(e));
+  }
+}
+
+// ---------- Panes
+export function focusPane(key: number, moveFocus = true) {
+  if (!getPane(key)) return;
+  layout.setState({ focused: key });
+  if (moveFocus) signal(key, "focusDraft");
+}
+
+export const currentAgentOf = (key: number) => {
+  const p = getPane(key);
+  return p ? paneAgent(p) : "claude";
+};
+
+export function setAgent(key: number, agent: Agent) {
+  const p = getPane(key);
+  if (!p || p.chatting) return;
+  setPane(key, { agent });
+  prefs.set("facet.agent", agent);
+  bumpPicks();
+}
+
+/** The agent's model and effort lists, for an agent never seen before. */
+export const fetchOfferFor = (key: number, agent: Agent) => {
+  const p = getPane(key);
+  if (p) fetchOffer(agent, pickedAccount(p, agent));
+};

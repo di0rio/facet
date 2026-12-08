@@ -1,0 +1,31 @@
+/* Tailwind without Preflight: the prism-derived stylesheets below already carry their own base
+   (resets, fonts, focus rings), and Preflight would restyle every button and list under them. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@import "./style.css";
+@import "./hljs-facet.css";
+@import "./code.css";
+@import "@xterm/xterm/css/xterm.css";
+@import "./dock.css";
+@import "./split.css";
+@import "./base-ui.css";
+
+/* The prism palette as Tailwind tokens: utilities like `text-fg-3` or `bg-card` follow the agent
+   theme, because they point at the same registered properties the stylesheets use. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
+  --color-card: var(--card);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-fg-4: var(--fg-4);
+  --color-primary: var(--primary);
+  --color-hover: var(--hover);
+  --color-active: var(--active);
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-serif: "Instrument Serif", serif;
+}

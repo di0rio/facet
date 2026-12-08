@@ -1,0 +1,65 @@
+// Window-wide view state: the sidebar, the settings view, the conversation list, the toast.
+import { createStore } from "zustand/vanilla";
+import { invoke, listen } from "../lib/api";
+import { prefs } from "../lib/storage";
+
+export type Conv = {
+  id: string;
+  title: string;
+  agent: string;
+  updatedAt: number;
+  project?: string | null;
+  worktree?: string | null;
+};
+
+type State = {
+  collapsed: boolean;
+  settings: boolean;
+  searchOpen: boolean;
+  query: string;
+  convs: Conv[];
+  convsLoaded: boolean;
+  toast: { text: string; seq: number } | null;
+};
+
+export const ui = createStore<State>(() => ({
+  collapsed: prefs.get("facet.sidebar") === "closed" || innerWidth < 720,
+  settings: false,
+  searchOpen: false,
+  query: "",
+  convs: [],
+  convsLoaded: false,
+  toast: null,
+}));
+
+let toastSeq = 0;
+let toastTimer = 0;
+export function toast(text: string) {
+  ui.setState({ toast: { text, seq: ++toastSeq } });
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => ui.setState({ toast: null }), 2800);
+}
+
+// `auto`: collapsed because the window is narrow, which is not the user's choice and is not remembered.
+export function setCollapsed(collapsed: boolean, auto = false) {
+  ui.setState({ collapsed });
+  if (!auto) prefs.set("facet.sidebar", collapsed ? "closed" : "open");
+}
+
+let listSeq = 0;
+export async function loadConvs() {
+  const seq = ++listSeq;
+  let list: Conv[];
+  try {
+    list = await invoke<Conv[]>("conv_list", { query: ui.getState().query || null });
+  } catch {
+    return;
+  }
+  if (seq !== listSeq) return; // a newer request is on its way
+  ui.setState({ convs: list, convsLoaded: true });
+}
+
+export function startConvs() {
+  loadConvs();
+  return listen("conversations", () => loadConvs());
+}

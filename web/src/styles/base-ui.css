@@ -1,0 +1,7 @@
+/* Base UI popups (title bar menu, chat context menu, settings selects). Base UI's positioner
+   places them, so the glass menu drops its own anchoring; open and closed are its data-open and
+   data-closed, which .menu already animates on. */
+.bu-pos { z-index: 40; outline: none; }
+.bu-pos > .menu { position: relative; inset: auto; max-height: min(320px, 60vh); }
+.menu-item[data-highlighted] { background: var(--hover); color: var(--fg); outline: none; }
+.menu .menu-item:focus-visible { outline: none; }
