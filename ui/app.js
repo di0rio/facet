@@ -347,7 +347,9 @@ for (const a of ["codex", "gemini", "grok", "cursor", "opencode"]) {
 const offered = new Set();
 async function fetchOffer(agent) {
   if (agent === "claude" || offered.has(agent)) return;
-  if (store.get(`facet.modelopts.${agent}`) !== null && store.get(`facet.effortopts.${agent}`) !== null) return;
+  // Cursor used to bake effort into the model id. That cache has no effort list.
+  const stale = agent === "cursor" && readCache("facet.modelopts.cursor").some((o) => String(o?.value).includes("["));
+  if (!stale && store.get(`facet.modelopts.${agent}`) !== null && store.get(`facet.effortopts.${agent}`) !== null) return;
   offered.add(agent);
   let o;
   try {
@@ -360,6 +362,11 @@ async function fetchOffer(agent) {
   store.set(`facet.effortopts.${agent}`, JSON.stringify(o.efforts));
   models[agent].options = o.models;
   efforts[agent].options = o.efforts;
+  if (agent === "cursor") {
+    const picked = pickedModel(agent);
+    const bare = picked.split("[")[0];
+    if (bare && bare !== picked && o.models.some((m) => m.value === bare)) store.set("facet.model.cursor", bare);
+  }
   // What a new session runs, until a reply says otherwise.
   efforts[agent].real ??= o.effort;
   if (agent === currentAgent()) renderModel();

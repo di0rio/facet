@@ -367,7 +367,7 @@ const mascot = (() => {
   // One discrete clock, like prism's.
   function schedule() {
     clearTimeout(timer);
-    // frame() holds still under reduced motion. Hidden (setting off, split pane): no clock at all.
+    // frame() holds still under reduced motion. Hidden (setting off): no clock at all.
     if (swapping || document.hidden || document.documentElement.dataset.mascot === "off") return;
     timer = setTimeout(step, TICK);
   }

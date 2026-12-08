@@ -545,6 +545,8 @@ function settle(entry, label, ok) {
   card.classList.toggle("ok", ok === true);
   card.classList.toggle("no", ok === false);
   card.querySelector(".perm-actions")?.remove();
+  card.querySelector(".diff")?.remove();
+  card.querySelector(".perm-cmd")?.remove();
   card.removeAttribute("role");
   card.querySelector(".perm-status").textContent = label;
 }
