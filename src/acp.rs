@@ -254,6 +254,74 @@ fn agy_empty_dir(chat_cwd: &std::path::Path) -> Option<String> {
     Some(dir.to_string_lossy().into_owned())
 }
 
+/// The agent's command line: its own, the lean flags in Chat, and the account's.
+fn command_line(
+    spec: &Spec,
+    cwd: &std::path::Path,
+    home: Option<&std::path::Path>,
+    code: bool,
+) -> Vec<String> {
+    let mut args: Vec<String> = spec.args.iter().map(|a| (*a).to_owned()).collect();
+    if !code {
+        args.extend(spec.lean.iter().map(|a| (*a).to_owned()));
+        if spec.args[0] == "agy"
+            && let Some(dir) = agy_empty_dir(cwd)
+        {
+            args.extend(["--gemini-dir".to_owned(), dir]);
+        }
+    }
+    args.extend(crate::accounts::args(spec.id, home));
+    args
+}
+
+/// The model and effort choices a new chat session offers. Before the first message the UI
+/// had no lists to show, so the pickers stayed hidden until a reply came. A session is opened
+/// and closed without a prompt: no model is called.
+#[derive(serde::Serialize)]
+pub struct Offer {
+    models: Vec<ModelOption>,
+    model: Option<String>,
+    efforts: Vec<ModelOption>,
+    effort: Option<String>,
+}
+
+pub async fn offer(spec: Spec, cwd: PathBuf, home: Option<PathBuf>) -> Result<Offer, String> {
+    let mut env = tokio::task::spawn_blocking(spec.env)
+        .await
+        .unwrap_or_default();
+    env.extend(crate::accounts::env(spec.id, home.as_deref()));
+    let argv = command_line(&spec, &cwd, home.as_deref(), false);
+    let args: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let (agent, _tree) = launch(&args, &env)?;
+    let probe = Client
+        .v1()
+        .connect_with(agent, async move |cx: ConnectionTo<Agent>| {
+            let init = cx
+                .send_request(InitializeRequest::new(ProtocolVersion::V1))
+                .block_task()
+                .await?;
+            let created = cx
+                .send_request(NewSessionRequest::new(cwd))
+                .block_task()
+                .await?;
+            let can_close = init.agent_capabilities.session_capabilities.close.is_some();
+            close_session(&cx, &created.session_id, can_close).await;
+            Ok(created.config_options.unwrap_or_default())
+        });
+    let options = tokio::time::timeout(Duration::from_secs(30), probe)
+        .await
+        .map_err(|_| format!("`{}` did not answer", spec.args[0]))?
+        .map_err(|e| e.to_string())?;
+    let model = select_of(&options, SessionConfigOptionCategory::Model);
+    let effort = select_of(&options, SessionConfigOptionCategory::ThoughtLevel);
+    Ok(Offer {
+        model: model.as_ref().map(|(p, _)| p.value.clone()),
+        models: model.map(|(_, c)| c).unwrap_or_default(),
+        effort: effort.as_ref().map(|(p, _)| p.value.clone()),
+        efforts: effort.map(|(_, c)| c).unwrap_or_default(),
+    })
+}
+
 pub type Streams = ByteStreams<Compat<ChildStdin>, Compat<ChildStdout>>;
 
 /// Starts an agent CLI as an ACP peer. The process is spawned here, and not by the ACP
@@ -353,6 +421,17 @@ fn permission_outcome(
         }
         None => RequestPermissionOutcome::Cancelled,
     }
+}
+
+/// The first picture a tool produced (see `chat::image_url`).
+fn tool_image(content: Option<&[ToolCallContent]>) -> Option<String> {
+    content.into_iter().flatten().find_map(|c| match c {
+        ToolCallContent::Content(c) => match &c.content {
+            ContentBlock::Image(i) => crate::chat::image_url(&i.mime_type, &i.data),
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 /// Text a tool produced: its text content, else a string or the usual output fields of its
@@ -475,18 +554,8 @@ pub async fn run(
     if let Some(r) = &rtk {
         env.extend(r.env());
     }
-    let account_args = crate::accounts::args(spec.id, home.as_deref());
-    let mut args = spec.args.to_vec();
-    let gemini_dir = agy_empty_dir(&cwd);
-    if !code {
-        args.extend(spec.lean);
-        if spec.args[0] == "agy"
-            && let Some(dir) = gemini_dir.as_deref()
-        {
-            args.extend(["--gemini-dir", dir]);
-        }
-    }
-    args.extend(account_args.iter().map(String::as_str));
+    let argv = command_line(&spec, &cwd, home.as_deref(), code);
+    let args: Vec<&str> = argv.iter().map(String::as_str).collect();
     let (agent, _tree) = match launch(&args, &env) {
         Ok(a) => a,
         Err(e) => return out.emit(ChatEvent::error(e)),
@@ -530,6 +599,7 @@ pub async fn run(
                         tool: Some(kind_name(t.kind).to_owned()),
                         status: Some(status_name(t.status).to_owned()),
                         output: tool_output(Some(&t.content), t.raw_output.as_ref()),
+                        image: tool_image(Some(&t.content)),
                     }),
                     SessionUpdate::ToolCallUpdate(u) if code => {
                         let f = u.fields;
@@ -539,6 +609,7 @@ pub async fn run(
                             tool: f.kind.map(|k| kind_name(k).to_owned()),
                             status: f.status.map(|s| status_name(s).to_owned()),
                             output: tool_output(f.content.as_deref(), f.raw_output.as_ref()),
+                            image: tool_image(f.content.as_deref()),
                         });
                     }
                     _ => {}

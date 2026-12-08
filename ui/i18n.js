@@ -227,6 +227,7 @@ const MESSAGES = {
     rtkMissing: { en: "Unavailable: rtk isn't included in this install or installed on this computer.", pt: "Indisponível: o rtk não veio nesta instalação nem está instalado no computador." },
   },
   code: {
+    imageZoom: { en: "Image the agent read: click to enlarge or shrink", pt: "Imagem que o agente leu: clique para ampliar ou reduzir" },
     modeFixed: { en: "The mode is fixed for the chat. Start a new chat to switch.", pt: "O modo fica fixo na conversa. Abra uma nova conversa para trocar." },
     pickFolder: { en: "Choose folder", pt: "Escolher pasta" },
     newWorktree: { en: "new worktree", pt: "nova worktree" },

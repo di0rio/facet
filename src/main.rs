@@ -80,6 +80,7 @@ fn main() {
             chat::conv_rewind,
             chat::conv_handoff,
             chat::remote_control,
+            chat::agent_offer,
             code::permission_answer,
             code::project_info,
             code::project_pick,

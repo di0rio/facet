@@ -60,25 +60,37 @@
 .setup-hint { margin-top: 4px; font-size: 11px; color: var(--fg-4); }
 
 /* ---------- Tool rows: muted, one line, output on demand */
+/* ---------- Tool pill: what the agent does, one per tool. The icon says the action and takes
+   the agent's colour only while the tool runs, so the busy one stands out in a long list. */
 .tool { width: min(780px, 100%); margin: 0 auto 6px; font-size: 12.5px; line-height: 1.5; animation: rise 240ms var(--ease) both; }
 .tool-head {
-  display: flex; align-items: center; gap: 8px; max-width: 100%;
-  padding: 3px 8px 3px 6px; margin-left: -6px; border-radius: 8px; color: var(--fg-3); text-align: left;
-  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease);
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 28px;
+  padding: 0 10px 0 9px; border: 1px solid var(--border); border-radius: 999px;
+  color: var(--fg-3); text-align: left;
+  transition: border-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease), scale var(--t-press) var(--press);
 }
 .tool-head:disabled { cursor: default; }
 .tool-head > svg { flex: none; width: 14px; height: 14px; }
-.tool-head .chev { width: 12px; height: 12px; opacity: 0; transition: rotate var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
-.tool-head:not(:disabled) .chev { opacity: .7; }
+.tool-head > .ico { transition: color 240ms var(--ease); }
+.tool-head .chev { display: none; width: 12px; height: 12px; opacity: .7; transition: rotate var(--t-fast) var(--ease); }
+.tool-head:not(:disabled) .chev { display: block; }
 .tool-head[aria-expanded="true"] .chev { rotate: 180deg; }
 .tool-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tool-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: transparent; }
-.tool[data-status="running"] .tool-dot { background: var(--primary); animation: breathe-dot 1.2s ease-in-out infinite; }
-.tool[data-status="failed"] .tool-dot { background: var(--danger); }
-.tool[data-status="failed"] .tool-head { color: color-mix(in srgb, var(--danger) 70%, var(--fg-3)); }
+/* Room for "9:59": the pill keeps its width as 9s turns into 10s and 59s into 1:00. */
+.tool-time { flex: none; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--fg-4); }
+.tool-time:empty { display: none; }
+.tool:is([data-status="running"], [data-status="pending"]) .tool-head { color: var(--fg-2); }
+.tool:is([data-status="running"], [data-status="pending"]) .ico { color: var(--primary); animation: breathe-ico 1.6s ease-in-out infinite; }
+/* A failure shows in the icon and the edge; a long command all in red outshouted the tool
+   that was still working. */
+.tool[data-status="failed"] .tool-head { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.tool[data-status="failed"] .ico { color: var(--danger); }
+.tool[data-status="stopped"] .tool-head { color: var(--fg-4); }
+@keyframes breathe-ico { 50% { opacity: .55; } }
 @media (hover: hover) {
-  .tool-head:not(:disabled):hover { background: var(--hover); color: var(--fg-2); }
+  .tool-head:not(:disabled):hover { border-color: color-mix(in srgb, var(--fg) 22%, var(--border)); color: var(--fg-2); }
 }
+.tool-head:not(:disabled):active { scale: .985; }
 .tool-out {
   max-height: 220px; overflow: auto; margin: 4px 0 6px 20px; padding: 8px 10px; border-radius: 10px;
   font: 11.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--fg-2);
@@ -86,6 +98,17 @@
   white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
 }
 .tool-out[hidden] { display: none; }
+/* What the agent saw when it read an image: small by default, full width on click. */
+.tool-img {
+  display: block; width: fit-content; max-width: calc(100% - 20px); margin: 4px 0 8px 20px; padding: 0;
+  border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: var(--hover);
+  cursor: zoom-in; line-height: 0;
+}
+/* Sized by the window, not the button: a percentage of a fit-content box is circular and left
+   an empty strip beside the picture. */
+.tool-img img { display: block; max-width: min(360px, calc(100vw - 80px)); max-height: 240px; }
+.tool-img.full { cursor: zoom-out; }
+.tool-img.full img { max-width: min(760px, calc(100vw - 80px)); max-height: none; }
 
 /* ---------- Permission card */
 .perm {
@@ -147,23 +170,23 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tool, .perm { animation: none; }
-  .tool[data-status="running"] .tool-dot { animation: none; }
 }
 
 /* Subagents: a card where Claude started each one, and a pill counting the running ones. */
 .agent { width: min(780px, 100%); margin: 0 auto 6px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 12.5px; line-height: 1.45; animation: rise 240ms var(--ease) both; }
 .agent-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.agent-head > svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; opacity: .75; }
+.agent-head > svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; color: var(--fg-3); transition: color 240ms var(--ease); }
+.agent[data-status="running"] .agent-head > svg { color: var(--primary); animation: breathe-ico 1.6s ease-in-out infinite; }
+.agent[data-status="failed"] .agent-head > svg { color: var(--danger); }
 .agent-role { flex: none; padding: 1px 6px; border-radius: 6px; background: color-mix(in oklab, var(--primary) 16%, transparent); color: var(--primary); font-size: 11px; font-weight: 600; }
 .agent-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .agent-time { flex: none; font-variant-numeric: tabular-nums; opacity: .65; }
 .agent-meta { margin: 2px 0 0 21px; opacity: .6; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .agent-meta:empty { display: none; }
-.agent[data-status="running"] .tool-dot { background: var(--primary); animation: breathe-dot 1.2s ease-in-out infinite; }
-.agent[data-status="done"] .tool-dot { background: color-mix(in oklab, var(--primary) 50%, transparent); }
-.agent[data-status="failed"] .tool-dot { background: var(--danger); }
-.agent[data-status="stopped"] .tool-dot { background: var(--fg-4); }
-.agents-pill { align-self: center; margin: 0 auto 6px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: inherit; font: 500 11.5px/1.4 inherit; opacity: .8; cursor: pointer; transition: opacity var(--t-fast) var(--ease), transform 160ms var(--ease); }
+.agent[data-status="stopped"] { color: var(--fg-4); }
+.agents-pill { display: inline-flex; align-items: center; gap: 6px; align-self: center; margin: 0 auto 6px; padding: 3px 10px 3px 8px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: inherit; font: 500 11.5px/1.4 inherit; opacity: .8; cursor: pointer; transition: opacity var(--t-fast) var(--ease), transform 160ms var(--ease); }
+.agents-pill[hidden] { display: none; }
 .agents-pill:hover { opacity: 1; }
 .agents-pill:active { transform: scale(.97); }
-@media (prefers-reduced-motion: reduce) { .agent { animation: none; } }
+.agents-pill > svg { width: 13px; height: 13px; color: var(--primary); }
+@media (prefers-reduced-motion: reduce) { .agent, .tool .ico, .agent-head > svg { animation: none; } }
