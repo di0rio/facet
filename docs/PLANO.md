@@ -1,14 +1,14 @@
 # Plano
 
-Facet é um cliente desktop em Rust (Tauri) para conversar com agentes de IA (Claude, Codex e Gemini) numa interface só, com o visual do obsidian-prism. Ele substitui o Claude desktop no uso do dia a dia. O uso de cada plano aparece como um painel secundário.
+Facet é um cliente desktop em Rust (Tauri) para conversar com agentes de IA (Claude, Codex, Gemini, Grok, Cursor e OpenCode) numa interface só, com o visual do obsidian-prism. Ele substitui o Claude desktop no uso do dia a dia. O uso de cada plano aparece como um painel secundário.
 
 ## Objetivo
 
 - Uma janela de chat no lugar do Claude desktop: lista de conversas, área de mensagens, campo de mensagem e seletor de agente.
-- Claude, Codex e Gemini na mesma interface, cada um usando o plano pago do próprio usuário.
+- Os seis agentes na mesma interface, cada um usando o plano pago do próprio usuário.
 - Respostas em streaming, markdown, blocos de código com destaque, pedidos de permissão para ferramentas, diffs e anexos.
 - Visual o mais próximo possível do obsidian-prism: as 4 paletas, bordas finas, raios e a vial (barra de uso).
-- Depois: uso e limite de cada plano, na vial do campo de mensagem e num painel.
+- Uso e limite de cada plano, na vial do campo de mensagem e num painel.
 
 ## Restrição que define a arquitetura
 
@@ -18,44 +18,27 @@ Por isso o Facet **nunca chama as APIs dos modelos**. Ele roda as CLIs oficiais 
 
 Consequência: o Facet usa o Claude Code, não o claude.ai. Ficam de fora Projects, Artifacts, conectores, memória e histórico na nuvem, voz e Claude in Chrome. Em troca, Claude, Codex e Gemini ficam na mesma interface, com ferramentas, MCP e acesso a arquivos.
 
-## Como conversar com as CLIs: ACP
+## Como conversar com as CLIs
 
-O ACP (Agent Client Protocol) é um protocolo aberto criado pelo Zed. O Facet é o cliente, e cada CLI roda como um "agente" num processo separado, falando JSON-RPC por stdin/stdout. A interface é a mesma para todos os agentes.
+O Claude roda headless (`claude -p` com `stream-json`), que é o próprio Claude Code: o adaptador `claude-agent-acp` do Zed usa o Claude Agent SDK, que os termos de fevereiro citam. Os outros falam ACP (Agent Client Protocol, protocolo aberto do Zed): cada CLI roda num processo separado, com JSON-RPC por stdin/stdout, pelo crate `agent-client-protocol` (5.6) em `src/acp.rs`.
 
 | Agente | Como conectar | Observação |
 |---|---|---|
-| Gemini CLI | ACP nativo | o mais simples: começar por ele |
+| Claude Code | `claude -p --input-format stream-json --output-format stream-json` | processo vivo entre turnos (`src/claude.rs`) |
+| Gemini | `agy acp` (Antigravity CLI) | |
 | Codex | adaptador `codex-acp` | login com `codex login` |
-| Claude Code | `claude` em modo headless com saída `stream-json`, ou o adaptador `claude-agent-acp` do Zed | o adaptador usa o Claude Agent SDK, que os termos de fevereiro citam. Na dúvida, usar o `claude` headless, que é o próprio Claude Code rodando |
-
-Em Rust: crate `agent-client-protocol` (5.6 em novembro de 2026), com a feature `process` para iniciar os processos dos agentes. A referência mais próxima é o painel de agentes do Zed, um cliente ACP em Rust de código aberto. Confira a licença antes de copiar qualquer trecho.
-
-Verificado em 2026-11-26: `gemini --acp` (o `--experimental-acp` está obsoleto); os adaptadores mudaram para o npm `@agentclientprotocol/*`; o `claude -p` aceita `--input-format stream-json` com o processo vivo entre turnos.
+| Grok | `grok agent stdio` | |
+| Cursor | `cursor-agent acp` | |
+| OpenCode | `opencode acp` | |
 
 ## Stack
 
 - App: Tauri 2. Backend em Rust; interface em HTML, CSS e JS puros em `ui/`, sem bundler. O projeto começou em egui, mas trocou para Tauri porque o egui não reproduz os efeitos do prism (vidro, gradientes, sombras, animações).
-- Markdown e destaque de código (fase 1): escolher uma biblioteca pequena e copiar o arquivo para `ui/vendor/`, sem npm.
-- Backend (a partir da fase 1): `tokio` e `agent-client-protocol`. Depois: `serde`, `rusqlite` para o histórico, `directories`.
+- Markdown: `marked` e `DOMPurify`, copiados para `ui/vendor/`, sem npm.
+- Backend: `tokio`, `agent-client-protocol`, `serde`, `rusqlite` (histórico), `portable-pty` (terminal) e os plugins oficiais do Tauri (updater, notificação, diálogo de pasta).
 - Qualidade: `rustfmt` e `clippy`.
 
-## Arquitetura alvo
-
-```
-ui/
-  index.html       estrutura e ícones SVG
-  style.css        paletas e efeitos do prism
-  app.js           comportamento da interface
-  fonts/           Inter Regular, Medium e SemiBold (OFL 1.1) e a licença
-src/
-  main.rs          abre a janela; depois registra os comandos Tauri
-  agents.rs        agentes disponíveis e como iniciar cada um
-  acp/             cliente ACP: processo filho, sessão, streaming, permissões
-  store.rs         SQLite: conversas e mensagens
-  usage/           coletores de uso por plano (fase 6)
-```
-
-A interface nunca espera o agente: o cliente ACP roda numa task `tokio` no Rust e manda cada pedaço da resposta para o JS como evento do Tauri (`emit`). O JS chama o Rust por comandos (`invoke`).
+A interface nunca espera o agente: cada agente roda numa task `tokio` no Rust e manda cada pedaço da resposta para o JS como evento do Tauri (`emit`). O JS chama o Rust por comandos (`invoke`). O mapa dos arquivos está no `CLAUDE.md`.
 
 ## Fases
 
@@ -67,6 +50,7 @@ A interface nunca espera o agente: o cliente ACP roda numa task `tokio` no Rust 
 5. **Feito:** lista de conversas com busca, histórico salvo no SQLite (`src/store.rs`), retomada da conversa no agente e seletor de modelo. O Rust grava as mensagens conforme os eventos chegam; a interface só lê.
 6. **Feito**, só com fontes locais (`src/usage.rs`), sem os endpoints da tabela abaixo: vial no campo de mensagem e painel com os limites de cada plano (pesquisa abaixo).
 7. **Em parte:** mascotes feitos; falta a animação de mola (portar a lógica de `motion-engine.js`) e o shader da vial.
+8. **Feito (v0.9.0):** Remote Control do Claude, para continuar a conversa pelo app do Claude ou pelo claude.ai. Plano e medições em [PLANO-REMOTE.md](PLANO-REMOTE.md).
 
 ## Fase 6: de onde vem o uso de cada plano
 
@@ -88,7 +72,7 @@ Segurança: tokens e cookies valem tanto quanto a senha. Guardar no keyring do s
 
 ## Riscos
 
-- **Termos de uso:** se a Anthropic restringir também o uso do Claude Code dentro de outra interface, a fase 2 muda. Releia os termos antes dela.
+- **Termos de uso:** se a Anthropic restringir também o uso do Claude Code dentro de outra interface, o Claude headless muda. Releia os termos antes de mexer nele.
 - **WebKitGTK no Linux:** blur e animações podem pesar mais que no Chromium. Medir quando a conversa tiver muitas mensagens.
 - **APIs que mudam:** Tauri, ACP e os adaptadores mudam de versão com frequência. Fixar versões no `Cargo.toml` e ler o código-fonte quando algo não bater.
 

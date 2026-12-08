@@ -91,45 +91,17 @@ Ordenado do mais barato e visível para o mais caro. "Precisa de dado" quer dize
 | 1 | **Feito.** Alinhar as medidas da tabela acima: raio 24, vidro `blur(20px) saturate(1.35)`, sombra, padding, texto 14px, cor do cursor, botão de enviar em pílula clara, seletor com texto 11.5px | só CSS em `ui/style.css` | baixo | não |
 | 2 | **Feito.** Hover e clique com as curvas do prism (`cubic-bezier(.2,0,0,1)` 160ms; clique com `cubic-bezier(.34,1.24,.64,1)`) | só CSS | baixo | não |
 | 3 | Motor de mola: função `springLinear` própria (resolver a mola e gerar `linear(...)`), níveis de movimento, cascata de entrada | `ui/motion.js`, ~80 linhas, escritas do zero a partir da física (não copiar o arquivo) | médio | não |
-| 4 | Modo Code/Chat na sidebar (pílula no topo), com saudação e texto diferentes em cada modo | HTML + JS. Decidir o que o "Code" significa no Facet (sugestão: conversa com acesso a uma pasta de projeto) | médio | não |
+| 4 | **Feito** (seletor Chat/Código no campo de mensagem; Código trabalha numa pasta de projeto). Modo Code/Chat na sidebar (pílula no topo), com saudação e texto diferentes em cada modo | HTML + JS. Decidir o que o "Code" significa no Facet (sugestão: conversa com acesso a uma pasta de projeto) | médio | não |
 | 5 | **Feito em CSS** (luz segue o mouse por `--rim-x/--rim-y`, sem canvas). Borda prismática que segue o mouse | canvas 2D atrás do campo de mensagem, redesenhado só enquanto o mouse se mexe | médio | não |
-| 6 | Fundo com ripple de água | WebGL2 com fallback 2D; 0fps quando ocioso. Testar WebGL2 no WebKitGTK antes | alto | não |
-| 7 | **Começado:** mascote do Claude em `ui/mascot.js`. **Mascotes** | ver a seção abaixo | alto | parcial (as poses "lendo" e "dormindo" dependem do estado do agente) |
-| 8 | Lista de conversas com item ativo (gradiente + respiração de 3,6s), grupos por data e spinner de sessão rodando | HTML/CSS + dados do SQLite | médio | sim (fase 5) |
-| 9 | Chip do modelo com glifo e esforço, e o slider de cristal | HTML/CSS + canvas | médio | sim (fase 5) |
-| 10 | Vial de contexto, anel de %, tokens/s, cache | canvas + dados do ACP | médio | sim (fases 1 e 6) |
-| 11 | Card de atividade (mapa de calor) e card de cota de 5h na tela inicial | HTML/CSS | médio | sim (fase 6) |
+| 6 | **Em parte:** ripple ao clicar no fundo de glifos (`ui/glyphs.js`, canvas 2D). Fundo com ripple de água | WebGL2 com fallback 2D; 0fps quando ocioso. Testar WebGL2 no WebKitGTK antes | alto | não |
+| 7 | **Feito (v0.7.0):** um pet por agente em `ui/mascot.js`, desenhos próprios, sete estados ligados ao agente (ver `docs/HISTORICO.md`). **Mascotes** | — | alto | — |
+| 8 | **Em parte:** grupos por data e ponto de conversa rodando; falta o gradiente com respiração no item ativo. Lista de conversas com item ativo (gradiente + respiração de 3,6s), grupos por data e spinner de sessão rodando | HTML/CSS + dados do SQLite | médio | sim (fase 5) |
+| 9 | **Feito** (`ui/effort.js`). Chip do modelo com glifo e esforço, e o slider de cristal | HTML/CSS + canvas | médio | sim (fase 5) |
+| 10 | **Em parte:** anel de contexto e uso do plano; falta tokens/s. Vial de contexto, anel de %, tokens/s, cache | canvas + dados do ACP | médio | sim (fases 1 e 6) |
+| 11 | **Feito** (`ui/home.js`). Card de atividade (mapa de calor) e card de cota de 5h na tela inicial | HTML/CSS | médio | sim (fase 6) |
 | 12 | Aura da conversa com estados (ocioso, rodando, afterglow) | evoluir a `.aura` atual com classes de estado + limite de fps | médio | sim (fase 1) |
 | 13 | Texto chegando com fade suave ("velvet feathering") e cursor suave | JS na renderização das mensagens | médio | sim (fase 1) |
 | 14 | Regras de desempenho: 0fps ocioso, pausa com `visibilitychange`, `prefers-reduced-motion` | o Facet já respeita reduced-motion; aplicar o resto em cada canvas novo | baixo | não |
-
-## Mascotes no Facet
-
-**Licença primeiro.** Os sprites e o código do rig são do prism (GPL-3.0). O "Clawd" é o mascote da Anthropic. Para uso pessoal e privado, tudo bem. Para publicar o Facet, desenhe sprites próprios e não use personagens de terceiros.
-
-Plano para um rig próprio, menor que os 230 KB do prism:
-
-1. **Formato de sprite:** uma paleta curta (`{ '.': transparente, 'b': corpo, 's': sombra, 'o': olho }`) e quadros como arrays de strings, um caractere por célula. Desenhar com `fillRect` numa grade `PX = 3`, sem suavização (`imageSmoothingEnabled = false`).
-2. **Um mascote por agente**, como o prism faz: Claude, Codex e Gemini, cada um com uma espécie e uma cor. Troca junto com o seletor de agente.
-3. **Relógio discreto:** `TICK = 100ms` com `setInterval` só enquanto o mascote estiver visível e acordado. Cochilando, um tick a cada 400ms. Dormindo, zero.
-4. **Poses ligadas ao estado do agente:**
-   - `idle`, piscando de tempos em tempos;
-   - `readAlong` enquanto a resposta chega;
-   - `doze` depois de 60s sem atividade, e `sleep` depois disso.
-5. **Interação:** arrastar com o ponteiro e soltar com gravidade simples (posição, velocidade, quique no chão do campo de mensagem); empilhar até 5. Easter egg opcional de 4 cliques.
-6. **Lugar na tela:** em cima da borda do campo de mensagem, como no prism, sem cobrir o texto. Um botão em "Aparência" desliga os mascotes.
-
-Comece por um mascote, duas poses (`idle` e piscar) e o arrasto. As outras espécies e poses vêm depois.
-
-## Ordem sugerida
-
-1. Itens 1 e 2 (meia hora, efeito grande: acaba com a sensação de "quase igual").
-2. Item 3 (motor de mola). Todas as animações seguintes dependem dele.
-3. Item 7 (mascotes, primeiro um só). É o que mais dá identidade.
-4. Itens 4 e 5.
-5. Fase 1 do plano (chat de verdade). Ela destrava os itens 10, 12 e 13.
-6. Item 6 (ripple em WebGL2), depois de confirmar que o WebKitGTK aguenta.
-7. O resto acompanha as fases 5 e 6.
 
 ## Não verificado
 
