@@ -1,35 +1,67 @@
 name: release
 
-# Push a tag like v0.2.0 (same version in Cargo.toml and tauri.conf.json). The release stays a
-# draft until every platform is uploaded, so the updater endpoint (releases/latest) never points
-# at a half-filled release. macOS is built for Apple Silicon and Intel, ad-hoc signed (there is no
-# Apple Developer ID), so Gatekeeper asks once on first launch.
-# No workflow_dispatch: run on a branch, ref_name would be "main" and the release would carry
-# that as its tag.
+# A push to main whose version (Cargo.toml and tauri.conf.json, same number) has no release yet
+# releases it, tagged vX.Y.Z on that commit: merging a PR that bumps the version is the release.
+# Pushing a tag like v0.2.0 still works. The release stays a draft until every platform is
+# uploaded, so the updater endpoint (releases/latest) never points at a half-filled release.
+# macOS is built for Apple Silicon and Intel, ad-hoc signed (there is no Apple Developer ID), so
+# Gatekeeper asks once on first launch.
+# The tag is made by the release itself, not pushed by a job: a tag pushed with GITHUB_TOKEN
+# would not start this workflow.
 on:
   push:
+    branches: [main]
     tags: ["v*"]
 
 permissions:
   contents: write
+
+# Two merges in a row must not both see the version as unreleased.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   draft:
     runs-on: ubuntu-latest
     outputs:
       id: ${{ steps.create.outputs.id }}
+      tag: ${{ steps.version.outputs.tag }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
     steps:
-      - id: create
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/checkout@v4
+      # Empty `tag` when there is nothing to release: the other jobs are skipped.
+      - id: version
         run: |
-          id=$(gh api repos/${{ github.repository }}/releases -X POST \
-            -f tag_name="${{ github.ref_name }}" -f name="Facet ${{ github.ref_name }}" \
+          v=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          t=$(jq -r .version tauri.conf.json)
+          [ "$v" = "$t" ] || { echo "Cargo.toml says $v, tauri.conf.json says $t"; exit 1; }
+          tag="v$v"
+          if [ "${{ github.ref_type }}" = tag ]; then
+            [ "${{ github.ref_name }}" = "$tag" ] || { echo "tag ${{ github.ref_name }} is not $tag"; exit 1; }
+          elif gh api "repos/$REPO/git/ref/tags/$tag" > /dev/null 2>&1; then
+            echo "$tag is already tagged"; exit 0
+          fi
+          # Drafts count too: a release still building has no tag yet.
+          if gh api "repos/$REPO/releases" --paginate --jq '.[].tag_name' | grep -qx "$tag"; then
+            echo "$tag already has a release"; exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - id: create
+        if: steps.version.outputs.tag != ''
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          id=$(gh api "repos/$REPO/releases" -X POST \
+            -f tag_name="$TAG" -f target_commitish="${{ github.sha }}" -f name="Facet $TAG" \
             -F draft=true -F generate_release_notes=true --jq .id)
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build:
     needs: draft
+    if: needs.draft.outputs.id != ''
     strategy:
       fail-fast: false
       matrix:
@@ -103,4 +135,4 @@ jobs:
         run: scripts/release-notes.sh "${{ github.repository }}" "${{ needs.draft.outputs.id }}"
       # The tag is sent again: v0.3.2 came out as "untagged-…" after a rerun, which breaks the
       # updater's /releases/download/<tag>/ URLs.
-      - run: gh api "$RELEASE" -X PATCH -F draft=false -f tag_name="${{ github.ref_name }}"
+      - run: gh api "$RELEASE" -X PATCH -F draft=false -f tag_name="${{ needs.draft.outputs.tag }}"

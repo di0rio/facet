@@ -26,14 +26,12 @@ Done: the key exists, the secrets are set, the public key is in `tauri.conf.json
 
 ## Publish a version
 
-1. Bump the version in `Cargo.toml` and `tauri.conf.json` (same number, e.g. `0.2.0`).
-2. Commit, tag and push:
-   ```
-   git commit -am "chore: release v0.2.0"
-   git tag v0.2.0
-   git push && git push origin v0.2.0
-   ```
+1. Bump the version in `Cargo.toml` and `tauri.conf.json` (same number, e.g. `0.2.0`) in the PR that ships the change. CI fails if the two differ.
+2. Merge it. On every push to `main`, `release.yml` reads the version; if it has no tag and no release yet (drafts included), it releases it, tagged `v0.2.0` on that commit. A merge without a version bump releases nothing. No tag to push by hand: a tag pushed by a workflow with `GITHUB_TOKEN` would not start another workflow, so the release creates the tag itself when it is published.
+   Pushing a tag by hand still works (`git tag v0.2.0 && git push origin v0.2.0`); the tag must match the version in the files.
 3. `release.yml` creates a draft release, builds Windows, Linux and macOS in parallel, signs them and uploads the packages and `latest.json`. Once Windows and Linux are up, `scripts/release-notes.sh` writes a "Download" section above the generated notes (direct links per OS, built from the files actually uploaded, with install steps), then the release is published, and from then on installed apps see it. To redo the section on an existing release: `scripts/release-notes.sh di0rio/facet <release id>` (`DRY_RUN=1` only prints it).
+
+If a build fails, the draft stays and blocks that version: use "Re-run failed jobs" (it keeps the draft), or delete the draft and re-run the whole workflow.
 
 `ci.yml` runs fmt, clippy, the tests and a syntax check of `ui/*.js` on every pull request and push to `main`, on Linux and Windows.
 
