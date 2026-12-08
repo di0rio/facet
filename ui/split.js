@@ -201,7 +201,7 @@
   // Ctrl+T (not Ctrl+Alt+T: most Linux desktops open a terminal with it): one more pane per
   // press. The biggest pane splits along its longer side, so 2 sit side by side and 4 end up
   // as a grid.
-  function autoSplit() {
+  function autoSplit(id) {
     const keys = leaves();
     if (keys.length >= MAX) return toast(t.split.full);
     let best = keys[0];
@@ -211,7 +211,7 @@
       if (r.width * r.height > area) { area = r.width * r.height; best = k; }
     }
     const r = elOf(best).getBoundingClientRect();
-    doSplit(best, r.width >= r.height ? "row" : "col", "after");
+    doSplit(best, r.width >= r.height ? "row" : "col", "after", id);
   }
   // ---------- Reopening the app puts the panes, their sizes and their chats back.
   const ser = (n) => (n.leaf !== undefined
@@ -303,7 +303,7 @@
   new MutationObserver(mirror).observe(tbProjectEl, { childList: true, characterData: true, subtree: true, attributes: true });
   mirror();
 
-  $("#split-btn").addEventListener("click", autoSplit);
+  $("#split-btn").addEventListener("click", () => autoSplit());
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "t") {
       e.preventDefault();
@@ -330,6 +330,11 @@
       return;
     }
     const shown = paneOf(row.dataset.id);
+    // Ctrl+click opens the chat in a new pane, like a link in a new tab.
+    if ((e.ctrlKey || e.metaKey) && shown === null) {
+      e.stopPropagation();
+      return autoSplit(row.dataset.id);
+    }
     if (focused === 0 && (shown === null || shown === 0)) return; // app.js opens it as always
     e.stopPropagation();
     openIn(focused, row.dataset.id);

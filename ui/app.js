@@ -29,7 +29,9 @@ document.addEventListener("keydown", (e) => {
     modelChip.focus();
   }
   // Esc stops a streaming reply, but only when it has nothing else to close first.
-  if (!tbOpen && !menuRow && !menuOpen() && busy && !main.classList.contains("settings") && searchBox.hidden) stopReply();
+  // An open <dialog> (the image viewer) closes itself on Esc; the reply keeps going.
+  const dialog = document.querySelector("dialog[open]");
+  if (!tbOpen && !menuRow && !menuOpen() && !dialog && busy && !main.classList.contains("settings") && searchBox.hidden) stopReply();
 });
 
 // ---------- Sidebar
@@ -781,12 +783,16 @@ const queueEl = $("#queue");
 const MB = 1024 * 1024;
 const MAX_FILES = 10;
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+// A file dragged from the Linux file manager arrives with an empty `type`: the extension decides.
+const IMAGE_EXT = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 const TEXT_EXT = new Set(["txt", "md", "json", "csv", "tsv", "log", "xml", "yaml", "yml", "toml", "ini", "html", "css",
   "js", "mjs", "ts", "tsx", "jsx", "py", "rs", "go", "java", "c", "h", "cpp", "hpp", "cs", "rb", "php", "sh", "sql", "swift", "kt"]);
 const attached = [];
 const chipsEl = $("#chips");
 const attachErr = $("#attach-error");
 const fileInput = $("#file");
+// The picker shows only what classify() takes, instead of refusing it after the pick.
+fileInput.accept = [...IMAGE_TYPES, ".pdf", "text/*", ...[...TEXT_EXT].map((e) => `.${e}`)].join(",");
 let attachErrTimer = 0;
 
 function attachError(msg) {
@@ -801,22 +807,19 @@ const fmtSize = (n) => (n < 1024 ? `${n} B` : n < MB ? `${Math.round(n / 1024)} 
 // Returns the kind and size limit for a file, or null when its type is not accepted.
 function classify(file) {
   const ext = file.name.split(".").pop().toLowerCase();
-  if (IMAGE_TYPES.includes(file.type)) return { kind: "image", max: 5 * MB };
+  const image = IMAGE_TYPES.includes(file.type) ? file.type : !file.type && Object.hasOwn(IMAGE_EXT, ext) && IMAGE_EXT[ext];
+  if (image) return { kind: "image", max: 5 * MB, mime: image };
   if (file.type === "application/pdf" || ext === "pdf") return { kind: "pdf", max: 10 * MB };
   if (file.type.startsWith("text/") || file.type === "application/json" || TEXT_EXT.has(ext)) return { kind: "text", max: MB };
   return null;
 }
 
 // `removable` chips (the tray) have the × button; the ones on a sent bubble do not.
-// Full-window view of an attached image. Esc and clicks close it; Esc must not reach the
-// composer, where it would stop the reply.
+// Full-window view of an attached image. A modal <dialog>: the browser handles focus, Esc and
+// giving focus back. Only a click outside the image closes it, not one on the image.
 function openImage(src, name) {
-  const back = document.activeElement;
-  const box = document.createElement("div");
+  const box = document.createElement("dialog");
   box.className = "lightbox";
-  box.tabIndex = -1;
-  box.setAttribute("role", "dialog");
-  box.setAttribute("aria-modal", "true");
   box.setAttribute("aria-label", name);
   const img = new Image();
   img.alt = name;
@@ -832,25 +835,32 @@ function openImage(src, name) {
   const cap = document.createElement("div");
   cap.className = "lightbox-cap";
   cap.textContent = name;
-  box.append(img, cap);
+  const x = document.createElement("button");
+  x.type = "button";
+  x.className = "icon-btn lightbox-x";
+  x.setAttribute("aria-label", t.common.close);
+  x.innerHTML = '<svg><use href="#w-close"/></svg>';
+  box.append(img, cap, x);
   document.body.append(box);
-  box.focus();
+  box.showModal();
   requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("open")));
+  let closing = false;
   const close = () => {
-    removeEventListener("keydown", onKey, true);
+    if (closing) return;
+    closing = true;
     box.classList.remove("open");
     box.classList.add("closing");
-    setTimeout(() => box.remove(), 160);
-    back?.focus?.({ preventScroll: true });
+    setTimeout(() => box.close(), 140);
   };
-  const onKey = (e) => {
-    if (e.key !== "Escape") return;
+  // Esc fires `cancel`: held back for the fade, then closed like the button does.
+  box.addEventListener("cancel", (e) => {
     e.preventDefault();
-    e.stopImmediatePropagation();
     close();
-  };
-  addEventListener("keydown", onKey, true);
-  box.addEventListener("click", close);
+  });
+  box.addEventListener("close", () => box.remove());
+  x.addEventListener("click", close);
+  // The dialog fills the window, so a click on it and not on a child is a click on the backdrop.
+  box.addEventListener("click", (e) => e.target === box && close());
 }
 
 function chipList(files, removable) {
@@ -1063,7 +1073,7 @@ async function addFiles(files) {
     else if (file.size > c.max) errors.push(t.app.tooBig({ name: file.name, mb: c.max / MB }));
     else {
       try {
-        const mime = c.kind === "text" ? file.type || "text/plain" : c.kind === "pdf" ? "application/pdf" : file.type;
+        const mime = c.kind === "text" ? file.type || "text/plain" : c.kind === "pdf" ? "application/pdf" : c.mime;
         attached.push({ name: file.name || t.app.pasted, mime, size: file.size, data: await readBase64(file), kind: c.kind });
       } catch {
         errors.push(t.app.readFailed({ name: file.name }));
@@ -1224,6 +1234,18 @@ function setChatting(on, also, instant) {
 }
 
 const nearBottom = () => thread.scrollHeight - thread.scrollTop - thread.clientHeight < 40;
+
+// Replies only follow the bottom when you are already there; this brings you back.
+const toEnd = $("#to-end");
+toEnd.setAttribute("aria-label", t.app.toEnd);
+toEnd.dataset.tip = t.app.toEnd;
+const syncToEnd = () => (toEnd.hidden = !chatting() || nearBottom());
+thread.addEventListener("scroll", syncToEnd, { passive: true });
+addEventListener("resize", syncToEnd);
+toEnd.addEventListener("click", () => {
+  thread.scrollTo({ top: thread.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  draft.focus({ preventScroll: true });
+});
 
 function addMessage(role, text, restored, files = [], skills = []) {
   const el = document.createElement("div");
@@ -1493,7 +1515,14 @@ function addError(el, message) {
 
 // A muted line, above the reply being streamed when there is one (it arrives before the text).
 function addNotice(text) {
-  const note = make("div", "msg-notice", text);
+  const note = make("div", "msg-notice");
+  // A URL in a notice (Remote Control's link) is clickable; onLink opens it in the browser.
+  text.split(/(https?:\/\/[^\s]*[^\s.,;:)])/).forEach((part, i) => {
+    if (i % 2 === 0) return note.append(part);
+    const a = make("a", "", part);
+    a.href = part;
+    note.append(a);
+  });
   if (reply) reply.el.before(note);
   else thread.append(note);
 }
@@ -1508,6 +1537,8 @@ function queueRender() {
     const stick = nearBottom();
     patch(reply.el, reply.text, true);
     if (stick) thread.scrollTop = thread.scrollHeight;
+    // Growth below the fold fires no scroll event.
+    syncToEnd();
   });
 }
 
@@ -1904,13 +1935,23 @@ main.addEventListener("drop", (e) => {
   composer.classList.remove("drop");
   if (!hasFiles(e) || main.classList.contains("settings")) return;
   e.preventDefault();
-  addFiles([...e.dataTransfer.files]);
+  // Some sources (a browser tab, some file managers) list the file only among the items.
+  const d = e.dataTransfer;
+  const files = d.files.length ? [...d.files] : [...d.items].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean);
+  addFiles(files);
 });
 
-// Links must not navigate the app's only window away from the chat.
-thread.addEventListener("click", (e) => {
-  if (e.target.closest("a")) e.preventDefault();
-});
+// Links must not navigate the app's only window away from the chat: web links go to the system
+// browser, anything else does nothing. The middle button (auxclick) would navigate too.
+function onLink(e) {
+  const a = e.target.closest?.("a[href]");
+  if (!a) return;
+  e.preventDefault();
+  if (e.type === "auxclick" && e.button !== 1) return;
+  if (/^(https?:|mailto:)/i.test(a.getAttribute("href"))) invoke("open_url", { url: a.href }).catch(() => {});
+}
+document.addEventListener("click", onLink);
+document.addEventListener("auxclick", onLink);
 
 // Drops everything about the conversation on screen; the caller says what comes next.
 function resetThread() {
@@ -1932,6 +1973,7 @@ function resetThread() {
   renderChips();
   renderQueue();
   thread.replaceChildren();
+  toEnd.hidden = true;
   resetCode();
   setBusy(false);
   setTitle(null);
