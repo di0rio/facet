@@ -10,14 +10,14 @@ use std::time::Duration;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
-    BlobResourceContents, CancelNotification, CloseSessionRequest, ContentBlock, EmbeddedResource,
-    EmbeddedResourceResource, ErrorCode, ImageContent, InitializeRequest, LoadSessionRequest,
-    NewSessionRequest, PermissionOption, PermissionOptionKind, PromptRequest,
-    RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse,
-    SelectedPermissionOutcome, SessionConfigId, SessionConfigKind, SessionConfigOption,
-    SessionConfigOptionCategory, SessionConfigSelectOptions, SessionId, SessionNotification,
-    SessionUpdate, SetSessionConfigOptionRequest, TextContent, ToolCallContent, ToolCallStatus,
-    ToolKind,
+    BlobResourceContents, CancelNotification, ClientCapabilities, CloseSessionRequest,
+    ContentBlock, EmbeddedResource, EmbeddedResourceResource, ErrorCode, ImageContent,
+    InitializeRequest, LoadSessionRequest, NewSessionRequest, PermissionOption,
+    PermissionOptionKind, PromptRequest, RequestPermissionOutcome, RequestPermissionRequest,
+    RequestPermissionResponse, SelectedPermissionOutcome, SessionConfigId, SessionConfigKind,
+    SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectOptions, SessionId,
+    SessionNotification, SessionUpdate, SetSessionConfigOptionRequest, TextContent,
+    ToolCallContent, ToolCallStatus, ToolKind,
 };
 use agent_client_protocol::{Agent, ByteStreams, Client};
 use tokio::process::{ChildStdin, ChildStdout};
@@ -167,15 +167,27 @@ struct Pick {
     value: String,
 }
 
+fn is_toggle(option: &SessionConfigOption) -> bool {
+    let SessionConfigKind::Select(select) = &option.kind else {
+        return false;
+    };
+    let SessionConfigSelectOptions::Ungrouped(list) = &select.options else {
+        return false;
+    };
+    list.len() == 2 && list.iter().all(|c| matches!(&*c.value.0, "true" | "false"))
+}
+
 /// The `category` select among the session's config options: its id, the current value and
 /// the choices.
 fn select_of(
     options: &[SessionConfigOption],
     category: SessionConfigOptionCategory,
 ) -> Option<(Pick, Vec<ModelOption>)> {
+    // Cursor's Claude puts an on/off `thinking` before the real `effort` levels.
     let option = options
         .iter()
-        .find(|o| o.category == Some(category.clone()))?;
+        .filter(|o| o.category == Some(category.clone()))
+        .find(|o| !is_toggle(o))?;
     let SessionConfigKind::Select(select) = &option.kind else {
         return None;
     };
@@ -274,6 +286,21 @@ fn command_line(
     args
 }
 
+/// Cursor hides reasoning effort inside the model id (`grok-4.7[reasoning_effort=high]`)
+/// unless the client asks for parameters as their own selectors.
+fn init_request(agent: &str) -> InitializeRequest {
+    let req = InitializeRequest::new(ProtocolVersion::V1);
+    if agent != "cursor" {
+        return req;
+    }
+    let mut meta = serde_json::Map::new();
+    meta.insert(
+        "parameterizedModelPicker".into(),
+        serde_json::Value::Bool(true),
+    );
+    req.client_capabilities(ClientCapabilities::new().meta(meta))
+}
+
 /// The model and effort choices a new chat session offers. Before the first message the UI
 /// had no lists to show, so the pickers stayed hidden until a reply came. A session is opened
 /// and closed without a prompt: no model is called.
@@ -293,13 +320,11 @@ pub async fn offer(spec: Spec, cwd: PathBuf, home: Option<PathBuf>) -> Result<Of
     let argv = command_line(&spec, &cwd, home.as_deref(), false);
     let args: Vec<&str> = argv.iter().map(String::as_str).collect();
     let (agent, _tree) = launch(&args, &env)?;
+    let init_req = init_request(spec.id);
     let probe = Client
         .v1()
         .connect_with(agent, async move |cx: ConnectionTo<Agent>| {
-            let init = cx
-                .send_request(InitializeRequest::new(ProtocolVersion::V1))
-                .block_task()
-                .await?;
+            let init = cx.send_request(init_req).block_task().await?;
             let created = cx
                 .send_request(NewSessionRequest::new(cwd))
                 .block_task()
@@ -564,6 +589,7 @@ pub async fn run(
     let on_update = out.clone();
     let on_permission = out.clone();
     let session_out = out.clone();
+    let agent_id = spec.id;
     // `session/load` makes the agent replay the whole conversation as updates. The UI
     // already shows it from the history, so those are dropped until the load returns.
     let resumed = resume.is_some();
@@ -642,7 +668,7 @@ pub async fn run(
         .connect_with(agent, async move |cx: ConnectionTo<Agent>| {
             let out = session_out;
             let init = cx
-                .send_request(InitializeRequest::new(ProtocolVersion::V1))
+                .send_request(init_request(agent_id))
                 .block_task()
                 .await?;
             let c = &init.agent_capabilities.prompt_capabilities;
@@ -828,6 +854,41 @@ mod tests {
             PermissionOption::new("once", "Allow", PermissionOptionKind::AllowOnce),
             PermissionOption::new("no", "Reject", PermissionOptionKind::RejectOnce),
         ]
+    }
+
+    #[test]
+    fn effort_skips_an_on_off_thinking_toggle() {
+        let select = |id: &str, values: &[&str]| {
+            serde_json::json!({
+                "id": id, "name": id, "category": "thought_level", "type": "select",
+                "currentValue": values[0],
+                "options": values.iter().map(|v| serde_json::json!({ "value": v, "name": v })).collect::<Vec<_>>(),
+            })
+        };
+        let options: Vec<super::SessionConfigOption> = serde_json::from_value(serde_json::json!([
+            select("thinking", &["false", "true"]),
+            select("effort", &["low", "high"]),
+        ]))
+        .unwrap();
+        let (pick, choices) =
+            super::select_of(&options, super::SessionConfigOptionCategory::ThoughtLevel).unwrap();
+        assert_eq!(pick.id.0.as_ref(), "effort");
+        assert_eq!(choices.len(), 2);
+    }
+
+    #[test]
+    fn cursor_asks_for_effort_as_its_own_selector() {
+        let cursor = serde_json::to_value(super::init_request("cursor")).unwrap();
+        assert_eq!(
+            cursor["clientCapabilities"]["_meta"]["parameterizedModelPicker"],
+            true
+        );
+        let grok = serde_json::to_value(super::init_request("grok")).unwrap();
+        assert!(
+            grok.get("clientCapabilities")
+                .and_then(|c| c.get("_meta"))
+                .is_none()
+        );
     }
 
     #[test]

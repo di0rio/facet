@@ -356,11 +356,13 @@ function bindSwitch(sel, key, apply, def = "on") {
     store.set(`facet.${key}`, on() ? "off" : "on");
     sync();
   });
+  // Split panes are separate documents: a flip in another one arrives as a storage event.
+  addEventListener("storage", (e) => e.key === `facet.${key}` && sync());
   sync();
 }
-// A split pane never draws them: the main pane has the only ones in the window.
+// A split pane never draws the glyph field: one full-pane canvas per window.
 bindSwitch("#sw-glyphs", "glyphs", (v) => (root.dataset.glyphs = window.facetPane ? "off" : v));
-bindSwitch("#sw-mascot", "mascot", (v) => (root.dataset.mascot = window.facetPane ? "off" : v));
+bindSwitch("#sw-mascot", "mascot", (v) => (root.dataset.mascot = v));
 // Read at send time (app.js); the switch only has to persist the choice.
 bindSwitch("#sw-compact", "autocompact", () => {});
 bindSwitch("#sw-terse", "terse", () => {});

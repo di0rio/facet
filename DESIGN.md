@@ -41,7 +41,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - No bundler, no npm: plain HTML/CSS/JS in `ui/`.
 - `prefers-reduced-motion` respected (glyphs static, no springs).
 - Never show invented data: no agent, empty state; no collector, "—".
-- Split view: one glyph field and one mascot per window at most (CPU), each pane tinted by its own agent.
+- Split view: one glyph field per window (CPU); each pane has its own pet and is tinted by its own agent.
 
 ## Decisions log
 
@@ -49,7 +49,10 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-11-30 — Split view shows pane info in a status bar, not in a side panel — keeps panes narrow enough for a 2×2 grid.
 - 2026-11-30 — Split view adds no agent calls: status data comes from what the CLIs already report — splitting must not cost tokens by itself.
 - 2026-11-30 — Split view: at most 4 panes; the sidebar opens a chat in the focused pane and dragging a chat onto a pane's edge splits it — the same gesture as the Claude desktop reference.
-- 2026-11-30 — Only the main pane draws the glyph field and the mascot; panes use 13px text and tighter padding — CPU, and more conversation per pane.
+- 2026-11-30 — Only the main pane draws the glyph field; panes use 13px text and tighter padding — CPU, and more conversation per pane.
+- 2026-12-08 — Each split pane has its own pet — the glyph field stays one per window (full-pane canvas); a 26×22 mascot is cheap.
+- 2026-12-08 — Accepting a permission collapses the card to a one-line receipt (diff and command go); long diff lines wrap — a rewrite used to stretch the thread without end. The diff is not clipped by length: cutting both sides could hide a change past the cut.
+- 2026-12-08 — Cursor is asked for a parameterized model picker (`parameterizedModelPicker`) — otherwise Grok's effort stays inside the model id and the effort slider has nothing to show.
 - 2026-12-08 — Tool rows are pills (1px border, 28px tall) with an icon per action, the title and the time measured from the tool's own events — same shape as the reference the owner picked; a tool first seen already finished shows no time, never an invented one.
 - 2026-12-08 — Only a running tool or subagent takes the agent's colour (icon, softly breathing); done goes grey, failed shows red in the icon and edge only, stopped goes dim — the busy one stands out in a long list, and a long red command no longer outshouts it.
 - 2026-12-08 — Claude's Write gets its own icon (feather) apart from Edit (pencil); ACP agents only report "edit", so they keep the pencil for both.

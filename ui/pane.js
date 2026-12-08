@@ -8,9 +8,8 @@
   if (!n || window.parent === window) return;
   const root = document.documentElement;
   root.dataset.pane = String(n);
-  // One glyph field and one mascot per window: the main pane has them.
+  // One glyph field per window (full-pane canvas). Each pane has its own pet.
   root.dataset.glyphs = "off";
-  root.dataset.mascot = "off";
 
   // Tauri sets up its IPC bridge in the top page only; the pane borrows it. Listeners are
   // kept so a closed pane stops reacting: a leftover "done" could still send its queue.
