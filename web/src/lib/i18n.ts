@@ -448,6 +448,8 @@ const MESSAGES = {
     later: { en: "Not now", pt: "Agora não" },
     checking: { en: "Checking for updates...", pt: "Procurando atualizações..." },
     available: { en: "Version {version} available", pt: "Versão {version} disponível" },
+    ready: { en: "Version {version} is ready", pt: "Versão {version} pronta" },
+    restartNow: { en: "Restart now", pt: "Reiniciar agora" },
     latest: { en: "You're on the latest version.", pt: "Você já está na versão mais recente." },
     checkFailed: {
       en: "Couldn't check for updates. Check the connection and try again.",
