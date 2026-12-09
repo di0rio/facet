@@ -3,7 +3,7 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
-import { renderBlocks } from "../../lib/markdown";
+import { type ListBlock, renderBlocks } from "../../lib/markdown";
 import { SPIN_VERBS } from "../../lib/verbs";
 import { addNotice, pickAccount, pickAccountEverywhere, pickedAccount, redo, rewind } from "../../state/actions";
 import { catalog, pickedModel } from "../../state/catalog";
@@ -38,13 +38,31 @@ const Blocks = memo(function Blocks({ text, streaming }: { text: string; streami
   const blocks = renderBlocks(text, streaming);
   return (
     <>
-      {blocks.map((html, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: blocks only grow at the end
-        <Block key={i} html={html} />
-      ))}
+      {blocks.map((b, i) =>
+        typeof b === "string" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: blocks only grow at the end
+          <Block key={i} html={b} />
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: blocks only grow at the end
+          <List key={i} b={b} />
+        ),
+      )}
     </>
   );
 });
+// A list keeps one element per item: a streamed item only touches its own <li>.
+function List({ b }: { b: ListBlock }) {
+  const items = b.items.map((html, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: items only grow at the end
+    <ListItem key={i} html={html} />
+  ));
+  return <div className="md-block">{b.ordered ? <ol start={b.start ?? undefined}>{items}</ol> : <ul>{items}</ul>}</div>;
+}
+const ListItem = memo(function ListItem({ html }: { html: string }) {
+  // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized by DOMPurify in renderBlocks
+  return <li dangerouslySetInnerHTML={{ __html: html }} />;
+});
+
 // A block whose HTML did not change keeps its DOM, so a selection in it survives the stream.
 // display: contents keeps the block's own element a direct child of the message, as before.
 const Block = memo(function Block({ html }: { html: string }) {
