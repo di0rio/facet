@@ -184,6 +184,105 @@ const mascot = (() => {
       work: (t) => (t % 2 ? [[7, 8, "g"], [8, 8, "g"]] : []),
     },
   };
+  // Seasonal outfits: one drawing each, centred on the top row of whichever pet wears it, so a new
+  // outfit doesn't need six versions. `sink` rows overlap the head, so the brim sits on it.
+  const OUTFITS = {
+    christmas: {
+      pal: { r: "#D63A3A", d: "#A32525", w: "#F2EFE9" },
+      sink: 1,
+      rows: [
+        "..........ww",
+        "........rrww",
+        "......rrrd..",
+        "....rrrrrd..",
+        "...rrrrrrrd.",
+        "wwwwwwwwwwww",
+      ],
+    },
+    newyear: {
+      pal: { y: "#FFE3A1", g: "#F5C451", b: "#5B7CFA" },
+      sink: 0,
+      rows: ["..y..", ".yyy.", "..g..", ".gbg.", ".bgb.", "gbgbg"],
+    },
+    halloween: {
+      pal: { k: "#2A2238", o: "#F28C28", h: "#3E3352" },
+      sink: 1,
+      rows: [
+        "........kk..",
+        ".......kkk..",
+        "......kkh...",
+        ".....kkkh...",
+        "....kkkkh...",
+        "...ooooooo..",
+        "kkkkkkkkkkkk",
+      ],
+    },
+    carnival: {
+      pal: { p: "#E85DB0", y: "#FFD34D", g: "#4CC38A", b: "#4DA3FF", o: "#F28C28" },
+      sink: 0,
+      rows: ["p...y...g", "p.b.y.o.g", ".pbyyyog.", "ooooooooo"],
+    },
+    easter: {
+      pal: { w: "#F2EFE9", p: "#F4A7B9" },
+      sink: 0,
+      rows: [".ww....ww.", ".wp....pw.", ".wp....pw.", ".wp....pw.", ".ww....ww."],
+    },
+    junina: {
+      pal: { s: "#E2B85C", d: "#B98A22", r: "#D63A3A" },
+      sink: 1,
+      rows: ["....ssss....", "...ssssds...", "...rrrrrr...", "ssssssssssss"],
+    },
+  };
+
+  // Easter Sunday (anonymous Gregorian algorithm): Carnival and Holy Week move with it.
+  function easter(y) {
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+    const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31);
+    return new Date(y, month - 1, ((h + l - 7 * m + 114) % 31) + 1);
+  }
+
+  // The outfit for a local date, or null. Checked on every draw, so it changes at midnight with
+  // the app open.
+  function outfitFor(now) {
+    const y = now.getFullYear(), mo = now.getMonth() + 1, d = now.getDate();
+    const today = new Date(y, mo - 1, d);
+    const fromEaster = Math.round((today - easter(y)) / 86_400_000);
+    if (fromEaster >= -50 && fromEaster <= -46) return "carnival"; // Saturday to Ash Wednesday
+    if (fromEaster >= -6 && fromEaster <= 0) return "easter";
+    if ((mo === 12 && d === 31) || (mo === 1 && d === 1)) return "newyear";
+    if (mo === 12 && d <= 26) return "christmas";
+    if (mo === 10 && d >= 25) return "halloween";
+    if (mo === 6) return "junina";
+    return null;
+  }
+
+  let outfitDay = "";
+  let outfitNow = null;
+  function outfit() {
+    if (document.documentElement.dataset.outfits === "off") return null;
+    const now = new Date();
+    const day = now.toDateString();
+    if (day !== outfitDay) {
+      outfitDay = day;
+      outfitNow = outfitFor(now);
+    }
+    return OUTFITS[outfitNow] || null;
+  }
+
+  function outfitCells(pet, o, dy) {
+    const top = firstRow(pet);
+    const row = pet.body[top];
+    const l = row.search(/[^.]/);
+    const r = row.length - 1 - [...row].reverse().join("").search(/[^.]/);
+    const w = o.rows[0].length;
+    const x0 = Math.round((l + r + 1 - w) / 2);
+    const y0 = top + dy - o.rows.length + o.sink;
+    return rowsToCells(o.rows, y0, x0).map((c) => [c[0], c[1], o.pal[c[2]], 1]);
+  }
+
   // Eye shapes, drawn on top of the body at each anchor; side is -1 for the left eye, 1 for the right.
   function eyeCells(kind, x, y, side) {
     switch (kind) {
@@ -274,7 +373,10 @@ const mascot = (() => {
     const P = pet.pal;
     const bodyDy = sit ? legH : 0;
     rowsToCells(pet.body, bodyDy).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
-    if (pet.decor) pet.decor(still ? 0 : t).forEach((c) => cells.push([c[0], c[1] + bodyDy, P[c[2]], 1]));
+    // With an outfit on, decor above the head (Duo's star, Bit's antenna light) would poke through it.
+    const o = outfit();
+    const head = o ? firstRow(pet) : -Infinity;
+    if (pet.decor) pet.decor(still ? 0 : t).forEach((c) => c[1] >= head && cells.push([c[0], c[1] + bodyDy, P[c[2]], 1]));
     if (state === "working" && pet.work) pet.work(t).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
 
     // Legs sit under the body; sitting hides them, dangling stretches them.
@@ -298,6 +400,8 @@ const mascot = (() => {
       const col = eye === "shut" ? P[pet.shut] : P[pet.eye];
       eyeCells(eye, x + (eye === "open" ? dx : 0), y + bodyDy, side).forEach(([ex, ey]) => cells.push([ex, ey, col, 1]));
     });
+
+    if (o) cells.push(...outfitCells(pet, o, bodyDy));
 
     props.forEach((p) => cells.push(p));
     return { cells, ox, oy, h: H + legH };
@@ -527,7 +631,10 @@ const mascot = (() => {
   canvas.addEventListener("pointerup", drop);
   canvas.addEventListener("pointercancel", drop);
   document.addEventListener("visibilitychange", schedule);
-  new MutationObserver(schedule).observe(document.documentElement, { attributeFilter: ["data-mascot"] });
+  new MutationObserver(() => {
+    if (!swapping) draw(); // the outfits switch changes the sprite; mid-swap, apply() redraws
+    schedule();
+  }).observe(document.documentElement, { attributeFilter: ["data-mascot", "data-outfits"] });
 
   // Draw the saved pet from the first frame; app.js only calls setAgent after fonts load.
   const saved = document.documentElement.dataset.agent || ""; // theme.js sets it before paint, pinned pet included

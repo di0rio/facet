@@ -58,6 +58,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-08 — Claude's Write gets its own icon (feather) apart from Edit (pencil); ACP agents only report "edit", so they keep the pencil for both.
 - 2026-12-08 — Tools still running when a turn ends show as stopped, and the time keeps counting while a permission waits — the clock never runs forever, and it never pretends a tool finished.
 - 2026-12-08 — A permission card takes the keyboard only from its own pane — with split panes, another pane's question pulled the keyboard away mid-sentence; that pane shows "needs" in the sidebar instead.
+- 2026-12-09 — Seasonal outfits: one drawing per holiday, centred on any pet's head and picked by local date (Carnival and Easter follow the Easter date); a switch turns them off.
 
 ## Open questions
 

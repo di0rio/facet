@@ -363,6 +363,7 @@ function bindSwitch(sel, key, apply, def = "on") {
 // A split pane never draws the glyph field: one full-pane canvas per window.
 bindSwitch("#sw-glyphs", "glyphs", (v) => (root.dataset.glyphs = window.facetPane ? "off" : v));
 bindSwitch("#sw-mascot", "mascot", (v) => (root.dataset.mascot = v));
+bindSwitch("#sw-outfits", "outfits", (v) => (root.dataset.outfits = v));
 // Read at send time (app.js); the switch only has to persist the choice.
 bindSwitch("#sw-compact", "autocompact", () => {});
 bindSwitch("#sw-terse", "terse", () => {});
