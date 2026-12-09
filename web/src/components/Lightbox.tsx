@@ -3,7 +3,7 @@
 // Only a click outside the image closes it, not one on the image.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { cx } from "../lib/format";
+import { cx, reduceMotion } from "../lib/format";
 import { t } from "../lib/i18n";
 import { Icon } from "./Icon";
 
@@ -22,6 +22,8 @@ export function Lightbox({ src, name, onClose }: { src: string; name: string; on
   const close = () => {
     if (closing.current) return;
     closing.current = true;
+    // Without the fade there is nothing to wait for.
+    if (reduceMotion()) return box.current?.close();
     setState("closing");
     setTimeout(() => box.current?.close(), 140);
   };

@@ -1283,7 +1283,9 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
   transition: opacity 200ms var(--ease);
 }
 .lightbox:not([open]) { display: none; }
-.lightbox::backdrop { background: transparent; }
+.lightbox::backdrop { background: transparent; overflow: hidden; overscroll-behavior: contain; }
+/* A wheel or touch scroll on the viewer must not scroll the chat behind it. */
+.lightbox:modal { overscroll-behavior: contain; }
 .lightbox img { cursor: default; }
 .lightbox-x { position: absolute; top: 14px; right: 14px; color: rgba(255, 255, 255, .8); }
 .lightbox.open { opacity: 1; }
@@ -1298,7 +1300,7 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 .lightbox img.pixelated { image-rendering: pixelated; }
 .lightbox-cap { font-size: 12.5px; color: rgba(255, 255, 255, .72); }
 @media (prefers-reduced-motion: reduce) {
-  .lightbox img, .lightbox.open img { transition: none; scale: 1; }
+  .lightbox, .lightbox img, .lightbox.open img { transition: none; scale: 1; }
 }
 /* Opened by click: the focused option is highlighted like a hover, not ringed. */
 .fsel-menu .menu-item:focus-visible { outline: none; background: var(--hover); color: var(--fg); }
