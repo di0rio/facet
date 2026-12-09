@@ -264,6 +264,12 @@ function notifyDone(agent: Agent, text: string) {
   notify(AGENT_NAMES[agent], body || t.app.replyReady);
 }
 
+// The turn stops until the user answers; with the window hidden in the tray nothing else says so.
+function notifyPermission(e: Entry) {
+  if (prefs.get("facet.notify") === "off" || document.hasFocus()) return;
+  notify(AGENT_NAMES[e.agent], t.app.needsPermission);
+}
+
 function turnEnded(e: Entry, ev: Record<string, unknown>, stopped: boolean) {
   const pane = paneOfConv(e.conv);
   const error = ev.kind === "error";
@@ -295,6 +301,7 @@ setChatHooks({
     if (pane) signal(pane.key, "mascotRead");
   },
   turnEnd: (e, ev, stopped) => turnEnded(e, ev, stopped),
+  permission: notifyPermission,
   tool: (e, ev) => {
     const pane = paneOfConv(e.conv);
     if (pane && (ev.status === "done" || ev.status === "failed")) signal(pane.key, "dockRefresh");

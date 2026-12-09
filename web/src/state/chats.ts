@@ -405,6 +405,8 @@ type Hooks = {
   /** Text came in: the agent is writing, not running a tool. */
   delta(e: Entry): void;
   tool(e: Entry, ev: ChatEvent): void;
+  /** The agent waits on the user: worth a notification when the window is away. */
+  permission(e: Entry): void;
 };
 let hooks: Hooks | null = null;
 export const setChatHooks = (h: Hooks) => {
@@ -470,8 +472,11 @@ function apply(e: Entry, ev: ChatEvent, after: (() => void)[]): Entry {
       return agentEvent(thinkEnd(e), ev);
     case "setup":
       return setupEvent(e, ev);
-    case "permission":
-      return permissionEvent(e, ev);
+    case "permission": {
+      const next = permissionEvent(e, ev);
+      after.push(() => hooks?.permission(next));
+      return next;
+    }
     case "done":
     case "error": {
       if (!e.busy && e.reply === null) return e;
