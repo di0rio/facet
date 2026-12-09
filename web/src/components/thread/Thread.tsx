@@ -388,7 +388,8 @@ export function Thread({ paneKey }: { paneKey: number }) {
       const card = el.current?.querySelector(`[data-perm="${it.key}"]`);
       const draft = focus instanceof HTMLTextAreaElement && focus.id === "draft" ? focus : null;
       if (!(focus === document.body || card?.contains(focus) || (draft && !draft.value))) return;
-      if (document.querySelector(".model-menu[data-open], .project-menu[data-open]")) return;
+      // Any open popover (model, effort, usage, project, suggestions) or dialog takes the key first.
+      if (document.querySelector(".menu[data-open], dialog[open]")) return;
       e.preventDefault();
       e.stopPropagation();
       const { allow, deny } = permChoices(it);
