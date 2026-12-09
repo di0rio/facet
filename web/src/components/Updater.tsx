@@ -75,24 +75,30 @@ export function UpdateBanner() {
     };
   }, []);
   return (
-    <div className="update-banner glass" hidden={!s.banner} role="status">
-      <span>{s.banner}</span>
-      <button type="button" disabled={s.busy} onClick={install}>
-        {t.updater.restart}
-      </button>
-      {/* Closing would only hide it while downloading: the app would restart out of nowhere. */}
-      {!s.busy && (
-        <button
-          type="button"
-          className="update-x"
-          aria-label={t.updater.later}
-          data-tip={t.updater.later}
-          onClick={() => updater.setState({ dismissed: s.pending?.version ?? null, banner: null })}
-        >
-          <Icon id="w-close" />
+    <>
+      {/* Always in the tree, unlike the banner, so the change is announced (see Toast). */}
+      <div className="sr-only" role="status">
+        {s.banner ?? ""}
+      </div>
+      <div className="update-banner glass" hidden={!s.banner}>
+        <span>{s.banner}</span>
+        <button type="button" disabled={s.busy} onClick={install}>
+          {t.updater.restart}
         </button>
-      )}
-    </div>
+        {/* Closing would only hide it while downloading: the app would restart out of nowhere. */}
+        {!s.busy && (
+          <button
+            type="button"
+            className="update-x"
+            aria-label={t.updater.later}
+            data-tip={t.updater.later}
+            onClick={() => updater.setState({ dismissed: s.pending?.version ?? null, banner: null })}
+          >
+            <Icon id="w-close" />
+          </button>
+        )}
+      </div>
+    </>
   );
 }
 
