@@ -146,6 +146,8 @@ function dropShell(key: string) {
     s.host.remove();
     shells.delete(key);
   }
+  // A new tab may reuse this number: it must not start out marked as ended.
+  deadShells.setState(({ [key]: _, ...rest }) => rest, true);
   invoke("term_close", { key }).catch(() => {});
 }
 
