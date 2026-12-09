@@ -16,6 +16,7 @@ document.documentElement.lang = LOCALE_TAG;
 const MESSAGES = {
   common: {
     cancel: { en: "Cancel", pt: "Cancelar" },
+    close: { en: "Close", pt: "Fechar" },
     copy: { en: "Copy", pt: "Copiar" },
     copied: { en: "Copied", pt: "Copiado" },
     copyFailed: { en: "Couldn't copy", pt: "Não foi possível copiar" },
@@ -123,6 +124,7 @@ const MESSAGES = {
       pt: "Passes de convidado e créditos de uso ficam só no claude.ai, em Configurações → Uso: o Facet nunca lê o seu login.",
     },
     viewImage: { en: "View {name}", pt: "Ver {name}" },
+    toEnd: { en: "Jump to latest", pt: "Ir para o fim" },
     removeItem: { en: "Remove {name}", pt: "Remover {name}" },
     usesFiles: { en: "uses files — works best in Code mode", pt: "usa arquivos — funciona melhor no modo Código" },
     maxFiles: { en: "At most {n} attachments per message.", pt: "No máximo {n} anexos por mensagem." },
@@ -336,6 +338,7 @@ const MESSAGES = {
     recent: { en: "Recent projects", pt: "Projetos recentes" },
     noneYet: { en: "None yet", pt: "Nenhum ainda" },
     openFolder: { en: "Open folder…", pt: "Abrir pasta…" },
+    copyPath: { en: "Copy project path", pt: "Copiar caminho do projeto" },
     worktreeTip: {
       en: "Creates a branch and a folder next to the repository; the agent only touches that folder.",
       pt: "Cria um branch e uma pasta ao lado do repositório; o agente mexe só nela.",
@@ -502,6 +505,11 @@ const MARKUP_PT = new Map<string, string>([
   ["Activity and plan usage above the message box.", "Atividade e uso dos planos acima do campo de mensagem."],
   ["Mascot", "Mascote"],
   ["The little pet on top of the message box.", "O bichinho em cima do campo de mensagem."],
+  ["Seasonal outfits", "Roupas comemorativas"],
+  [
+    "The pet dresses up on holidays and goes back to normal after.",
+    "O pet se fantasia nas datas comemorativas e volta ao normal depois.",
+  ],
   ["Pet and theme", "Pet e tema"],
   [
     "Keeps one pet and its colors with every agent. By default both follow the agent you pick.",

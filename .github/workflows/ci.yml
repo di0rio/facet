@@ -41,6 +41,9 @@ jobs:
       - name: UI lint and types
         if: runner.os == 'Linux'
         run: bun run check
+      - name: UI tests
+        if: runner.os == 'Linux'
+        run: bun test web
       # A merge to main releases this version (release.yml): both files must agree before it.
       - name: Same version in Cargo.toml and tauri.conf.json
         if: runner.os == 'Linux'

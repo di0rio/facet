@@ -13,5 +13,7 @@
     "skipLibCheck": true,
     "types": ["vite/client"]
   },
-  "include": ["web/src", "vite.config.ts"]
+  "include": ["web/src", "vite.config.ts"],
+  // bun:test has no types here; the tests run under `bun test web`.
+  "exclude": ["web/src/**/*.test.ts"]
 }

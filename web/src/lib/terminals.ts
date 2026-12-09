@@ -61,6 +61,21 @@ function make(key: string, container: HTMLElement): Shell {
   // The DOM renderer injects <style> elements, which the app's CSP refuses; the canvas one draws
   // without them.
   term.loadAddon(new CanvasAddon());
+  // URLs in the output open in the browser on click (xterm underlines them on hover, so they
+  // look clickable; a drag still selects). Matched per row: a URL wrapped onto the next row is not.
+  term.registerLinkProvider({
+    provideLinks(y, done) {
+      const line = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? "";
+      const links = [...line.matchAll(/https?:\/\/[^\s"'<>]*[^\s"'<>.,;:)]/g)].map((m) => ({
+        text: m[0],
+        range: { start: { x: (m.index ?? 0) + 1, y }, end: { x: (m.index ?? 0) + m[0].length, y } },
+        activate: (_e: MouseEvent, url: string) => {
+          invoke("open_url", { url }).catch(() => {});
+        },
+      }));
+      done(links.length ? links : undefined);
+    },
+  });
   // `key` changes once, when a new conversation gets its id (rekey).
   const shell: Shell = { term, fit, host, dead: false, key };
   term.onData((data) => {

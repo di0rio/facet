@@ -231,6 +231,13 @@ export function Settings() {
               onChange={(on) => (root.dataset.mascot = on ? "on" : "off")}
             />
           </Row>
+          <Row name={m("Seasonal outfits")} sub={m("The pet dresses up on holidays and goes back to normal after.")}>
+            <PrefSwitch
+              pref="outfits"
+              label={m("Seasonal outfits")}
+              onChange={(on) => (root.dataset.outfits = on ? "on" : "off")}
+            />
+          </Row>
           <Row
             name={m("Pet and theme")}
             sub={m("Keeps one pet and its colors with every agent. By default both follow the agent you pick.")}

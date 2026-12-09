@@ -124,7 +124,12 @@ export async function loadClaudeCatalog(account: string) {
 const offered = new Set<Agent>();
 export async function fetchOffer(agent: Agent, account: string) {
   if (agent === "claude" || offered.has(agent)) return;
-  if (prefs.get(`facet.modelopts.${agent}`) !== null && prefs.get(`facet.effortopts.${agent}`) !== null) return;
+  // Cursor used to bake effort into the model id. That cache has no effort list.
+  const stale =
+    agent === "cursor" &&
+    prefs.json<Option[]>("facet.modelopts.cursor", []).some((o) => String(o?.value).includes("["));
+  if (!stale && prefs.get(`facet.modelopts.${agent}`) !== null && prefs.get(`facet.effortopts.${agent}`) !== null)
+    return;
   offered.add(agent);
   let o: { models: Option[]; efforts: Option[]; effort?: string };
   try {
@@ -135,6 +140,12 @@ export async function fetchOffer(agent: Agent, account: string) {
   // Saved even when empty: an agent without levels is not asked again.
   prefs.set(`facet.modelopts.${agent}`, JSON.stringify(o.models));
   prefs.set(`facet.effortopts.${agent}`, JSON.stringify(o.efforts));
+  // A model saved from the old list keeps its effort suffix; the bare id is the same model.
+  if (agent === "cursor") {
+    const picked = pickedModel(agent);
+    const bare = picked.split("[")[0];
+    if (bare && bare !== picked && o.models.some((m) => m.value === bare)) prefs.set("facet.model.cursor", bare);
+  }
   catalog.setState((s) => ({
     models: { ...s.models, [agent]: o.models },
     efforts: { ...s.efforts, [agent]: o.efforts },

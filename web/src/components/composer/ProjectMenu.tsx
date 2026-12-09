@@ -2,7 +2,7 @@
 // the worktree's setup script). src/code.rs does the work: folder picker, git, permissions.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "../../lib/api";
-import { cx } from "../../lib/format";
+import { copyText, cx } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { placeMenu } from "../../lib/place";
 import { prefs } from "../../lib/storage";
@@ -11,6 +11,7 @@ import { addNotice } from "../../state/actions";
 import { usePane } from "../../state/hooks";
 import { type Project, recents, setPane } from "../../state/panes";
 import { useSignal } from "../../state/signals";
+import { toast } from "../../state/ui";
 import { Icon } from "../Icon";
 
 const MAX_PROJECTS = 8;
@@ -146,6 +147,21 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
           <Icon id="i-folder" />
           {t.code.openFolder}
         </button>
+        {/* The path was only in a tooltip, which cannot be selected. */}
+        {project && (
+          <button
+            className="menu-item"
+            type="button"
+            data-tip={project.path}
+            onClick={async () => {
+              setOpen(false);
+              toast((await copyText(project.path)) ? t.common.copied : t.common.copyFailed);
+            }}
+          >
+            <Icon id="i-copy" />
+            {t.code.copyPath}
+          </button>
+        )}
         {/* The menu stays open: it is a checkbox, not a choice. */}
         <button
           className="menu-item wt-row"

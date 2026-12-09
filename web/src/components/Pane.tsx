@@ -106,7 +106,15 @@ function Main({ paneKey }: { paneKey: number }) {
         setDrop(false);
         if (!hasFiles(e) || settings) return;
         e.preventDefault();
-        addFiles(paneKey, [...e.dataTransfer.files]);
+        // Some sources (a browser tab, some file managers) list the file only among the items.
+        const d = e.dataTransfer;
+        const files = d.files.length
+          ? [...d.files]
+          : [...d.items]
+              .filter((i) => i.kind === "file")
+              .map((i) => i.getAsFile())
+              .filter((f): f is File => f !== null);
+        addFiles(paneKey, files);
       }}
     >
       {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: a decorative canvas that never takes focus */}
@@ -143,6 +151,8 @@ export function Pane({ paneKey, style }: { paneKey: number; style?: CSSPropertie
       if (e.key !== "Escape" || layout.getState().focused !== paneKey) return;
       const p = getPane(paneKey);
       const s = ui.getState();
+      // An open <dialog> (the image viewer) closes itself on Esc; the reply keeps going.
+      if (document.querySelector("dialog[open]")) return;
       if (!p || !getEntry(p.conv)?.busy || (paneKey === 0 && s.settings) || s.searchOpen) return;
       stopReply(paneKey);
     };

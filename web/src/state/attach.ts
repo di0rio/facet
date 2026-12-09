@@ -10,17 +10,32 @@ import { signal } from "./signals";
 
 const MAX_FILES = 10;
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+// A file dragged from the Linux file manager arrives with an empty `type`: the extension decides.
+const IMAGE_EXT: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+};
 const TEXT_EXT = new Set(
   "txt md json csv tsv log xml yaml yml toml ini html css js mjs ts tsx jsx py rs go java c h cpp hpp cs rb php sh sql swift kt".split(
     " ",
   ),
 );
+// The picker shows only what classify() takes, instead of refusing it after the pick.
+export const ACCEPT = [...IMAGE_TYPES, ".pdf", "text/*", ...[...TEXT_EXT].map((e) => `.${e}`)].join(",");
 export const MENTION_MAX = 100 * 1024; // keep in sync with MENTION_MAX in src/workspace.rs
 
 // The kind and size limit for a file, or null when its type is not accepted.
 function classify(file: File) {
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-  if (IMAGE_TYPES.includes(file.type)) return { kind: "image", max: 5 * MB };
+  const image = IMAGE_TYPES.includes(file.type)
+    ? file.type
+    : !file.type && Object.hasOwn(IMAGE_EXT, ext)
+      ? IMAGE_EXT[ext]
+      : null;
+  if (image) return { kind: "image", max: 5 * MB, mime: image };
   if (file.type === "application/pdf" || ext === "pdf") return { kind: "pdf", max: 10 * MB };
   if (file.type.startsWith("text/") || file.type === "application/json" || TEXT_EXT.has(ext)) {
     return { kind: "text", max: MB };
@@ -46,7 +61,8 @@ export async function addFiles(key: number, files: File[]) {
     else if (file.size > c.max) errors.push(t.app.tooBig({ name: file.name, mb: c.max / MB }));
     else {
       try {
-        const mime = c.kind === "text" ? file.type || "text/plain" : c.kind === "pdf" ? "application/pdf" : file.type;
+        const mime =
+          c.kind === "text" ? file.type || "text/plain" : c.kind === "pdf" ? "application/pdf" : (c.mime ?? file.type);
         added.push({
           name: file.name || t.app.pasted,
           mime,

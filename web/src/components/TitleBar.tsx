@@ -103,7 +103,7 @@ function PaneTools({ paneKey, drag }: { paneKey: number; drag: boolean }) {
         id="split-btn"
         aria-label={m("New pane")}
         data-tip={m("New pane (Ctrl+T)")}
-        onClick={autoSplit}
+        onClick={() => autoSplit()}
       >
         <Icon id="i-split" />
       </button>

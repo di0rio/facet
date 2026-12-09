@@ -1,7 +1,7 @@
 // The conversation on screen. Items come from state/chats.ts; each one only redraws when it
 // changes, so a streaming reply costs one block per frame.
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { copyText, cx, tokenFmt } from "../../lib/format";
+import { copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { renderBlocks } from "../../lib/markdown";
 import { SPIN_VERBS } from "../../lib/verbs";
@@ -10,7 +10,7 @@ import { catalog, pickedModel } from "../../state/catalog";
 import { getEntry, type Item, type Usage } from "../../state/chats";
 import { useEntry, useLayout, usePane } from "../../state/hooks";
 import { getPane, layout } from "../../state/panes";
-import { useSignal } from "../../state/signals";
+import { signal, useSignal } from "../../state/signals";
 import { toast } from "../../state/ui";
 import { FileChips, SkillChip } from "../composer/Chips";
 import { Icon } from "../Icon";
@@ -301,18 +301,45 @@ export function Thread({ paneKey }: { paneKey: number }) {
   // Follows the end while the user is there; a new message of theirs always brings it back.
   const lastKey = items.at(-1)?.key;
   const lastKind = items.at(-1)?.k;
+  // Tells the composer when the view is away from the end, for its "jump to latest" button.
+  // Checked on scroll and after every render: growth below the fold fires no scroll event.
+  const away = useRef(false);
+  // Reads only the DOM, so the ResizeObserver below can call it without a stale closure.
+  const syncAway = () => {
+    const t = el.current;
+    const a = !!t && t.childElementCount > 0 && t.scrollHeight - t.scrollTop - t.clientHeight >= 40;
+    if (a === away.current) return;
+    away.current = a;
+    signal(paneKey, "awayFromEnd", a);
+  };
   useLayoutEffect(() => {
     const t = el.current;
     if (!t) return;
     if (stick.current || lastKind === "user") t.scrollTop = t.scrollHeight;
+    syncAway();
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: another chat starts at its end
   useEffect(() => {
     stick.current = true;
   }, [conv]);
-  useSignal(paneKey, "scrollBottom", () => {
+  // A resize (window, divider) changes the visible height without a scroll or a render.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: syncAway reads only refs and the DOM
+  useEffect(() => {
+    const t = el.current;
+    if (!t) return;
+    const ro = new ResizeObserver(syncAway);
+    ro.observe(t);
+    return () => ro.disconnect();
+  }, []);
+  // The composer subscribes after this pane's first layout pass: it asks for the current state.
+  useSignal(paneKey, "askAway", () => signal(paneKey, "awayFromEnd", away.current));
+  useSignal(paneKey, "scrollBottom", (how) => {
     stick.current = true;
-    if (el.current) el.current.scrollTop = el.current.scrollHeight;
+    const t = el.current;
+    if (!t) return;
+    // The "jump to latest" button glides; every other caller jumps.
+    if (how === "smooth") t.scrollTo({ top: t.scrollHeight, behavior: reduceMotion() ? "auto" : "smooth" });
+    else t.scrollTop = t.scrollHeight;
   });
   void lastKey;
 
@@ -371,11 +398,10 @@ export function Thread({ paneKey }: { paneKey: number }) {
       onScroll={(e) => {
         const t = e.currentTarget;
         stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 40;
+        syncAway();
       }}
       onClick={async (e) => {
         const target = e.target as Element;
-        // Links must not navigate the app's only window away from the chat.
-        if (target.closest("a")) e.preventDefault();
         const copy = target.closest<HTMLButtonElement>(".code-copy");
         if (!copy) return;
         const ok = await copyText(copy.parentElement?.querySelector("pre")?.textContent ?? "");
@@ -404,7 +430,17 @@ export function Thread({ paneKey }: { paneKey: number }) {
           case "notice":
             return (
               <div key={it.key} className="msg-notice">
-                {it.text}
+                {/* A URL in a notice (Remote Control's link) is clickable; App's link handler opens it. */}
+                {it.text.split(/(https?:\/\/[^\s]*[^\s.,;:)])/).map((part, i) =>
+                  i % 2 ? (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string
+                    <a key={i} href={part}>
+                      {part}
+                    </a>
+                  ) : (
+                    part
+                  ),
+                )}
               </div>
             );
           case "tool":

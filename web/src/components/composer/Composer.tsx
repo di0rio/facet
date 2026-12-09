@@ -14,7 +14,7 @@ import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
 import { cx, reduceMotion } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
-import { mascot } from "../../lib/mascot";
+import { createMascot, type Mascot } from "../../lib/mascot";
 import { placeMenu } from "../../lib/place";
 import { prefs } from "../../lib/storage";
 import { rankFiles, workspaceFiles } from "../../lib/workspace";
@@ -29,11 +29,12 @@ import {
   stopReply,
 } from "../../state/actions";
 import { useAgentStates } from "../../state/agents";
-import { addFiles, addMention } from "../../state/attach";
+import { ACCEPT, addFiles, addMention } from "../../state/attach";
 import { useEntry, usePane } from "../../state/hooks";
 import { getPane, type Mode, paneAgent, setPane } from "../../state/panes";
-import { useSignal } from "../../state/signals";
+import { signal, useSignal } from "../../state/signals";
 import { Icon } from "../Icon";
+import { usePaneLook } from "../Pane";
 import { Tray } from "./Chips";
 import { EffortMenu } from "./EffortMenu";
 import { ModelMenu, useModelLabel } from "./ModelMenu";
@@ -86,18 +87,31 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
     errTimer.current = window.setTimeout(() => setError(null), 6000);
   });
 
-  // The mascot lives on the first pane's composer: one per window.
+  // Replies only follow the bottom when you are already there; this brings you back (Thread says
+  // when the view is away from the end).
+  const [away, setAway] = useState(false);
+  useSignal(paneKey, "awayFromEnd", (a) => setAway(!!a));
+  useEffect(() => signal(paneKey, "askAway"), [paneKey]);
+
+  // Each pane has its own pet, wearing the pane's look (its agent, or the pet pinned in Settings).
+  const pet = useRef<Mascot | null>(null);
+  const look = usePaneLook(paneKey);
   useEffect(() => {
-    if (paneKey === 0 && box.current) mascot.mount(box.current);
-  }, [paneKey]);
-  useEffect(() => {
-    if (paneKey === 0) mascot.setReading(busy);
-  }, [paneKey, busy]);
-  // What the first pane's agent is doing, as the mascot shows it.
-  useSignal(paneKey, "mascotHappy", () => paneKey === 0 && mascot.happy());
-  useSignal(paneKey, "mascotError", () => paneKey === 0 && mascot.error());
-  useSignal(paneKey, "mascotWork", () => paneKey === 0 && mascot.setWorking(true));
-  useSignal(paneKey, "mascotRead", () => paneKey === 0 && mascot.setWorking(false));
+    const p = createMascot();
+    pet.current = p;
+    if (box.current) p.mount(box.current);
+    return () => {
+      p.destroy();
+      pet.current = null;
+    };
+  }, []);
+  useEffect(() => pet.current?.setAgent(look), [look]);
+  useEffect(() => pet.current?.setReading(busy), [busy]);
+  // What this pane's agent is doing, as its pet shows it.
+  useSignal(paneKey, "mascotHappy", () => pet.current?.happy());
+  useSignal(paneKey, "mascotError", () => pet.current?.error());
+  useSignal(paneKey, "mascotWork", () => pet.current?.setWorking(true));
+  useSignal(paneKey, "mascotRead", () => pet.current?.setWorking(false));
 
   // The agent's model list, for an agent never seen before.
   useEffect(() => {
@@ -217,7 +231,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   // repaints while the pointer is elsewhere. One write per frame.
   const rim = useRef(0);
   const onPointerMove = (e: PointerEvent) => {
-    if (paneKey === 0) mascot.activity();
+    pet.current?.activity();
     if (rim.current) return;
     const { clientX, clientY } = e;
     rim.current = requestAnimationFrame(() => {
@@ -278,6 +292,19 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
         ta.current?.focus();
       }}
     >
+      <button
+        type="button"
+        className="icon-btn round to-end"
+        hidden={!away}
+        aria-label={t.app.toEnd}
+        data-tip={t.app.toEnd}
+        onClick={() => {
+          signal(paneKey, "scrollBottom", "smooth");
+          ta.current?.focus({ preventScroll: true });
+        }}
+      >
+        <Icon id="i-arrow-up" />
+      </button>
       <div
         className="menu glass skill-menu"
         ref={menuRef}
@@ -312,6 +339,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
       <input
         type="file"
         ref={file}
+        accept={ACCEPT}
         multiple
         hidden
         onChange={(e) => {
@@ -331,7 +359,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
         onChange={(e) => {
           setPane(paneKey, { draft: e.target.value });
           updateSuggest(e.target.value, e.target.selectionStart);
-          if (paneKey === 0) mascot.activity();
+          pet.current?.activity();
         }}
         onKeyDown={onKey}
         onPaste={onPaste}

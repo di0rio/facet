@@ -269,7 +269,7 @@ function turnEnded(e: Entry, ev: Record<string, unknown>, stopped: boolean) {
   const error = ev.kind === "error";
   if (pane) {
     if (!error) signal(pane.key, "pulse");
-    if (pane.key === 0) signal(0, error ? "mascotError" : stopped ? "mascotIdle" : "mascotHappy");
+    if (error || !stopped) signal(pane.key, error ? "mascotError" : "mascotHappy");
     signal(pane.key, "dockRefresh");
     refreshUsage(e.agent, pickedAccount(pane, e.agent)); // the turn just wrote fresh limits to the CLI's own log
   }
@@ -291,13 +291,14 @@ function turnEnded(e: Entry, ev: Record<string, unknown>, stopped: boolean) {
 setChatHooks({
   shared,
   delta: (e) => {
-    if (paneOfConv(e.conv)?.key === 0) signal(0, "mascotRead");
+    const pane = paneOfConv(e.conv);
+    if (pane) signal(pane.key, "mascotRead");
   },
   turnEnd: (e, ev, stopped) => turnEnded(e, ev, stopped),
   tool: (e, ev) => {
     const pane = paneOfConv(e.conv);
     if (pane && (ev.status === "done" || ev.status === "failed")) signal(pane.key, "dockRefresh");
-    if (pane?.key === 0) signal(0, ev.status === "running" || ev.status === "pending" ? "mascotWork" : "mascotRead");
+    if (pane) signal(pane.key, ev.status === "running" || ev.status === "pending" ? "mascotWork" : "mascotRead");
   },
 });
 

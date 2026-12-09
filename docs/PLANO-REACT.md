@@ -22,6 +22,17 @@ A pasta `ui/` antiga saiu; a nova é `web/`, construída em `dist/`.
   - a classe `ring` do prism colidindo com a utility do Tailwind (por isso o prefixo `tw:`);
   - `devUrl` abrindo `localhost` num `cargo build` sem a feature `custom-protocol`.
 
+## Main trazida (PRs #42–#45, versão 0.12.0)
+
+A `main` foi mesclada aqui em 2026-12-09 e o que aqueles PRs mudaram na `ui/` antiga foi reescrito no React:
+
+- Pet por painel: `createMascot()` em cada `Composer`, com `destroy()` ao fechar o painel; os sinais do mascote vão para o painel da conversa. O pet agora segue o agente (`setAgent(look)`), o que antes não era chamado no React.
+- Roupas comemorativas e animações sorteadas (`lib/mascot.ts` veio igual à `main`), datas em `lib/seasons.ts` com teste (`bun test web`, também na CI), switch "Roupas comemorativas".
+- Cursor: cache de modelos com `[...]` é refeito (`state/catalog.ts`). Card de permissão vira uma linha depois de respondido.
+- Links: http/https/mailto abrem no navegador (`lib/links.ts`, clique e clique do meio), URL em aviso vira link, URLs no terminal clicáveis. Lightbox como `<dialog>` (Esc com ele aberto não para a resposta). Imagem com `type` vazio (Linux), `accept` no seletor e drop por `items`. Botão "Ir para o fim" (o `Thread` avisa o `Composer` pelo sinal `awayFromEnd`). Ctrl+clique na sidebar abre num painel novo. "Copiar caminho do projeto".
+
+Testado no app real só a tela inicial e o split com um pet por painel; o resto entra no checklist abaixo.
+
 ## O que falta (por prioridade)
 
 ### 1. Testar de ponta a ponta no app real (nada disso foi testado ainda)

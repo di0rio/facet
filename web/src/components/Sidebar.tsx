@@ -20,7 +20,7 @@ import { useLayout, useUi } from "../state/hooks";
 import { layout, paneOf } from "../state/panes";
 import { type Conv, closeSearch, loadConvs, ui } from "../state/ui";
 import { Icon } from "./Icon";
-import { dropConv, dropTarget, Ghost, type Hit, showDrop } from "./Split";
+import { autoSplit, dropConv, dropTarget, Ghost, type Hit, showDrop } from "./Split";
 
 const dayStart = (daysAgo: number) => {
   const d = new Date();
@@ -175,11 +175,13 @@ function Row({ c, enter, active, state, editing, setEditing, onMenu }: RowProps)
         aria-current={active || undefined}
         onPointerDown={down}
         onKeyDown={onKey}
-        onClick={() => {
+        onClick={(e) => {
           if (dragged.current) {
             dragged.current = false;
             return;
           }
+          // Ctrl+click opens the chat in a new pane, like a link in a new tab.
+          if ((e.ctrlKey || e.metaKey) && paneOf(c.id) === null) return autoSplit(c.id);
           openConv(layout.getState().focused, c.id);
         }}
       >

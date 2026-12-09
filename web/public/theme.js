@@ -9,7 +9,7 @@ try {
   const agent = pet && AGENTS.includes(pet) ? pet : localStorage.getItem("facet.agent");
   if (agent && AGENTS.includes(agent)) document.documentElement.dataset.agent = agent;
   // Interface switches (settings), applied now for the same reason.
-  for (const key of ["glyphs", "mascot", "homeCards"]) {
+  for (const key of ["glyphs", "mascot", "outfits", "homeCards"]) {
     if (localStorage.getItem(`facet.${key}`) === "off") document.documentElement.dataset[key] = "off";
   }
 } catch {

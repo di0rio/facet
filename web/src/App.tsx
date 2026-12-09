@@ -13,6 +13,7 @@ import { AGENTS } from "./lib/agents";
 import { appWindow, webview } from "./lib/api";
 import { copyText } from "./lib/format";
 import { t } from "./lib/i18n";
+import { startLinks } from "./lib/links";
 import { prefs } from "./lib/storage";
 import { dropTerms, rekeyTerms, startTerminals } from "./lib/terminals";
 import { newChat, setAgent } from "./state/actions";
@@ -121,6 +122,7 @@ export function App() {
       startConvs(),
       startAgents(),
       startTerminals(),
+      startLinks(),
       onSignal(-1, "termDrop", (key) => dropTerms(String(key))),
     ];
     // Each pane's new chat gets its id on the first message; its terminals follow.

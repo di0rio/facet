@@ -187,8 +187,9 @@ export const PermCard = memo(function PermCard({
         </span>
         <span className="perm-status">{s?.label ?? ""}</span>
       </div>
-      {it.detail && <pre className="perm-cmd">{it.detail}</pre>}
-      {it.diff && <DiffView d={it.diff} />}
+      {/* Once answered the card is a one-line receipt: a long diff kept the thread stretched. */}
+      {!s && it.detail && <pre className="perm-cmd">{it.detail}</pre>}
+      {!s && it.diff && <DiffView d={it.diff} />}
       {!s && (
         <div className="perm-actions">
           {it.options.map((o) => {

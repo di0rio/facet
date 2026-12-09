@@ -544,7 +544,7 @@ textarea:focus-visible { outline: none; }
   border: 1px solid var(--border);
 }
 .msg pre code { padding: 0; background: none; }
-.msg a { color: var(--primary); text-decoration: none; }
+.msg a, .msg-notice a { color: var(--primary); text-decoration: none; }
 .msg blockquote { padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--fg) 15%, transparent); color: var(--fg-2); }
 .msg table { border-collapse: collapse; }
 .msg th, .msg td { padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); text-align: left; }
@@ -645,7 +645,7 @@ textarea:focus-visible { outline: none; }
   .model-chip:hover:not([aria-disabled="true"]) { background: var(--hover); color: var(--fg); }
   .seg button:hover { color: var(--fg-2); }
   .seg button:hover .glyph { opacity: 1; }
-  .msg a:hover { text-decoration: underline; }
+  .msg a:hover, .msg-notice a:hover { text-decoration: underline; }
 }
 
 /* ---------- Tooltip */
@@ -721,6 +721,14 @@ textarea:focus-visible { outline: none; }
 }
 
 /* ---------- Queue: messages typed while the agent answers. */
+/* Over the composer while the thread is scrolled up. Hidden when the queue sits there instead. */
+.to-end {
+  position: absolute; left: 50%; bottom: calc(100% + 10px); translate: -50% 0; z-index: 2;
+  background: var(--card); border: 1px solid var(--border); box-shadow: var(--menu-shadow);
+}
+/* `~`, not `+`: in the React tree the agents pill sits between the queue and the composer. */
+.to-end[hidden], .queue:not([hidden]) ~ .composer .to-end { display: none; }
+.to-end svg { rotate: 180deg; }
 .queue {
   display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
   width: min(780px, 100%); margin-bottom: 10px;
@@ -1245,14 +1253,20 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 
 /* Attached image, full window (openImage in app.js). Enters a little slower than it leaves. */
 .chip.zoomable { cursor: zoom-in; }
+/* A <dialog>: the UA's centred box with border and margin is undone so it covers the window. */
 .lightbox {
-  position: fixed; inset: 0; z-index: 60;
+  position: fixed; inset: 0; z-index: 60; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; border: 0; color: inherit;
   display: grid; place-items: center; align-content: center; gap: 12px; padding: 48px;
   background: color-mix(in srgb, #000 62%, transparent);
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   opacity: 0; cursor: zoom-out; outline: none;
   transition: opacity 200ms var(--ease);
 }
+.lightbox:not([open]) { display: none; }
+.lightbox::backdrop { background: transparent; }
+.lightbox img { cursor: default; }
+.lightbox-x { position: absolute; top: 14px; right: 14px; color: rgba(255, 255, 255, .8); }
 .lightbox.open { opacity: 1; }
 .lightbox.closing { transition-duration: 140ms; }
 .lightbox img {

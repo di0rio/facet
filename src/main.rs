@@ -13,6 +13,7 @@ mod clip;
 mod code;
 mod import;
 mod lean;
+mod open;
 mod rtk;
 mod setup;
 mod skills;
@@ -119,6 +120,7 @@ fn main() {
             agents::agent_status,
             agents::agent_login,
             agents::agent_login_cancel,
+            open::open_url,
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Facet")

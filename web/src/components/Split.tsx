@@ -106,7 +106,7 @@ export function closePane(key: number) {
 
 // Ctrl+T (not Ctrl+Alt+T: most Linux desktops open a terminal with it): one more pane per press.
 // The biggest pane splits along its longer side, so 2 sit side by side and 4 end up as a grid.
-export function autoSplit() {
+export function autoSplit(id?: string) {
   const keys = leaves();
   if (keys.length >= MAX_PANES) return toast(t.split.full);
   let best = keys[0];
@@ -120,7 +120,7 @@ export function autoSplit() {
       rect = r;
     }
   }
-  splitPane(best, !rect || rect.width >= rect.height ? "row" : "col", "after");
+  splitPane(best, !rect || rect.width >= rect.height ? "row" : "col", "after", id);
 }
 
 /** Opens `id` in pane `key`, or brings forward the pane that already shows it. */
