@@ -12,7 +12,7 @@ export function Queue({ paneKey }: { paneKey: number }) {
     // biome-ignore lint/a11y/useSemanticElements: a labelled group of queued texts, not a form
     <div className="queue" id="queue" role="group" aria-label={m("Queued messages")}>
       {queue.map((text, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: the queue only grows or empties
+        // biome-ignore lint/suspicious/noArrayIndexKey: queue rows hold no state, so an index key stays right when one is removed
         <div key={i} className="queued-item">
           {text}
         </div>

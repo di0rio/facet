@@ -1262,7 +1262,10 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 .imp-actions { display: flex; gap: 6px; }
 
 /* Attached image, full window (openImage in app.js). Enters a little slower than it leaves. */
-.chip.zoomable { cursor: zoom-in; }
+.chip-view {
+  display: flex; align-items: center; gap: 7px; min-width: 0; padding: 0; border: 0; border-radius: 6px;
+  background: none; color: inherit; font: inherit; cursor: zoom-in;
+}
 /* A <dialog>: the UA's centred box with border and margin is undone so it covers the window. */
 .lightbox {
   position: fixed; inset: 0; z-index: 60; width: 100%; height: 100%; max-width: none; max-height: none;

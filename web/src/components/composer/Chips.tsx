@@ -18,49 +18,36 @@ export function FileChips({ files, onRemove }: { files: FileChip[]; onRemove?: (
         const src = image ? `data:${f.mime};base64,${f.data}` : "";
         // Clicking an image chip shows it big, to check it is the right one before sending.
         const open = () => image && setView({ src, name: f.name });
-        const body = (
+        const remove = onRemove && (
+          <button
+            className="chip-x"
+            type="button"
+            aria-label={t.app.removeItem({ name: f.name })}
+            onClick={() => onRemove(i)}
+          >
+            ×
+          </button>
+        );
+        const label = (
           <>
             {image && <img alt="" src={src} />}
             <span className="chip-name">{f.name}</span>
             <span className="chip-size">{fmtSize(f.size)}</span>
-            {onRemove && (
-              <button
-                className="chip-x"
-                type="button"
-                aria-label={t.app.removeItem({ name: f.name })}
-                onClick={() => onRemove(i)}
-              >
-                ×
-              </button>
-            )}
           </>
         );
-        if (!image) {
-          return (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the tray only grows at the end or is cleared
-            <div key={i} className="chip file">
-              {body}
-            </div>
-          );
-        }
         return (
-          // biome-ignore lint/a11y/useSemanticElements: a chip that holds its own remove button
-          <div
-            // biome-ignore lint/suspicious/noArrayIndexKey: the tray only grows at the end or is cleared
-            key={i}
-            className="chip zoomable"
-            tabIndex={0}
-            role="button"
-            aria-label={t.app.viewImage({ name: f.name })}
-            onClick={(e) => !(e.target as Element).closest(".chip-x") && open()}
-            onKeyDown={(e) => {
-              if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
-                e.preventDefault();
-                open();
-              }
-            }}
-          >
-            {body}
+          // biome-ignore lint/suspicious/noArrayIndexKey: chips hold no state, so an index key stays right when one is removed
+          <div key={i} className={cx("chip", !image && "file")}>
+            {/* The view and remove buttons sit side by side: a button inside a button is lost to
+                screen readers and still takes a Tab stop. */}
+            {image ? (
+              <button className="chip-view" type="button" aria-label={t.app.viewImage({ name: f.name })} onClick={open}>
+                {label}
+              </button>
+            ) : (
+              label
+            )}
+            {remove}
           </div>
         );
       })}
