@@ -170,7 +170,7 @@ export function App() {
         id="app"
         style={sbWidth ? ({ "--sb-w": `${sbWidth}px` } as CSSProperties) : undefined}
       >
-        <Sidebar setWidth={setSbWidth} />
+        <Sidebar width={sbWidth} setWidth={setSbWidth} />
         <Split />
       </div>
       <Toast />

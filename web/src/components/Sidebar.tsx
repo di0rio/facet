@@ -197,7 +197,12 @@ function Row({ c, enter, active, state, editing, setEditing, onMenu }: RowProps)
       >
         <Icon id={`g-${agent}`} className="glyph" />
         <span className="conv-title">{c.title}</span>
-        <i className="conv-dot" role="img" data-tip={STATE_TIP[state] ?? ""} aria-label={STATE_TIP[state] ?? ""} />
+        {/* No state, no image: an unnamed role="img" would be read as an empty image. */}
+        {STATE_TIP[state] ? (
+          <i className="conv-dot" role="img" data-tip={STATE_TIP[state]} aria-label={STATE_TIP[state]} />
+        ) : (
+          <i className="conv-dot" aria-hidden="true" />
+        )}
       </button>
       <div className="conv-actions">
         <button
@@ -460,9 +465,10 @@ function Search() {
 
 const SB_MIN = 200;
 const SB_MAX = 420;
+const SB_DEFAULT = 264; // the CSS width before any drag
 const clampWidth = (px: number) => Math.round(Math.min(SB_MAX, Math.max(SB_MIN, px)));
 
-export function Sidebar({ setWidth }: { setWidth: (w: number | null) => void }) {
+export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (w: number | null) => void }) {
   const collapsed = useUi((s) => s.collapsed);
   const settings = useUi((s) => s.settings);
   const aside = useRef<HTMLElement>(null);
@@ -506,7 +512,9 @@ export function Sidebar({ setWidth }: { setWidth: (w: number | null) => void }) 
         role="separator"
         aria-orientation="vertical"
         aria-label={m("Resize sidebar")}
-        aria-valuenow={0}
+        aria-valuenow={width ?? SB_DEFAULT}
+        aria-valuemin={SB_MIN}
+        aria-valuemax={SB_MAX}
         tabIndex={0}
         onPointerDown={down}
         // Double-click restores the default width.
@@ -518,7 +526,7 @@ export function Sidebar({ setWidth }: { setWidth: (w: number | null) => void }) 
           if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
           e.preventDefault();
           const step = e.shiftKey ? 40 : 16;
-          const w = clampWidth((aside.current?.offsetWidth ?? 264) + (e.key === "ArrowRight" ? step : -step));
+          const w = clampWidth((aside.current?.offsetWidth ?? SB_DEFAULT) + (e.key === "ArrowRight" ? step : -step));
           setWidth(w);
           prefs.set("facet.sidebarWidth", String(w));
         }}
