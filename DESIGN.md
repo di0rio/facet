@@ -59,6 +59,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-08 — Tools still running when a turn ends show as stopped, and the time keeps counting while a permission waits — the clock never runs forever, and it never pretends a tool finished.
 - 2026-12-08 — A permission card takes the keyboard only from its own pane — with split panes, another pane's question pulled the keyboard away mid-sentence; that pane shows "needs" in the sidebar instead.
 - 2026-12-09 — Seasonal outfits: one drawing per holiday, centred on any pet's head and picked by local date (Carnival and Easter follow the Easter date); a switch turns them off.
+- 2026-12-09 — Pet animations are drawn at random from small pools (working: gear, bulb, question mark, keyboard; idle gestures every 8–20s; success and error variants; a heart or dizziness after a drag) — the same gesture all day got old. Props are shared by every pet, so a new pet gets them for free.
 
 ## Open questions
 
