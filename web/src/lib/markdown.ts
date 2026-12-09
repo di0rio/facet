@@ -7,12 +7,9 @@
 // longer costs a full parse on every frame.
 import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/common";
-import { type Links, Marked, type Token } from "marked";
+import type { Links, Token } from "marked";
+import { lexBlocks, md } from "./blocks";
 import { t } from "./i18n";
-
-// Its own instance with the options baked in: `marked.lexer(md, { breaks: true })` drops the option
-// for inline text, so a reply's single newlines came out as spaces.
-const md = new Marked({ breaks: true });
 
 const PURIFY = {
   FORBID_TAGS: ["form", "input", "button", "textarea", "select", "style", "img"],
@@ -58,9 +55,11 @@ function decorate(html: string, open: boolean) {
   return tpl.innerHTML;
 }
 
+// `refs`: the link definitions, in the key because a reference resolves only once its definition
+// arrives. Worked out once per render, not once per block.
 const cache = new Map<string, string>();
-function renderBlock(token: Token, links: Links, open: boolean) {
-  const key = `${open ? 1 : 0}\0${token.raw}`;
+function renderBlock(token: Token, links: Links, refs: string, open: boolean) {
+  const key = `${open ? 1 : 0}\0${refs}\0${token.raw}`;
   let html = cache.get(key);
   if (html === undefined) {
     const list = Object.assign([token], { links });
@@ -73,9 +72,10 @@ function renderBlock(token: Token, links: Links, open: boolean) {
 
 /** The reply as HTML blocks. `streaming`: the last block may still be cut in the middle. */
 export function renderBlocks(text: string, streaming = false): string[] {
-  const tokens = md.lexer(text);
-  const blocks = tokens.filter((tk) => tk.type !== "space");
-  return blocks.map((tk, i) => renderBlock(tk, tokens.links, streaming && i === blocks.length - 1));
+  const lexed = lexBlocks(text);
+  const blocks = lexed.blocks.filter((tk) => tk.type !== "space");
+  const refs = Object.keys(lexed.links).length ? JSON.stringify(lexed.links) : "";
+  return blocks.map((tk, i) => renderBlock(tk, lexed.links, refs, streaming && i === blocks.length - 1));
 }
 
 export function highlightDiff(text: string) {
