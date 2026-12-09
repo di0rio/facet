@@ -1118,17 +1118,15 @@ kbd {
 .attach-error[hidden] { display: none; }
 
 /* Update banner (ui/updater.js) */
-/* The update banner: a strip across the window under the title bar, in every agent's color
-   (Claude, OpenCode, Gemini, Cursor; Codex and Grok are greys). Dark text and a dark button read
-   on every one of them. The colors flow by twice when it appears, then rest, so an idle window
-   spends nothing on it. */
+/* The update banner: a strip across the window under the title bar, in the current theme's color
+   (it follows the agent, like the rest of the window). Every theme's --primary is mid or light,
+   so dark text and a dark button read on all of them. */
 .update-banner {
   position: relative; flex: none; display: flex; align-items: center; justify-content: center; gap: 14px;
   height: 38px; padding: 0 48px; font-size: 13px; font-weight: 600; color: #141416;
-  background: linear-gradient(90deg, #D97757, #F5C451, #4285F4, #A78BFA, #D97757) 0 0 / 200% 100%;
-  animation: update-in var(--t-enter) var(--ease) both, update-flow 8s linear 2;
+  background: var(--primary);
+  animation: update-in var(--t-enter) var(--ease) both;
 }
-@keyframes update-flow { to { background-position: -200% 0; } }
 @keyframes update-in { from { margin-top: -38px; opacity: 0; } }
 .update-banner[hidden] { display: none; }
 .update-banner .update-go {
