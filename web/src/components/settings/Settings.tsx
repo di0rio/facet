@@ -76,31 +76,31 @@ const CONTEXT: Opt[] = [
   {
     pref: "autocompact",
     name: "Summarize long chats automatically",
-    sub: "When a chat gets long, it is summarized so it keeps going.",
+    sub: "Summarizes long chats so they don't stop.",
     tags: ["Claude"],
   },
   {
     pref: "lightenIdle",
     name: "Lighten after an hour idle",
-    sub: "The cache expires after an hour: resume from the chat's text instead of paying to write it all again.",
+    sub: "After an hour idle, the chat comes back cheaper.",
     tags: ["Claude"],
   },
   // Off unless asked for: a summary for a chat the user never comes back to is spent for nothing.
   {
     pref: "idleCompact",
-    name: "Summarize idle chats before the cache expires",
-    sub: "Chats over 200k tokens, idle for 54 minutes. If you don't come back, the summary was spent for nothing.",
+    name: "Summarize idle chats",
+    sub: "Summarizes big idle chats before they get expensive.",
     tags: ["Claude"],
     def: "off",
   },
 ];
 const REPLIES: Opt[] = [
-  { pref: "terse", name: "Short replies", sub: "Asks for direct replies, to spend fewer tokens.", tags: [] },
+  { pref: "terse", name: "Short replies", sub: "Direct answers, no fluff.", tags: [] },
   // Off unless asked for: it makes every Chat prompt bigger.
   {
     pref: "chatWeb",
-    name: "Web and your instructions in Chat",
-    sub: "Web search and your global CLAUDE.md, about 2k more tokens per chat. It never opens pages.",
+    name: "Web search in Chat",
+    sub: "Chat can search the web and follow your global instructions. Spends a little more.",
     tags: ["Claude", "Chat"],
     def: "off",
   },
@@ -109,19 +109,19 @@ const CODE: Opt[] = [
   {
     pref: "autoMode",
     name: "Auto mode",
-    sub: "A safety check approves routine actions; risky ones still ask.",
+    sub: "Approves safe actions by itself; risky ones still ask.",
     tags: ["Claude"],
   },
   {
     pref: "leanCode",
     name: "Lean code",
-    sub: "Leaves out your plugins, hooks and MCP servers; keeps the tools and your CLAUDE.md.",
+    sub: "Loads only the essentials, to spend less.",
     tags: ["Claude"],
   },
   {
     pref: "subagents",
     name: "Subagents",
-    sub: "Each one starts from zero: worth it on a cheaper model like Sonnet.",
+    sub: "Lets Claude split the work with helpers.",
     tags: ["Claude"],
   },
 ];
@@ -161,7 +161,7 @@ function LeanMcps() {
     <div className="s-row" id="lean-mcps-row">
       <div>
         <div className="s-name">{m("MCP servers in lean mode")}</div>
-        <div className="s-sub">{m("Check the ones to keep; the others are left out.")}</div>
+        <div className="s-sub">{m("The ones checked stay on in lean code.")}</div>
         <div className="s-checks">
           {names.map((n) => (
             <label key={n}>
@@ -260,7 +260,7 @@ export function Settings() {
           <div className="s-body" key={section}>
             {section === "general" && (
               <div className="s-card glass">
-                <Row name={m("Language")} sub={m("The window reloads to apply it.")}>
+                <Row name={m("Language")} sub={m("The window reloads.")}>
                   <Select
                     value={LANG}
                     label={m("Language")}
@@ -275,20 +275,15 @@ export function Settings() {
                     }}
                   />
                 </Row>
-                <Row
-                  name={m("Notify when the reply finishes")}
-                  sub={m("System notification, only when the window is out of focus.")}
-                >
+                <Row name={m("Notify when the reply finishes")} sub={m("When the window is in the background.")}>
                   <PrefSwitch pref="notify" label={m("Notify when the reply finishes")} />
                 </Row>
                 <Row
                   name={m("Keep running in the tray")}
                   sub={
                     tray && !tray.available
-                      ? m("Your desktop shows no tray icons, so closing the window quits Facet.")
-                      : m(
-                          "Closing the window leaves Facet in the system tray, so a reply keeps going. Quit from the tray icon.",
-                        )
+                      ? m("Not available on this desktop.")
+                      : m("Closing the window keeps Facet running.")
                   }
                 >
                   <PrefSwitch
@@ -313,14 +308,14 @@ export function Settings() {
                   <AgentRows />
                 </div>
                 <p className="s-note">
-                  {m("The default model applies to new chats. Sonnet and Haiku use less of the plan than Opus.")}
+                  {m("The default model is used in new chats. Opus spends the most of your plan.")}
                 </p>
               </>
             )}
 
             {section === "look" && (
               <div className="s-card glass">
-                <Row name={m("Pet and theme")} sub={m("By default both follow the agent you pick.")}>
+                <Row name={m("Pet and theme")} sub={m("Follows the agent by default.")}>
                   <Select
                     value={pet}
                     label={m("Pet and theme")}
@@ -332,31 +327,28 @@ export function Settings() {
                     }}
                   />
                 </Row>
-                <Row name={m("Mascot")} sub={m("The little pet on top of the message box.")}>
+                <Row name={m("Mascot")} sub={m("The pet above the message box.")}>
                   <PrefSwitch
                     pref="mascot"
                     label={m("Mascot")}
                     onChange={(on) => (root.dataset.mascot = on ? "on" : "off")}
                   />
                 </Row>
-                <Row name={m("Seasonal outfits")} sub={m("The pet dresses up on holidays.")}>
+                <Row name={m("Seasonal outfits")} sub={m("Costumes on holidays.")}>
                   <PrefSwitch
                     pref="outfits"
                     label={m("Seasonal outfits")}
                     onChange={(on) => (root.dataset.outfits = on ? "on" : "off")}
                   />
                 </Row>
-                <Row name={m("Animated background")} sub={m("Character field behind the home screen.")}>
+                <Row name={m("Animated background")} sub={m("Moving characters on the home screen.")}>
                   <PrefSwitch
                     pref="glyphs"
                     label={m("Animated background")}
                     onChange={(on) => (root.dataset.glyphs = on ? "on" : "off")}
                   />
                 </Row>
-                <Row
-                  name={m("Show cards on the home screen")}
-                  sub={m("Activity and plan usage above the message box.")}
-                >
+                <Row name={m("Show cards on the home screen")} sub={m("Activity and plan usage.")}>
                   <PrefSwitch
                     pref="homeCards"
                     label={m("Show cards on the home screen")}
@@ -368,8 +360,8 @@ export function Settings() {
 
             {section === "behavior" && (
               <>
-                <p className="s-lede">{m("Changes apply from the next message.")}</p>
-                <h4 className="s-label">{m("Context and cache")}</h4>
+                <p className="s-lede">{m("Ways to spend less of your plan. They apply from the next message.")}</p>
+                <h4 className="s-label">{m("Long chats")}</h4>
                 <div className="s-card glass">
                   {CONTEXT.map((o) => (
                     <OptRow key={o.pref} o={o} />
@@ -392,11 +384,7 @@ export function Settings() {
                   ))}
                   <Row
                     name={m("Compress command output (rtk)")}
-                    sub={
-                      rtk
-                        ? m("Shortens what git, tests and builds print before the model reads it.")
-                        : t.agents.rtkMissing
-                    }
+                    sub={rtk ? m("Shortens command output before the AI reads it.") : t.agents.rtkMissing}
                     tags={["Claude", "Codex"]}
                   >
                     <PrefSwitch
@@ -407,16 +395,14 @@ export function Settings() {
                     />
                   </Row>
                 </div>
-                <p className="s-note">{m("Lean code and Subagents apply from the first message of each chat.")}</p>
+                <p className="s-note">{m("Lean code and Subagents apply to new chats.")}</p>
               </>
             )}
 
             {section === "import" && (
               <>
                 <p className="s-lede">
-                  {m(
-                    "Brings chats you had in Claude Code or Codex into Facet. Each one continues in its original folder, where it left off. The CLIs' own files are only read.",
-                  )}
+                  {m("Brings your Claude Code and Codex chats into Facet, right where they stopped.")}
                 </p>
                 <div className="s-card glass" id="import-card">
                   <Import />
@@ -446,9 +432,7 @@ export function Settings() {
                     <div className="s-name">
                       Facet <span id="app-version">{version}</span>
                     </div>
-                    <div className="s-sub">
-                      {m("Credentials stay in each CLI's own files; Facet never reads or stores tokens.")}
-                    </div>
+                    <div className="s-sub">{m("Your logins stay with each CLI. Facet never sees them.")}</div>
                   </div>
                 </div>
                 <UpdateCheck />
