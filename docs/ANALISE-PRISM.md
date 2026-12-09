@@ -88,17 +88,17 @@ Ordenado do mais barato e visível para o mais caro. "Precisa de dado" quer dize
 
 | # | O que falta | Como fazer no Facet (Tauri, HTML/CSS/JS) | Custo | Precisa de dado |
 |---|---|---|---|---|
-| 1 | **Feito.** Alinhar as medidas da tabela acima: raio 24, vidro `blur(20px) saturate(1.35)`, sombra, padding, texto 14px, cor do cursor, botão de enviar em pílula clara, seletor com texto 11.5px | só CSS em `ui/style.css` | baixo | não |
+| 1 | **Feito.** Alinhar as medidas da tabela acima: raio 24, vidro `blur(20px) saturate(1.35)`, sombra, padding, texto 14px, cor do cursor, botão de enviar em pílula clara, seletor com texto 11.5px | só CSS em `web/src/styles/style.css` | baixo | não |
 | 2 | **Feito.** Hover e clique com as curvas do prism (`cubic-bezier(.2,0,0,1)` 160ms; clique com `cubic-bezier(.34,1.24,.64,1)`) | só CSS | baixo | não |
-| 3 | Motor de mola: função `springLinear` própria (resolver a mola e gerar `linear(...)`), níveis de movimento, cascata de entrada | `ui/motion.js`, ~80 linhas, escritas do zero a partir da física (não copiar o arquivo) | médio | não |
+| 3 | Motor de mola: função `springLinear` própria (resolver a mola e gerar `linear(...)`), níveis de movimento, cascata de entrada | `web/src/lib/motion.ts`, ~80 linhas, escritas do zero a partir da física (não copiar o arquivo) | médio | não |
 | 4 | **Feito** (seletor Chat/Código no campo de mensagem; Código trabalha numa pasta de projeto). Modo Code/Chat na sidebar (pílula no topo), com saudação e texto diferentes em cada modo | HTML + JS. Decidir o que o "Code" significa no Facet (sugestão: conversa com acesso a uma pasta de projeto) | médio | não |
 | 5 | **Feito em CSS** (luz segue o mouse por `--rim-x/--rim-y`, sem canvas). Borda prismática que segue o mouse | canvas 2D atrás do campo de mensagem, redesenhado só enquanto o mouse se mexe | médio | não |
-| 6 | **Em parte:** ripple ao clicar no fundo de glifos (`ui/glyphs.js`, canvas 2D). Fundo com ripple de água | WebGL2 com fallback 2D; 0fps quando ocioso. Testar WebGL2 no WebKitGTK antes | alto | não |
-| 7 | **Feito (v0.7.0):** um pet por agente em `ui/mascot.js`, desenhos próprios, sete estados ligados ao agente (ver `docs/HISTORICO.md`). **Mascotes** | — | alto | — |
+| 6 | **Em parte:** ripple ao clicar no fundo de glifos (`web/src/lib/glyphs.ts`, canvas 2D). Fundo com ripple de água | WebGL2 com fallback 2D; 0fps quando ocioso. Testar WebGL2 no WebKitGTK antes | alto | não |
+| 7 | **Feito (v0.7.0):** um pet por agente em `web/src/lib/mascot.ts`, desenhos próprios, sete estados ligados ao agente (ver `docs/HISTORICO.md`). **Mascotes** | — | alto | — |
 | 8 | **Em parte:** grupos por data e ponto de conversa rodando; falta o gradiente com respiração no item ativo. Lista de conversas com item ativo (gradiente + respiração de 3,6s), grupos por data e spinner de sessão rodando | HTML/CSS + dados do SQLite | médio | sim (fase 5) |
-| 9 | **Feito** (`ui/effort.js`). Chip do modelo com glifo e esforço, e o slider de cristal | HTML/CSS + canvas | médio | sim (fase 5) |
+| 9 | **Feito** (`web/src/components/composer/EffortMenu.tsx`). Chip do modelo com glifo e esforço, e o slider de cristal | HTML/CSS + canvas | médio | sim (fase 5) |
 | 10 | **Em parte:** anel de contexto e uso do plano; falta tokens/s. Vial de contexto, anel de %, tokens/s, cache | canvas + dados do ACP | médio | sim (fases 1 e 6) |
-| 11 | **Feito** (`ui/home.js`). Card de atividade (mapa de calor) e card de cota de 5h na tela inicial | HTML/CSS | médio | sim (fase 6) |
+| 11 | **Feito** (`web/src/components/home/HomeCards.tsx`). Card de atividade (mapa de calor) e card de cota de 5h na tela inicial | HTML/CSS | médio | sim (fase 6) |
 | 12 | Aura da conversa com estados (ocioso, rodando, afterglow) | evoluir a `.aura` atual com classes de estado + limite de fps | médio | sim (fase 1) |
 | 13 | Texto chegando com fade suave ("velvet feathering") e cursor suave | JS na renderização das mensagens | médio | sim (fase 1) |
 | 14 | Regras de desempenho: 0fps ocioso, pausa com `visibilitychange`, `prefers-reduced-motion` | o Facet já respeita reduced-motion; aplicar o resto em cada canvas novo | baixo | não |

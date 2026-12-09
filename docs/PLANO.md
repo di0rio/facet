@@ -33,8 +33,8 @@ O Claude roda headless (`claude -p` com `stream-json`), que é o próprio Claude
 
 ## Stack
 
-- App: Tauri 2. Backend em Rust; interface em HTML, CSS e JS puros em `ui/`, sem bundler. O projeto começou em egui, mas trocou para Tauri porque o egui não reproduz os efeitos do prism (vidro, gradientes, sombras, animações).
-- Markdown: `marked` e `DOMPurify`, copiados para `ui/vendor/`, sem npm.
+- App: Tauri 2. Backend em Rust; interface em React + TypeScript em `web/`, gerada pelo Vite em `dist/` (antes era HTML, CSS e JS puros em `ui/`; ver `docs/PLANO-REACT.md`). O projeto começou em egui, mas trocou para Tauri porque o egui não reproduz os efeitos do prism (vidro, gradientes, sombras, animações).
+- Markdown: `marked` e `DOMPurify`, pelo npm (`web/src/lib/markdown.ts`).
 - Backend: `tokio`, `agent-client-protocol`, `serde`, `rusqlite` (histórico), `portable-pty` (terminal) e os plugins oficiais do Tauri (updater, notificação, diálogo de pasta).
 - Qualidade: `rustfmt` e `clippy`.
 

@@ -12,7 +12,7 @@ Next feature: **split view**, several conversations visible on the same screen, 
 
 ## Audience and voice
 
-Developers who already use agent CLIs (the owner and friends). Comfortable with branches, worktrees, tokens and plan limits. UI is English by default, Brazilian Portuguese in Settings; short, plain labels, no marketing tone. Dates and numbers follow `LOCALE_TAG` (`ui/i18n.js`).
+Developers who already use agent CLIs (the owner and friends). Comfortable with branches, worktrees, tokens and plan limits. UI is English by default, Brazilian Portuguese in Settings; short, plain labels, no marketing tone. Dates and numbers follow `LOCALE_TAG` (`web/src/lib/i18n.ts`).
 
 ## Mood
 
@@ -26,7 +26,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - Material: glass `blur(16px) saturate(140%)`, 1 px borders with inner highlight, prism rim on the composer (135°, blue/purple/red) with a light that follows the mouse.
 - Type: Inter (UI, 14px/1.45 body), Instrument Serif (greeting and headings).
 - Motion: `--ease` `cubic-bezier(.22,1,.36,1)`, `--spring` `cubic-bezier(.34,1.4,.64,1)`, press `scale(.92/.985)`.
-- Character: glyph field background (`ui/glyphs.js`) on the home screen, one pixel-art mascot per agent (`ui/mascot.js`).
+- Character: glyph field background (`web/src/lib/glyphs.ts`) on the home screen, one pixel-art mascot per agent (`web/src/lib/mascot.ts`).
 
 ## References
 
@@ -38,7 +38,8 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 
 - Webview is WebKitGTK on Linux: test every effect in the real app, not only in a browser.
 - CSP `default-src 'self'`: no inline `<style>`, `style="..."` or inline scripts; dynamic styles only via `element.style`.
-- No bundler, no npm: plain HTML/CSS/JS in `ui/`.
+- React + TypeScript in `web/`, built by Vite to `dist/`; prism's CSS kept as is in `web/src/styles/`, Tailwind (prefix `tw:`) only in new code.
+- Platform first (Modern Web Guidance): `<dialog>` for modals, container queries for pane-sized layout, standard CSS before `-webkit-` fallbacks, IME-safe Enter.
 - `prefers-reduced-motion` respected (glyphs static, no springs).
 - Never show invented data: no agent, empty state; no collector, "—".
 - Split view: one glyph field per window (CPU); each pane has its own pet and is tinted by its own agent.
