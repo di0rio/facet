@@ -127,7 +127,7 @@ export function UpdateBanner() {
       <div className="update-banner" hidden={!s.banner}>
         <span className="update-text">{s.banner}</span>
         <button type="button" className="update-go" disabled={s.busy} onClick={install}>
-          {s.ready ? t.updater.restartNow : t.updater.restart}
+          {t.updater.restart}
         </button>
         {/* Closing would only hide it while downloading: the app would restart out of nowhere. */}
         {!s.busy && (

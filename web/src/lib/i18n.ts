@@ -444,12 +444,11 @@ const MESSAGES = {
     closeTip: { en: "Close", pt: "Fechar" },
   },
   updater: {
-    restart: { en: "Update and restart", pt: "Atualizar e reiniciar" },
+    restart: { en: "Update", pt: "Atualizar" },
     later: { en: "Not now", pt: "Agora não" },
     checking: { en: "Checking for updates...", pt: "Procurando atualizações..." },
-    available: { en: "Version {version} available", pt: "Versão {version} disponível" },
-    ready: { en: "Version {version} is ready", pt: "Versão {version} pronta" },
-    restartNow: { en: "Restart now", pt: "Reiniciar agora" },
+    available: { en: "New version {version} available", pt: "Nova versão {version} disponível" },
+    ready: { en: "Version {version} ready to install", pt: "Versão {version} pronta para instalar" },
     latest: { en: "You're on the latest version.", pt: "Você já está na versão mais recente." },
     checkFailed: {
       en: "Couldn't check for updates. Check the connection and try again.",
