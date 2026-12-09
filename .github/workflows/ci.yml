@@ -37,6 +37,9 @@ jobs:
       - name: UI syntax
         if: runner.os == 'Linux'
         run: for f in ui/*.js; do node --check "$f"; done
+      - name: UI tests
+        if: runner.os == 'Linux'
+        run: node --test tests/seasons.test.js
       # A merge to main releases this version (release.yml): both files must agree before it.
       - name: Same version in Cargo.toml and tauri.conf.json
         if: runner.os == 'Linux'
