@@ -381,6 +381,7 @@ html[data-entered] .main.back :is(.greet, .hero, .cards) { animation: rise-fade 
     linear-gradient(100deg, var(--rim-1), var(--rim-2) 14%, var(--rim-3) 26%, var(--rim-4) 36%, transparent 54%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
   opacity: .55;
   pointer-events: none;
@@ -668,9 +669,18 @@ textarea:focus-visible { outline: none; }
 .tip.instant { animation: none; }
 @keyframes tip-in { from { opacity: 0; scale: .96; } }
 
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fg) 12%, transparent); border-radius: 8px; }
-::-webkit-scrollbar-track { background: transparent; }
+/* Standard properties first (inherited, so the root covers every scroller); the WebKit
+   pseudo-elements only where scrollbar-color is missing, so the two never fight. */
+:root {
+  --sb-thumb: color-mix(in srgb, var(--fg) 12%, transparent);
+  scrollbar-color: var(--sb-thumb) transparent;
+  scrollbar-width: thin;
+}
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+}
 
 /* Reduced motion keeps color, background and opacity changes; only movement goes. */
 @media (prefers-reduced-motion: reduce) {
