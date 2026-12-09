@@ -5,6 +5,7 @@ import { invoke, notify } from "../lib/api";
 import { baseName, copyText } from "../lib/format";
 import { t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
+import { rekeyTerms } from "../lib/terminals";
 import {
   activeAccount,
   bumpPicks,
@@ -185,7 +186,8 @@ export async function send(key: number, queued?: string) {
       const now = getPane(key);
       if (now?.conv !== conv) return; // the user moved on; it runs in the background now
       setPane(key, { openId: id });
-      signal(key, "termRekey", id);
+      // Its terminals follow; called here, since pane keys only grow and a listener per key would not.
+      rekeyTerms(`draft-${key}`, String(id));
       syncTitle(key);
       // A worktree is made on the first message; the panel needs to read from it.
       if (now.mode === "code") {
