@@ -5,7 +5,7 @@ import { invoke } from "../lib/api";
 import { MB } from "../lib/format";
 import { t } from "../lib/i18n";
 import { attachError } from "./actions";
-import { getPane, setPane } from "./panes";
+import { type Attachment, getPane, setPane } from "./panes";
 import { signal } from "./signals";
 
 const MAX_FILES = 10;
@@ -53,17 +53,16 @@ const readBase64 = (file: File) =>
 
 export async function addFiles(key: number, files: File[]) {
   const errors: string[] = [];
-  const added = [...(getPane(key)?.attached ?? [])];
+  const read: Attachment[] = [];
   for (const file of files) {
     const c = classify(file);
-    if (added.length >= MAX_FILES) errors.push(t.app.maxFiles({ n: MAX_FILES }));
-    else if (!c) errors.push(t.app.badType({ name: file.name }));
+    if (!c) errors.push(t.app.badType({ name: file.name }));
     else if (file.size > c.max) errors.push(t.app.tooBig({ name: file.name, mb: c.max / MB }));
     else {
       try {
         const mime =
           c.kind === "text" ? file.type || "text/plain" : c.kind === "pdf" ? "application/pdf" : (c.mime ?? file.type);
-        added.push({
+        read.push({
           name: file.name || t.app.pasted,
           mime,
           size: file.size,
@@ -75,7 +74,12 @@ export async function addFiles(key: number, files: File[]) {
       }
     }
   }
-  setPane(key, { attached: added });
+  // Joined with the tray as it is now, not as it was before the reads: another drop may have
+  // landed meanwhile, or a send emptied it.
+  const now = getPane(key)?.attached ?? [];
+  const room = Math.max(0, MAX_FILES - now.length);
+  if (read.length > room) errors.push(t.app.maxFiles({ n: MAX_FILES }));
+  if (read.length && room) setPane(key, { attached: [...now, ...read.slice(0, room)] });
   if (errors.length) attachError(key, [...new Set(errors)].join(" "));
 }
 
