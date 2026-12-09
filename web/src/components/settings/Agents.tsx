@@ -107,8 +107,7 @@ function DefaultModel({ agent }: { agent: Agent }) {
   ];
   const picked = pickedModel(agent);
   return (
-    <div className="agent-model">
-      <span>{t.common.defaultModel}</span>
+    <div className="agent-model" data-tip={t.common.defaultModel}>
       <Select
         value={choices.some((c) => c.value === picked) ? picked : ""}
         choices={choices}
@@ -320,6 +319,13 @@ export function AgentRows() {
   const accounts = useCatalog((s) => s.accounts);
   const [acct, setAcct] = useState<AcctState>({ status: {}, hint: {}, usage: {} });
   const asking = useRef(new Set<string>());
+  const [open, setOpen] = useState<Partial<Record<Agent, boolean>>>({});
+  // One that needs a login or an install opens by itself, and stays open once that is done, so its
+  // success message is still there to read.
+  useEffect(() => {
+    const auto = AGENTS.filter((a) => open[a] === undefined && ["login", "missing"].includes(stateOf(states, a)));
+    if (auto.length) setOpen((o) => ({ ...o, ...Object.fromEntries(auto.map((a) => [a, true])) }));
+  }, [states, open]);
 
   const refreshAccounts = async () => {
     const next: AcctState = { status: { ...acct.status }, hint: { ...acct.hint }, usage: acct.usage };
@@ -377,24 +383,39 @@ export function AgentRows() {
   return (
     <>
       {AGENTS.map((a) => {
-        const [label, cls] = PILLS[stateOf(states, a)];
+        const state = stateOf(states, a);
+        const [label, cls] = PILLS[state];
+        // Closed by default: one line per agent. One that needs a login or an install opens by
+        // itself, since its row holds what to do next.
+        const isOpen = open[a] ?? (state === "login" || state === "missing"); // until the effect above runs
+        const body = `agent-body-${a}`;
         return (
-          <div className="agent-row" key={a}>
+          <div className="agent-row" key={a} data-open={isOpen ? "" : undefined}>
             <div className="agent-head">
-              <Icon id={`g-${a}`} className="glyph logo" />
-              <span className="agent-name" data-tip={a === "gemini" ? t.agents.viaAntigravity : undefined}>
-                {AGENT_NAMES[a]}
-              </span>
-              <span className={cx("pill", cls)}>{label}</span>
-              <span className="grow" />
+              <button
+                type="button"
+                className="agent-toggle"
+                aria-expanded={isOpen}
+                aria-controls={body}
+                onClick={() => setOpen((o) => ({ ...o, [a]: !isOpen }))}
+              >
+                <Icon id="i-chevron" className="chev" />
+                <Icon id={`g-${a}`} className="glyph logo" />
+                <span className="agent-name" data-tip={a === "gemini" ? t.agents.viaAntigravity : undefined}>
+                  {AGENT_NAMES[a]}
+                </span>
+                <span className={cx("pill", cls)}>{label}</span>
+              </button>
+              <DefaultModel agent={a} />
+            </div>
+            <div className="agent-body" id={body} hidden={!isOpen}>
               <div className="agent-actions">
                 <Actions agent={a} st={status[a]} />
               </div>
+              <Hint agent={a} st={status[a]} />
+              <LoginBox agent={a} />
+              <Accounts agent={a} acct={acct} read={(id) => read(a, id)} />
             </div>
-            <Hint agent={a} st={status[a]} />
-            <LoginBox agent={a} />
-            <DefaultModel agent={a} />
-            <Accounts agent={a} acct={acct} read={(id) => read(a, id)} />
           </div>
         );
       })}
