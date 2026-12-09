@@ -7,8 +7,12 @@
 // longer costs a full parse on every frame.
 import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/common";
-import { type Links, marked, type Token } from "marked";
+import { type Links, Marked, type Token } from "marked";
 import { t } from "./i18n";
+
+// Its own instance with the options baked in: `marked.lexer(md, { breaks: true })` drops the option
+// for inline text, so a reply's single newlines came out as spaces.
+const md = new Marked({ breaks: true });
 
 const PURIFY = {
   FORBID_TAGS: ["form", "input", "button", "textarea", "select", "style", "img"],
@@ -60,10 +64,7 @@ function renderBlock(token: Token, links: Links, open: boolean) {
   let html = cache.get(key);
   if (html === undefined) {
     const list = Object.assign([token], { links });
-    html = decorate(
-      DOMPurify.sanitize(marked.parser(list, { breaks: true }), PURIFY) as unknown as string,
-      open && token.type === "code",
-    );
+    html = decorate(DOMPurify.sanitize(md.parser(list), PURIFY) as unknown as string, open && token.type === "code");
     if (cache.size > 2000) cache.clear();
     cache.set(key, html);
   }
@@ -71,8 +72,8 @@ function renderBlock(token: Token, links: Links, open: boolean) {
 }
 
 /** The reply as HTML blocks. `streaming`: the last block may still be cut in the middle. */
-export function renderBlocks(md: string, streaming = false): string[] {
-  const tokens = marked.lexer(md, { breaks: true });
+export function renderBlocks(text: string, streaming = false): string[] {
+  const tokens = md.lexer(text);
   const blocks = tokens.filter((tk) => tk.type !== "space");
   return blocks.map((tk, i) => renderBlock(tk, tokens.links, streaming && i === blocks.length - 1));
 }
