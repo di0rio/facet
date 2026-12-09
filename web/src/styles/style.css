@@ -1129,14 +1129,39 @@ kbd {
 }
 @keyframes update-in { from { margin-top: -38px; opacity: 0; } }
 .update-banner[hidden] { display: none; }
+/* A link in the strip, not a second loud shape on top of it. On hover its underline sweeps out to
+   the right and draws back in from the left, and an arrow slides in after the word. */
 .update-banner .update-go {
-  font: inherit; font-size: 12.5px; padding: 5px 16px; border: 0; border-radius: 999px; cursor: pointer;
-  color: #fff; background: #141416;
-  transition: background-color var(--t-fast) var(--ease);
+  display: inline-flex; align-items: center; gap: 0; padding: 3px 2px; border: 0; border-radius: 6px;
+  font: inherit; color: inherit; background: transparent; cursor: pointer;
+  transition: gap 260ms var(--ease);
 }
-@media (hover: hover) { .update-banner .update-go:hover { background: #2a2a2e; } }
-.update-banner .update-go:disabled { opacity: .7; cursor: default; }
+.update-label {
+  padding-bottom: 2px;
+  background: linear-gradient(currentColor, currentColor) 0 100% / 100% 1.5px no-repeat;
+}
+.update-arrow {
+  width: 0; height: 14px; stroke-width: 2.2; rotate: 90deg; opacity: 0; translate: -6px 0;
+  transition: width 260ms var(--ease), opacity 200ms var(--ease), translate 260ms var(--ease);
+}
+@media (hover: hover) {
+  .update-banner .update-go:hover { gap: 4px; }
+  .update-banner .update-go:hover .update-label { animation: update-sweep 520ms var(--ease); }
+  .update-banner .update-go:hover .update-arrow { width: 14px; opacity: 1; translate: 0 0; }
+}
+@keyframes update-sweep {
+  0% { background-position: 100% 100%; background-size: 100% 1.5px; }
+  45% { background-position: 100% 100%; background-size: 0 1.5px; }
+  46% { background-position: 0 100%; background-size: 0 1.5px; }
+  100% { background-position: 0 100%; background-size: 100% 1.5px; }
+}
+.update-banner .update-go:disabled { opacity: .6; cursor: default; }
+.update-banner .update-go:disabled .update-label { background-size: 0 1.5px; }
 .update-banner .update-go:focus-visible { outline: 2px solid #141416; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .update-banner .update-go, .update-arrow { transition: none; }
+  .update-banner .update-go:hover .update-label { animation: none; }
+}
 @media (prefers-reduced-motion: reduce) { .update-banner { animation: none; } }
 .update-banner .update-x { position: absolute; right: 12px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #141416; cursor: pointer; }
 .update-banner .update-x:hover { background: rgba(20, 20, 22, .12); }
