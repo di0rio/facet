@@ -506,76 +506,73 @@ const MARKUP_PT = new Map<string, string>([
   ["Mascot", "Mascote"],
   ["The little pet on top of the message box.", "O bichinho em cima do campo de mensagem."],
   ["Seasonal outfits", "Roupas comemorativas"],
-  [
-    "The pet dresses up on holidays and goes back to normal after.",
-    "O pet se fantasia nas datas comemorativas e volta ao normal depois.",
-  ],
   ["Pet and theme", "Pet e tema"],
-  [
-    "Keeps one pet and its colors with every agent. By default both follow the agent you pick.",
-    "Mantém um pet e as cores dele com qualquer agente. Por padrão, os dois seguem o agente escolhido.",
-  ],
   ["Follow the agent", "Seguir o agente"],
   ["Bit, robot (Codex)", "Bit, robô (Codex)"],
   ["Duo, spirit (Gemini)", "Duo, espírito (Gemini)"],
   ["Breu, cat (Grok)", "Breu, gato (Grok)"],
   ["Summarize long chats automatically", "Resumir conversas longas automaticamente"],
-  [
-    "Claude only. When the chat gets long, it summarizes it by itself to keep going without running out of context.",
-    "Só no Claude. Quando a conversa fica grande, ele a resume sozinho para continuar sem estourar o contexto.",
-  ],
   ["Lighten after an hour idle", "Enxugar depois de 1h parado"],
-  [
-    "Claude only. Past an hour the prompt cache expires, and resuming a big chat writes all of it again at twice the price. Instead, the agent restarts from the chat's text, without old tool output.",
-    "Só no Claude. Depois de 1h o cache do prompt expira, e retomar uma conversa grande regrava tudo pelo dobro do preço. No lugar disso, o agente recomeça do texto da conversa, sem as saídas de ferramenta antigas.",
-  ],
   ["Summarize idle chats before the cache expires", "Resumir conversa parada antes de o cache expirar"],
-  [
-    "Claude only. A chat over 200k tokens left idle for 54 minutes is summarized while its cache still holds, so coming back writes the summary instead of all of it. If you don't come back, the summary was spent for nothing.",
-    "Só no Claude. Uma conversa com mais de 200 mil tokens parada há 54 minutos é resumida enquanto o cache ainda vale, e a volta grava só o resumo em vez de tudo. Se você não voltar, o resumo foi gasto à toa.",
-  ],
   ["Web and your instructions in Chat", "Web e suas instruções no Chat"],
-  [
-    "Claude only. Chat can search the web and follows your global CLAUDE.md. It does not open pages: a page could make it send your chat to another site. Each chat's prompt grows by about 2k tokens, and every search brings its results into the context. Applies from the next message (it restarts the process).",
-    "Só no Claude. O Chat pode buscar na web e segue o seu CLAUDE.md global. Ele não abre páginas: uma página poderia fazê-lo mandar a conversa para outro site. O prompt de cada conversa cresce uns 2 mil tokens, e cada busca traz o resultado para o contexto. Vale a partir da próxima mensagem (reinicia o processo).",
-  ],
   ["Short replies", "Respostas curtas"],
-  [
-    "Asks the agents for direct replies, no fluff, to spend fewer tokens. Applies from the next message (on Claude, it restarts the process).",
-    "Pede aos agentes respostas diretas, sem enrolação, para gastar menos tokens. Vale a partir da próxima mensagem (no Claude, reinicia o processo).",
-  ],
   ["Auto mode", "Modo automático"],
-  [
-    "Claude only, Code mode. A safety check approves routine actions on its own, so Claude asks less; risky ones still ask.",
-    "Só Claude, modo Código. Uma checagem de segurança aprova sozinha as ações de rotina, então o Claude pergunta menos; as arriscadas continuam perguntando.",
-  ],
   ["Lean code", "Código enxuto"],
-  [
-    "Claude only, Code mode. Leaves out your Claude Code plugins, hooks and MCP servers (each one costs tokens every turn) and keeps the tools and your global CLAUDE.md. Applies from the first message of each chat.",
-    "Só no Claude, modo Código. Deixa de fora plugins, hooks e servidores MCP do seu Claude Code (cada um custa tokens em todo turno) e mantém as ferramentas e seu CLAUDE.md global. Vale a partir da primeira mensagem de cada conversa.",
-  ],
   ["MCP servers in lean mode", "Servidores MCP no modo enxuto"],
   ["Check the ones to keep; the others are left out.", "Marque os que quer manter; os outros ficam de fora."],
   ["Compress command output (rtk)", "Comprimir saída de comandos (rtk)"],
-  [
-    "Code mode, Claude and Codex. Shortens what git, tests and builds print before the model reads it.",
-    "Só no modo Código, no Claude e no Codex. Encurta o que git, testes e builds imprimem antes de o modelo ler.",
-  ],
   ["Subagents", "Subagentes"],
-  [
-    "Claude only, lean Code mode. Each subagent starts from zero (tens of thousands of tokens), which pays off when it runs on a cheaper model like Sonnet. Off, Claude does the work itself. Applies from the first message of each chat.",
-    "Só no Claude, Código enxuto. Cada subagente começa do zero (dezenas de milhares de tokens), o que compensa quando ele roda num modelo mais barato, como o Sonnet. Desligado, o próprio Claude faz o trabalho. Vale a partir da primeira mensagem de cada conversa.",
-  ],
-  ["Cost per model", "Custo por modelo"],
-  [
-    "Opus uses more of your plan than Sonnet and Haiku. Switch the model in the message box.",
-    "O Opus gasta mais do seu plano que o Sonnet e o Haiku. Troque o modelo no campo de mensagem.",
-  ],
-  ["Notifications", "Notificações"],
   ["Notify when the reply finishes", "Avisar quando a resposta terminar"],
   [
     "System notification, only when the window is out of focus.",
     "Notificação do sistema, só com a janela fora de foco.",
+  ],
+  ["General", "Geral"],
+  ["Appearance", "Aparência"],
+  ["Behavior", "Comportamento"],
+  ["Import", "Importar"],
+  ["Context and cache", "Contexto e cache"],
+  ["Replies", "Respostas"],
+  ["Code mode", "Modo Código"],
+  ["Changes apply from the next message.", "As mudanças valem a partir da próxima mensagem."],
+  [
+    "Lean code and Subagents apply from the first message of each chat.",
+    "Código enxuto e Subagentes valem a partir da primeira mensagem de cada conversa.",
+  ],
+  ["By default both follow the agent you pick.", "Por padrão, os dois seguem o agente escolhido."],
+  ["The pet dresses up on holidays.", "O pet se fantasia nos feriados."],
+  [
+    "When a chat gets long, it is summarized so it keeps going.",
+    "Quando a conversa fica longa, ela é resumida para continuar.",
+  ],
+  [
+    "The cache expires after an hour: resume from the chat's text instead of paying to write it all again.",
+    "O cache expira depois de uma hora: retoma pelo texto da conversa em vez de pagar para escrever tudo de novo.",
+  ],
+  [
+    "Chats over 200k tokens, idle for 54 minutes. If you don't come back, the summary was spent for nothing.",
+    "Conversas acima de 200 mil tokens, paradas há 54 minutos. Se você não voltar, o resumo foi gasto à toa.",
+  ],
+  ["Asks for direct replies, to spend fewer tokens.", "Pede respostas diretas, para gastar menos tokens."],
+  [
+    "Web search and your global CLAUDE.md, about 2k more tokens per chat. It never opens pages.",
+    "Busca na web e o seu CLAUDE.md global, cerca de 2 mil tokens a mais por conversa. Nunca abre páginas.",
+  ],
+  [
+    "A safety check approves routine actions; risky ones still ask.",
+    "Uma checagem aprova as ações de rotina; as arriscadas continuam pedindo.",
+  ],
+  [
+    "Leaves out your plugins, hooks and MCP servers; keeps the tools and your CLAUDE.md.",
+    "Deixa de fora seus plugins, hooks e servidores MCP; mantém as ferramentas e o seu CLAUDE.md.",
+  ],
+  [
+    "Each one starts from zero: worth it on a cheaper model like Sonnet.",
+    "Cada um começa do zero: compensa num modelo mais barato, como o Sonnet.",
+  ],
+  [
+    "Shortens what git, tests and builds print before the model reads it.",
+    "Encurta o que git, testes e builds imprimem antes de o modelo ler.",
   ],
   ["Keep running in the tray", "Continuar rodando na bandeja"],
   [

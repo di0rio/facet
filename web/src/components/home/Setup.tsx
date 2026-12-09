@@ -102,7 +102,7 @@ export function SetupCard({ paneKey }: { paneKey: number }) {
         <span className="setup-text">{text}</span>
         <span className="grow" />
         {action}
-        <button className="btn" type="button" onClick={() => ui.setState({ settings: true })}>
+        <button className="btn" type="button" onClick={() => ui.setState({ settings: true, settingsAt: "agents" })}>
           {m("Open settings")}
         </button>
       </div>

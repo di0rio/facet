@@ -15,6 +15,8 @@ export type Conv = {
 type State = {
   collapsed: boolean;
   settings: boolean;
+  /** The settings section to open on (a card that sends the user to log in opens on Agents). */
+  settingsAt?: string;
   searchOpen: boolean;
   query: string;
   convs: Conv[];
