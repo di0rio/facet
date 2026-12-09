@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { appVersion, invoke } from "../../lib/api";
 import { LANG, m, t } from "../../lib/i18n";
 import { prefs } from "../../lib/storage";
+import { syncTray, type TrayState } from "../../lib/tray";
 import { bumpPicks } from "../../state/catalog";
 import { ui } from "../../state/ui";
 import { Icon } from "../Icon";
@@ -140,7 +141,11 @@ export function Settings() {
   const [version, setVersion] = useState("");
   const [rtk, setRtk] = useState(true);
   const [pet, setPet] = useState(prefs.get("facet.pet") ?? "");
+  const [tray, setTray] = useState<TrayState | null>(null);
   useEffect(() => {
+    syncTray()
+      .then(setTray)
+      .catch(() => {});
     appVersion()
       .then((v) => setVersion(`v${v}`))
       .catch(() => {});
@@ -287,6 +292,29 @@ export function Settings() {
             sub={m("System notification, only when the window is out of focus.")}
           >
             <PrefSwitch pref="notify" label={m("Notify when the reply finishes")} />
+          </Row>
+          <Row
+            name={m("Keep running in the tray")}
+            sub={
+              tray && !tray.available
+                ? m("Your desktop shows no tray icons, so closing the window quits Facet.")
+                : m(
+                    "Closing the window leaves Facet in the system tray, so a reply keeps going. Quit from the tray icon.",
+                  )
+            }
+          >
+            <PrefSwitch
+              pref="tray"
+              label={m("Keep running in the tray")}
+              checked={!!tray?.available && tray.close}
+              disabled={!tray?.available}
+              onChange={(on) => {
+                setTray((s) => s && { ...s, close: on });
+                syncTray()
+                  .then(setTray)
+                  .catch(() => {});
+              }}
+            />
           </Row>
         </div>
 

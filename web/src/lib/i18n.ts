@@ -577,6 +577,17 @@ const MARKUP_PT = new Map<string, string>([
     "System notification, only when the window is out of focus.",
     "Notificação do sistema, só com a janela fora de foco.",
   ],
+  ["Keep running in the tray", "Continuar rodando na bandeja"],
+  [
+    "Closing the window leaves Facet in the system tray, so a reply keeps going. Quit from the tray icon.",
+    "Fechar a janela deixa o Facet na bandeja do sistema, e a resposta continua. Para sair, use o ícone da bandeja.",
+  ],
+  [
+    "Your desktop shows no tray icons, so closing the window quits Facet.",
+    "Sua área de trabalho não mostra ícones na bandeja, então fechar a janela encerra o Facet.",
+  ],
+  ["Open Facet", "Abrir o Facet"],
+  ["Quit", "Sair"],
   ["Shortcuts", "Atalhos"],
   ["Toggle sidebar", "Alternar barra lateral"],
   ["Switch agent (new chat)", "Trocar de agente (conversa nova)"],

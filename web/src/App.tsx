@@ -16,6 +16,7 @@ import { t } from "./lib/i18n";
 import { startLinks } from "./lib/links";
 import { prefs } from "./lib/storage";
 import { dropTerms, rekeyTerms, startTerminals } from "./lib/terminals";
+import { syncTray } from "./lib/tray";
 import { newChat, setAgent } from "./state/actions";
 import { startAgents } from "./state/agents";
 import { startCatalog } from "./state/catalog";
@@ -129,6 +130,8 @@ export function App() {
     const rekeys = [0, 1, 2, 3, 4, 5, 6, 7].map((k) =>
       onSignal(k, "termRekey", (id) => rekeyTerms(`draft-${k}`, String(id))),
     );
+    // Rust starts with closing = quitting; the saved choice and the menu labels come from here.
+    syncTray().catch(() => {});
     const saved = Number(prefs.get("facet.zoom"));
     if (ZOOMS.includes(saved) && saved !== 1) setZoom(saved);
     document.addEventListener("keydown", onShortcut);
