@@ -4,6 +4,7 @@ import {
   type CSSProperties,
   type ReactNode,
   type PointerEvent as RPointerEvent,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -371,18 +372,21 @@ export function Dock({ paneKey }: { paneKey: number }) {
 
   // Agent turns end and tools finish in bursts: one refresh after the burst.
   const timer = useRef(0);
-  const refresh = () => {
+  const refresh = useCallback(() => {
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       forgetFiles(); // the agent may have created or removed files
       setStamp((n) => n + 1);
     }, 400);
-  };
+  }, []);
   useSignal(paneKey, "dockRefresh", refresh);
   useEffect(() => {
     addEventListener("focus", refresh); // edits made outside the app
-    return () => removeEventListener("focus", refresh);
-  });
+    return () => {
+      removeEventListener("focus", refresh);
+      clearTimeout(timer.current); // a closed pane's dock has nothing to refresh
+    };
+  }, [refresh]);
 
   // The badge counts even while the other tab is showing.
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when the tab changes
