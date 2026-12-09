@@ -517,8 +517,7 @@ const mascot = (() => {
   let burstLeft = 0;
   const fx = { work: "gear", burst: null, idle: null }; // which variant of each state is showing
   let nextIdle = 60; // tick of the next idle gesture
-  // Ends any gesture and waits 8–20s for the next: after a burst or waking up too, or the next
-  // gesture would fire on the first idle tick.
+  // Ends any gesture and waits 8–20s for the next.
   function restIdle() {
     fx.idle = null;
     nextIdle = tick + 80 + Math.floor(Math.random() * 120);
@@ -590,7 +589,9 @@ const mascot = (() => {
 
   function setState(next) {
     if (next === state) return;
-    if (next !== "idle") fx.idle = null; // a gesture left half-done would resume out of place
+    // Drops a half-done gesture and restarts the wait: after a long turn (stopped, so no burst)
+    // the old deadline is long past and a gesture would fire the moment the pet is idle again.
+    restIdle();
     state = next;
     draw();
   }
@@ -609,10 +610,7 @@ const mascot = (() => {
 
   function wake() {
     lastActivity = performance.now();
-    if (state === "sleeping") {
-      restIdle();
-      setState("idle");
-    }
+    if (state === "sleeping") setState("idle");
   }
 
   function place() {
