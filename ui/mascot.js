@@ -16,7 +16,26 @@ const mascot = (() => {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
   // Shared prop colours.
-  const C = { W: "#F2EFE9", L: "#A8A29A", K: "#7A746C", R: "#FF6B5E", B: "#8CCBFF", Y: "#FFE3A1", G: "#9AA3AE", Z: "#F2EFE9" };
+  const C = { W: "#F2EFE9", L: "#A8A29A", K: "#7A746C", R: "#FF6B5E", B: "#8CCBFF", Y: "#FFE3A1", G: "#9AA3AE", Z: "#F2EFE9", A: "#F5B84A", N: "#6BD68A", P: "#FF7A9C" };
+
+  // Small props shared by every pet. Each state has a few of them and one is drawn at random per
+  // turn (or per idle moment), so the pet doesn't repeat the same gesture all day.
+  const GLYPH = {
+    gearA: ["G...G", ".GGG.", ".G.G.", ".GGG.", "G...G"],
+    gearB: ["..G..", ".GGG.", "GG.GG", ".GGG.", "..G.."],
+    bulbOn: [".AAA.", "AYWYA", "AYWYA", ".AYA.", ".LLL.", ".KKK."],
+    bulbOff: [".AAA.", "AYYYA", "AYYYA", ".AYA.", ".LLL.", ".KKK."],
+    question: [".WW.", "W..W", "...W", "..W.", "....", "..W."],
+    note: ["..W", "..W", "WWW", "WW."],
+    check: ["....N", "...NN", "N.NN.", "NNN..", ".N..."],
+    cross: ["R...R", ".R.R.", "..R..", ".R.R.", "R...R"],
+    heart: [".P.P.", "PPPPP", "PPPPP", ".PPP.", "..P.."],
+  };
+  const WORK = ["gear", "bulb", "question", "keys"];
+  const IDLE = ["look", "stretch", "hop", "wave", "note"];
+  const HAPPY = ["sparkle", "check", "confetti"];
+  const ERROR = ["angry", "sweat", "cross"];
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
   // Sprite format: rows of text, one char per cell, "." is empty; `pal` maps chars to colours.
 
@@ -184,6 +203,82 @@ const mascot = (() => {
       work: (t) => (t % 2 ? [[7, 8, "g"], [8, 8, "g"]] : []),
     },
   };
+  // Seasonal outfits: one drawing each, centred on the top row of whichever pet wears it, so a new
+  // outfit doesn't need six versions. `sink` rows overlap the head, so the brim sits on it.
+  const OUTFITS = {
+    christmas: {
+      pal: { r: "#D63A3A", d: "#A32525", w: "#F2EFE9" },
+      sink: 1,
+      rows: [
+        "..........ww",
+        "........rrww",
+        "......rrrd..",
+        "....rrrrrd..",
+        "...rrrrrrrd.",
+        "wwwwwwwwwwww",
+      ],
+    },
+    newyear: {
+      pal: { y: "#FFE3A1", g: "#F5C451", b: "#5B7CFA" },
+      sink: 0,
+      rows: ["..y..", ".yyy.", "..g..", ".gbg.", ".bgb.", "gbgbg"],
+    },
+    halloween: {
+      pal: { k: "#2A2238", o: "#F28C28", h: "#3E3352" },
+      sink: 1,
+      rows: [
+        "........kk..",
+        ".......kkk..",
+        "......kkh...",
+        ".....kkkh...",
+        "....kkkkh...",
+        "...ooooooo..",
+        "kkkkkkkkkkkk",
+      ],
+    },
+    carnival: {
+      pal: { p: "#E85DB0", y: "#FFD34D", g: "#4CC38A", b: "#4DA3FF", o: "#F28C28" },
+      sink: 0,
+      rows: ["p...y...g", "p.b.y.o.g", ".pbyyyog.", "ooooooooo"],
+    },
+    easter: {
+      pal: { w: "#F2EFE9", p: "#F4A7B9" },
+      sink: 0,
+      rows: [".ww....ww.", ".wp....pw.", ".wp....pw.", ".wp....pw.", ".ww....ww."],
+    },
+    junina: {
+      pal: { s: "#E2B85C", d: "#B98A22", r: "#D63A3A" },
+      sink: 1,
+      rows: ["....ssss....", "...ssssds...", "...rrrrrr...", "ssssssssssss"],
+    },
+  };
+
+  let outfitDay = "";
+  let outfitNow = null;
+  function outfit() {
+    if (document.documentElement.dataset.outfits === "off") return null;
+    const now = new Date();
+    const day = now.toDateString();
+    if (day !== outfitDay) {
+      outfitDay = day;
+      outfitNow = outfitFor(now);
+    }
+    return OUTFITS[outfitNow] || null;
+  }
+
+  // Middle column of the pet's top row: hats and dizzy stars line up on it.
+  function headCenter(pet) {
+    const row = pet.body[firstRow(pet)];
+    return (row.search(/[^.]/) + row.length - 1 - [...row].reverse().join("").search(/[^.]/)) / 2;
+  }
+
+  function outfitCells(pet, o, dy) {
+    const top = firstRow(pet);
+    const x0 = Math.round(headCenter(pet) + 0.5 - o.rows[0].length / 2);
+    const y0 = top + dy - o.rows.length + o.sink;
+    return rowsToCells(o.rows, y0, x0).map((c) => [c[0], c[1], o.pal[c[2]], 1]);
+  }
+
   // Eye shapes, drawn on top of the body at each anchor; side is -1 for the left eye, 1 for the right.
   function eyeCells(kind, x, y, side) {
     switch (kind) {
@@ -203,7 +298,8 @@ const mascot = (() => {
   }
 
   // Builds one frame: a list of [x, y, colour, alpha] in sprite space plus the whole-sprite offset.
-  function frame(pet, state, t, seed) {
+  // `fx` picks the variant of the state: { work, burst, idle: { kind, start } }.
+  function frame(pet, state, t, seed, fx = {}) {
     const H = pet.body.length;
     const rowsOf = (L) => (Array.isArray(L) ? L : [L]);
     const legH = rowsOf(pet.legs[0]).length;
@@ -215,10 +311,34 @@ const mascot = (() => {
     const blinkAt = (t + seed * 11) % 41;
     const blink = !still && (blinkAt === 0 || blinkAt === 3);
 
+    const top = firstRow(pet);
+    const o = outfit();
+    const glyph = (rows, y, x, col, a = 1) => rowsToCells(rows, y, x).forEach((c) => props.push([c[0], c[1], C[c[2]] || col, a]));
+
     if (state === "idle") {
       dx = still ? 0 : [0, 1, 0, -1][Math.floor((t + seed * 17) / 26) % 4];
       if (blink) eye = "shut";
       if (pet.float && !still) legs = Math.floor(t / 4) % 2 ? 1 : 0;
+      const k = fx.idle && !still ? t - fx.idle.start : -1;
+      if (k >= 0) {
+        const kind = fx.idle.kind;
+        if (kind === "look") dx = k < 12 ? -1 : 1;
+        else if (kind === "stretch") {
+          arms = "up";
+          eye = "shut";
+          oy = k > 3 && k < 18 ? -1 : 0;
+        } else if (kind === "hop") oy = [0, -1, -2, -2, -1, 0, 0, 0][k % 8];
+        else if (kind === "wave") {
+          arms = k % 4 < 2 ? "up" : "down";
+          eye = "happy";
+        } else if (kind === "note") {
+          eye = "happy";
+          for (let i = 0; i < 2; i++) {
+            const life = (k + i * 10) % 20;
+            glyph(GLYPH.note, top - 1 - Math.floor(life / 3), 16 + Math.floor(life / 7), C.W, 1 - life / 20);
+          }
+        }
+      }
     } else if (state === "reading") {
       eye = blink ? "shut" : "down";
       oy = !still && Math.floor(t / 3) % 2 ? 1 : 0;
@@ -230,39 +350,81 @@ const mascot = (() => {
       dx = 1;
       if (blink) eye = "shut";
       legs = still ? 0 : [1, 0, 2, 0][Math.floor(t / 2) % 4];
-      if (pet.workProp) props.push(...pet.workProp(still ? 0 : t).map((c) => [c[0], c[1], pet.pal[c[2]] || c[2], 1]));
-      else {
-        const g = Math.floor(t / 2) % 2
-          ? ["..G..", ".GGG.", "GG.GG", ".GGG.", "..G.."]
-          : ["G...G", ".GGG.", ".G.G.", ".GGG.", "G...G"];
-        rowsToCells(still ? ["..G..", ".GGG.", "GG.GG", ".GGG.", "..G.."] : g, 0, 16).forEach((c) => props.push([c[0], c[1], C.G, 1]));
+      // A pet's own prop (Cursor's arrow) stands in for the gear.
+      const kind = fx.work || "gear";
+      const tt = still ? 0 : t;
+      if (kind === "gear" && pet.workProp) props.push(...pet.workProp(tt).map((c) => [c[0], c[1], pet.pal[c[2]] || c[2], 1]));
+      else if (kind === "gear") glyph(Math.floor(tt / 2) % 2 ? GLYPH.gearB : GLYPH.gearA, 0, 16);
+      else if (kind === "bulb") glyph(tt % 6 < 4 ? GLYPH.bulbOn : GLYPH.bulbOff, 0, 16);
+      else if (kind === "question") glyph(GLYPH.question, tt % 8 < 4 ? 0 : 1, 16);
+      else if (kind === "keys") {
+        eye = blink ? "shut" : "down";
+        const key = 17 + (Math.floor(tt / 2) % 3);
+        glyph(["KKKKK", "KLLLK"], H - 2, 16);
+        props.push([key, H - 1, C.W, 1]);
       }
     } else if (state === "happy") {
       eye = "happy"; arms = "up";
       const k = t % 8;
       oy = still ? 0 : [0, -1, -3, -4, -3, -1, 0, 0][k];
-      const on = (i) => still || (t + i * 3) % 6 < 3;
-      [[-2, 3], [17, 2], [-1, 10], [18, 9]].forEach(([x, y], i) => {
-        if (on(i)) props.push([x, y, C.Y, 1], [x - 1, y, C.Y, .7], [x + 1, y, C.Y, .7], [x, y - 1, C.Y, .7], [x, y + 1, C.Y, .7]);
-        else props.push([x, y, C.Y, .8]);
-      });
+      const kind = fx.burst || "sparkle";
+      if (kind === "sparkle") {
+        const on = (i) => still || (t + i * 3) % 6 < 3;
+        [[-2, 3], [17, 2], [-1, 10], [18, 9]].forEach(([x, y], i) => {
+          if (on(i)) props.push([x, y, C.Y, 1], [x - 1, y, C.Y, .7], [x + 1, y, C.Y, .7], [x, y - 1, C.Y, .7], [x, y + 1, C.Y, .7]);
+          else props.push([x, y, C.Y, .8]);
+        });
+      } else if (kind === "check") glyph(GLYPH.check, top, 16);
+      else if (kind === "confetti") {
+        const cols = [C.R, C.Y, C.B, C.N, C.P];
+        for (let i = 0; i < 10; i++) {
+          const fallen = still ? 4 : (t + i * 5) % 14;
+          props.push([((i * 7 + 3) % 24) - 4, top - 4 + fallen, cols[i % 5], 1 - fallen / 16]);
+        }
+      }
     } else if (state === "error") {
       eye = "angry";
       const k = t % 24;
       ox = !still && k < 6 ? [1, -1, 1, -1, 1, 0][k] : 0;
-      const top = firstRow(pet);
-      [[0, 0], [0, 1], [0, 2], [0, 4]].forEach(([x, y]) => props.push([17 + x, top + y - 1, C.R, 1]));
-      const sw = !still ? (t % 16) / 16 : 0;
-      props.push([-1, pet.eyes[0][1] + Math.floor(sw * 3), C.B, 1 - sw * .6], [-1, pet.eyes[0][1] + 1 + Math.floor(sw * 3), C.B, .7 - sw * .5]);
+      const kind = fx.burst || "angry";
+      if (kind === "angry") {
+        [[0, 0], [0, 1], [0, 2], [0, 4]].forEach(([x, y]) => props.push([17 + x, top + y - 1, C.R, 1]));
+        const sw = !still ? (t % 16) / 16 : 0;
+        props.push([-1, pet.eyes[0][1] + Math.floor(sw * 3), C.B, 1 - sw * .6], [-1, pet.eyes[0][1] + 1 + Math.floor(sw * 3), C.B, .7 - sw * .5]);
+      } else if (kind === "sweat") {
+        // Embarrassed rather than angry: no shake, a big drop sliding down the side of the head.
+        eye = "down";
+        ox = 0;
+        const d = still ? 0 : Math.floor((t % 18) / 3);
+        glyph([".B.", "BBB", "BWB", ".B."], top + d, 15, C.B, 1 - d / 8);
+      } else if (kind === "cross") {
+        if (still || t % 6 < 4) glyph(GLYPH.cross, top, 16);
+      }
     } else if (state === "sleeping") {
       eye = "shut"; sit = true;
-      const top = firstRow(pet);
       for (let i = 0; i < 2; i++) {
         const life = still ? 6 : (t + i * 9) % 18;
         const zx = 15 + Math.floor(life / 6), zy = top - 1 - Math.floor(life / 3);
         const a = still ? 1 : 1 - life / 18;
-        const glyph = i === 0 ? ["ZZZZ", "..Z.", ".Z..", "ZZZZ"] : ["ZZ", "ZZ"];
-        rowsToCells(glyph, zy, zx).forEach((c) => props.push([c[0], c[1], C.Z, a]));
+        const z = i === 0 ? ["ZZZZ", "..Z.", ".Z..", "ZZZZ"] : ["ZZ", "ZZ"];
+        rowsToCells(z, zy, zx).forEach((c) => props.push([c[0], c[1], C.Z, a]));
+      }
+    } else if (state === "love") {
+      // Put down gently after a drag.
+      eye = "happy";
+      const life = still ? 4 : t % 16;
+      glyph(GLYPH.heart, top - 1 - Math.floor(life / 3), 16, C.P, 1 - life / 18);
+    } else if (state === "dizzy") {
+      // Thrown hard: wobbles with stars circling over its head.
+      eye = "shut";
+      ox = still ? 0 : [1, 0, -1, 0][Math.floor(t / 2) % 4];
+      const cx = headCenter(pet);
+      for (let i = 0; i < 3; i++) {
+        const ang = (still ? 0 : t * 0.5) + (i * Math.PI * 2) / 3;
+        // Above the hat when there is one, or the stars spin inside it.
+        // Tall pets (Bit) have no room above a hat: the orbit stays inside the canvas.
+        const over = Math.max(top - 2 - (o ? o.rows.length - o.sink : 0), H + legH - ROWS + 2);
+        props.push([Math.round(cx + 5 * Math.cos(ang)), Math.round(over + 1.5 * Math.sin(ang)), C.Y, 1]);
       }
     } else if (state === "dangle") {
       eye = "wide";
@@ -274,7 +436,9 @@ const mascot = (() => {
     const P = pet.pal;
     const bodyDy = sit ? legH : 0;
     rowsToCells(pet.body, bodyDy).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
-    if (pet.decor) pet.decor(still ? 0 : t).forEach((c) => cells.push([c[0], c[1] + bodyDy, P[c[2]], 1]));
+    // With an outfit on, decor above the head (Duo's star, Bit's antenna light) would poke through it.
+    const head = o ? top : -Infinity;
+    if (pet.decor) pet.decor(still ? 0 : t).forEach((c) => c[1] >= head && cells.push([c[0], c[1] + bodyDy, P[c[2]], 1]));
     if (state === "working" && pet.work) pet.work(t).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
 
     // Legs sit under the body; sitting hides them, dangling stretches them.
@@ -299,8 +463,11 @@ const mascot = (() => {
       eyeCells(eye, x + (eye === "open" ? dx : 0), y + bodyDy, side).forEach(([ex, ey]) => cells.push([ex, ey, col, 1]));
     });
 
+    if (o) cells.push(...outfitCells(pet, o, bodyDy));
+
+    const high = Math.min(...cells.map((c) => c[1])); // the pet and its hat, not the props
     props.forEach((p) => cells.push(p));
-    return { cells, ox, oy, h: H + legH };
+    return { cells, ox, oy, h: H + legH, high };
   }
 
   function firstRow(pet) {
@@ -321,8 +488,15 @@ const mascot = (() => {
   let swapping = false;
   let squash = null; // landing squash, one at a time
   let state = "idle"; // idle | reading | working | sleeping: what the agent is doing
-  let burst = null; // happy | error, for `burstLeft` ticks after a turn ends
+  let burst = null; // happy | error | love | dizzy, for `burstLeft` ticks
   let burstLeft = 0;
+  const fx = { work: "gear", burst: null, idle: null }; // which variant of each state is showing
+  let nextIdle = 60; // tick of the next idle gesture
+  // Ends any gesture and waits 8–20s for the next.
+  function restIdle() {
+    fx.idle = null;
+    nextIdle = tick + 80 + Math.floor(Math.random() * 120);
+  }
   let tick = 0;
   let lastActivity = performance.now();
   let timer = 0;
@@ -349,12 +523,14 @@ const mascot = (() => {
 
   let painted = ""; // the frame on the canvas: most ticks (idle, reduced motion) change nothing
   function draw() {
-    const f = frame(pet, shown(), tick, 1);
+    const f = frame(pet, shown(), tick, 1, fx);
     const key = JSON.stringify(f);
     if (key === painted) return;
     painted = key;
     ctx.clearRect(0, 0, COLS, ROWS);
     const top = ROWS - f.h;
+    // A jump never lifts the pet's highest pixel (a tall pet's hat) off the canvas: it jumps lower.
+    if (f.oy < 0) f.oy = Math.min(0, Math.max(f.oy, -(top + f.high))); // never pushed down
     for (const [x, y, col, a] of f.cells) {
       if (!col) continue;
       ctx.globalAlpha = a ?? 1;
@@ -375,6 +551,12 @@ const mascot = (() => {
   function step() {
     tick++;
     if (burst && --burstLeft <= 0) burst = null;
+    // Now and then, an idle pet does something on its own for ~2.5s.
+    if (fx.idle && tick - fx.idle.start > 25) restIdle();
+    if (!fx.idle && state === "idle" && !burst && !dragging && tick >= nextIdle) {
+      const kinds = pet.arms ? IDLE : IDLE.filter((k) => k !== "stretch" && k !== "wave");
+      fx.idle = { kind: pick(kinds), start: tick };
+    }
     if (state === "idle" && performance.now() - lastActivity > SLEEP_AFTER) state = "sleeping";
     draw();
     schedule();
@@ -382,6 +564,9 @@ const mascot = (() => {
 
   function setState(next) {
     if (next === state) return;
+    // Drops a half-done gesture and restarts the wait: after a long turn (stopped, so no burst)
+    // the old deadline is long past and a gesture would fire the moment the pet is idle again.
+    restIdle();
     state = next;
     draw();
   }
@@ -390,6 +575,8 @@ const mascot = (() => {
   function flash(kind) {
     burst = kind;
     burstLeft = 24;
+    fx.burst = kind === "happy" ? pick(HAPPY) : kind === "error" ? pick(ERROR) : null;
+    restIdle();
     lastActivity = performance.now();
     if (state === "sleeping") state = "idle";
     draw();
@@ -514,6 +701,8 @@ const mascot = (() => {
       vx = cap((b.x - a.x) / (b.t - a.t));
       vy = Math.max(-1.1, cap((b.y - a.y) / (b.t - a.t))); // upward cap: it must stay on screen
     }
+    // Only after a real drag, and not mid-turn: a click would cover reading/working with a heart.
+    if (samples.length > 1 && (state === "idle" || state === "sleeping")) flash(Math.hypot(vx, vy) > 0.8 ? "dizzy" : "love");
     bounds = limits();
     last = 0;
     if (reduced.matches) {
@@ -527,7 +716,10 @@ const mascot = (() => {
   canvas.addEventListener("pointerup", drop);
   canvas.addEventListener("pointercancel", drop);
   document.addEventListener("visibilitychange", schedule);
-  new MutationObserver(schedule).observe(document.documentElement, { attributeFilter: ["data-mascot"] });
+  new MutationObserver(() => {
+    if (!swapping) draw(); // the outfits switch changes the sprite; mid-swap, apply() redraws
+    schedule();
+  }).observe(document.documentElement, { attributeFilter: ["data-mascot", "data-outfits"] });
 
   // Draw the saved pet from the first frame; app.js only calls setAgent after fonts load.
   const saved = document.documentElement.dataset.agent || ""; // theme.js sets it before paint, pinned pet included
@@ -603,6 +795,7 @@ const mascot = (() => {
       setState(on ? "reading" : "idle");
     },
     setWorking(on) {
+      if (on && state === "reading") fx.work = pick(WORK); // a new prop for each tool run
       if (state === "reading" || state === "working") setState(on ? "working" : "reading");
     },
     happy: () => flash("happy"),

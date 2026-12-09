@@ -374,6 +374,8 @@ const MARKUP_PT = new Map([
   ["Activity and plan usage above the message box.", "Atividade e uso dos planos acima do campo de mensagem."],
   ["Mascot", "Mascote"],
   ["The little pet on top of the message box.", "O bichinho em cima do campo de mensagem."],
+  ["Seasonal outfits", "Roupas comemorativas"],
+  ["The pet dresses up on holidays and goes back to normal after.", "O pet se fantasia nas datas comemorativas e volta ao normal depois."],
   ["Pet and theme", "Pet e tema"],
   ["Keeps one pet and its colors with every agent. By default both follow the agent you pick.", "Mantém um pet e as cores dele com qualquer agente. Por padrão, os dois seguem o agente escolhido."],
   ["Follow the agent", "Seguir o agente"],
