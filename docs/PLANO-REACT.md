@@ -9,7 +9,7 @@ A pasta `ui/` antiga saiu; a nova é `web/`, construída em `dist/`.
 - Sem Next: o Tauri só carrega arquivos estáticos, e o App Router poria script inline (a CSP bloqueia).
 - O estado de cada conversa fica fora do React (`web/src/state/chats.ts`): `listen("chat")` alimenta um store indexado por `conv`, que aplica os eventos uma vez por frame. Cada componente assina só a fatia dele.
 - Os painéis do split são componentes no mesmo documento, não iframes. Cada painel tem seu próprio `data-agent`, `data-ultra` e dock.
-- O markdown é renderizado por bloco, com cache (`web/src/lib/markdown.ts`): só o último bloco é refeito enquanto o texto chega.
+- O markdown é renderizado por bloco, com cache (`web/src/lib/markdown.ts`): só o último bloco é refeito enquanto o texto chega. O lexer também é incremental (`web/src/lib/blocks.ts`): relê só do último bloco em diante e, numa lista, só o último item, usando os próprios itens do `marked`. A lista é desenhada item a item, então um item novo não refaz o layout dos outros.
 - Primeiro igual, depois bonito: o CSS do prism foi copiado como está (`web/src/styles/`), e o Tailwind entra só em código novo.
 - Não há `devUrl`: o binário sempre carrega o `dist/`, então `cargo run` e `cargo build` continuam funcionando sem a CLI do Tauri.
 
@@ -35,7 +35,9 @@ Testado no app real só a tela inicial e o split com um pet por painel; o resto 
 
 ## O que falta (por prioridade)
 
-### 1. Testar de ponta a ponta no app real (nada disso foi testado ainda)
+### 1. Testar de ponta a ponta no app real
+
+Já rodou no app: stream, parar, fila, editar e refazer; histórico com conversa em segundo plano; modo Código (cartão de permissão e diff); terminal no dock e no split; configurações, Ctrl+K, menu do título e apagar conversa; pt-BR, lightbox, "Ir para o fim" e o menu de contexto pelo teclado. O que esses testes acharam (quebra de linha, dock esmagando o chat, Enter com IME) já foi corrigido.
 
 Como testar: `bun run build && cargo build --release`, depois rodar num Xvfb próprio:
 
@@ -50,17 +52,17 @@ Para ver erros de JS: cole temporariamente no fim de `web/public/theme.js` um `a
 
 Checklist de paridade:
 
-- [ ] Enviar mensagem e ver o stream: deltas, raciocínio ("Pensou por Xs"), spinner com verbo e tempo, uso por turno e total na barra de título.
-- [ ] Parar (Esc / botão), fila (digitar com o agente ocupado, seta pra cima edita, "Enviar agora", Ctrl+Enter).
-- [ ] Editar, refazer, "Voltar até aqui" (com e sem modo Código).
-- [ ] Abrir conversa do histórico. Trocar de conversa com outra rodando em segundo plano e voltar: o stream continua e o ponto na sidebar vai de "rodando" para "não lida".
+- [x] Enviar mensagem e ver o stream: deltas, raciocínio ("Pensou por Xs"), spinner com verbo e tempo, uso por turno e total na barra de título.
+- [x] Parar (Esc / botão), fila (digitar com o agente ocupado, seta pra cima edita, "Enviar agora", Ctrl+Enter).
+- [x] Editar e refazer. "Voltar até aqui" (com e sem modo Código) ainda não.
+- [x] Abrir conversa do histórico. Trocar de conversa com outra rodando em segundo plano e voltar: o stream continua e o ponto na sidebar vai de "rodando" para "não lida".
 - [ ] Modo Código:
   - [ ] escolher pasta e worktree, script de setup;
   - [ ] linhas de ferramenta (pílulas, tempo, imagem lida);
-  - [ ] cartão de permissão (Enter/Esc, diff);
+  - [x] cartão de permissão (Enter/Esc, diff);
   - [ ] subagentes e a pílula de subagentes rodando;
   - [ ] `@arquivo` e `/skill` no composer.
-- [ ] Dock: árvore de arquivos, mudanças com diff, terminal (abas, Ctrl+`, "Abrir de novo", rekey quando a conversa nova ganha id).
+- [x] Dock: terminal (abas, Ctrl+`, "Abrir de novo"). Árvore de arquivos, diff das mudanças e o rekey da conversa nova ainda não.
 - [ ] Split:
   - [ ] Ctrl+T, Ctrl+\ e Ctrl+Shift+\, Ctrl+W;
   - [ ] arrastar divisor;
@@ -68,8 +70,8 @@ Checklist de paridade:
   - [ ] restaurar o layout ao reabrir;
   - [ ] anel de foco;
   - [ ] cabeçalho dos painéis.
-- [ ] Sidebar: busca (Ctrl+K), renomear (F2), apagar (Delete + confirmação), menu de contexto (Base UI ContextMenu), grupos por projeto dobráveis, redimensionar.
-- [ ] Menu "…" do título (Base UI Menu): exportar, Remote Control, continuar com outro agente.
+- [x] Sidebar: busca (Ctrl+K), apagar (Delete + confirmação) e menu de contexto pelo teclado. Falta confirmar o nome ao renomear, os grupos por projeto e redimensionar.
+- [x] Menu "…" do título abre. Falta exportar, Remote Control e continuar com outro agente.
 - [ ] Settings:
   - [ ] login dos agentes, contas extras;
   - [ ] importação;
@@ -77,15 +79,15 @@ Checklist de paridade:
   - [ ] lean MCPs, rtk;
   - [ ] atualização.
 - [ ] Modelo e esforço: menus, Ultracode (borda roxa por painel), aviso de troca de modelo, conta por painel e "usar em todos".
-- [ ] Anexos: colar imagem (inclusive `clipboard_image` no WebKitGTK), arrastar arquivo, lightbox.
+- [x] Lightbox. Falta colar imagem (inclusive `clipboard_image` no WebKitGTK) e arrastar arquivo.
 - [ ] Atalhos: Ctrl+N, Ctrl+B, Ctrl+, , Ctrl+1–6, Ctrl+Shift+C, zoom (Ctrl +/-/0), F11.
 - [ ] Notificação ao terminar com a janela fora de foco.
-- [ ] pt-BR: trocar o idioma e conferir textos (o texto fixo usa `m("...")` + `MARKUP_PT`).
+- [x] pt-BR: trocar o idioma e conferir textos (o texto fixo usa `m("...")` + `MARKUP_PT`).
 - [ ] Verificar se o Base UI ou o xterm geram `<style>` bloqueado pela CSP (olhar o console com o truque acima).
 
 ### 2. Diferenças de comportamento conhecidas (decidir se ficam)
 
-- O menu de contexto da conversa não abre mais pela tecla Menu nem por Shift+F10 (o Base UI ContextMenu só abre pelo ponteiro). F2 e Delete continuam funcionando.
+- O menu de contexto da conversa abre pela tecla Menu e por Shift+F10: o Base UI só escuta o ponteiro, então a linha dispara um `contextmenu` no canto dela.
 - A conversa "ativa" na sidebar agora é a do painel focado (antes era sempre a do painel 0).
 - O dock agora é por painel, dentro da caixa dele. Antes, o do painel 0 ocupava a altura toda à direita.
 - O `aria-expanded` do textarea saiu (era ARIA inválido). Se quiser de volta, faça um combobox de verdade.
@@ -103,7 +105,7 @@ Checklist de paridade:
 
 ### 4. Medir (pedido antes do merge)
 
-- [ ] React Profiler ou contagem de frames com 3 painéis em stream ao mesmo tempo no WebKitGTK.
+- [x] 3 painéis em stream no WebKitGTK (simulado no store, 40 caracteres por frame). Antes: parágrafos ~19 fps e lista de 400 itens ~21 fps, porque o lexer relia tudo a cada frame (~48 ms numa lista). Agora: 60 fps nos dois, pior frame 33 ms. O corte segue o lex completo do `marked` (teste a cada caractere do stream e fuzz com 80 mil streams aleatórios). Só o lexer incremental deixava a lista em 31 fps; o resto veio de desenhar a lista item a item. Um ritmo adaptativo (renderizar menos quando o bloco fica caro) foi testado e saiu: dava mais travadas.
 - [ ] `<Activity mode="hidden">` não entrou: hoje todos os painéis ficam visíveis. Ele só faz sentido quando houver painel escondido (bots em segundo plano). O listener já está fora do React, então dá pra ligar sem perder evento.
 
 ### 5. CI e release (não testados)
