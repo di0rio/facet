@@ -38,7 +38,7 @@ import { Icon } from "../Icon";
 export function toggleDock(paneKey: number) {
   const p = getPane(paneKey);
   if (!p) return;
-  prefs.set("facet.dock", p.dockWanted ? "closed" : "open");
+  if (paneKey === 0) prefs.set("facet.dock", p.dockWanted ? "closed" : "open"); // what the next launch opens
   setPane(paneKey, { dockWanted: !p.dockWanted });
 }
 
@@ -47,7 +47,7 @@ export function toggleTerminal(paneKey: number) {
   const p = getPane(paneKey);
   if (!p) return;
   const wanted = !(p.dockWanted && p.dockTab === "term");
-  prefs.set("facet.dock", wanted ? "open" : "closed");
+  if (paneKey === 0) prefs.set("facet.dock", wanted ? "open" : "closed");
   setPane(paneKey, wanted ? { dockWanted: true, dockTab: "term" } : { dockWanted: false });
   if (wanted) requestAnimationFrame(() => focusShell(p.openId ?? `draft-${paneKey}`));
 }

@@ -80,7 +80,8 @@ export function freshPane(key: number, agent: Agent = savedAgent()): Pane {
     skills: [],
     mentions: [],
     // It floats over the chat on narrow windows (see dock.css), so it does not start open there.
-    dockWanted: prefs.get("facet.dock") === "open" && innerWidth > 860,
+    // Only the first pane remembers it: a new split pane opening a terminal of its own crowded it.
+    dockWanted: key === 0 && prefs.get("facet.dock") === "open" && innerWidth > 860,
     dockTab: (prefs.get("facet.dockTab") as DockTab | null) ?? "files",
   };
 }

@@ -6,7 +6,8 @@
 .split.on > .pane { position: absolute; }
 /* A pane is its chat and its own side panel. */
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); color: var(--fg); }
-.pane-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; position: relative; }
+/* A container: the dock sizes itself by the pane, not the window (4 panes are narrow). */
+.pane-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; position: relative; container-type: inline-size; }
 .split.dragging, .split.dragging * { user-select: none; }
 .split.dragging[data-dir="row"] { cursor: col-resize; }
 .split.dragging[data-dir="col"] { cursor: row-resize; }

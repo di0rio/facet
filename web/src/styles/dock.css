@@ -1,8 +1,16 @@
 /* Right panel: files, changes (and the terminal). Same tokens as style.css. */
 .dock {
   position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
-  width: var(--dock-w, 400px); background: var(--sidebar); border-left: 1px solid var(--border);
+  /* Never more than 45% of its pane: beside a split pane the chat kept a sliver. */
+  width: min(var(--dock-w, 400px), 45cqi); background: var(--sidebar); border-left: 1px solid var(--border);
   animation: rise var(--t-enter) var(--ease) both;
+}
+/* In a narrow pane the dock floats over the chat instead of squeezing it. */
+@container (max-width: 620px) {
+  .dock {
+    position: absolute; inset: 0 0 0 auto; z-index: 3;
+    width: min(var(--dock-w, 400px), 88cqi); box-shadow: var(--menu-shadow);
+  }
 }
 .dock[hidden] { display: none; }
 .dock-resize { position: absolute; top: 0; bottom: 0; left: 0; width: 6px; cursor: col-resize; z-index: 2; }
