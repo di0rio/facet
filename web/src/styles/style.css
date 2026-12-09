@@ -1118,34 +1118,38 @@ kbd {
 .attach-error[hidden] { display: none; }
 
 /* Update banner (ui/updater.js) */
-/* The update banner wears every agent's color (Claude, OpenCode, Gemini, Cursor; Codex and Grok
-   are greys): a ring that turns a few times when it appears, then rests, so an idle window
-   spends nothing on it. */
-@property --update-turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+/* The update banner: a strip across the window under the title bar, in every agent's color
+   (Claude, OpenCode, Gemini, Cursor; Codex and Grok are greys). The colors flow by twice when it
+   appears, then rest, so an idle window spends nothing on it. */
 .update-banner {
   --llm: #D97757, #F5C451, #4285F4, #A78BFA, #D97757;
-  position: fixed; right: 16px; top: 52px; z-index: 50; display: flex; align-items: center; gap: 12px;
-  padding: 9px 10px 9px 16px; border: 1.5px solid transparent; border-radius: 14px;
-  font-size: 12.5px; color: var(--fg);
-  background:
-    linear-gradient(var(--card), var(--card)) padding-box,
-    conic-gradient(from var(--update-turn), var(--llm)) border-box;
-  box-shadow: 0 14px 34px -16px color-mix(in srgb, #A78BFA 55%, transparent), 0 10px 28px -18px color-mix(in srgb, #D97757 60%, transparent);
-  animation: update-in var(--t-enter) var(--ease) both, update-turn 3.2s linear 3;
+  position: relative; flex: none; display: flex; align-items: center; justify-content: center; gap: 14px;
+  height: 38px; padding: 0 48px; font-size: 12.5px; color: var(--fg);
+  background: linear-gradient(90deg,
+    color-mix(in srgb, #D97757 24%, var(--bg)), color-mix(in srgb, #F5C451 16%, var(--bg)),
+    color-mix(in srgb, #4285F4 22%, var(--bg)), color-mix(in srgb, #A78BFA 24%, var(--bg)),
+    color-mix(in srgb, #D97757 24%, var(--bg))) 0 0 / 200% 100%;
+  animation: update-in var(--t-enter) var(--ease) both, update-flow 7s linear 2;
 }
-@keyframes update-turn { to { --update-turn: 360deg; } }
-@keyframes update-in { from { opacity: 0; translate: 0 -6px; } }
+/* The full-color line along its bottom edge. */
+.update-banner::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 2px;
+  background: linear-gradient(90deg, var(--llm)) 0 0 / 200% 100%;
+  animation: update-flow 7s linear 2;
+}
+@keyframes update-flow { to { background-position: -200% 0; } }
+@keyframes update-in { from { margin-top: -38px; opacity: 0; } }
 .update-banner[hidden] { display: none; }
 .update-text { font-weight: 500; }
 .update-banner .update-go {
-  font: inherit; font-weight: 600; padding: 6px 14px; border: 0; border-radius: 999px; cursor: pointer;
+  font: inherit; font-weight: 600; padding: 4px 14px; border: 0; border-radius: 999px; cursor: pointer;
   color: #17171a; background: linear-gradient(90deg, #D97757, #F5C451, #4285F4, #A78BFA);
   transition: filter var(--t-fast) var(--ease);
 }
 @media (hover: hover) { .update-banner .update-go:hover { filter: brightness(1.1); } }
 .update-banner .update-go:disabled { opacity: .6; cursor: default; filter: none; }
-@media (prefers-reduced-motion: reduce) { .update-banner { animation: none; } }
-.update-banner .update-x { display: grid; place-items: center; width: 22px; height: 22px; margin-right: -2px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-3); cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .update-banner, .update-banner::after { animation: none; } }
+.update-banner .update-x { position: absolute; right: 12px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-3); cursor: pointer; }
 .update-banner .update-x:hover { background: var(--hover); color: var(--fg); }
 .update-banner .update-x[hidden] { display: none; }
 .update-banner .update-x svg { width: 8px; height: 8px; stroke-width: 1.4; }

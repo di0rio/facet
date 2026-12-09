@@ -165,6 +165,8 @@ export function App() {
   return (
     <CSPProvider disableStyleElements>
       <TitleBar />
+      {/* A strip across the window under the title bar: it pushes the app down instead of covering it. */}
+      <UpdateBanner />
       <div
         className={`app${collapsed ? " collapsed" : ""}`}
         id="app"
@@ -175,7 +177,6 @@ export function App() {
       </div>
       <Toast />
       <Tooltip />
-      <UpdateBanner />
     </CSPProvider>
   );
 }
