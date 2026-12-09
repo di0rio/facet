@@ -45,9 +45,11 @@ export function Tooltip() {
       const el = tipOf(e);
       el ? show(el, 350) : hide();
     };
+    // Keyboard focus only: WebKitGTK focuses a clicked button, and the tip would pop up after the
+    // mousedown had just hidden it.
     const focus = (e: Event) => {
       const el = tipOf(e);
-      el ? show(el, 0) : hide();
+      el && (e.target as Element).matches(":focus-visible") ? show(el, 0) : hide();
     };
     const key = (e: KeyboardEvent) => e.key === "Escape" && hide();
     document.addEventListener("mouseover", over);
