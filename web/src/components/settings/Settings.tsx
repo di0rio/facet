@@ -5,6 +5,7 @@ import { LANG, m, t } from "../../lib/i18n";
 import { prefs } from "../../lib/storage";
 import { syncTray, type TrayState } from "../../lib/tray";
 import { bumpPicks } from "../../state/catalog";
+import { layout } from "../../state/panes";
 import { ui } from "../../state/ui";
 import { Icon } from "../Icon";
 import { UpdateCheck } from "../Updater";
@@ -155,12 +156,17 @@ export function Settings() {
       .catch(() => {});
   }, []);
   const close = () => ui.setState({ settings: false });
-  // Esc closes the view; the selects and menus inside take their own Esc first.
+  // Esc closes the view; the selects and menus inside take their own Esc first. Settings lives in
+  // pane 0: an Esc meant for another pane (stop its reply) or for an open dialog is not ours.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || layout.getState().focused !== 0) return;
+      if (document.querySelector("dialog[open]")) return;
+      ui.setState({ settings: false });
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
   return (
     <section className="settings" id="settings" aria-labelledby="settings-title">
