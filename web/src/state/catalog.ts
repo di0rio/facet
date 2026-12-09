@@ -162,20 +162,21 @@ export function setOptions(kind: "models" | "efforts", agent: Agent, options: Op
 
 // ---------- Accounts (src/accounts.rs): extra logins of an agent, each its own CLI home.
 export async function loadAccounts() {
-  const next = { ...catalog.getState().accounts };
   for (const agent of AGENTS) {
     try {
       // The main account's label comes from Rust in English; the UI names it in its own language.
-      next[agent] = (await invoke<Account[]>("accounts_list", { agent })).map((a) =>
+      const list = (await invoke<Account[]>("accounts_list", { agent })).map((a) =>
         a.principal ? { ...a, label: t.accounts.main } : a,
       );
-      const active = next[agent].find((a) => a.active)?.id;
+      // Written per agent, over the state of now: two loads overlap (a login ending while the
+      // accounts event reloads), and a whole copy taken before the awaits would undo the newer one.
+      catalog.setState((s) => ({ accounts: { ...s.accounts, [agent]: list } }));
+      const active = list.find((a) => a.active)?.id;
       if (active) prefs.set(`facet.account.${agent}`, active);
     } catch {
       /* none yet */
     }
   }
-  catalog.setState({ accounts: next });
   loadClaudeCatalog(activeAccount("claude")); // after the accounts: the catalog is per account
 }
 
