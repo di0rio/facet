@@ -131,13 +131,14 @@ pub struct TrayState {
 }
 
 /// The UI sends the user's choice (`None` = never chose) and the menu labels in its language.
+/// Async, so the D-Bus question (up to 500 ms on a stuck bus) runs off the main thread.
 #[tauri::command]
-pub fn tray_set(
+pub async fn tray_set(
     tray: tauri::State<'_, Tray>,
     close: Option<bool>,
     open: String,
     quit: String,
-) -> TrayState {
+) -> Result<TrayState, String> {
     let close = close.unwrap_or(DEFAULT_CLOSE);
     let available = tray.items.is_some() && host_visible();
     tray.close_to_tray
@@ -146,5 +147,5 @@ pub fn tray_set(
         let _ = o.set_text(open);
         let _ = q.set_text(quit);
     }
-    TrayState { available, close }
+    Ok(TrayState { available, close })
 }
