@@ -94,6 +94,8 @@ Checklist de paridade:
 - O menu de modelo reconstrói os itens na hora, mesmo durante o fade de saída. O antigo esperava o fade terminar.
 - Conversa em segundo plano: ao voltar, mostra os itens guardados no store (ferramentas inclusive) em vez de recarregar o histórico do disco. A entrada só é apagada quando a conversa fica parada fora de tela.
 
+- Uma conversa que termina em segundo plano (sem painel) continua inteira na memória até ser reaberta ou o app fechar (`web/src/state/chats.ts`, só o `leave` chama `dropEntry`). Para uma pessoa com poucas conversas por sessão é aceitável; se pesar, guardar só o `unread` e recarregar os itens do histórico no `openConv`.
+
 ### 3. Limpeza
 
 - [ ] `biome migrate`: o `linter.rules.recommended` do `biome.json` está marcado como obsoleto.
