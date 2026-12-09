@@ -31,6 +31,14 @@ export const baseName = (path: string) =>
     .split(/[\\/]/)
     .pop() || path;
 
+/** An IME (Japanese, Chinese, Korean...) is mid-composition: its Enter confirms a candidate and
+ * must not send. WebKit, which runs this app, can report `isComposing` false on that Enter;
+ * keyCode 229 catches it. */
+export function composing(e: KeyboardEvent | { nativeEvent: KeyboardEvent }) {
+  const n = "nativeEvent" in e ? e.nativeEvent : e;
+  return n.isComposing || n.keyCode === 229;
+}
+
 export const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export async function copyText(text: string) {

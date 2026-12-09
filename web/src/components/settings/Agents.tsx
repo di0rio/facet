@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
-import { cx } from "../../lib/format";
+import { composing, cx } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { prefs } from "../../lib/storage";
 import { pickAccount } from "../../state/actions";
@@ -179,7 +179,7 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
                   // biome-ignore lint/a11y/noAutofocus: renaming starts from the user's click
                   autoFocus
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
+                    if (e.key === "Enter" && !composing(e)) e.currentTarget.blur();
                     else if (e.key === "Escape") {
                       e.stopPropagation();
                       e.currentTarget.value = a.label;
@@ -291,7 +291,7 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
             // biome-ignore lint/a11y/noAutofocus: the form opens on the user's click
             autoFocus
             onKeyDown={(e) => {
-              if (e.key === "Enter") create();
+              if (e.key === "Enter" && !composing(e)) create();
               else if (e.key === "Escape") {
                 e.stopPropagation();
                 setAdding(false);

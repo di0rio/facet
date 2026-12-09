@@ -1,7 +1,7 @@
 // The conversation on screen. Items come from state/chats.ts; each one only redraws when it
 // changes, so a streaming reply costs one block per frame.
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
+import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { renderBlocks } from "../../lib/markdown";
 import { SPIN_VERBS } from "../../lib/verbs";
@@ -132,7 +132,7 @@ const UserMsg = memo(function UserMsg(props: { it: Item & { k: "user" }; code: b
               onChange={(e) => setValue(e.target.value)}
               onFocus={(e) => e.currentTarget.setSelectionRange(value.length, value.length)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
                   e.preventDefault();
                   commit();
                 } else if (e.key === "Escape") {
@@ -362,7 +362,7 @@ export function Thread({ paneKey }: { paneKey: number }) {
     const onKey = (e: KeyboardEvent) => {
       const e0 = getEntry(conv);
       const it = e0?.items.find((x): x is Item & { k: "perm" } => x.k === "perm" && !x.settled);
-      if (!it || (e.key !== "Enter" && e.key !== "Escape") || e.isComposing) return;
+      if (!it || (e.key !== "Enter" && e.key !== "Escape") || composing(e)) return;
       if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
       const focus = document.activeElement;
       // Enter on a focused button is that button's own click, whichever it is.

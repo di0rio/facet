@@ -11,7 +11,7 @@ import {
 import { useStore } from "zustand";
 import { isAgent } from "../lib/agents";
 import { invoke } from "../lib/api";
-import { cx } from "../lib/format";
+import { composing, cx } from "../lib/format";
 import { m, t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
 import { deleteConv, exportConv, newChat, openConv, removeWorktree, syncTitle } from "../state/actions";
@@ -143,6 +143,16 @@ function Row({ c, enter, active, state, editing, setEditing, onMenu }: RowProps)
     } else if (e.key === "Delete") {
       e.preventDefault();
       setEditing({ id: c.id, kind: "confirm" });
+    } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      // Base UI's ContextMenu only listens for the pointer's `contextmenu`: the menu key and
+      // Shift+F10 send one from the row's corner, so the same menu opens from the keyboard.
+      e.preventDefault();
+      const r = e.currentTarget.getBoundingClientRect();
+      e.currentTarget.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 16, clientY: r.bottom }),
+      );
+      // From the keyboard the first action takes focus, so arrows and Enter work at once.
+      requestAnimationFrame(() => document.querySelector<HTMLElement>("#conv-menu .menu-item")?.focus());
     }
   };
 
@@ -247,7 +257,7 @@ function Row({ c, enter, active, state, editing, setEditing, onMenu }: RowProps)
           onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+            if (e.key === "Enter" && !composing(e)) {
               e.preventDefault();
               done(true);
             } else if (e.key === "Escape") {
@@ -374,7 +384,7 @@ function ConvList() {
           </div>
         ))}
       </ContextMenu.Trigger>
-      {/* The same actions as the hover buttons, for right click and the menu key. */}
+      {/* The same actions as the hover buttons, for right click, the menu key and Shift+F10. */}
       <ContextMenu.Portal keepMounted>
         <ContextMenu.Positioner className="bu-pos">
           <ContextMenu.Popup className="menu glass conv-menu" id="conv-menu" aria-label={m("Chat")}>

@@ -12,7 +12,7 @@ import {
 } from "react";
 import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
-import { cx, reduceMotion } from "../../lib/format";
+import { composing, cx, reduceMotion } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { createMascot, type Mascot } from "../../lib/mascot";
 import { placeMenu } from "../../lib/place";
@@ -185,17 +185,17 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
       const n = suggest.items.length;
       if (e.key === "ArrowDown") setActive((active + 1) % n);
       else if (e.key === "ArrowUp") setActive((active - 1 + n) % n);
-      else if ((e.key === "Enter" || e.key === "Tab") && !e.nativeEvent.isComposing) pick(active);
+      else if ((e.key === "Enter" || e.key === "Tab") && !composing(e)) pick(active);
       else if (e.key === "Escape") setSuggest(null);
       else return;
       e.preventDefault();
       e.stopPropagation();
       return;
     }
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && busy && !e.nativeEvent.isComposing) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && busy && !composing(e)) {
       e.preventDefault();
       sendNow(paneKey);
-    } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    } else if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
       e.preventDefault();
       send(paneKey);
     } else if (e.key === "ArrowUp" && queueLen && e.currentTarget.selectionStart === 0) {
