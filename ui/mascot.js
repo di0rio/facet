@@ -291,13 +291,15 @@ const mascot = (() => {
     return OUTFITS[outfitNow] || null;
   }
 
+  // Middle column of the pet's top row: hats and dizzy stars line up on it.
+  function headCenter(pet) {
+    const row = pet.body[firstRow(pet)];
+    return (row.search(/[^.]/) + row.length - 1 - [...row].reverse().join("").search(/[^.]/)) / 2;
+  }
+
   function outfitCells(pet, o, dy) {
     const top = firstRow(pet);
-    const row = pet.body[top];
-    const l = row.search(/[^.]/);
-    const r = row.length - 1 - [...row].reverse().join("").search(/[^.]/);
-    const w = o.rows[0].length;
-    const x0 = Math.round((l + r + 1 - w) / 2);
+    const x0 = Math.round(headCenter(pet) + 0.5 - o.rows[0].length / 2);
     const y0 = top + dy - o.rows.length + o.sink;
     return rowsToCells(o.rows, y0, x0).map((c) => [c[0], c[1], o.pal[c[2]], 1]);
   }
@@ -441,8 +443,7 @@ const mascot = (() => {
       // Thrown hard: wobbles with stars circling over its head.
       eye = "shut";
       ox = still ? 0 : [1, 0, -1, 0][Math.floor(t / 2) % 4];
-      const row = pet.body[top];
-      const cx = (row.search(/[^.]/) + row.length - 1 - [...row].reverse().join("").search(/[^.]/)) / 2;
+      const cx = headCenter(pet);
       for (let i = 0; i < 3; i++) {
         const ang = (still ? 0 : t * 0.5) + (i * Math.PI * 2) / 3;
         // Above the hat when there is one, or the stars spin inside it.
@@ -461,7 +462,7 @@ const mascot = (() => {
     const bodyDy = sit ? legH : 0;
     rowsToCells(pet.body, bodyDy).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
     // With an outfit on, decor above the head (Duo's star, Bit's antenna light) would poke through it.
-    const head = o ? firstRow(pet) : -Infinity;
+    const head = o ? top : -Infinity;
     if (pet.decor) pet.decor(still ? 0 : t).forEach((c) => c[1] >= head && cells.push([c[0], c[1] + bodyDy, P[c[2]], 1]));
     if (state === "working" && pet.work) pet.work(t).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
 
