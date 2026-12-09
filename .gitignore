@@ -3,3 +3,5 @@
 /.claude/
 /binaries/*
 !/binaries/LICENSE-rtk
+/node_modules
+/dist

@@ -23,6 +23,10 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      # The Rust build embeds dist/ (tauri.conf.json `frontendDist`), so the interface is built first.
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run build
       # tauri-build checks that bundle.resources exist, so the rtk binary is fetched like in a release.
       - name: Fetch rtk (Linux and macOS)
         if: runner.os != 'Windows'
@@ -34,12 +38,12 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
-      - name: UI syntax
+      - name: UI lint and types
         if: runner.os == 'Linux'
-        run: for f in ui/*.js; do node --check "$f"; done
+        run: bun run check
       - name: UI tests
         if: runner.os == 'Linux'
-        run: node --test tests/seasons.test.js
+        run: bun test web
       # A merge to main releases this version (release.yml): both files must agree before it.
       - name: Same version in Cargo.toml and tauri.conf.json
         if: runner.os == 'Linux'

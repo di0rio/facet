@@ -33,6 +33,6 @@ Done: the key exists, the secrets are set, the public key is in `tauri.conf.json
 
 If a build fails, the draft stays and blocks that version: use "Re-run failed jobs" (it keeps the draft), or delete the draft and re-run the whole workflow.
 
-`ci.yml` runs fmt, clippy, the tests and a syntax check of `ui/*.js` on every pull request and push to `main`, on Linux and Windows.
+`ci.yml` builds the interface (`bun run build`), then runs fmt, clippy, the tests, and Biome and `tsc` on the interface (`bun run check`) on every pull request and push to `main`, on Linux and Windows.
 
-The app checks by itself 5 s after launch and every 6 hours while it stays open, and from the "Check for updates" button in Settings → About (`facetUpdater.mount(el)` in `ui/updater.js`).
+The app checks by itself 5 s after launch and every 6 hours while it stays open, and from the "Check for updates" button in Settings → About (`UpdateCheck` in `web/src/components/Updater.tsx`).

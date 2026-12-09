@@ -1,0 +1,127 @@
+// Each pane of the split view shows one chat with its own composer, theme and side panel. Key 0
+// is the first pane, which can never close. What a pane shows lives here so the title bar, the
+// sidebar and the shortcuts can read and drive any pane, not only the one they sit in.
+import { createStore } from "zustand/vanilla";
+import { type Agent, isAgent } from "../lib/agents";
+import { prefs } from "../lib/storage";
+import { nextConv } from "./chats";
+
+export type Mode = "chat" | "code";
+export type Project = { path: string; name: string; git: boolean };
+export type Attachment = { name: string; mime: string; size: number; data: string; kind: string };
+export type Mention = { path: string; size: number; big: boolean };
+export type DockTab = "files" | "changes" | "term";
+
+export type Pane = {
+  key: number;
+  /** The view number Rust tags this pane's events with (see state/chats.ts). */
+  conv: number;
+  openId: string | null;
+  /** The agent picked for a new chat; an open chat's own agent wins (`convAgent`). */
+  agent: Agent;
+  convAgent: Agent | null;
+  chatting: boolean;
+  title: string | null;
+  /** Coming back home: a short fade instead of the launch entrance. */
+  back: boolean;
+  mode: Mode;
+  project: Project | null;
+  /** The box in the project menu, for a conversation not started yet. */
+  worktree: boolean;
+  /** { project, branch } of the open conversation, once it has one. */
+  locked: { project: string; branch: string | null } | null;
+  /** Where the agent works: the chosen folder, or the conversation's worktree. */
+  dir: string | null;
+  /** Account picked in the menu, per agent (absent = the active one). */
+  accountPick: Partial<Record<Agent, string>>;
+  draft: string;
+  attached: Attachment[];
+  skills: string[];
+  mentions: Mention[];
+  dockWanted: boolean;
+  dockTab: DockTab;
+};
+
+export type Tree = { leaf: number } | { dir: "row" | "col"; ratio: number; a: Tree; b: Tree };
+export type Box = { x: number; y: number; w: number; h: number };
+
+export const MAX_PANES = 4;
+
+export const recents = (): Project[] => {
+  const list = prefs.json<Project[]>("facet.projects", []);
+  return Array.isArray(list) ? list.filter((p) => p && typeof p.path === "string") : [];
+};
+export const lastMode = (): Mode => (prefs.get("facet.mode") === "code" ? "code" : "chat");
+const savedAgent = (): Agent => {
+  const a = prefs.get("facet.agent");
+  return isAgent(a) ? a : "claude";
+};
+
+export function freshPane(key: number, agent: Agent = savedAgent()): Pane {
+  // After a restart Código opens on the last folder used, as the picker lists it first.
+  const project = recents()[0] ?? null;
+  return {
+    key,
+    conv: nextConv(),
+    openId: null,
+    agent,
+    convAgent: null,
+    chatting: false,
+    title: null,
+    back: false,
+    mode: lastMode(),
+    project,
+    worktree: false,
+    locked: null,
+    dir: project?.path ?? null,
+    accountPick: {},
+    draft: "",
+    attached: [],
+    skills: [],
+    mentions: [],
+    // It floats over the chat on narrow windows (see dock.css), so it does not start open there.
+    // Only the first pane remembers it: a new split pane opening a terminal of its own crowded it.
+    dockWanted: key === 0 && prefs.get("facet.dock") === "open" && innerWidth > 860,
+    dockTab: (prefs.get("facet.dockTab") as DockTab | null) ?? "files",
+  };
+}
+
+type State = { panes: Record<number, Pane>; tree: Tree; focused: number; nextKey: number };
+
+export const layout = createStore<State>(() => ({
+  panes: { 0: freshPane(0) },
+  tree: { leaf: 0 },
+  focused: 0,
+  nextKey: 1,
+}));
+
+export const getPane = (key: number) => layout.getState().panes[key];
+export function setPane(key: number, patch: Partial<Pane> | ((p: Pane) => Partial<Pane>)) {
+  layout.setState((s) => {
+    const p = s.panes[key];
+    if (!p) return s;
+    const next = typeof patch === "function" ? patch(p) : patch;
+    return { panes: { ...s.panes, [key]: { ...p, ...next } } };
+  });
+}
+
+export const leaves = (n: Tree = layout.getState().tree): number[] =>
+  "leaf" in n ? [n.leaf] : [...leaves(n.a), ...leaves(n.b)];
+
+export function parentOf(
+  key: number,
+  n: Tree = layout.getState().tree,
+  up: Tree | null = null,
+): { node: Tree; up: Tree | null } | null {
+  if ("leaf" in n) return n.leaf === key ? { node: n, up } : null;
+  return parentOf(key, n.a, n) ?? parentOf(key, n.b, n);
+}
+
+/** The agent a pane's chat runs: fixed once the chat started, else the pick. */
+export const paneAgent = (p: Pane): Agent => p.convAgent ?? p.agent;
+
+/** Which pane shows conversation `id`, if any. */
+export function paneOf(id: string): number | null {
+  for (const p of Object.values(layout.getState().panes)) if (p.openId === id) return p.key;
+  return null;
+}

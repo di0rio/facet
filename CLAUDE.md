@@ -12,7 +12,8 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 
 - **Nunca chamar a API dos modelos com o token do plano** (termos da Anthropic desde fev/2026). O app roda as **CLIs oficiais** como processos filhos: Claude headless (`claude -p`, stream-json); os outros por **ACP** (crate `agent-client-protocol`).
 - Por isso Projects, Artifacts, conectores, memória na nuvem e voz do claude.ai ficam de fora.
-- **Backend em Rust, interface em HTML/CSS/JS puro em `ui/`**, sem bundler nem npm (`build.frontendDist`). Saiu do egui porque não fazia os efeitos do prism.
+- **Backend em Rust, interface em React + TypeScript em `web/`**: Vite (Bun como gerenciador), Base UI, Tailwind sem Preflight, Zustand, Biome. Build em `dist/` (`build.frontendDist`). Saiu do HTML puro para os painéis virarem componentes (bots e mobile reaproveitam); saiu do egui porque não fazia os efeitos do prism.
+- Estado do chat fora do React (`web/src/state/chats.ts`): `listen("chat")` alimenta um store por conversa (`conv`), aplicado uma vez por frame; componente assina só a fatia dele. Painéis do split são componentes no mesmo documento, não iframes.
 - Cores vêm do `style.css` do prism (GPL-3.0): só valores. Código do prism no repo tornaria tudo GPL-3.0.
 - **Nunca exibir dado inventado**: sem dado, estado vazio ou "—".
 - Preferências do usuário (modelo, esforço, resumo automático) não são mudadas pelo Facet.
@@ -26,8 +27,8 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 - `src/store.rs`: SQLite, migrações por `PRAGMA user_version` (só acrescentar no fim de `MIGRATIONS`).
 - `src/code.rs`, `snapshot.rs`, `workspace.rs`: modo Código (pasta, worktree, permissões, "Voltar até aqui").
 - `src/lean.rs`, `rtk.rs`, `skills.rs`: economia de tokens (setup enxuto, saída de comando comprimida, skills só com `/nome`).
-- `src/usage.rs`, `accounts.rs`, `import.rs`, `term.rs`, `setup.rs`: uso dos planos, contas extras, importação, terminal, script da worktree.
-- `ui/app.js` (núcleo), `ui/i18n.js` (inglês padrão, pt-BR em `MESSAGES`/`MARKUP_PT`), `ui/split.js` + `ui/pane.js` (painéis em iframe), `ui/code.js`, `ui/think.js`, `ui/term.js`, `ui/dock.js`.
+- `src/usage.rs`, `accounts.rs`, `import.rs`, `term.rs`, `setup.rs`, `tray.rs`: uso dos planos, contas extras, importação, terminal, script da worktree, bandeja (fechar sem sair; instância única).
+- `web/src/state/` (lógica: `actions.ts` envia/abre/refaz, `chats.ts` eventos → itens, `panes.ts` painéis e split, `catalog.ts` modelos/contas/uso), `web/src/components/` (telas), `web/src/lib/api.ts` (única porta para o Rust), `web/src/lib/i18n.ts` (inglês padrão, pt-BR em `MESSAGES`; texto fixo via `m("...")` e `MARKUP_PT`). `glyphs.ts` e `mascot.ts` são canvas portado do JS antigo (`@ts-nocheck`, fora do Biome).
 
 ## Próximo passo
 
@@ -38,27 +39,28 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 ## Armadilhas conhecidas
 
 - No Linux o webview é o **WebKitGTK**, não o Chromium. `color-mix`, `backdrop-filter` e `mask-composite` funcionam na versão instalada (2.52), mas teste efeitos novos no app de verdade, não só no navegador.
-- A CSP do `tauri.conf.json` é `default-src 'self'`: nada de `<style>` ou atributo `style="..."` no HTML, nem script inline. Estilo dinâmico só via `element.style` no JS.
-- O `seg-thumb` só ganha transição depois da primeira posição (`.seg.ready`); sem isso ele desliza a partir de 0 ao abrir o app. A posição é medida depois de `document.fonts.ready`, senão a largura sai com a fonte de fallback.
+- A CSP do `tauri.conf.json` é `default-src 'self'`: nada de `<style>` nem script inline. A prop `style` do React passa (vira `element.style`); `setAttribute("style")` não. Base UI roda dentro de `CSPProvider disableStyleElements`.
+- O `seg-thumb` só ganha transição depois da primeira posição (`.seg.ready`, em `Seg.tsx`); sem isso ele desliza a partir de 0 ao abrir o app. A posição é medida depois de `document.fonts.ready`, senão a largura sai com a fonte de fallback.
 - Para conferir o visual, capture a janela real no XWayland: `GDK_BACKEND=x11 env -u WAYLAND_DISPLAY target/release/facet`, depois `xwininfo -name Facet` e `import -window <id>`. Compare com as capturas do prism.
-- A ponte JS↔Rust usa `app.withGlobalTauri: true` (`window.__TAURI__.core.invoke` e `window.__TAURI__.event.listen`), `capabilities/default.json` com `core:default` e `connect-src ipc: http://ipc.localhost` na CSP.
+- A ponte JS↔Rust é `@tauri-apps/api` (npm), sempre por `web/src/lib/api.ts`; `capabilities/default.json` com `core:default` e `connect-src ipc: http://ipc.localhost` na CSP.
 - Teste sem abrir janela na tela do usuário: rode o app num `Xvfb :99` (`DISPLAY=:99`) e capture com `import -display :99 -window root`. Use sempre `timeout` no `import`, porque ele trava se a janela sumir.
-- Teste ponta a ponta sem mouse (não há `xdotool`): acrescente temporariamente no fim do `ui/app.js` um `document.fonts.ready.then(...)` que preencha `draft.value` e chame `send()`, gere o build release, restaure o arquivo e capture a janela. Rode com `XDG_DATA_HOME` numa pasta temporária para começar com o `localStorage` limpo. Se o app fechar com código 0, alguém fechou a janela: não é crash.
+- Teste ponta a ponta sem mouse (não há `xdotool`): acrescente temporariamente no fim do `web/src/main.tsx` um `document.fonts.ready.then(...)` que faça `setPane(0, { draft: "..." })` e chame `send(0)`, gere o build release, restaure o arquivo e capture a janela. Rode com `XDG_DATA_HOME` numa pasta temporária para começar com o `localStorage` limpo. Se o app fechar com código 0, alguém fechou a janela: não é crash.
 - Os agentes rodam na pasta `<app_data_dir>/chat`, e não onde o app foi aberto. Assim a conversa não pega arquivos nem instruções de projeto nenhum.
 - A saída do `claude -p` stream-json também traz `rate_limit_event`, com o uso de 5h e de 7 dias. Use isso na fase 6 (vial) antes de ir atrás do endpoint de OAuth.
-- O primeiro `cargo build` do Tauri leva alguns minutos. Depois disso, mudanças só em `ui/` recompilam rápido, porque os arquivos são embutidos no binário.
+- O primeiro `cargo build` do Tauri leva alguns minutos. O binário embute `dist/` (não há `devUrl`, então `cargo run` funciona sem a CLI do Tauri): mude `web/`, rode `bun run build` (ou `bunx vite build --watch`) e depois o `cargo build`, que só reembute.
 
 ## Convenções
 
 - Responder em português do Brasil.
 - Mensagens de commit em inglês, no padrão Conventional Commits (`feat:`, `fix:`, `chore:`...), no imperativo e curtas.
 - KISS e YAGNI: a menor solução correta. Não adicionar dependência antes da fase que precisa dela.
+- Interface: componentes reutilizáveis, estado fora do componente quando outro painel precisa dele (`state/`), Tailwind para estilo novo, sempre com prefixo `tw:` (`tw:flex`; sem prefixo ele gera regra para classes do prism como `ring`), com os tokens do prism em `@theme` (`web/src/styles/app.css`); o CSS herdado do prism fica fora das camadas e vence as utilities.
 - Comentários explicam o porquê, não o que o código faz.
 - **Toda mudança que vai para os usuários sobe a versão** (`Cargo.toml` e `tauri.conf.json`, mesmo número; patch para correção, minor para recurso) no próprio PR. Depois do merge, a tag `vX.Y.Z` dispara o `release.yml`, e o auto update entrega a versão nova: ninguém precisa baixar o instalador de novo. Sem versão nova, o updater não vê nada.
 - Antes de dar uma tarefa por concluída:
 
 ```bash
-cargo fmt && cargo clippy --all-targets -- -D warnings && cargo build
+bun run check && bun run build && cargo fmt && cargo clippy --all-targets -- -D warnings && cargo build
 ```
 
-E abra o app (`cargo run`) para conferir a interface: o compilador não valida HTML, CSS nem JS.
+E abra o app (build release) para conferir a interface: `tsc` e Biome não validam o visual.

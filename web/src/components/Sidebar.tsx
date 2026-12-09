@@ -1,0 +1,555 @@
+// The conversation list (Rust writes it, see src/store.rs), search, and the way to Settings.
+import { ContextMenu } from "@base-ui/react/context-menu";
+import {
+  type ReactNode,
+  type KeyboardEvent as RKeyboardEvent,
+  type PointerEvent as RPointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { useStore } from "zustand";
+import { isAgent } from "../lib/agents";
+import { invoke } from "../lib/api";
+import { composing, cx } from "../lib/format";
+import { m, t } from "../lib/i18n";
+import { prefs } from "../lib/storage";
+import { deleteConv, exportConv, newChat, openConv, removeWorktree, syncTitle } from "../state/actions";
+import { chats } from "../state/chats";
+import { useLayout, useUi } from "../state/hooks";
+import { layout, paneOf } from "../state/panes";
+import { type Conv, closeSearch, loadConvs, ui } from "../state/ui";
+import { Icon } from "./Icon";
+import { autoSplit, dropConv, dropTarget, Ghost, type Hit, showDrop } from "./Split";
+
+const dayStart = (daysAgo: number) => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - daysAgo);
+  return d.getTime();
+};
+function groupOf(ms: number) {
+  if (ms >= dayStart(0)) return t.app.today;
+  if (ms >= dayStart(1)) return t.app.yesterday;
+  if (ms >= dayStart(7)) return t.app.last7;
+  return t.app.older;
+}
+
+const STATE_TIP: Record<string, string> = {
+  running: t.app.replying,
+  unread: t.app.replyReady,
+  needs: t.app.needsPermission,
+};
+
+/** What every conversation is doing, for the dots: a running turn, a question, an unread reply. */
+function useConvStates() {
+  const entries = useStore(chats, (s) => s.entries);
+  const panes = useLayout((s) => s.panes);
+  const out = new Map<string, string>();
+  for (const e of Object.values(entries)) {
+    if (!e.id) continue;
+    const shown = Object.values(panes).some((p) => p.conv === e.conv);
+    const needs = e.items.some((it) => it.k === "perm" && !it.settled);
+    // Background subagents keep working after the turn ends.
+    const running = e.busy || e.items.some((it) => it.k === "agent" && it.status === "running");
+    out.set(e.id, needs ? "needs" : running ? "running" : !shown && e.unread ? "unread" : "");
+  }
+  return out;
+}
+
+type RowProps = {
+  c: Conv;
+  enter: boolean;
+  active: boolean;
+  state: string;
+  editing: "rename" | "confirm" | null;
+  setEditing: (v: { id: string; kind: "rename" | "confirm" } | null) => void;
+  onMenu: (c: Conv) => void;
+};
+
+function Row({ c, enter, active, state, editing, setEditing, onMenu }: RowProps) {
+  const agent = isAgent(c.agent) ? c.agent : "claude";
+  const main = useRef<HTMLButtonElement>(null);
+  const [value, setValue] = useState(c.title);
+  const finished = useRef(false);
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const dragged = useRef(false); // the click that ends a drag must not also open the row
+
+  const done = (save: boolean) => {
+    if (finished.current) return; // Enter removes the input, which blurs it: only the first counts
+    finished.current = true;
+    const v = value.trim();
+    if (save && v && v !== c.title) {
+      ui.setState((s) => ({ convs: s.convs.map((x) => (x.id === c.id ? { ...x, title: v } : x)) }));
+      for (const p of Object.values(layout.getState().panes)) if (p.openId === c.id) syncTitle(p.key);
+      invoke("conv_rename", { id: c.id, title: v }).catch(loadConvs);
+    }
+    setEditing(null);
+    requestAnimationFrame(
+      () => document.activeElement === document.body && main.current?.focus({ preventScroll: true }),
+    );
+  };
+  useEffect(() => {
+    if (editing === "rename") {
+      finished.current = false;
+      setValue(c.title);
+    }
+  }, [editing, c.title]);
+
+  // Drag onto a pane: the edges split, the middle opens it there.
+  const down = (e: RPointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    const el = e.currentTarget;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let active = false;
+    let hit: Hit | null = null;
+    const move = (ev: PointerEvent) => {
+      if (!active) {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+        active = true;
+        try {
+          el.setPointerCapture(ev.pointerId);
+        } catch {
+          /* the drop layer still takes the pointer */
+        }
+      }
+      setDrag({ x: ev.clientX, y: ev.clientY });
+      hit = dropTarget(ev.clientX, ev.clientY);
+      showDrop({ hit });
+    };
+    const end = (ev: PointerEvent) => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", end);
+      el.removeEventListener("pointercancel", end);
+      if (!active) return;
+      dragged.current = true;
+      setTimeout(() => {
+        dragged.current = false;
+      }, 0); // no click follows a drag that ended off the row
+      setDrag(null);
+      showDrop(null);
+      if (ev.type === "pointerup" && hit) dropConv(c.id, hit);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+  };
+
+  const onKey = (e: RKeyboardEvent) => {
+    if (e.key === "F2") {
+      e.preventDefault();
+      setEditing({ id: c.id, kind: "rename" });
+    } else if (e.key === "Delete") {
+      e.preventDefault();
+      setEditing({ id: c.id, kind: "confirm" });
+    } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      // Base UI's ContextMenu only listens for the pointer's `contextmenu`: the menu key and
+      // Shift+F10 send one from the row's corner, so the same menu opens from the keyboard.
+      e.preventDefault();
+      const r = e.currentTarget.getBoundingClientRect();
+      e.currentTarget.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 16, clientY: r.bottom }),
+      );
+      // From the keyboard the first action takes focus, so arrows and Enter work at once.
+      requestAnimationFrame(() => document.querySelector<HTMLElement>("#conv-menu .menu-item")?.focus());
+    }
+  };
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: right click and Esc for the whole row; its buttons are the controls
+    <div
+      className={cx(
+        "conv",
+        enter && "enter",
+        active && "active",
+        editing === "rename" && "renaming",
+        editing === "confirm" && "confirming",
+      )}
+      data-id={c.id}
+      data-worktree={c.worktree ? "1" : undefined}
+      data-state={state}
+      onContextMenu={() => onMenu(c)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && editing === "confirm") {
+          e.stopPropagation();
+          setEditing(null);
+          main.current?.focus({ preventScroll: true });
+        }
+      }}
+    >
+      <button
+        className="conv-main"
+        type="button"
+        ref={main}
+        aria-current={active || undefined}
+        onPointerDown={down}
+        onKeyDown={onKey}
+        onClick={(e) => {
+          if (dragged.current) {
+            dragged.current = false;
+            return;
+          }
+          // Ctrl+click opens the chat in a new pane, like a link in a new tab.
+          if ((e.ctrlKey || e.metaKey) && paneOf(c.id) === null) return autoSplit(c.id);
+          openConv(layout.getState().focused, c.id);
+        }}
+      >
+        <Icon id={`g-${agent}`} className="glyph" />
+        <span className="conv-title">{c.title}</span>
+        {/* No state, no image: an unnamed role="img" would be read as an empty image. */}
+        {STATE_TIP[state] ? (
+          <i className="conv-dot" role="img" data-tip={STATE_TIP[state]} aria-label={STATE_TIP[state]} />
+        ) : (
+          <i className="conv-dot" aria-hidden="true" />
+        )}
+      </button>
+      <div className="conv-actions">
+        <button
+          className="icon-btn"
+          type="button"
+          data-act="rename"
+          aria-label={t.app.renameChat}
+          onClick={() => setEditing({ id: c.id, kind: "rename" })}
+        >
+          <Icon id="i-edit" />
+        </button>
+        <button
+          className="icon-btn"
+          type="button"
+          data-act="delete"
+          aria-label={t.app.deleteChat}
+          onClick={() => setEditing({ id: c.id, kind: "confirm" })}
+        >
+          <Icon id="i-trash" />
+        </button>
+      </div>
+      <div className="conv-confirm">
+        <span>{t.app.deleteAsk}</span>
+        <button
+          className="btn sm danger"
+          type="button"
+          onClick={() => {
+            setEditing(null);
+            deleteConv(c.id);
+          }}
+        >
+          {t.app.yes}
+        </button>
+        <button
+          className="btn sm"
+          type="button"
+          // biome-ignore lint/a11y/noAutofocus: the question takes the focus, as before
+          autoFocus={editing === "confirm"}
+          onClick={() => {
+            setEditing(null);
+            main.current?.focus({ preventScroll: true });
+          }}
+        >
+          {t.app.no}
+        </button>
+      </div>
+      {editing === "rename" && (
+        <input
+          className="conv-edit"
+          value={value}
+          maxLength={120}
+          autoComplete="off"
+          spellCheck={false}
+          aria-label={t.app.newChatName}
+          // biome-ignore lint/a11y/noAutofocus: rename starts from the user's own action
+          autoFocus
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !composing(e)) {
+              e.preventDefault();
+              done(true);
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              done(false);
+            }
+          }}
+          onBlur={() => done(true)}
+        />
+      )}
+      {drag && <Ghost text={c.title} x={drag.x} y={drag.y} />}
+    </div>
+  );
+}
+
+// Folded projects, by folder path; the fold is a view preference only.
+function ProjectGroup({ dir, children, count }: { dir: string; children: ReactNode; count: number }) {
+  const [folded, setFolded] = useState(() => prefs.json<string[]>("facet.projectsFolded", []).includes(dir));
+  const name =
+    dir
+      .replace(/[\\/]+$/, "")
+      .split(/[\\/]/)
+      .pop() || dir;
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
+    <div className={cx("conv-group project", folded && "folded")} role="group" aria-label={name}>
+      <button
+        className="project-head"
+        type="button"
+        data-tip={dir}
+        aria-expanded={!folded}
+        onClick={() => {
+          const set = new Set(prefs.json<string[]>("facet.projectsFolded", []));
+          if (folded) set.delete(dir);
+          else set.add(dir);
+          prefs.set("facet.projectsFolded", JSON.stringify([...set]));
+          setFolded(!folded);
+        }}
+      >
+        <Icon id="i-folder" className="glyph" />
+        <span className="project-name">{name}</span>
+        <span className="project-count">{count}</span>
+        <Icon id="i-chevron" className="chev" />
+      </button>
+      {children}
+    </div>
+  );
+}
+
+function ConvList() {
+  const convs = useUi((s) => s.convs);
+  const query = useUi((s) => s.query);
+  useLayout((s) => s.panes); // which pane shows what
+  const focused = useLayout((s) => s.focused);
+  const states = useConvStates();
+  const [editing, setEditing] = useState<{ id: string; kind: "rename" | "confirm" } | null>(null);
+  const [menuFor, setMenuFor] = useState<Conv | null>(null);
+  // Ids already shown, so only new rows animate in (null: first load, no motion).
+  const known = useRef<Set<string> | null>(null);
+  const seen = known.current;
+  useEffect(() => {
+    known.current ??= new Set();
+    for (const c of convs) known.current.add(c.id);
+  }, [convs]);
+
+  // Tapping elsewhere withdraws the delete question.
+  useEffect(() => {
+    if (editing?.kind !== "confirm") return;
+    const down = (e: PointerEvent) => {
+      if (!(e.target as Element).closest(`.conv[data-id="${editing.id}"]`)) setEditing(null);
+    };
+    document.addEventListener("pointerdown", down);
+    return () => document.removeEventListener("pointerdown", down);
+  }, [editing]);
+
+  const row = (c: Conv) => (
+    <Row
+      key={c.id}
+      c={c}
+      enter={seen !== null && !seen.has(c.id)}
+      active={paneOf(c.id) === focused}
+      state={states.get(c.id) ?? ""}
+      editing={editing?.id === c.id ? editing.kind : null}
+      setEditing={setEditing}
+      onMenu={setMenuFor}
+    />
+  );
+
+  if (!convs.length) {
+    return (
+      // biome-ignore lint/a11y/useSemanticElements: a labelled list of chat rows, not a form
+      <div id="conv-list" role="group" aria-label={m("Chats")}>
+        <div className="empty-row">
+          <Icon id="i-chat" />
+          <span>{query ? t.app.nothingFound : t.app.noChats}</span>
+        </div>
+      </div>
+    );
+  }
+  // Código conversations by project folder, most recent project first; the rest by date.
+  const projects = new Map<string, Conv[]>();
+  for (const c of convs) if (c.project) projects.set(c.project, [...(projects.get(c.project) ?? []), c]);
+  const groups: { label: string; list: Conv[] }[] = [];
+  for (const c of convs.filter((x) => !x.project)) {
+    const g = groupOf(c.updatedAt);
+    if (groups.at(-1)?.label !== g) groups.push({ label: g, list: [] });
+    groups.at(-1)?.list.push(c);
+  }
+  return (
+    <ContextMenu.Root onOpenChange={(open) => !open && setMenuFor(null)}>
+      <ContextMenu.Trigger id="conv-list" aria-label={m("Chats")}>
+        {projects.size > 0 && <div className="section-label">{t.app.projects}</div>}
+        {[...projects].map(([dir, list]) => (
+          <ProjectGroup key={dir} dir={dir} count={list.length}>
+            {list.map(row)}
+          </ProjectGroup>
+        ))}
+        {groups.map((g) => (
+          // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
+          <div key={g.label} className="conv-group" role="group" aria-label={g.label}>
+            <div className="section-label">{g.label}</div>
+            {g.list.map(row)}
+          </div>
+        ))}
+      </ContextMenu.Trigger>
+      {/* The same actions as the hover buttons, for right click, the menu key and Shift+F10. */}
+      <ContextMenu.Portal keepMounted>
+        <ContextMenu.Positioner className="bu-pos">
+          <ContextMenu.Popup className="menu glass conv-menu" id="conv-menu" aria-label={m("Chat")}>
+            {menuFor && (
+              <>
+                <ContextMenu.Item className="menu-item" onClick={() => setEditing({ id: menuFor.id, kind: "rename" })}>
+                  <Icon id="i-edit" />
+                  {m("Rename")}
+                </ContextMenu.Item>
+                <ContextMenu.Item className="menu-item" onClick={() => exportConv(menuFor.id)}>
+                  <Icon id="i-download" />
+                  {m("Export Markdown")}
+                </ContextMenu.Item>
+                {menuFor.worktree && (
+                  <ContextMenu.Item className="menu-item" onClick={() => removeWorktree(menuFor.id)}>
+                    <Icon id="i-branch" />
+                    {m("Remove worktree")}
+                  </ContextMenu.Item>
+                )}
+                <ContextMenu.Item className="menu-item" onClick={() => setEditing({ id: menuFor.id, kind: "confirm" })}>
+                  <Icon id="i-trash" />
+                  {m("Delete")}
+                </ContextMenu.Item>
+              </>
+            )}
+          </ContextMenu.Popup>
+        </ContextMenu.Positioner>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  );
+}
+
+function Search() {
+  const open = useUi((s) => s.searchOpen);
+  const input = useRef<HTMLInputElement>(null);
+  const timer = useRef(0);
+  const [value, setValue] = useState("");
+  useEffect(() => {
+    if (!open) return setValue("");
+    input.current?.focus();
+    input.current?.select();
+  }, [open]);
+  if (!open) return <div className="sb-search" id="sb-search" hidden />;
+  return (
+    <div className="sb-search" id="sb-search">
+      <input
+        ref={input}
+        type="text"
+        placeholder={m("Search chats…")}
+        aria-label={m("Search chats")}
+        autoComplete="off"
+        spellCheck={false}
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value);
+          clearTimeout(timer.current);
+          const q = e.target.value.trim();
+          timer.current = window.setTimeout(() => {
+            ui.setState({ query: q });
+            loadConvs();
+          }, 150);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.stopPropagation();
+          clearTimeout(timer.current);
+          closeSearch();
+        }}
+      />
+    </div>
+  );
+}
+
+const SB_MIN = 200;
+const SB_MAX = 420;
+const SB_DEFAULT = 264; // the CSS width before any drag
+const clampWidth = (px: number) => Math.round(Math.min(SB_MAX, Math.max(SB_MIN, px)));
+
+export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (w: number | null) => void }) {
+  const collapsed = useUi((s) => s.collapsed);
+  const settings = useUi((s) => s.settings);
+  const aside = useRef<HTMLElement>(null);
+
+  // Drag the right edge (or arrow keys on the handle), remembered. One write per frame: each
+  // width change reflows the thread.
+  const down = (e: RPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const app = handle.closest(".app") as HTMLElement;
+    app.classList.add("resizing");
+    const left = app.getBoundingClientRect().left;
+    const frame = { id: 0 };
+    let x = e.clientX;
+    const move = (ev: PointerEvent) => {
+      x = ev.clientX;
+      frame.id ||= requestAnimationFrame(() => {
+        frame.id = 0;
+        setWidth(clampWidth(x - left));
+      });
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      app.classList.remove("resizing");
+      const w = clampWidth(x - left);
+      setWidth(w);
+      prefs.set("facet.sidebarWidth", String(w));
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up, { once: true });
+    handle.addEventListener("pointercancel", up, { once: true });
+  };
+
+  return (
+    <aside className="sidebar" id="sidebar" ref={aside} inert={collapsed}>
+      {/* biome-ignore lint/a11y/useSemanticElements: a draggable separator */}
+      <div
+        className="sb-resize"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={m("Resize sidebar")}
+        aria-valuenow={width ?? SB_DEFAULT}
+        aria-valuemin={SB_MIN}
+        aria-valuemax={SB_MAX}
+        tabIndex={0}
+        onPointerDown={down}
+        // Double-click restores the default width.
+        onDoubleClick={() => {
+          setWidth(null);
+          prefs.set("facet.sidebarWidth", "");
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          const step = e.shiftKey ? 40 : 16;
+          const w = clampWidth((aside.current?.offsetWidth ?? SB_DEFAULT) + (e.key === "ArrowRight" ? step : -step));
+          setWidth(w);
+          prefs.set("facet.sidebarWidth", String(w));
+        }}
+      />
+      {/* "New chat" acts on the focused pane. */}
+      <button className="nav-row" type="button" id="new-chat" onClick={() => newChat(layout.getState().focused)}>
+        <Icon id="i-compose" />
+        <span>{t.common.newChat}</span>
+      </button>
+      <Search />
+      <div className="sb-scroll">
+        <ConvList />
+      </div>
+      <button
+        className="nav-row"
+        type="button"
+        id="open-settings"
+        aria-expanded={settings}
+        onClick={() => ui.setState({ settings: !settings })}
+      >
+        <Icon id="i-settings" />
+        <span>{t.common.settings}</span>
+      </button>
+    </aside>
+  );
+}

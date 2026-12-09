@@ -1,0 +1,255 @@
+// What the window knows about each agent, shared by every pane: the models and effort levels it
+// offers, its accounts, and its plan usage. Only what the agents and CLIs report; "—" until then.
+import { createStore } from "zustand/vanilla";
+import { AGENTS, type Agent } from "../lib/agents";
+import { invoke, listen } from "../lib/api";
+import { LOCALE_TAG, t } from "../lib/i18n";
+import { prefs } from "../lib/storage";
+
+export type Option = { value: string; name: string; chip?: string; sub?: string; tip?: string; older?: boolean };
+export type Account = { id: string; label: string; principal: boolean; active: boolean };
+export type Window = { name: string; used: number; resetsAt?: number; resetsText?: string };
+export type Spend = { tokens: number; costUsd: number; days: number };
+
+type State = {
+  models: Record<Agent, Option[]>;
+  efforts: Record<Agent, Option[]>;
+  /** The effort a new session runs, from `agent_offer`, until a reply says otherwise. */
+  offerEffort: Partial<Record<Agent, string>>;
+  accounts: Record<Agent, Account[]>;
+  /** Plan windows per "agent:account". */
+  usage: Record<string, Window[]>;
+  usageAt: Record<string, number>;
+  spend: Partial<Record<Agent, Spend>>;
+  notes: Partial<Record<Agent, string>>;
+  /** Bumped when a pick in localStorage changes, so everything that reads one redraws. */
+  picks: number;
+};
+
+const per = <T>(f: (a: Agent) => T) => Object.fromEntries(AGENTS.map((a) => [a, f(a)])) as Record<Agent, T>;
+
+const EFFORT_NAMES: Record<string, string> = {
+  low: t.effort.low,
+  medium: t.effort.medium,
+  high: t.effort.high,
+  xhigh: t.effort.xhigh,
+  max: "Ultracode",
+};
+export const effortName = (o: Option) => EFFORT_NAMES[o.value] ?? o.name;
+
+// Claude's choices are the `--model` aliases and `--effort` levels of Claude Code. The other
+// agents list their own over ACP once a session exists; the last list is cached so the chip works
+// before the first message of a later run.
+const CLAUDE_ALIASES: Option[] = [
+  { value: "", name: t.common.default },
+  { value: "fable", name: "Fable" },
+  { value: "opus", name: "Opus" },
+  { value: "sonnet", name: "Sonnet" },
+  { value: "haiku", name: "Haiku" },
+];
+const CLAUDE_EFFORTS: Option[] = [
+  { value: "", name: t.common.default },
+  ...Object.entries(EFFORT_NAMES).map(([value, name]) => ({ value, name })),
+];
+
+export const catalog = createStore<State>(() => ({
+  models: per((a) => (a === "claude" ? CLAUDE_ALIASES : prefs.json<Option[]>(`facet.modelopts.${a}`, []))),
+  efforts: per((a) => (a === "claude" ? CLAUDE_EFFORTS : prefs.json<Option[]>(`facet.effortopts.${a}`, []))),
+  offerEffort: {},
+  accounts: per(() => []),
+  usage: {},
+  usageAt: {},
+  spend: {},
+  notes: {},
+  picks: 0,
+}));
+
+export const bumpPicks = () => catalog.setState((s) => ({ picks: s.picks + 1 }));
+
+export const pickedModel = (agent: Agent) => prefs.get(`facet.model.${agent}`) ?? "";
+export const pickedEffort = (agent: Agent) => prefs.get(`facet.effort.${agent}`) ?? "";
+
+export function setPick(kind: "model" | "effort", agent: Agent, value: string) {
+  prefs.set(`facet.${kind}.${agent}`, value);
+  bumpPicks();
+}
+
+/** The active account, or the last one seen active before the list arrives: falling back to
+ * "main" made every launch read and show the principal account's usage. */
+export function activeAccount(agent: Agent) {
+  return catalog.getState().accounts[agent].find((a) => a.active)?.id ?? prefs.get(`facet.account.${agent}`) ?? "main";
+}
+
+// ---------- Claude's lineup with real names ("Fable 5.2"), from the catalog Claude Code keeps
+// locally (src/catalog.rs). Aliases stay the values, so "Opus" keeps following the newest Opus;
+// older versions go by full id. Without the catalog the menu keeps the bare aliases.
+type ClaudeCatalog = {
+  default: string;
+  models: { id: string; name: string; description?: string; context?: number; main: boolean }[];
+  aliases: [string, string][];
+};
+function claudeOptions(c: ClaudeCatalog | null): Option[] {
+  if (!c) return CLAUDE_ALIASES;
+  const byId = new Map(c.models.map((m) => [m.id, m]));
+  const aliasOf = new Map(c.aliases.map(([alias, id]) => [id, alias]));
+  const fmt = new Intl.NumberFormat(LOCALE_TAG, { notation: "compact" });
+  const sub = (m: ClaudeCatalog["models"][number]) =>
+    [m.description, m.context && t.app.context({ n: fmt.format(m.context) })].filter(Boolean).join(" · ");
+  const def = byId.get(c.default);
+  return [
+    def
+      ? { value: "", name: t.app.defaultIs({ name: def.name }), chip: def.name, sub: t.app.defaultSub, tip: def.id }
+      : { value: "", name: t.common.default },
+    ...c.models
+      .filter((m) => m.main)
+      .map((m) => ({ value: aliasOf.get(m.id) ?? m.id, name: m.name, sub: sub(m), tip: m.id })),
+    ...c.models.filter((m) => !m.main).map((m) => ({ value: m.id, name: m.name, older: true, tip: m.id })),
+  ];
+}
+
+export async function loadClaudeCatalog(account: string) {
+  let c: ClaudeCatalog | null = null;
+  try {
+    c = await invoke<ClaudeCatalog>("claude_catalog", { account });
+  } catch {
+    /* bare aliases */
+  }
+  catalog.setState((s) => ({ models: { ...s.models, claude: claudeOptions(c) } }));
+}
+
+// An ACP agent's model and effort lists used to arrive only with the first reply, so a new user
+// could not pick either before sending. src/acp.rs `offer` reads them from a session opened
+// without a prompt. Once per launch, and only for an agent whose lists were never seen: a
+// logged-out agent fails quietly and is asked again on the next launch.
+const offered = new Set<Agent>();
+export async function fetchOffer(agent: Agent, account: string) {
+  if (agent === "claude" || offered.has(agent)) return;
+  // Cursor used to bake effort into the model id. That cache has no effort list.
+  const stale =
+    agent === "cursor" &&
+    prefs.json<Option[]>("facet.modelopts.cursor", []).some((o) => String(o?.value).includes("["));
+  if (!stale && prefs.get(`facet.modelopts.${agent}`) !== null && prefs.get(`facet.effortopts.${agent}`) !== null)
+    return;
+  offered.add(agent);
+  let o: { models: Option[]; efforts: Option[]; effort?: string };
+  try {
+    o = await invoke("agent_offer", { agent, account });
+  } catch {
+    return;
+  }
+  // Saved even when empty: an agent without levels is not asked again.
+  prefs.set(`facet.modelopts.${agent}`, JSON.stringify(o.models));
+  prefs.set(`facet.effortopts.${agent}`, JSON.stringify(o.efforts));
+  // A model saved from the old list keeps its effort suffix; the bare id is the same model.
+  if (agent === "cursor") {
+    const picked = pickedModel(agent);
+    const bare = picked.split("[")[0];
+    if (bare && bare !== picked && o.models.some((m) => m.value === bare)) prefs.set("facet.model.cursor", bare);
+  }
+  catalog.setState((s) => ({
+    models: { ...s.models, [agent]: o.models },
+    efforts: { ...s.efforts, [agent]: o.efforts },
+    offerEffort: { ...s.offerEffort, [agent]: s.offerEffort[agent] ?? o.effort },
+  }));
+}
+
+/** A model or effort list an agent reported in a turn. */
+export function setOptions(kind: "models" | "efforts", agent: Agent, options: Option[]) {
+  if (!options.length) return;
+  prefs.set(`facet.${kind === "models" ? "modelopts" : "effortopts"}.${agent}`, JSON.stringify(options));
+  catalog.setState((s) => ({ [kind]: { ...s[kind], [agent]: options } }) as Partial<State>);
+}
+
+// ---------- Accounts (src/accounts.rs): extra logins of an agent, each its own CLI home.
+export async function loadAccounts() {
+  for (const agent of AGENTS) {
+    try {
+      // The main account's label comes from Rust in English; the UI names it in its own language.
+      const list = (await invoke<Account[]>("accounts_list", { agent })).map((a) =>
+        a.principal ? { ...a, label: t.accounts.main } : a,
+      );
+      // Written per agent, over the state of now: two loads overlap (a login ending while the
+      // accounts event reloads), and a whole copy taken before the awaits would undo the newer one.
+      catalog.setState((s) => ({ accounts: { ...s.accounts, [agent]: list } }));
+      const active = list.find((a) => a.active)?.id;
+      if (active) prefs.set(`facet.account.${agent}`, active);
+    } catch {
+      /* none yet */
+    }
+  }
+  loadClaudeCatalog(activeAccount("claude")); // after the accounts: the catalog is per account
+}
+
+// ---------- Plan usage
+// "Nov 29, 4:20pm" (as `claude /usage` prints it) to unix seconds, or undefined for any other text.
+function parseResetText(text?: string) {
+  const m = /^([A-Za-z]{3}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i.exec(text ?? "");
+  if (!m) return undefined;
+  const month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(
+    m[1].toLowerCase(),
+  );
+  if (month < 0) return undefined;
+  let hour = Number(m[3]) % 12;
+  if (m[5].toLowerCase() === "pm") hour += 12;
+  const now = new Date();
+  let d = new Date(now.getFullYear(), month, Number(m[2]), hour, Number(m[4] ?? 0));
+  if (d.getTime() < now.getTime() - 36e5 * 36)
+    d = new Date(now.getFullYear() + 1, month, Number(m[2]), hour, Number(m[4] ?? 0));
+  return Math.floor(d.getTime() / 1000);
+}
+export const normWindows = (ws: Window[] | undefined) =>
+  (ws ?? []).map((w) => ({ ...w, resetsAt: w.resetsAt ?? parseResetText(w.resetsText) }));
+
+const key = (agent: Agent, account: string) => `${agent}:${account}`;
+export const usageOf = (agent: Agent, account: string) => catalog.getState().usage[key(agent, account)];
+
+export function setUsage(agent: Agent, account: string, windows: Window[]) {
+  const k = key(agent, account);
+  const at = Date.now();
+  catalog.setState((s) => ({ usage: { ...s.usage, [k]: windows }, usageAt: { ...s.usageAt, [k]: at } }));
+  // The cache is the principal account's; another account's reading is never stored there.
+  if (account === "main") prefs.set(`facet.usage.${agent}`, JSON.stringify({ at, windows }));
+}
+
+// Last result per agent, so the vial has a value right at startup. A window past its reset
+// describes a period that is over, so it is never shown; one with no known reset expires after 6h.
+for (const agent of AGENTS) {
+  const c = prefs.json<{ at: number; windows: Window[] } | null>(`facet.usage.${agent}`, null);
+  if (!c) continue;
+  const now = Date.now();
+  const live = c.windows.filter((w) => (w.resetsAt ? w.resetsAt * 1000 > now : now - c.at < 6 * 36e5));
+  if (live.length) {
+    const k = key(agent, "main");
+    catalog.setState((s) => ({ usage: { ...s.usage, [k]: live }, usageAt: { ...s.usageAt, [k]: c.at } }));
+  }
+}
+
+// Read on demand by Rust from the CLI itself (no model tokens; see src/usage.rs). At most once per
+// 2 minutes per agent and account. Claude also gets live windows from its stream (usage event).
+const lastFetch: Record<string, number> = {};
+export async function refreshUsage(agent: Agent, account: string, maxAge = 12e4) {
+  const k = key(agent, account);
+  if (Date.now() - (lastFetch[k] ?? 0) < maxAge) return;
+  lastFetch[k] = Date.now();
+  try {
+    const found = await invoke<{ windows?: Window[]; spend?: Spend; notes?: string } | null>("plan_usage", {
+      agent,
+      account,
+    });
+    if (found?.windows?.length) setUsage(agent, account, normWindows(found.windows));
+    const { spend, notes } = found ?? {};
+    if (spend) catalog.setState((s) => ({ spend: { ...s.spend, [agent]: spend } }));
+    if (notes) catalog.setState((s) => ({ notes: { ...s.notes, [agent]: notes } }));
+  } catch {
+    /* keep what we had */
+  }
+}
+export const forgetUsageFetch = (agent: Agent, account: string) => {
+  lastFetch[key(agent, account)] = 0;
+};
+export const lastUsageFetch = (agent: Agent, account: string) => lastFetch[key(agent, account)] ?? 0;
+
+export function startCatalog() {
+  loadAccounts();
+  return listen("accounts", () => loadAccounts());
+}

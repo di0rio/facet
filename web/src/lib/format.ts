@@ -1,0 +1,67 @@
+import { LOCALE_TAG, t } from "./i18n";
+
+export const MB = 1024 * 1024;
+export const fmtSize = (n: number) =>
+  n < 1024 ? `${n} B` : n < MB ? `${Math.round(n / 1024)} KB` : `${(n / MB).toFixed(1)} MB`;
+
+// Compact in the UI locale: 1900 reads "1.9K" (en) or "1,9 mil" (pt-BR).
+export const tokenFmt = new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: 1 });
+
+export const fmtSecs = (s: number) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`);
+export const fmtElapsed = (ms: number) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+// "at 14:30" within a day, "in 3 days" beyond it.
+export function fmtReset(secs: number) {
+  const ms = secs * 1000 - Date.now();
+  if (ms <= 0) return t.app.resetNow;
+  if (ms < 864e5)
+    return t.app.resetAt({
+      time: new Date(secs * 1000).toLocaleTimeString(LOCALE_TAG, { hour: "2-digit", minute: "2-digit" }),
+    });
+  const days = Math.round(ms / 864e5);
+  return (days === 1 ? t.app.resetInDay : t.app.resetInDays)({ n: days });
+}
+
+export const baseName = (path: string) =>
+  path
+    .replace(/[\\/]+$/, "")
+    .split(/[\\/]/)
+    .pop() || path;
+
+/** An IME (Japanese, Chinese, Korean...) is mid-composition: its Enter confirms a candidate and
+ * must not send. WebKit, which runs this app, can report `isComposing` false on that Enter;
+ * keyCode 229 catches it. */
+export function composing(e: KeyboardEvent | { nativeEvent: KeyboardEvent }) {
+  const n = "nativeEvent" in e ? e.nativeEvent : e;
+  return n.isComposing || n.keyCode === 229;
+}
+
+export const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    /* no clipboard permission in this webview: fall back below */
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.append(ta);
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    /* ok stays false */
+  }
+  ta.remove();
+  return ok;
+}
+
+export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");

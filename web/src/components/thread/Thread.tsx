@@ -1,0 +1,502 @@
+// The conversation on screen. Items come from state/chats.ts; each one only redraws when it
+// changes, so a streaming reply costs one block per frame.
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
+import { m, t } from "../../lib/i18n";
+import { type ListBlock, renderBlocks } from "../../lib/markdown";
+import { SPIN_VERBS } from "../../lib/verbs";
+import { addNotice, pickAccount, pickAccountEverywhere, pickedAccount, redo, rewind } from "../../state/actions";
+import { catalog, pickedModel } from "../../state/catalog";
+import { getEntry, type Item, type Usage } from "../../state/chats";
+import { useEntry, useLayout, usePane } from "../../state/hooks";
+import { getPane, layout } from "../../state/panes";
+import { signal, useSignal } from "../../state/signals";
+import { toast } from "../../state/ui";
+import { FileChips, SkillChip } from "../composer/Chips";
+import { Icon } from "../Icon";
+import { AgentCard, answerPerm, PermCard, permChoices, Think, ToolRow } from "./Blocks";
+
+// One number for what the turn cost the plan: cache reads weigh what they are priced at, a
+// twentieth of fresh input on Claude's Opus and Sonnet 5.5, a fortieth on Fable 5.2, a tenth
+// elsewhere. The CLI rereads the whole context from cache on every model call (a tool-using turn
+// makes several), so counted in full a normal coding turn read "200K tokens". The split stays in
+// the tooltip.
+function cacheShare(agent: string) {
+  if (agent !== "claude") return 10;
+  return ({ fable: 40, haiku: 10 } as Record<string, number>)[pickedModel("claude")] ?? 20;
+}
+export const usageTotal = (u: Usage, agent: string) =>
+  u.tokensIn + u.cacheWrite + u.tokensOut + Math.round(u.cacheRead / cacheShare(agent));
+export const usageTip = (u: Usage) =>
+  t.app.usageTip({
+    fresh: tokenFmt.format(u.tokensIn + u.cacheWrite),
+    out: tokenFmt.format(u.tokensOut),
+    cache: tokenFmt.format(u.cacheRead),
+  });
+
+const Blocks = memo(function Blocks({ text, streaming }: { text: string; streaming: boolean }) {
+  const blocks = renderBlocks(text, streaming);
+  return (
+    <>
+      {blocks.map((b, i) =>
+        typeof b === "string" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: blocks only grow at the end
+          <Block key={i} html={b} />
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: blocks only grow at the end
+          <List key={i} b={b} />
+        ),
+      )}
+    </>
+  );
+});
+// A list keeps one element per item: a streamed item only touches its own <li>.
+function List({ b }: { b: ListBlock }) {
+  const items = b.items.map((html, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: items only grow at the end
+    <ListItem key={i} html={html} />
+  ));
+  return <div className="md-block">{b.ordered ? <ol start={b.start ?? undefined}>{items}</ol> : <ul>{items}</ul>}</div>;
+}
+const ListItem = memo(function ListItem({ html }: { html: string }) {
+  // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized by DOMPurify in renderBlocks
+  return <li dangerouslySetInnerHTML={{ __html: html }} />;
+});
+
+// A block whose HTML did not change keeps its DOM, so a selection in it survives the stream.
+// display: contents keeps the block's own element a direct child of the message, as before.
+const Block = memo(function Block({ html }: { html: string }) {
+  // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized by DOMPurify in renderBlocks
+  return <div className="md-block" dangerouslySetInnerHTML={{ __html: html }} />;
+});
+
+type Bar = { paneKey: number; busy: boolean; last: boolean; openId: string | null };
+
+function Actions({
+  kind,
+  text,
+  onEdit,
+  onRewind,
+  bar,
+  asking,
+}: {
+  kind: "user" | "assistant";
+  text: string;
+  onEdit?: () => void;
+  onRewind?: () => void;
+  bar: Bar;
+  asking?: boolean;
+}) {
+  const btn = (act: string, label: string, icon: string, hidden: boolean, onClick: () => void) => (
+    <button
+      className="icon-btn"
+      type="button"
+      data-act={act}
+      aria-label={label}
+      data-tip={label}
+      hidden={hidden}
+      onClick={onClick}
+    >
+      <Icon id={icon} />
+    </button>
+  );
+  return (
+    <div className={cx("msg-actions", kind, asking && "asking")} role="toolbar" aria-label={t.app.messageActions}>
+      {btn("copy", t.common.copy, "i-copy", !text, async () =>
+        toast((await copyText(text)) ? t.common.copied : t.common.copyFailed),
+      )}
+      {kind === "user"
+        ? btn("edit", t.common.edit, "i-edit", bar.busy || !bar.last, () => onEdit?.())
+        : btn("regen", t.app.regenerate, "i-refresh", bar.busy || !bar.last, () => redo(bar.paneKey))}
+      {kind === "user" && btn("rewind", t.app.rewindHere, "i-undo", bar.busy || !bar.openId, () => onRewind?.())}
+    </div>
+  );
+}
+
+// Primitive props only: a message redraws when it or its own buttons change, not every frame.
+const UserMsg = memo(function UserMsg(props: { it: Item & { k: "user" }; code: boolean } & Bar) {
+  const { it, code } = props;
+  const bar: Bar = { paneKey: props.paneKey, busy: props.busy, last: props.last, openId: props.openId };
+  const [editing, setEditing] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [value, setValue] = useState(it.text);
+  const commit = () => {
+    const v = value.trim();
+    if (!v) return;
+    setEditing(false);
+    redo(bar.paneKey, v);
+  };
+  return (
+    <>
+      <div className={cx("msg user", it.restored && "restored", editing && "editing")}>
+        <div className="bubble" hidden={editing}>
+          {(it.skills.length > 0 || it.files.length > 0) && (
+            <div className="chips">
+              {it.skills.map((s) => (
+                <SkillChip key={s} name={s} />
+              ))}
+              <FileChips files={it.files} />
+            </div>
+          )}
+          {it.text}
+        </div>
+        {editing && (
+          <div className="msg-edit">
+            <textarea
+              // biome-ignore lint/a11y/noAutofocus: the edit box opens on the user's click
+              autoFocus
+              value={value}
+              aria-label={t.app.editMessage}
+              onChange={(e) => setValue(e.target.value)}
+              onFocus={(e) => e.currentTarget.setSelectionRange(value.length, value.length)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
+                  e.preventDefault();
+                  commit();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setEditing(false);
+                }
+              }}
+            />
+            <div className="msg-edit-bar">
+              <button className="btn" type="button" onClick={() => setEditing(false)}>
+                {t.common.cancel}
+              </button>
+              <button className="btn primary" type="button" onClick={commit}>
+                {t.app.saveRegen}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      <Actions
+        kind="user"
+        text={it.text}
+        bar={bar}
+        asking={asking}
+        onEdit={() => {
+          if (bar.busy) return;
+          setValue(it.text);
+          setEditing(true);
+        }}
+        onRewind={() => setAsking(!asking)}
+      />
+      {/* "Rewind here", asked inline under the message. */}
+      {asking && (
+        <div className="msg-ask">
+          <span>{code ? t.app.rewindAskCode : t.app.rewindAsk}</span>
+          <button className="btn sm danger" type="button" onClick={() => rewind(bar.paneKey, it.key)}>
+            {t.app.rewind}
+          </button>
+          <button
+            className="btn sm"
+            type="button"
+            // biome-ignore lint/a11y/noAutofocus: the question takes the focus, as before
+            autoFocus
+            onClick={() => setAsking(false)}
+          >
+            {t.common.cancel}
+          </button>
+        </div>
+      )}
+    </>
+  );
+});
+
+function ErrorNote({ message, bar }: { message: string; bar: Bar }) {
+  const p = getPane(bar.paneKey);
+  const agent = p ? (p.convAgent ?? p.agent) : "claude";
+  const [gone, setGone] = useState<Set<string>>(new Set());
+  // A usage limit: offer the agent's other accounts, one click away.
+  const others = /limit|429|quota|rate/i.test(message)
+    ? catalog.getState().accounts[agent].filter((a) => p && a.id !== pickedAccount(p, agent) && !gone.has(a.id))
+    : [];
+  const many = Object.keys(layout.getState().panes).length > 1;
+  return (
+    <div className="msg-error" role="alert">
+      {message}
+      {others.map((a) => (
+        <span key={a.id}>
+          {" "}
+          <button
+            className="btn sm"
+            type="button"
+            onClick={() => {
+              pickAccount(bar.paneKey, agent, a.id);
+              setGone(new Set([...gone, a.id]));
+              addNotice(bar.paneKey, t.app.nowUsing({ name: a.label }));
+            }}
+          >
+            {t.app.switchTo({ name: a.label })}
+          </button>
+          {/* Other chats side by side hit the same limit: one click moves them all. */}
+          {many && (
+            <>
+              {" "}
+              <button
+                className="btn sm"
+                type="button"
+                onClick={() => {
+                  pickAccountEverywhere(agent, a.id);
+                  setGone(new Set([...gone, a.id]));
+                  addNotice(bar.paneKey, t.app.nowUsing({ name: a.label }));
+                }}
+              >
+                {t.app.switchAllTo({ name: a.label })}
+              </button>
+            </>
+          )}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+const AssistantMsg = memo(function AssistantMsg(props: { it: Item & { k: "assistant" }; agent: string } & Bar) {
+  const { it, agent } = props;
+  const bar: Bar = { paneKey: props.paneKey, busy: props.busy, last: props.last, openId: props.openId };
+  const done = !it.streaming;
+  return (
+    <>
+      <div className={cx("msg assistant", it.restored && "restored", it.streaming && "streaming")}>
+        <Blocks text={it.text} streaming={it.streaming} />
+        {it.usage && (
+          <div className="msg-usage" title={usageTip(it.usage)}>
+            {t.app.tokens({ n: tokenFmt.format(usageTotal(it.usage, agent)) })}
+          </div>
+        )}
+        {it.error && <ErrorNote message={it.error} bar={bar} />}
+      </div>
+      {done && (it.text || it.error) && <Actions kind="assistant" text={it.text} bar={bar} />}
+    </>
+  );
+});
+
+const SPIN_GLYPHS = ["·", "✢", "✳", "✶", "✻", "✽"];
+// While an agent works: Claude Code's spinner (a glyph that blooms back and forth, one word per
+// turn, the seconds so far).
+function Spinner({ from, verb, thinking }: { from: number; verb: string; thinking: boolean }) {
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setFrame((f) => f + 1), 120);
+    return () => clearInterval(id);
+  }, []);
+  const n = SPIN_GLYPHS.length;
+  const k = frame % (2 * n - 2);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const secs = Math.floor((Date.now() - from) / 1000);
+  const time = secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${secs % 60}s`;
+  return (
+    // the thread's aria-busy already says it
+    <div className="spinner" aria-hidden="true">
+      <span className="spin-glyph">{reduced ? "✻" : SPIN_GLYPHS[k < n ? k : 2 * n - 2 - k]}</span>
+      <span className="spin-verb">{verb || SPIN_VERBS[0]}…</span>
+      <span className="spin-meta">
+        ({[time, thinking && t.think.thinking, t.think.escHint].filter(Boolean).join(" · ")})
+      </span>
+    </div>
+  );
+}
+
+export function Thread({ paneKey }: { paneKey: number }) {
+  const conv = usePane(paneKey, (p) => p.conv);
+  const openId = usePane(paneKey, (p) => p.openId);
+  const code = usePane(paneKey, (p) => p.mode === "code");
+  const entry = useEntry(conv, (e) => e);
+  const focused = useLayout((s) => s.focused === paneKey);
+  const el = useRef<HTMLElement>(null);
+  const stick = useRef(true);
+
+  const items = entry?.items ?? [];
+  const busy = entry?.busy ?? false;
+  const agent = entry?.agent ?? "claude";
+  const lastUser = items.findLast((it) => it.k === "user")?.key;
+  const lastAgent = items.findLast((it) => it.k === "assistant" && !it.streaming && (it.text || it.error))?.key;
+  const think = entry?.think != null ? items.find((it) => it.key === entry.think) : undefined;
+
+  // Follows the end while the user is there; a new message of theirs always brings it back.
+  const lastKey = items.at(-1)?.key;
+  const lastKind = items.at(-1)?.k;
+  // Tells the composer when the view is away from the end, for its "jump to latest" button.
+  // Checked on scroll and after every render: growth below the fold fires no scroll event.
+  const away = useRef(false);
+  // Reads only the DOM, so the ResizeObserver below can call it without a stale closure.
+  const syncAway = () => {
+    const t = el.current;
+    const a = !!t && t.childElementCount > 0 && t.scrollHeight - t.scrollTop - t.clientHeight >= 40;
+    if (a === away.current) return;
+    away.current = a;
+    signal(paneKey, "awayFromEnd", a);
+  };
+  useLayoutEffect(() => {
+    const t = el.current;
+    if (!t) return;
+    if (stick.current || lastKind === "user") t.scrollTop = t.scrollHeight;
+    syncAway();
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another chat starts at its end
+  useEffect(() => {
+    stick.current = true;
+  }, [conv]);
+  // A resize (window, divider) changes the visible height without a scroll or a render.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: syncAway reads only refs and the DOM
+  useEffect(() => {
+    const t = el.current;
+    if (!t) return;
+    const ro = new ResizeObserver(syncAway);
+    ro.observe(t);
+    return () => ro.disconnect();
+  }, []);
+  // The composer subscribes after this pane's first layout pass: it asks for the current state.
+  useSignal(paneKey, "askAway", () => signal(paneKey, "awayFromEnd", away.current));
+  useSignal(paneKey, "scrollBottom", (how) => {
+    stick.current = true;
+    const t = el.current;
+    if (!t) return;
+    // The "jump to latest" button glides; every other caller jumps.
+    if (how === "smooth") t.scrollTo({ top: t.scrollHeight, behavior: reduceMotion() ? "auto" : "smooth" });
+    else t.scrollTop = t.scrollHeight;
+  });
+  void lastKey;
+
+  // A new permission card takes the keyboard, but only from the focused pane and not while the
+  // user types in the message box: it shows in the sidebar ("needs") instead.
+  const pending = items.filter((it): it is Item & { k: "perm" } => it.k === "perm" && !it.settled);
+  const newest = pending.at(-1)?.key;
+  useEffect(() => {
+    if (newest === undefined || !focused || !document.hasFocus()) return;
+    const draft = document.activeElement as HTMLTextAreaElement | null;
+    if (draft?.id === "draft" && draft.value) return;
+    el.current?.querySelector<HTMLElement>(`[data-perm="${newest}"]`)?.focus({ preventScroll: true });
+    stick.current = true;
+  }, [newest, focused]);
+
+  // Enter allows and Esc denies the oldest open question, but only when that cannot be mistaken
+  // for typing: the card has focus, or nothing does, or the message box is empty.
+  useEffect(() => {
+    if (!focused || !pending.length) return;
+    const onKey = (e: KeyboardEvent) => {
+      const e0 = getEntry(conv);
+      const it = e0?.items.find((x): x is Item & { k: "perm" } => x.k === "perm" && !x.settled);
+      if (!it || (e.key !== "Enter" && e.key !== "Escape") || composing(e)) return;
+      if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+      const focus = document.activeElement;
+      // Enter on a focused button is that button's own click, whichever it is.
+      if (e.key === "Enter" && focus instanceof HTMLButtonElement) return;
+      const card = el.current?.querySelector(`[data-perm="${it.key}"]`);
+      const draft = focus instanceof HTMLTextAreaElement && focus.id === "draft" ? focus : null;
+      if (!(focus === document.body || card?.contains(focus) || (draft && !draft.value))) return;
+      // Any open popover (model, effort, usage, project, suggestions) or dialog takes the key first.
+      if (document.querySelector(".menu[data-open], dialog[open]")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const { allow, deny } = permChoices(it);
+      if (e.key === "Enter") {
+        if (allow) answerPerm(paneKey, conv, it, allow.id, true);
+      } else answerPerm(paneKey, conv, it, deny?.id ?? null, false);
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [focused, pending.length, conv, paneKey]);
+
+  const bar = (isLast: boolean): Bar => ({ paneKey, busy, last: isLast, openId });
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: delegation for the code-copy buttons and links inside
+    <section
+      className="thread"
+      id="thread"
+      ref={el}
+      role="log"
+      aria-live="polite"
+      aria-relevant="additions"
+      aria-label={m("Chat")}
+      // The thread is a live region: while streaming, announce once when done, not every frame.
+      aria-busy={busy}
+      onScroll={(e) => {
+        const t = e.currentTarget;
+        stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 40;
+        syncAway();
+      }}
+      onClick={async (e) => {
+        const target = e.target as Element;
+        const copy = target.closest<HTMLButtonElement>(".code-copy");
+        if (!copy) return;
+        const ok = await copyText(copy.parentElement?.querySelector("pre")?.textContent ?? "");
+        if (!ok) return toast(t.common.copyFailed);
+        copy.dataset.done = "";
+        setTimeout(() => delete copy.dataset.done, 1200);
+      }}
+    >
+      {items.map((it) => {
+        switch (it.k) {
+          case "user":
+            return <UserMsg key={it.key} it={it} {...bar(it.key === lastUser)} code={code} />;
+          case "assistant":
+            return (
+              <Fragment key={it.key}>
+                <AssistantMsg it={it} {...bar(it.key === lastAgent)} agent={agent} />
+                {it.key === entry?.reply && entry.spin && (
+                  <Spinner
+                    from={entry.spin.from}
+                    verb={entry.spin.verb}
+                    thinking={!!think && think.k === "think" && !think.done}
+                  />
+                )}
+              </Fragment>
+            );
+          case "notice":
+            return (
+              <div key={it.key} className="msg-notice">
+                {/* A URL in a notice (Remote Control's link) is clickable; App's link handler opens it. */}
+                {it.text.split(/(https?:\/\/[^\s]*[^\s.,;:)])/).map((part, i) =>
+                  i % 2 ? (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string
+                    <a key={i} href={part}>
+                      {part}
+                    </a>
+                  ) : (
+                    part
+                  ),
+                )}
+              </div>
+            );
+          case "tool":
+            return <ToolRow key={it.key} it={it} />;
+          case "perm":
+            return <PermCard key={it.key} it={it} paneKey={paneKey} conv={conv} />;
+          case "agent":
+            return <AgentCard key={it.key} it={it} />;
+          case "think":
+            return <Think key={it.key} it={it} />;
+        }
+        return null;
+      })}
+    </section>
+  );
+}
+
+/** The subagents still running, as a pill above the composer that scrolls to the first one. */
+export function AgentsPill({ paneKey }: { paneKey: number }) {
+  const conv = usePane(paneKey, (p) => p.conv);
+  const items = useEntry(conv, (e) => e?.items);
+  const cards = (items ?? []).filter((it): it is Item & { k: "agent" } => it.k === "agent");
+  const running = cards.filter((a) => a.status === "running");
+  if (!cards.length || !running.length) return <button className="agents-pill" type="button" hidden />;
+  return (
+    <button
+      className="agents-pill"
+      type="button"
+      onClick={() => {
+        const first = running[0] ?? cards.at(-1);
+        document
+          .querySelector(`[data-agent-card="${first?.key}"]`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }}
+    >
+      <Icon id="i-agent" />
+      <span>{t.code.agentsRunning({ n: running.length, total: cards.length })}</span>
+    </button>
+  );
+}

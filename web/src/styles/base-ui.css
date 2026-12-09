@@ -1,0 +1,27 @@
+/* Base UI popups (title bar menu, chat context menu, settings selects). Base UI's positioner
+   places them, so the glass menu drops its own anchoring; open and closed are its data-open and
+   data-closed, which .menu already animates on. */
+.bu-pos { z-index: 40; outline: none; }
+.bu-pos > .menu { position: relative; inset: auto; max-height: min(320px, 60vh); }
+.menu-item[data-highlighted] { background: var(--hover); color: var(--fg); outline: none; }
+.menu .menu-item:focus-visible { outline: none; }
+
+/* A reply is drawn per markdown block (lib/markdown.ts); the wrapper must not change the layout,
+   and the first and last blocks keep the message's own edge margins. */
+.md-block { display: contents; }
+.msg > .md-block:first-child > :first-child { margin-top: 0; }
+.msg > .md-block:last-child > :last-child { margin-bottom: 0; }
+
+/* The terminal's xterm hosts sit in their own box, so React never touches them. */
+.term-hosts { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
+/* Select items (settings): Base UI marks the chosen one with data-selected. */
+.fsel-menu .tick-wrap { margin-left: auto; display: flex; }
+.fsel-menu .menu-item .tick { margin-left: 0; }
+.fsel-menu .menu-item[data-selected] { color: var(--fg); }
+.fsel-menu .menu-item[data-selected] .tick { opacity: 1; }
+.fsel-menu.menu { position: relative; inset: auto; }
+.switch[data-disabled] { opacity: .4; cursor: default; }
+
+/* React mounts in #root; the window layout (title bar over the app grid) is body's own flex. */
+#root { display: contents; }
