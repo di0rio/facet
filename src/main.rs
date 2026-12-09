@@ -20,6 +20,7 @@ mod skills;
 mod snapshot;
 mod store;
 mod term;
+mod tray;
 mod tree;
 mod usage;
 mod workspace;
@@ -54,6 +55,10 @@ fn main() {
     #[cfg(target_os = "macos")]
     login_path();
     tauri::Builder::default()
+        // First, so a second launch stops here and only shows the running app's window.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            tray::show(app)
+        }))
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -61,7 +66,16 @@ fn main() {
             app.manage(store::Store::open(&dir.join("facet.db"))?);
             app.manage(accounts::Accounts::open(&dir));
             app.manage(setup::Setups::open(&dir));
+            app.manage(tray::init(app.handle()));
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.state::<tray::Tray>().keeps_running()
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
         })
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -121,13 +135,18 @@ fn main() {
             agents::agent_login,
             agents::agent_login_cancel,
             open::open_url,
+            tray::tray_set,
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Facet")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app, event| match event {
+            tauri::RunEvent::Exit => {
                 app.state::<term::Terms>().clear();
                 tauri::async_runtime::block_on(app.state::<chat::Chat>().shutdown());
             }
+            // macOS: clicking the Dock icon brings back a window closed into the tray.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => tray::show(app),
+            _ => {}
         });
 }

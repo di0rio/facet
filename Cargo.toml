@@ -12,7 +12,10 @@ tauri-build = "2.7"
 [dependencies]
 # Tauri 2 (stable). The UI is React in web/ (built to dist/) so it can match prism's CSS effects exactly;
 # everything else (ACP, agent processes, storage) stays in Rust.
-tauri = "2.12"
+tauri = { version = "2.12", features = ["tray-icon"] }
+# Closing the window can leave Facet in the tray, so a second launch must bring that window
+# back instead of starting another app on the same database and agent sessions.
+tauri-plugin-single-instance = "2"
 # Official plugin: native toast when a reply finishes with the window unfocused. The web
 # Notification API is unreliable in WebView2/WebKitGTK webviews, so this is the supported route.
 tauri-plugin-notification = "2"
