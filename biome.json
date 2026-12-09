@@ -1,12 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": [
-      "web/**",
-      "!web/src/styles/**",
-      "!web/src/lib/glyphs.ts",
-      "!web/src/lib/mascot.ts"
-    ]
+    "includes": ["web/**", "!web/src/styles/**"]
   },
   "formatter": {
     "indentStyle": "space",
@@ -21,7 +16,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true
+      "preset": "recommended"
     }
   },
   "assist": {

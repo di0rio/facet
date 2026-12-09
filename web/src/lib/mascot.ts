@@ -1,4 +1,3 @@
-// @ts-nocheck -- ported as is from the plain-JS UI: pixel-art canvas, sprites as text grids.
 // Pixel mascot that sits on the composer's top edge, after prism's companions: canvas pixel art,
 // a discrete clock, states tied to what the agent is doing, drag and drop. One pet per agent.
 // Claude's is Clawd, from the grid inside the `claude` binary; Codex's follows OpenAI's pet; the
@@ -8,6 +7,32 @@
 import { outfitFor } from "./seasons";
 
 export type Mascot = ReturnType<typeof createMascot>;
+
+// Sprite format: rows of text, one char per cell, "." is empty; `pal` maps chars to colours.
+type Rows = string[];
+type XY = [number, number];
+/** A sprite cell: position and palette char. */
+type Cell = [number, number, string];
+/** A drawn pixel: position, colour (undefined: skipped), alpha. */
+type Px = [number, number, string | undefined, number, boolean?];
+type Pet = {
+  pal: Record<string, string>;
+  body: Rows;
+  legs: (string | Rows)[];
+  eyes: XY[];
+  eye: string;
+  shut: string;
+  arms?: { down: XY[]; up: XY[]; c: string };
+  book: number;
+  bookX?: number;
+  float?: boolean;
+  rim?: boolean;
+  decor?: (t: number) => Cell[];
+  work?: (t: number) => Cell[];
+  workProp?: (t: number) => Cell[];
+};
+type Outfit = { pal: Record<string, string>; sink: number; rows: Rows };
+type Fx = { work?: string; burst?: string | null; idle?: { kind: string; start: number } | null };
 
 export function createMascot() {
   const PX = 3; // one sprite cell = 3 CSS pixels, like prism
@@ -20,7 +45,19 @@ export function createMascot() {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
   // Shared prop colours.
-  const C = { W: "#F2EFE9", L: "#A8A29A", K: "#7A746C", R: "#FF6B5E", B: "#8CCBFF", Y: "#FFE3A1", G: "#9AA3AE", Z: "#F2EFE9", A: "#F5B84A", N: "#6BD68A", P: "#FF7A9C" };
+  const C: Record<string, string> = {
+    W: "#F2EFE9",
+    L: "#A8A29A",
+    K: "#7A746C",
+    R: "#FF6B5E",
+    B: "#8CCBFF",
+    Y: "#FFE3A1",
+    G: "#9AA3AE",
+    Z: "#F2EFE9",
+    A: "#F5B84A",
+    N: "#6BD68A",
+    P: "#FF7A9C",
+  };
 
   // Small props shared by every pet. Each state has a few of them and one is drawn at random per
   // turn (or per idle moment), so the pet doesn't repeat the same gesture all day.
@@ -39,11 +76,9 @@ export function createMascot() {
   const IDLE = ["look", "stretch", "hop", "wave", "note"];
   const HAPPY = ["sparkle", "check", "confetti"];
   const ERROR = ["angry", "sweat", "cross"];
-  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const pick = (list: string[]) => list[Math.floor(Math.random() * list.length)];
 
-  // Sprite format: rows of text, one char per cell, "." is empty; `pal` maps chars to colours.
-
-  const PETS = {
+  const PETS: Record<string, Pet> = {
     claude: {
       pal: { c: "#D77757", o: "#0E0E0D" },
       // Official grid from the claude binary; arms live in the arms layer so they can go up.
@@ -62,16 +97,49 @@ export function createMascot() {
         ["...c.c....c.c...", "..........c.c..."],
         ["...c.c....c.c...", "...c.c.........."],
       ],
-      eyes: [[4, 2], [11, 2]], eye: "o", shut: "o",
+      eyes: [
+        [4, 2],
+        [11, 2],
+      ],
+      eye: "o",
+      shut: "o",
       arms: {
-        down: [[0, 4], [1, 4], [0, 5], [1, 5], [14, 4], [15, 4], [14, 5], [15, 5]],
-        up: [[0, 1], [0, 2], [1, 3], [1, 4], [15, 1], [15, 2], [14, 3], [14, 4]],
+        down: [
+          [0, 4],
+          [1, 4],
+          [0, 5],
+          [1, 5],
+          [14, 4],
+          [15, 4],
+          [14, 5],
+          [15, 5],
+        ],
+        up: [
+          [0, 1],
+          [0, 2],
+          [1, 3],
+          [1, 4],
+          [15, 1],
+          [15, 2],
+          [14, 3],
+          [14, 4],
+        ],
         c: "c",
       },
       book: 5,
     },
     codex: {
-      pal: { b: "#5B7CFA", s: "#3D57CC", q: "#9AB0FF", v: "#131833", t: "#BFEFFF", e: "#7FE3FF", a: "#7FE3FF", d: "#2E3D8F", p: "#8CA0FF" },
+      pal: {
+        b: "#5B7CFA",
+        s: "#3D57CC",
+        q: "#9AB0FF",
+        v: "#131833",
+        t: "#BFEFFF",
+        e: "#7FE3FF",
+        a: "#7FE3FF",
+        d: "#2E3D8F",
+        p: "#8CA0FF",
+      },
       body: [
         "................",
         ".......b........",
@@ -90,14 +158,48 @@ export function createMascot() {
         "....ssssssss....",
       ],
       legs: ["....ss....ss....", "..........ss....", "....ss.........."],
-      eyes: [[4, 5], [11, 5]], eye: "e", shut: "e",
-      arms: { down: [[3, 11], [3, 12], [12, 11], [12, 12]], up: [[3, 9], [3, 10], [12, 9], [12, 10]], c: "b" },
+      eyes: [
+        [4, 5],
+        [11, 5],
+      ],
+      eye: "e",
+      shut: "e",
+      arms: {
+        down: [
+          [3, 11],
+          [3, 12],
+          [12, 11],
+          [12, 12],
+        ],
+        up: [
+          [3, 9],
+          [3, 10],
+          [12, 9],
+          [12, 10],
+        ],
+        c: "b",
+      },
       book: 10,
       decor: (t) => [[7, 0, t % 12 < 6 ? "a" : "d"]],
-      work: (t) => (t % 4 < 2 ? [] : [[7, 13, "b"], [8, 13, "b"]]),
+      work: (t) =>
+        t % 4 < 2
+          ? []
+          : [
+              [7, 13, "b"],
+              [8, 13, "b"],
+            ],
     },
     gemini: {
-      pal: { b: "#4285F4", q: "#8AB4F8", m: "#6F78E8", n: "#9B72CB", o: "#0E1430", w: "#E8F0FE", k: "#A8C7FA", s: "#5B4BA8" },
+      pal: {
+        b: "#4285F4",
+        q: "#8AB4F8",
+        m: "#6F78E8",
+        n: "#9B72CB",
+        o: "#0E1430",
+        w: "#E8F0FE",
+        k: "#A8C7FA",
+        s: "#5B4BA8",
+      },
       body: [
         "................",
         "................",
@@ -113,13 +215,51 @@ export function createMascot() {
       ],
       legs: [".nn.nnn..nnn.nn.", "..nnn..nn..nnn..", "..nnn..nn..nnn.."],
       float: true,
-      eyes: [[4, 6], [11, 6]], eye: "o", shut: "o",
-      arms: { down: [[0, 8], [15, 8]], up: [[0, 5], [0, 6], [15, 5], [15, 6]], c: "m" },
+      eyes: [
+        [4, 6],
+        [11, 6],
+      ],
+      eye: "o",
+      shut: "o",
+      arms: {
+        down: [
+          [0, 8],
+          [15, 8],
+        ],
+        up: [
+          [0, 5],
+          [0, 6],
+          [15, 5],
+          [15, 6],
+        ],
+        c: "m",
+      },
       book: 9,
       decor: (t) => {
         const big = t % 10 < 6;
-        const star = big ? [[7, 0, "k"], [6, 1, "k"], [7, 1, "w"], [8, 1, "k"], [7, 2, "k"]] : [[7, 1, "w"], [7, 0, "k"], [7, 2, "k"]];
-        const twin = (t + 5) % 10 < 4 ? [[18, 3, "w"], [17, 4, "k"], [18, 4, "w"], [19, 4, "k"], [18, 5, "w"]] : [[18, 4, "k"]];
+        const star: Cell[] = big
+          ? [
+              [7, 0, "k"],
+              [6, 1, "k"],
+              [7, 1, "w"],
+              [8, 1, "k"],
+              [7, 2, "k"],
+            ]
+          : [
+              [7, 1, "w"],
+              [7, 0, "k"],
+              [7, 2, "k"],
+            ];
+        const twin: Cell[] =
+          (t + 5) % 10 < 4
+            ? [
+                [18, 3, "w"],
+                [17, 4, "k"],
+                [18, 4, "w"],
+                [19, 4, "k"],
+                [18, 5, "w"],
+              ]
+            : [[18, 4, "k"]];
         return star.concat(twin);
       },
     },
@@ -139,17 +279,43 @@ export function createMascot() {
         "..ssssssssssss..",
       ],
       legs: ["..qq........qq..", "............qq..", "..qq............"],
-      eyes: [[4, 6], [11, 6]], eye: "o", shut: "l",
+      eyes: [
+        [4, 6],
+        [11, 6],
+      ],
+      eye: "o",
+      shut: "l",
       rim: true,
       book: 9,
       decor: (t) => {
         const f = Math.floor(t / 3) % 4;
-        return [
-          [[15, 9, "g"], [16, 8, "g"], [16, 7, "g"], [17, 6, "g"]],
-          [[15, 9, "g"], [16, 9, "g"], [17, 8, "g"], [17, 7, "g"]],
-          [[15, 9, "g"], [16, 8, "g"], [17, 8, "g"], [18, 7, "g"]],
-          [[15, 9, "g"], [16, 9, "g"], [17, 8, "g"], [17, 7, "g"]],
-        ][f];
+        const frames: Cell[][] = [
+          [
+            [15, 9, "g"],
+            [16, 8, "g"],
+            [16, 7, "g"],
+            [17, 6, "g"],
+          ],
+          [
+            [15, 9, "g"],
+            [16, 9, "g"],
+            [17, 8, "g"],
+            [17, 7, "g"],
+          ],
+          [
+            [15, 9, "g"],
+            [16, 8, "g"],
+            [17, 8, "g"],
+            [18, 7, "g"],
+          ],
+          [
+            [15, 9, "g"],
+            [16, 9, "g"],
+            [17, 8, "g"],
+            [17, 7, "g"],
+          ],
+        ];
+        return frames[f];
       },
     },
     cursor: {
@@ -167,19 +333,42 @@ export function createMascot() {
         ".sssssssssss....",
       ],
       legs: ["...ss...ss......", "........ss......", "...ss..........."],
-      eyes: [[3, 5], [9, 5]], eye: "o", shut: "o",
-      arms: { down: [[0, 7], [14, 7]], up: [[0, 4], [0, 5], [14, 4], [14, 5]], c: "g" },
-      book: 8, bookX: 2,
+      eyes: [
+        [3, 5],
+        [9, 5],
+      ],
+      eye: "o",
+      shut: "o",
+      arms: {
+        down: [
+          [0, 7],
+          [14, 7],
+        ],
+        up: [
+          [0, 4],
+          [0, 5],
+          [14, 4],
+          [14, 5],
+        ],
+        c: "g",
+      },
+      book: 8,
+      bookX: 2,
       decor: (t) => {
         const k = t % 32;
         return k < 11 ? [[3 + k, 2, "w"]] : [];
       },
       workProp: (t) => {
         const press = t % 6 < 2 ? 1 : 0;
-        const ax = 16 + press, ay = 3 + press;
+        const ax = 16 + press,
+          ay = 3 + press;
         const arrow = ["w...", "ww..", "wqw.", "wqqw", "ww..", "w..."];
-        const cells = [];
-        arrow.forEach((r, y) => [...r].forEach((ch, x) => { if (ch !== ".") cells.push([ax + x, ay + y, ch]); }));
+        const cells: Cell[] = [];
+        arrow.forEach((r, y) => {
+          [...r].forEach((ch, x) => {
+            if (ch !== ".") cells.push([ax + x, ay + y, ch]);
+          });
+        });
         if (press) cells.push([ax - 1, ay - 1, "q"], [ax - 2, ay, "q"], [ax, ay - 2, "q"]);
         return cells;
       },
@@ -200,27 +389,49 @@ export function createMascot() {
         ".ssssssssssssss.",
       ],
       legs: ["..ss........ss..", "............ss..", "..ss............"],
-      eyes: [[4, 6], [11, 6]], eye: "o", shut: "o",
-      arms: { down: [[0, 8], [15, 8]], up: [[0, 5], [0, 6], [15, 5], [15, 6]], c: "g" },
+      eyes: [
+        [4, 6],
+        [11, 6],
+      ],
+      eye: "o",
+      shut: "o",
+      arms: {
+        down: [
+          [0, 8],
+          [15, 8],
+        ],
+        up: [
+          [0, 5],
+          [0, 6],
+          [15, 5],
+          [15, 6],
+        ],
+        c: "g",
+      },
       book: 9,
-      decor: (t) => (t % 8 < 5 ? [[7, 8, "o"], [8, 8, "o"]] : []),
-      work: (t) => (t % 2 ? [[7, 8, "g"], [8, 8, "g"]] : []),
+      decor: (t) =>
+        t % 8 < 5
+          ? [
+              [7, 8, "o"],
+              [8, 8, "o"],
+            ]
+          : [],
+      work: (t) =>
+        t % 2
+          ? [
+              [7, 8, "g"],
+              [8, 8, "g"],
+            ]
+          : [],
     },
   };
   // Seasonal outfits: one drawing each, centred on the top row of whichever pet wears it, so a new
   // outfit doesn't need six versions. `sink` rows overlap the head, so the brim sits on it.
-  const OUTFITS = {
+  const OUTFITS: Record<string, Outfit> = {
     christmas: {
       pal: { r: "#D63A3A", d: "#A32525", w: "#F2EFE9" },
       sink: 1,
-      rows: [
-        "..........ww",
-        "........rrww",
-        "......rrrd..",
-        "....rrrrrd..",
-        "...rrrrrrrd.",
-        "wwwwwwwwwwww",
-      ],
+      rows: ["..........ww", "........rrww", "......rrrd..", "....rrrrrd..", "...rrrrrrrd.", "wwwwwwwwwwww"],
     },
     newyear: {
       pal: { y: "#FFE3A1", g: "#F5C451", b: "#5B7CFA" },
@@ -258,7 +469,7 @@ export function createMascot() {
   };
 
   let outfitDay = "";
-  let outfitNow = null;
+  let outfitNow: string | null = null;
   function outfit() {
     if (document.documentElement.dataset.outfits === "off") return null;
     const now = new Date();
@@ -267,16 +478,16 @@ export function createMascot() {
       outfitDay = day;
       outfitNow = outfitFor(now);
     }
-    return OUTFITS[outfitNow] || null;
+    return (outfitNow && OUTFITS[outfitNow]) || null;
   }
 
   // Middle column of the pet's top row: hats and dizzy stars line up on it.
-  function headCenter(pet) {
+  function headCenter(pet: Pet) {
     const row = pet.body[firstRow(pet)];
     return (row.search(/[^.]/) + row.length - 1 - [...row].reverse().join("").search(/[^.]/)) / 2;
   }
 
-  function outfitCells(pet, o, dy) {
+  function outfitCells(pet: Pet, o: Outfit, dy: number): Px[] {
     const top = firstRow(pet);
     const x0 = Math.round(headCenter(pet) + 0.5 - o.rows[0].length / 2);
     const y0 = top + dy - o.rows.length + o.sink;
@@ -284,32 +495,80 @@ export function createMascot() {
   }
 
   // Eye shapes, drawn on top of the body at each anchor; side is -1 for the left eye, 1 for the right.
-  function eyeCells(kind, x, y, side) {
+  function eyeCells(kind: string, x: number, y: number, side: number): XY[] {
     switch (kind) {
-      case "down": return [[x, y + 1], [x, y + 2]];
-      case "shut": return side < 0 ? [[x - 1, y + 1], [x, y + 1]] : [[x, y + 1], [x + 1, y + 1]];
-      case "happy": return [[x - 1, y + 1], [x, y], [x + 1, y + 1]];
-      case "angry": return side < 0 ? [[x - 1, y - 1], [x, y], [x, y + 1]] : [[x + 1, y - 1], [x, y], [x, y + 1]];
-      case "wide": return [[x, y], [x, y + 1], [x + side, y], [x + side, y + 1]];
-      default: return [[x, y], [x, y + 1]];
+      case "down":
+        return [
+          [x, y + 1],
+          [x, y + 2],
+        ];
+      case "shut":
+        return side < 0
+          ? [
+              [x - 1, y + 1],
+              [x, y + 1],
+            ]
+          : [
+              [x, y + 1],
+              [x + 1, y + 1],
+            ];
+      case "happy":
+        return [
+          [x - 1, y + 1],
+          [x, y],
+          [x + 1, y + 1],
+        ];
+      case "angry":
+        return side < 0
+          ? [
+              [x - 1, y - 1],
+              [x, y],
+              [x, y + 1],
+            ]
+          : [
+              [x + 1, y - 1],
+              [x, y],
+              [x, y + 1],
+            ];
+      case "wide":
+        return [
+          [x, y],
+          [x, y + 1],
+          [x + side, y],
+          [x + side, y + 1],
+        ];
+      default:
+        return [
+          [x, y],
+          [x, y + 1],
+        ];
     }
   }
 
-  function rowsToCells(rows, dy = 0, dx = 0) {
-    const out = [];
-    rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch !== ".") out.push([x + dx, y + dy, ch]); }));
+  function rowsToCells(rows: Rows, dy = 0, dx = 0): Cell[] {
+    const out: Cell[] = [];
+    rows.forEach((r, y) => {
+      [...r].forEach((ch, x) => {
+        if (ch !== ".") out.push([x + dx, y + dy, ch]);
+      });
+    });
     return out;
   }
 
   // Builds one frame: a list of [x, y, colour, alpha] in sprite space plus the whole-sprite offset.
   // `fx` picks the variant of the state: { work, burst, idle: { kind, start } }.
-  function frame(pet, state, t, seed, fx = {}) {
+  function frame(pet: Pet, state: string, t: number, seed: number, fx: Fx = {}) {
     const H = pet.body.length;
-    const rowsOf = (L) => (Array.isArray(L) ? L : [L]);
+    const rowsOf = (L: string | Rows) => (Array.isArray(L) ? L : [L]);
     const legH = rowsOf(pet.legs[0]).length;
-    let ox = 0, oy = 0;
-    let eye = "open", dx = 0, legs = 0, arms = "down", sit = false;
-    const props = [];
+    let ox = 0,
+      oy = 0;
+    let eye = "open",
+      dx = 0,
+      legs = 0,
+      arms = "down",
+      sit = false;
+    const props: Px[] = [];
     const still = reduced.matches;
 
     const blinkAt = (t + seed * 11) % 41;
@@ -317,7 +576,10 @@ export function createMascot() {
 
     const top = firstRow(pet);
     const o = outfit();
-    const glyph = (rows, y, x, col, a = 1) => rowsToCells(rows, y, x).forEach((c) => props.push([c[0], c[1], C[c[2]] || col, a]));
+    const glyph = (rows: Rows, y: number, x: number, col?: string, a = 1) =>
+      rowsToCells(rows, y, x).forEach((c) => {
+        props.push([c[0], c[1], C[c[2]] || col, a]);
+      });
 
     if (state === "idle") {
       dx = still ? 0 : [0, 1, 0, -1][Math.floor((t + seed * 17) / 26) % 4];
@@ -325,7 +587,7 @@ export function createMascot() {
       if (pet.float && !still) legs = Math.floor(t / 4) % 2 ? 1 : 0;
       const k = fx.idle && !still ? t - fx.idle.start : -1;
       if (k >= 0) {
-        const kind = fx.idle.kind;
+        const kind = fx.idle?.kind;
         if (kind === "look") dx = k < 12 ? -1 : 1;
         else if (kind === "stretch") {
           arms = "up";
@@ -346,10 +608,13 @@ export function createMascot() {
     } else if (state === "reading") {
       eye = blink ? "shut" : "down";
       oy = !still && Math.floor(t / 3) % 2 ? 1 : 0;
-      const by = pet.book, bx = pet.bookX ?? 4;
+      const by = pet.book,
+        bx = pet.bookX ?? 4;
       const turn = !still && Math.floor(t / 9) % 2;
       const book = turn ? ["WWWKKWWW", "WLWKKWLW", "WWWKKWWW"] : ["WWWKKWWW", "WLLKKLLW", "WWWKKWWW"];
-      rowsToCells(book, by, bx).forEach((c) => props.push([c[0], c[1], C[c[2]], 1, true]));
+      rowsToCells(book, by, bx).forEach((c) => {
+        props.push([c[0], c[1], C[c[2]], 1, true]);
+      });
     } else if (state === "working") {
       dx = 1;
       if (blink) eye = "shut";
@@ -357,7 +622,8 @@ export function createMascot() {
       // A pet's own prop (Cursor's arrow) stands in for the gear.
       const kind = fx.work || "gear";
       const tt = still ? 0 : t;
-      if (kind === "gear" && pet.workProp) props.push(...pet.workProp(tt).map((c) => [c[0], c[1], pet.pal[c[2]] || c[2], 1]));
+      if (kind === "gear" && pet.workProp)
+        props.push(...pet.workProp(tt).map((c): Px => [c[0], c[1], pet.pal[c[2]] || c[2], 1]));
       else if (kind === "gear") glyph(Math.floor(tt / 2) % 2 ? GLYPH.gearB : GLYPH.gearA, 0, 16);
       else if (kind === "bulb") glyph(tt % 6 < 4 ? GLYPH.bulbOn : GLYPH.bulbOff, 0, 16);
       else if (kind === "question") glyph(GLYPH.question, tt % 8 < 4 ? 0 : 1, 16);
@@ -368,15 +634,28 @@ export function createMascot() {
         props.push([key, H - 1, C.W, 1]);
       }
     } else if (state === "happy") {
-      eye = "happy"; arms = "up";
+      eye = "happy";
+      arms = "up";
       const k = t % 8;
       oy = still ? 0 : [0, -1, -3, -4, -3, -1, 0, 0][k];
       const kind = fx.burst || "sparkle";
       if (kind === "sparkle") {
-        const on = (i) => still || (t + i * 3) % 6 < 3;
-        [[-2, 3], [17, 2], [-1, 10], [18, 9]].forEach(([x, y], i) => {
-          if (on(i)) props.push([x, y, C.Y, 1], [x - 1, y, C.Y, .7], [x + 1, y, C.Y, .7], [x, y - 1, C.Y, .7], [x, y + 1, C.Y, .7]);
-          else props.push([x, y, C.Y, .8]);
+        const on = (i: number) => still || (t + i * 3) % 6 < 3;
+        [
+          [-2, 3],
+          [17, 2],
+          [-1, 10],
+          [18, 9],
+        ].forEach(([x, y], i) => {
+          if (on(i))
+            props.push(
+              [x, y, C.Y, 1],
+              [x - 1, y, C.Y, 0.7],
+              [x + 1, y, C.Y, 0.7],
+              [x, y - 1, C.Y, 0.7],
+              [x, y + 1, C.Y, 0.7],
+            );
+          else props.push([x, y, C.Y, 0.8]);
         });
       } else if (kind === "check") glyph(GLYPH.check, top, 16);
       else if (kind === "confetti") {
@@ -392,9 +671,19 @@ export function createMascot() {
       ox = !still && k < 6 ? [1, -1, 1, -1, 1, 0][k] : 0;
       const kind = fx.burst || "angry";
       if (kind === "angry") {
-        [[0, 0], [0, 1], [0, 2], [0, 4]].forEach(([x, y]) => props.push([17 + x, top + y - 1, C.R, 1]));
+        [
+          [0, 0],
+          [0, 1],
+          [0, 2],
+          [0, 4],
+        ].forEach(([x, y]) => {
+          props.push([17 + x, top + y - 1, C.R, 1]);
+        });
         const sw = !still ? (t % 16) / 16 : 0;
-        props.push([-1, pet.eyes[0][1] + Math.floor(sw * 3), C.B, 1 - sw * .6], [-1, pet.eyes[0][1] + 1 + Math.floor(sw * 3), C.B, .7 - sw * .5]);
+        props.push(
+          [-1, pet.eyes[0][1] + Math.floor(sw * 3), C.B, 1 - sw * 0.6],
+          [-1, pet.eyes[0][1] + 1 + Math.floor(sw * 3), C.B, 0.7 - sw * 0.5],
+        );
       } else if (kind === "sweat") {
         // Embarrassed rather than angry: no shake, a big drop sliding down the side of the head.
         eye = "down";
@@ -405,13 +694,17 @@ export function createMascot() {
         if (still || t % 6 < 4) glyph(GLYPH.cross, top, 16);
       }
     } else if (state === "sleeping") {
-      eye = "shut"; sit = true;
+      eye = "shut";
+      sit = true;
       for (let i = 0; i < 2; i++) {
         const life = still ? 6 : (t + i * 9) % 18;
-        const zx = 15 + Math.floor(life / 6), zy = top - 1 - Math.floor(life / 3);
+        const zx = 15 + Math.floor(life / 6),
+          zy = top - 1 - Math.floor(life / 3);
         const a = still ? 1 : 1 - life / 18;
         const z = i === 0 ? ["ZZZZ", "..Z.", ".Z..", "ZZZZ"] : ["ZZ", "ZZ"];
-        rowsToCells(z, zy, zx).forEach((c) => props.push([c[0], c[1], C.Z, a]));
+        rowsToCells(z, zy, zx).forEach((c) => {
+          props.push([c[0], c[1], C.Z, a]);
+        });
       }
     } else if (state === "love") {
       // Put down gently after a drag.
@@ -439,42 +732,62 @@ export function createMascot() {
     const cells = [];
     const P = pet.pal;
     const bodyDy = sit ? legH : 0;
-    rowsToCells(pet.body, bodyDy).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
+    rowsToCells(pet.body, bodyDy).forEach((c) => {
+      cells.push([c[0], c[1], P[c[2]], 1]);
+    });
     // With an outfit on, decor above the head (Duo's star, Bit's antenna light) would poke through it.
     const head = o ? top : -Infinity;
-    if (pet.decor) pet.decor(still ? 0 : t).forEach((c) => c[1] >= head && cells.push([c[0], c[1] + bodyDy, P[c[2]], 1]));
-    if (state === "working" && pet.work) pet.work(t).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
+    if (pet.decor)
+      pet.decor(still ? 0 : t).forEach((c) => {
+        c[1] >= head && cells.push([c[0], c[1] + bodyDy, P[c[2]], 1]);
+      });
+    if (state === "working" && pet.work)
+      pet.work(t).forEach((c) => {
+        cells.push([c[0], c[1], P[c[2]], 1]);
+      });
 
     // Legs sit under the body; sitting hides them, dangling stretches them.
     if (!sit) {
       if (state === "dangle") {
         const f = still ? 0 : Math.floor(t / 2) % 2;
-        const a = rowsOf(f ? pet.legs[2] : pet.legs[0]), b = rowsOf(f ? pet.legs[1] : pet.legs[0]);
-        rowsToCells([...a, b[b.length - 1]], H).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
+        const a = rowsOf(f ? pet.legs[2] : pet.legs[0]),
+          b = rowsOf(f ? pet.legs[1] : pet.legs[0]);
+        rowsToCells([...a, b[b.length - 1]], H).forEach((c) => {
+          cells.push([c[0], c[1], P[c[2]], 1]);
+        });
       } else {
-        rowsToCells(rowsOf(pet.legs[legs]), H).forEach((c) => cells.push([c[0], c[1], P[c[2]], 1]));
+        rowsToCells(rowsOf(pet.legs[legs]), H).forEach((c) => {
+          cells.push([c[0], c[1], P[c[2]], 1]);
+        });
       }
     }
 
     if (pet.arms) {
       const set = arms === "up" || state === "dangle" ? pet.arms.up : pet.arms.down;
-      set.forEach(([x, y]) => cells.push([x, y + bodyDy, P[pet.arms.c], 1]));
+      const c = P[pet.arms.c];
+      set.forEach(([x, y]) => {
+        cells.push([x, y + bodyDy, c, 1]);
+      });
     }
 
     pet.eyes.forEach(([x, y], i) => {
       const side = i === 0 ? -1 : 1;
       const col = eye === "shut" ? P[pet.shut] : P[pet.eye];
-      eyeCells(eye, x + (eye === "open" ? dx : 0), y + bodyDy, side).forEach(([ex, ey]) => cells.push([ex, ey, col, 1]));
+      eyeCells(eye, x + (eye === "open" ? dx : 0), y + bodyDy, side).forEach(([ex, ey]) => {
+        cells.push([ex, ey, col, 1]);
+      });
     });
 
     if (o) cells.push(...outfitCells(pet, o, bodyDy));
 
     const high = Math.min(...cells.map((c) => c[1])); // the pet and its hat, not the props
-    props.forEach((p) => cells.push(p));
+    props.forEach((p) => {
+      cells.push(p);
+    });
     return { cells, ox, oy, h: H + legH, high };
   }
 
-  function firstRow(pet) {
+  function firstRow(pet: Pet) {
     return pet.body.findIndex((r) => /[^.]/.test(r));
   }
 
@@ -484,17 +797,17 @@ export function createMascot() {
   canvas.className = "mascot";
   canvas.setAttribute("aria-hidden", "true");
   canvas.title = "Arraste para brincar";
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D; // a fresh canvas always has one
 
   let agent = "";
   let pet = PETS.claude;
-  let swapAnims = []; // running swap animations, cancelled when the agent changes again
+  let swapAnims: Animation[] = []; // running swap animations, cancelled when the agent changes again
   let swapping = false;
-  let squash = null; // landing squash, one at a time
+  let squash: Animation | null = null; // landing squash, one at a time
   let state = "idle"; // idle | reading | working | sleeping: what the agent is doing
-  let burst = null; // happy | error | love | dizzy, for `burstLeft` ticks
+  let burst: string | null = null; // happy | error | love | dizzy, for `burstLeft` ticks
   let burstLeft = 0;
-  const fx = { work: "gear", burst: null, idle: null }; // which variant of each state is showing
+  const fx: Fx = { work: "gear", burst: null, idle: null }; // which variant of each state is showing
   let nextIdle = 60; // tick of the next idle gesture
   // Ends any gesture and waits 8–20s for the next.
   function restIdle() {
@@ -505,11 +818,11 @@ export function createMascot() {
   let lastActivity = performance.now();
   let timer = 0;
   // Drag offset from the resting spot; y <= 0 means above the composer's edge.
-  let pos = { x: 0, y: 0 };
+  const pos = { x: 0, y: 0 };
   let vx = 0; // px/ms
   let vy = 0;
-  let dragging = null;
-  let samples = []; // last pointermove samples, to estimate the throw velocity
+  let dragging: { x: number; y: number } | null = null;
+  let samples: { x: number; y: number; t: number }[] = []; // last pointermove samples, to estimate the throw velocity
   let raf = 0;
   let bounds = [0, 0];
   const G = 0.005; // px/ms²
@@ -566,7 +879,7 @@ export function createMascot() {
     schedule();
   }
 
-  function setState(next) {
+  function setState(next: string) {
     if (next === state) return;
     // Drops a half-done gesture and restarts the wait: after a long turn (stopped, so no burst)
     // the old deadline is long past and a gesture would fire the moment the pet is idle again.
@@ -576,7 +889,7 @@ export function createMascot() {
   }
 
   // A turn's end shows for a moment (2.4s), then the pet goes back to what it was doing.
-  function flash(kind) {
+  function flash(kind: string) {
     burst = kind;
     burstLeft = 24;
     fx.burst = kind === "happy" ? pick(HAPPY) : kind === "error" ? pick(ERROR) : null;
@@ -598,7 +911,8 @@ export function createMascot() {
 
   // Horizontal limits that keep the mascot over the composer, wherever it was dropped.
   function limits() {
-    const host = canvas.parentElement.getBoundingClientRect();
+    const host = canvas.parentElement?.getBoundingClientRect();
+    if (!host) return bounds;
     const r = canvas.getBoundingClientRect();
     const restLeft = r.left - pos.x;
     return [host.left + 8 - restLeft, host.right - 8 - r.width - restLeft];
@@ -606,7 +920,7 @@ export function createMascot() {
 
   // Time-based so the fall feels the same at 60 and 144 Hz.
   let last = 0;
-  function fall(t) {
+  function fall(t: number) {
     raf = 0;
     if (dragging) return;
     const dt = last ? Math.min(t - last, 32) : 16;
@@ -653,7 +967,12 @@ export function createMascot() {
     if (!host) return [];
     const cx = canvas.offsetLeft + pos.x + canvas.offsetWidth / 2;
     const cy = canvas.offsetTop + pos.y + canvas.offsetHeight * 0.6;
-    return [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) => {
+    return [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ].map(([dx, dy]) => {
       const el = document.createElement("span");
       el.className = "mascot-spark";
       el.style.left = `${cx - 1.5}px`;
@@ -701,12 +1020,13 @@ export function createMascot() {
     const b = samples[samples.length - 1];
     // Held still before letting go means no throw.
     if (b && b.t > a.t && performance.now() - b.t < 80) {
-      const cap = (v) => Math.max(-1.5, Math.min(1.5, v));
+      const cap = (v: number) => Math.max(-1.5, Math.min(1.5, v));
       vx = cap((b.x - a.x) / (b.t - a.t));
       vy = Math.max(-1.1, cap((b.y - a.y) / (b.t - a.t))); // upward cap: it must stay on screen
     }
     // Only after a real drag, and not mid-turn: a click would cover reading/working with a heart.
-    if (samples.length > 1 && (state === "idle" || state === "sleeping")) flash(Math.hypot(vx, vy) > 0.8 ? "dizzy" : "love");
+    if (samples.length > 1 && (state === "idle" || state === "sleeping"))
+      flash(Math.hypot(vx, vy) > 0.8 ? "dizzy" : "love");
     bounds = limits();
     last = 0;
     if (reduced.matches) {
@@ -730,13 +1050,13 @@ export function createMascot() {
   draw();
 
   return {
-    mount(host) {
+    mount(host: HTMLElement) {
       host.append(canvas);
       schedule();
     },
     // First call sets the sprite; later ones squash and shrink out, swap while invisible,
     // then pop in with a spring overshoot and a few sparks (~440ms, in step with the theme fade).
-    setAgent(name) {
+    setAgent(name: string) {
       if (name === agent) return;
       const first = !agent;
       agent = name;
@@ -744,7 +1064,9 @@ export function createMascot() {
       // Mid pop-in: shrink out from the frame on screen, not from full size (that was a visible flash).
       const now = getComputedStyle(canvas);
       const from = { transform: now.transform, opacity: now.opacity };
-      swapAnims.forEach((a) => a.cancel());
+      swapAnims.forEach((a) => {
+        a.cancel();
+      });
       swapAnims = [];
       const apply = () => {
         swapping = false;
@@ -787,12 +1109,12 @@ export function createMascot() {
       };
     },
     // While a reply comes in; `working` while a tool runs in it.
-    setReading(on) {
+    setReading(on: boolean) {
       if (on) burst = null; // a new message right after the last turn ended
       wake();
       setState(on ? "reading" : "idle");
     },
-    setWorking(on) {
+    setWorking(on: boolean) {
       if (on && state === "reading") fx.work = pick(WORK); // a new prop for each tool run
       if (state === "reading" || state === "working") setState(on ? "working" : "reading");
     },
@@ -802,7 +1124,9 @@ export function createMascot() {
     destroy() {
       clearTimeout(timer);
       cancelAnimationFrame(raf);
-      swapAnims.forEach((a) => a.cancel());
+      swapAnims.forEach((a) => {
+        a.cancel();
+      });
       document.removeEventListener("visibilitychange", schedule);
       watch.disconnect();
       canvas.remove();
