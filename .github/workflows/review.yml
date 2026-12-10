@@ -59,6 +59,19 @@ jobs:
           ref: refs/pull/${{ env.PR }}/head
           fetch-depth: 1
 
+      # A comment runs with the secrets, and the checkout below would be the fork's code: a fork
+      # controls .github/facet-review.md and CLAUDE.md, so it could steer the bot holding the plan
+      # token. The comment payload doesn't say where the PR comes from, so ask.
+      - name: Refuse fork PRs
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json isCrossRepository -q .isCrossRepository)" != "false" ]; then
+            echo "::error::Facet Review doesn't run on pull requests from forks."
+            exit 1
+          fi
+
       # A pasted token easily carries a stray space or newline, and the CLI then fails to log in
       # without saying why. The trimmed copy stays masked in the logs.
       - name: Clean the plan token
