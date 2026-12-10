@@ -43,7 +43,7 @@ import {
   userItem,
   withNotice,
 } from "./chats";
-import { getPane, lastMode, layout, type Mention, type Pane, paneAgent, paneOf, setPane } from "./panes";
+import { getPane, lastMode, layout, type Mention, type Pane, paneAgent, paneOf, savedDraft, setPane } from "./panes";
 import { signal } from "./signals";
 import { loadConvs, toast, ui } from "./ui";
 
@@ -353,7 +353,7 @@ export function newChat(key: number) {
     locked: null,
     dir: p.project?.path ?? null,
     accountPick: {}, // a new conversation: the active account
-    draft: "",
+    draft: savedDraft(null),
     attached: [],
     skills: [],
     mentions: [],
@@ -445,7 +445,7 @@ export async function openConv(key: number, id: string) {
     back: false,
     title: c.title,
     accountPick: { [c.agent]: c.account ?? "main" },
-    draft: "",
+    draft: savedDraft(id),
     attached: [],
     skills: [],
     mentions: [],
