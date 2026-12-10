@@ -56,3 +56,12 @@ rustix = { version = "1", features = ["process"] }
 # Job Object that kills an agent's whole process tree (see src/tree.rs). Already in the tree
 # through agent-client-protocol; only the features differ.
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects"] }
+
+# Full debuginfo made target/debug grow past 14 GB. Line tables still give readable backtraces
+# and panics, at a fraction of the disk and link time.
+[profile.dev]
+debug = "line-tables-only"
+
+# Nobody steps through dependencies in a debugger, so their debuginfo is only disk and link cost.
+[profile.dev.package."*"]
+debug = false
