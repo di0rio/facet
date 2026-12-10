@@ -1,10 +1,12 @@
 // The conversation list (Rust writes it, see src/store.rs), search, and the way to Settings.
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
+  memo,
   type ReactNode,
   type KeyboardEvent as RKeyboardEvent,
   type PointerEvent as RPointerEvent,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -41,20 +43,39 @@ const STATE_TIP: Record<string, string> = {
   needs: t.app.needsPermission,
 };
 
-/** What every conversation is doing, for the dots: a running turn, a question, an unread reply. */
+/** What every conversation is doing, for the dots: a running turn, a question, an unread reply.
+ * Read as strings, not as the stores' objects: every keystroke rewrites the panes and every
+ * streamed frame the chats, and the whole list re-rendered on each (4 ms a key with 20 chats). Now
+ * it renders only when a dot actually changes. */
 function useConvStates() {
-  const entries = useStore(chats, (s) => s.entries);
-  const panes = useLayout((s) => s.panes);
-  const out = new Map<string, string>();
-  for (const e of Object.values(entries)) {
-    if (!e.id) continue;
-    const shown = Object.values(panes).some((p) => p.conv === e.conv);
-    const needs = e.items.some((it) => it.k === "perm" && !it.settled);
-    // Background subagents keep working after the turn ends.
-    const running = e.busy || e.items.some((it) => it.k === "agent" && it.status === "running");
-    out.set(e.id, needs ? "needs" : running ? "running" : !shown && e.unread ? "unread" : "");
-  }
-  return out;
+  const shown = useLayout((s) =>
+    Object.values(s.panes)
+      .map((p) => p.conv)
+      .join(","),
+  );
+  const states = useStore(chats, (s) => {
+    const open = new Set(shown.split(",").map(Number));
+    let out = "";
+    for (const e of Object.values(s.entries)) {
+      if (!e.id) continue;
+      const needs = e.items.some((it) => it.k === "perm" && !it.settled);
+      // Background subagents keep working after the turn ends.
+      const running = e.busy || e.items.some((it) => it.k === "agent" && it.status === "running");
+      const state = needs ? "needs" : running ? "running" : !open.has(e.conv) && e.unread ? "unread" : "";
+      if (state) out += `${e.id}=${state};`;
+    }
+    return out;
+  });
+  return useMemo(
+    () =>
+      new Map(
+        states
+          .split(";")
+          .filter(Boolean)
+          .map((kv) => kv.split("=") as [string, string]),
+      ),
+    [states],
+  );
 }
 
 type RowProps = {
@@ -67,7 +88,8 @@ type RowProps = {
   onMenu: (c: Conv) => void;
 };
 
-function Row({ c, enter, active, state, editing, setEditing, onMenu }: RowProps) {
+// Memoized: a list re-render (a dot changes) redraws only the rows whose props changed.
+const Row = memo(function Row({ c, enter, active, state, editing, setEditing, onMenu }: RowProps) {
   const agent = isAgent(c.agent) ? c.agent : "claude";
   const main = useRef<HTMLButtonElement>(null);
   const [value, setValue] = useState(c.title);
@@ -277,7 +299,7 @@ function Row({ c, enter, active, state, editing, setEditing, onMenu }: RowProps)
       {drag && <Ghost text={c.title} x={drag.x} y={drag.y} />}
     </div>
   );
-}
+});
 
 // Folded projects, by folder path; the fold is a view preference only.
 function ProjectGroup({ dir, children, count }: { dir: string; children: ReactNode; count: number }) {
@@ -316,7 +338,13 @@ function ProjectGroup({ dir, children, count }: { dir: string; children: ReactNo
 function ConvList() {
   const convs = useUi((s) => s.convs);
   const query = useUi((s) => s.query);
-  useLayout((s) => s.panes); // which pane shows what
+  // Which chat each pane shows (for the active row), as a string: the draft and the rest of a pane
+  // change on every keystroke and must not re-render the list.
+  useLayout((s) =>
+    Object.values(s.panes)
+      .map((p) => p.openId)
+      .join(","),
+  );
   const focused = useLayout((s) => s.focused);
   const states = useConvStates();
   const [editing, setEditing] = useState<{ id: string; kind: "rename" | "confirm" } | null>(null);
@@ -473,8 +501,9 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
   const settings = useUi((s) => s.settings);
   const aside = useRef<HTMLElement>(null);
 
-  // Drag the right edge (or arrow keys on the handle), remembered. One write per frame: each
-  // width change reflows the thread.
+  // Drag the right edge (or arrow keys on the handle), remembered. Mid-drag the width goes straight
+  // to the CSS variable, one write per frame: it lives in App's state, and a state update per frame
+  // re-rendered every pane, which made the drag stutter. State is set once, on release.
   const down = (e: RPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -489,11 +518,12 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
       x = ev.clientX;
       frame.id ||= requestAnimationFrame(() => {
         frame.id = 0;
-        setWidth(clampWidth(x - left));
+        app.style.setProperty("--sb-w", `${clampWidth(x - left)}px`);
       });
     };
     const up = () => {
       handle.removeEventListener("pointermove", move);
+      cancelAnimationFrame(frame.id);
       app.classList.remove("resizing");
       const w = clampWidth(x - left);
       setWidth(w);

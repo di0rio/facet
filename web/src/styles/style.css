@@ -448,7 +448,8 @@ textarea:focus-visible { outline: none; }
 /* Text present: the button lights up like prism's, but stays disabled until phase 1. */
 .composer.has-text .send,
 .composer.busy .send { background: var(--send-bg); color: var(--send-fg); box-shadow: 0 2px 10px rgba(0, 0, 0, .24); }
-.send svg use[href="#i-stop"] { stroke: none; }
+/* Lucide's square fills the box; shrunk and filled it reads as a stop button. */
+.send svg[data-icon="i-stop"] { fill: currentColor; stroke: none; scale: .6; }
 .seg[aria-disabled="true"] button { cursor: default; }
 .seg[aria-disabled="true"] button:not([aria-checked="true"]) { color: var(--fg-4); }
 
