@@ -626,6 +626,7 @@ pub async fn run(
                         status: Some(status_name(t.status).to_owned()),
                         output: tool_output(Some(&t.content), t.raw_output.as_ref()),
                         image: tool_image(Some(&t.content)),
+                        lines: None,
                     }),
                     SessionUpdate::ToolCallUpdate(u) if code => {
                         let f = u.fields;
@@ -636,6 +637,7 @@ pub async fn run(
                             status: f.status.map(|s| status_name(s).to_owned()),
                             output: tool_output(f.content.as_deref(), f.raw_output.as_ref()),
                             image: tool_image(f.content.as_deref()),
+                            lines: None,
                         });
                     }
                     _ => {}

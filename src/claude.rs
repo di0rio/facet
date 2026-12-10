@@ -382,6 +382,41 @@ fn tool_row(name: &str, input: &Value, cwd: &Path) -> (String, &'static str) {
     }
 }
 
+/// `[added, removed]` lines between two texts: what lies between their common first and last
+/// lines, the same cut the permission card's diff makes.
+fn changed_lines(old: &str, new: &str) -> [usize; 2] {
+    let a: Vec<&str> = old.lines().collect();
+    let b: Vec<&str> = new.lines().collect();
+    let s = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let e = a[s..]
+        .iter()
+        .rev()
+        .zip(b[s..].iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    [b.len() - s - e, a.len() - s - e]
+}
+
+/// The lines an edit tool adds and removes, read from its input before it runs.
+fn edit_lines(name: &str, input: &Value) -> Option<[usize; 2]> {
+    let text = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_owned();
+    match name {
+        "Edit" => Some(changed_lines(
+            &text(input, "old_string"),
+            &text(input, "new_string"),
+        )),
+        "MultiEdit" => Some(input["edits"].as_array()?.iter().fold([0, 0], |n, e| {
+            let [a, r] = changed_lines(&text(e, "old_string"), &text(e, "new_string"));
+            [n[0] + a, n[1] + r]
+        })),
+        "Write" => {
+            let old = existing(input["file_path"].as_str()?).unwrap_or_default();
+            Some(changed_lines(&old, &text(input, "content")))
+        }
+        _ => None,
+    }
+}
+
 /// A tool result is a string or a list of blocks; only the text is shown.
 fn result_text(content: &Value) -> String {
     match content {
@@ -580,8 +615,8 @@ fn handle(
                 if b["type"] == "tool_use"
                     && let Some(id) = b["id"].as_str()
                 {
-                    let (title, tool) =
-                        tool_row(b["name"].as_str().unwrap_or(""), &b["input"], &ctx.cwd);
+                    let name = b["name"].as_str().unwrap_or("");
+                    let (title, tool) = tool_row(name, &b["input"], &ctx.cwd);
                     out.emit(ChatEvent::Tool {
                         id: id.to_owned(),
                         title: Some(title),
@@ -589,6 +624,7 @@ fn handle(
                         status: Some("running".to_owned()),
                         output: None,
                         image: None,
+                        lines: edit_lines(name, &b["input"]),
                     });
                 }
             }
@@ -614,6 +650,7 @@ fn handle(
                         ),
                         output: (!text.trim().is_empty()).then(|| clip(&text)),
                         image: result_image(&b["content"]),
+                        lines: None,
                     });
                 }
             }
@@ -1504,6 +1541,19 @@ fn interrupt() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edit_lines_count_only_what_changed() {
+        assert_eq!(changed_lines("a\nb\nc", "a\nB\nB2\nc"), [2, 1]);
+        assert_eq!(changed_lines("", "x\ny"), [2, 0]);
+        assert_eq!(changed_lines("same", "same"), [0, 0]);
+        let multi = json!({ "edits": [
+            { "old_string": "a", "new_string": "b" },
+            { "old_string": "c\nd", "new_string": "" },
+        ]});
+        assert_eq!(edit_lines("MultiEdit", &multi), Some([1, 3]));
+        assert_eq!(edit_lines("Bash", &json!({ "command": "ls" })), None);
+    }
 
     #[test]
     fn chat_gets_web_tools_only_when_asked() {

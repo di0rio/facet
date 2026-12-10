@@ -105,6 +105,9 @@ pub enum ChatEvent {
         /// A picture the tool gave the agent (an image file it read), as a `data:` URL, so the
         /// user sees what the agent saw (see `image_url`).
         image: Option<String>,
+        /// Lines `[added, removed]` by an edit, for the "+3 −1" beside it. Claude only: ACP tool
+        /// calls don't carry the edit.
+        lines: Option<[usize; 2]>,
     },
     /// Código mode: a subagent Claude started. The first event for an `id` has the title, the
     /// `role` (subagent type) and `background`; progress events bring `activity` (what it does
