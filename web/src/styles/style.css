@@ -254,6 +254,11 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .nav-row[aria-expanded="true"] { background: var(--active); color: var(--fg); }
 
 .sb-scroll { flex: 1; overflow: auto; margin-top: 18px; }
+/* No scrollbar on the chat list: only the bar is hidden, `overflow: auto` stays, so the wheel,
+   the touchpad and the keyboard still scroll it. Both forms: WebKitGTK and WebView2 honour
+   scrollbar-width, older WebKit only the pseudo-element. */
+.sb-scroll { scrollbar-width: none; }
+.sb-scroll::-webkit-scrollbar { display: none; }
 /* Settings sits apart from the chat list: the list's last row ran into it. */
 #open-settings { margin-top: 8px; position: relative; }
 #open-settings::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; height: 1px; background: var(--border); pointer-events: none; }

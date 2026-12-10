@@ -25,7 +25,9 @@ import { AgentsPill, Thread } from "./thread/Thread";
 // file, and dragover can't read the URL yet: remember it from dragstart.
 let dragged = "";
 addEventListener("dragstart", (e) => {
-  const src = e.target instanceof HTMLImageElement ? e.target.src : "";
+  // From the conversation only: a composer chip dragged back onto the chat would attach twice.
+  const img = e.target instanceof HTMLImageElement && e.target.closest(".thread") ? e.target : null;
+  const src = img?.src ?? "";
   dragged = /^data:image\/[\w.+-]+;base64,/.test(src) ? src : "";
 });
 addEventListener("dragend", () => {

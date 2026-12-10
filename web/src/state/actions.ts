@@ -2,6 +2,7 @@
 // redoing a turn. The agents run in Rust (src/chat.rs), which also writes the history.
 import { AGENT_NAMES, type Agent } from "../lib/agents";
 import { invoke, notify } from "../lib/api";
+import { dropDraft, savedDraft } from "../lib/drafts";
 import { baseName, copyText } from "../lib/format";
 import { t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
@@ -43,7 +44,7 @@ import {
   userItem,
   withNotice,
 } from "./chats";
-import { getPane, lastMode, layout, type Mention, type Pane, paneAgent, paneOf, savedDraft, setPane } from "./panes";
+import { getPane, lastMode, layout, type Mention, type Pane, paneAgent, paneOf, setPane } from "./panes";
 import { signal } from "./signals";
 import { loadConvs, toast, ui } from "./ui";
 
@@ -637,6 +638,7 @@ export async function deleteConv(id: string) {
   // A dirty worktree stops the delete; the reason is shown and the row comes back.
   try {
     await invoke("conv_delete", { id });
+    dropDraft(id); // only once it's really gone: a refused delete brings the row, and its draft, back
   } catch (e) {
     toast(String(e));
     loadConvs();
