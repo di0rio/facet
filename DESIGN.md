@@ -61,9 +61,25 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-08 — A permission card takes the keyboard only from its own pane — with split panes, another pane's question pulled the keyboard away mid-sentence; that pane shows "needs" in the sidebar instead.
 - 2026-12-09 — Seasonal outfits: one drawing per holiday, centred on any pet's head and picked by local date (Carnival and Easter follow the Easter date); a switch turns them off.
 - 2026-12-09 — Pet animations are drawn at random from small pools (working: gear, bulb, question mark, keyboard; idle gestures every 8–20s; success and error variants; a heart or dizziness after a drag) — the same gesture all day got old. Props are shared by every pet, so a new pet gets them for free.
+- 2026-12-10 — Landing page (`apps/site`, Next.js + Motion + better-intl) reuses the app's own glyph field and pets (`web/src/lib/glyphs.ts`, `mascot.ts`) and copies the agent colour tokens — the site must look like the app, not like a template.
+- 2026-12-10 — The landing's hero window is an HTML mock with no usage numbers or chats, and its agent cycle re-tints the whole page — a mock must not invent data, and the per-agent tint is the product's signature.
+- 2026-12-10 — Landing entrances (karaoke title, rises) are CSS gated on a `.js` class, so the page reads fine before hydration and without scripts; reduced motion flattens the window tilt, stops the agent cycle and Lenis.
+- 2026-12-10 — Landing numbers are only the README's measured ones (−60%, −42%, ~1,900 vs ~61,500 tokens); downloads come from the latest GitHub release, with a link to the release page when GitHub can't be reached.
+- 2026-12-10 — Landing marks Gemini, Grok, Cursor and OpenCode as beta — they run in Facet but aren't tested end to end yet.
+- 2026-12-10 — Landing feature cards use interactive HTML demos instead of screenshots (context bar with the measured ~61,500 vs ~1,900 tokens, a permission card that folds into its receipt, Claude's model and effort picker up to Ultracode, focusable split panes) — screenshots went blurry when cropped and showed old data.
+- 2026-12-10 — Landing polish: titles rise word by word, cards light up under the pointer (one page-wide listener sets --rim-x/--rim-y, the app composer's own rim light), agent tiles tilt and their pet hops on hover, packets run along the how-it-works wires once drawn, savings show terminal-vs-Facet bars from the measured amounts, and the footer ends on a giant rim-gradient "Facet" — motion that explains the product (live processes, per-agent colour, smaller context), not decoration. All of it stops under reduced motion.
+- 2026-12-10 — The landing's window mock uses the app's own agent logos (sprite copied from `web/index.html`) and icon-only Chat/Code buttons — the mock must match the app as it ships today.
+- 2026-12-10 — The footer drops the small logo and ends with the six pets flying in on jetpacks, landing on a line of light and dancing over the giant "Facet" — one wordmark, and a closing beat that only this product can have.
+- 2026-12-10 — Agents section is a mixed-size bento (Claude big, Codex and OpenCode wide, Grok tall, Gemini and Cursor small), each tile lit by its own rim colours with the app's logo and a large pet — the owner picked it over a list+panel and a scroll strip; the two agents tested end to end get the biggest tiles.
+- 2026-12-10 — Download is the page's ending: one tilted glass card floating over the giant "Facet", with the visitor's system as the big button, every other file behind "Other systems and files", and the pets landing on the card's top edge — the owner picked it over a single centred button and a list of rows.
+- 2026-12-10 — Landing nav is a floating glass capsule with a sliding pill under the section on screen and the reading progress on its bottom edge — the full-width bar read as a template. Agent tiles now carry real facts (how each CLI runs and how you sign in, from the README) and the pet sits on a small rim-lit composer, with the agent's logo as a faint watermark — the tiles were mostly empty.
+- 2026-12-10 — Magnetic buttons pull at most 5px and measure from their resting box — the first version fed its own offset and pushed the hero's Download over "View source".
+- 2026-12-10 — Landing: every clickable element shows the pointer cursor (Tailwind 4 resets buttons to the default one); the download card's file list is one row per system with each file as a chip, and the card straightens while the list is open.
+- 2026-12-10 — The hero has no release chip: the owner didn't want it; the version still shows on the download card.
 
 ## Open questions
 
 - The window background follows the main pane's agent, not the focused one. Change it?
 - Do layouts persist between launches? (not today)
 - The main pane cannot be closed; only the extra panes can.
+- Landing: deploy target and domain (Vercel project not created yet).
