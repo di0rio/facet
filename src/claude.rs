@@ -409,6 +409,9 @@ fn edit_lines(name: &str, input: &Value) -> Option<[usize; 2]> {
             let [a, r] = changed_lines(&text(e, "old_string"), &text(e, "new_string"));
             [n[0] + a, n[1] + r]
         })),
+        // The file as it is when this line is read. If the reader lags behind the CLI and the write
+        // already happened, both sides match and the count is empty (the UI then shows none);
+        // the permission card's diff has the same limit.
         "Write" => {
             let old = existing(input["file_path"].as_str()?).unwrap_or_default();
             Some(changed_lines(&old, &text(input, "content")))
