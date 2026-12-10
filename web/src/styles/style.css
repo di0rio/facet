@@ -497,23 +497,23 @@ textarea:focus-visible { outline: none; }
 @media (prefers-reduced-motion: reduce) { .spin-verb { animation: none; color: var(--fg-3); background: none; } }
 
 /* The reasoning, as it streams: open and capped while live, folded once the answer starts. */
-.think { width: min(780px, 100%); margin: 0 auto 12px; font-size: 13px; color: var(--fg-3); }
+.think { width: min(780px, 100%); margin: 0 auto 8px; font-size: 13px; color: var(--fg-4); }
 .think-sum {
-  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;
-  list-style: none; border-radius: 6px; transition: color 150ms var(--ease);
+  display: inline-flex; align-items: baseline; gap: 6px; cursor: pointer; user-select: none;
+  list-style: none; transition: color 150ms var(--ease);
 }
 .think-sum::-webkit-details-marker { display: none; }
 .think-sum::after {
-  content: ""; width: 6px; height: 6px; margin-top: -3px;
+  content: ""; align-self: center; width: 5px; height: 5px; margin-top: -3px; opacity: .7;
   border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg;
   transition: rotate 200ms var(--ease);
 }
 .think:not([open]) .think-sum::after { rotate: -45deg; margin-top: 0; }
-.think-sum:hover { color: var(--fg-2); }
+@media (hover: hover) { .think-sum:hover { color: var(--fg-3); } .think-sum:hover .t-verb { color: var(--fg); } }
+/* The reasoning itself: muted paragraphs, quieter than the answer but plain to read. */
 .think-body {
-  margin-top: 6px; padding: 2px 0 2px 12px; max-height: 220px; overflow-y: auto;
-  border-left: 2px solid color-mix(in srgb, var(--fg) 12%, transparent);
-  white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; font-style: italic;
+  margin-top: 4px; max-height: 260px; overflow-y: auto;
+  white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6;
   user-select: text; cursor: text;
 }
 @keyframes breathe-dot { 50% { opacity: .3; scale: .7; } }
@@ -1032,6 +1032,9 @@ html[data-mascot="off"] .mascot { display: none; }
 .msg-actions .icon-btn { width: 28px; height: 28px; border-radius: 8px; }
 .msg-actions [hidden] { display: none; }
 .msg-actions.asking { opacity: 1; margin-bottom: 6px; }
+/* Mid-turn text and the activity under it read as one flow: there the bar takes no room
+   (a hidden bar still left a 52px gap), unless reached by keyboard. */
+.msg-actions:has(+ :is(.activity, .tool, .think)):not(:focus-within) { height: 0; padding: 0; margin-bottom: 10px; overflow: hidden; }
 .msg-ask {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
   width: min(780px, 100%); margin: 0 auto 22px; font-size: 12px; color: var(--fg-3);

@@ -35,6 +35,7 @@ export type Item =
       status?: string;
       output?: string;
       image?: string;
+      lines?: [number, number]; // [added, removed] by an edit
       start?: number;
       end?: number;
     }
@@ -261,6 +262,7 @@ function toolEvent(e: Entry, ev: ChatEvent): Entry {
     }
     if (ev.output) next.output = ev.output as string;
     if (ev.image) next.image = ev.image as string;
+    if (ev.lines) next.lines = ev.lines as [number, number];
     return next;
   });
 }

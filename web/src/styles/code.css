@@ -59,38 +59,41 @@
 .setup-edit textarea:focus-visible { outline: none; border-color: color-mix(in srgb, var(--primary) 60%, var(--border)); }
 .setup-hint { margin-top: 4px; font-size: 11px; color: var(--fg-4); }
 
-/* ---------- Tool rows: muted, one line, output on demand */
-/* ---------- Tool pill: what the agent does, one per tool. The icon says the action and takes
-   the agent's colour only while the tool runs, so the busy one stands out in a long list. */
-.tool { width: min(780px, 100%); margin: 0 auto 6px; font-size: 12.5px; line-height: 1.5; animation: rise 240ms var(--ease) both; }
-.tool-head {
-  display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 28px;
-  padding: 0 10px 0 9px; border: 1px solid var(--border); border-radius: 999px;
-  color: var(--fg-3); text-align: left;
-  transition: border-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease), scale var(--t-press) var(--press);
+/* ---------- Tool rows: one line of plain text, the verb bright and the rest muted ("Read
+   README.md", "Ran git status"). No pill, no icon: the agent's own words stay what stands out. */
+.tool { width: min(780px, 100%); margin: 0 auto 2px; font-size: 13px; line-height: 1.5; animation: rise 240ms var(--ease) both; }
+.tool-head, .act-sum {
+  display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; max-width: 100%;
+  padding: 2px 0; color: var(--fg-4); text-align: left;
+  transition: color var(--t-fast) var(--hover-ease);
 }
 .tool-head:disabled { cursor: default; }
-.tool-head > svg { flex: none; width: 14px; height: 14px; }
-.tool-head > .ico { transition: color 240ms var(--ease); }
-.tool-head .chev { display: none; width: 12px; height: 12px; opacity: .7; transition: rotate var(--t-fast) var(--ease); }
-.tool-head:not(:disabled) .chev { display: block; }
-.tool-head[aria-expanded="true"] .chev { rotate: 180deg; }
-.tool-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Room for "9:59": the pill keeps its width as 9s turns into 10s and 59s into 1:00. */
-.tool-time { flex: none; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--fg-4); }
+.t-verb { flex: none; color: var(--fg-2); }
+.t-rest { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-head .chev, .act-sum .chev { flex: none; align-self: center; width: 12px; height: 12px; opacity: 0; transition: rotate var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
+.tool-head:disabled .chev { display: none; }
+.act-sum .chev { opacity: .7; rotate: -90deg; }
+.tool-head[aria-expanded="true"] .chev, .act-sum[aria-expanded="true"] .chev { opacity: .7; rotate: 0deg; }
+/* "+12 −3" beside an edit. */
+.t-lines { flex: none; font-variant-numeric: tabular-nums; }
+.t-lines .add { color: #3FB950; }
+.t-lines .del { color: var(--danger); }
+.tool-time { flex: none; font-variant-numeric: tabular-nums; color: var(--fg-4); }
 .tool-time:empty { display: none; }
-.tool:is([data-status="running"], [data-status="pending"]) .tool-head { color: var(--fg-2); }
-.tool:is([data-status="running"], [data-status="pending"]) .ico { color: var(--primary); animation: breathe-ico 1.6s ease-in-out infinite; }
-/* A failure shows in the icon and the edge; a long command all in red outshouted the tool
-   that was still working. */
-.tool[data-status="failed"] .tool-head { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
-.tool[data-status="failed"] .ico { color: var(--danger); }
-.tool[data-status="stopped"] .tool-head { color: var(--fg-4); }
-@keyframes breathe-ico { 50% { opacity: .55; } }
+.tool[data-status="failed"] .t-verb { color: var(--danger); }
+.tool[data-status="stopped"] .t-verb { color: var(--fg-4); }
 @media (hover: hover) {
-  .tool-head:not(:disabled):hover { border-color: color-mix(in srgb, var(--fg) 22%, var(--border)); color: var(--fg-2); }
+  .tool-head:not(:disabled):hover, .act-sum:hover { color: var(--fg-3); }
+  .tool-head:not(:disabled):hover .chev { opacity: .7; }
+  .tool-head:not(:disabled):hover .t-verb, .act-sum:hover .t-verb { color: var(--fg); }
 }
-.tool-head:not(:disabled):active { scale: .985; }
+/* Live: light sweeps across the text, like the spinner's verb. */
+.shimmer > .t-verb, .shimmer > .t-rest {
+  background: linear-gradient(90deg, var(--fg-4) 0%, var(--fg) 50%, var(--fg-4) 100%) 0 0 / 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer 2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .shimmer > .t-verb, .shimmer > .t-rest { animation: none; background: none; color: var(--fg-3); } }
 .tool-out {
   max-height: 220px; overflow: auto; margin: 4px 0 6px 20px; padding: 8px 10px; border-radius: 10px;
   font: 11.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--fg-2);
@@ -191,33 +194,17 @@
 .agents-pill > svg { width: 13px; height: 13px; color: var(--primary); }
 @media (prefers-reduced-motion: reduce) { .agent, .tool .ico, .agent-head > svg { animation: none; } }
 
-/* ---------- Activity: a run of tools and reasoning folded into one line (Activity.tsx). Quieter
-   than a pill: plain text with a chevron, so the agent's own words stay what stands out. */
-.activity { width: min(780px, 100%); margin: 0 auto 8px; font-size: 12.5px; line-height: 1.5; animation: rise 240ms var(--ease) both; }
-.act-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.act-sum {
-  display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: 28px;
-  padding: 0 8px 0 2px; border-radius: 8px; color: var(--fg-3); text-align: left;
-  transition: color var(--t-fast) var(--hover-ease), background var(--t-fast) var(--hover-ease);
-}
-.act-sum > svg { flex: none; width: 14px; height: 14px; }
-.act-sum .chev { width: 12px; height: 12px; opacity: .7; rotate: -90deg; transition: rotate var(--t-fast) var(--ease); }
-.act-sum[aria-expanded="true"] .chev { rotate: 0deg; }
-.act-text { flex: none; }
-/* What runs now, after the counts: cut first when the line is short of room. */
-.act-now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-4); }
-.act-now::before { content: "· "; }
-.activity.live .ico { color: var(--primary); animation: breathe-ico 1.6s ease-in-out infinite; }
-.activity.failed:not(.live) .ico { color: var(--danger); }
-@media (hover: hover) { .act-sum:hover { color: var(--fg-2); background: var(--hover); } }
+/* ---------- Activity: a run of tools and reasoning folded into one line (Activity.tsx). */
+.activity { width: min(780px, 100%); margin: 0 auto 6px; font-size: 13px; line-height: 1.5; animation: rise 240ms var(--ease) both; }
+.act-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.activity.failed .act-sum .t-rest { color: var(--fg-4); }
 .act-thumb {
-  flex: none; width: 34px; height: 24px; padding: 0; border-radius: 6px; overflow: hidden;
+  flex: none; width: 30px; height: 20px; padding: 0; border-radius: 4px; overflow: hidden;
   border: 1px solid var(--border); background: var(--hover); cursor: zoom-in;
   transition: border-color var(--t-fast) var(--hover-ease);
 }
 .act-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 @media (hover: hover) { .act-thumb:hover { border-color: color-mix(in srgb, var(--fg) 30%, var(--border)); } }
 .act-more { flex: none; font-size: 11px; color: var(--fg-4); }
-/* The rows inside hang from a thin rule, so they read as one group. */
-.act-body { margin: 2px 0 4px 8px; padding-left: 12px; border-left: 1px solid var(--border); }
-.act-body > .tool, .act-body > .think { width: 100%; animation: none; }
+.act-body { margin: 2px 0 4px; }
+.act-body > .tool, .act-body > .think { width: 100%; margin-bottom: 2px; animation: none; }

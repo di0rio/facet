@@ -461,6 +461,20 @@ const MESSAGES = {
     thinking: { en: "thinking", pt: "pensando" },
     failed: { en: "{n} failed", pt: "{n} falhou" },
     faileds: { en: "{n} failed", pt: "{n} falharam" },
+    // A run of only reads and searches: "Exploring 10 files, 2 searches".
+    exploring: { en: "Exploring", pt: "Explorando" },
+    explored: { en: "Explored", pt: "Explorou" },
+    files: { en: "{n} files", pt: "{n} arquivos" },
+    file: { en: "1 file", pt: "1 arquivo" },
+    searchesN: { en: "{n} searches", pt: "{n} buscas" },
+    searchN: { en: "1 search", pt: "1 busca" },
+    thoughtV: { en: "Thought", pt: "Pensou" },
+    thinkingV: { en: "Thinking", pt: "Pensando" },
+    // Claude's tool titles start with one of these verbs (claude.rs, tool_row): [while it runs, once done].
+    verbs: {
+      en: "Reading|Reading|Read;Writing|Writing|Wrote;Editing|Editing|Edited;Running|Running|Ran;Searching the web for|Searching the web for|Searched the web for;Searching|Searching|Searched;Listing|Listing|Listed",
+      pt: "Reading|Lendo|Leu;Writing|Escrevendo|Escreveu;Editing|Editando|Editou;Running|Rodando|Rodou;Searching the web for|Buscando na web|Buscou na web;Searching|Buscando|Buscou;Listing|Listando|Listou",
+    },
   },
   updater: {
     restart: { en: "Update", pt: "Atualizar" },
