@@ -254,6 +254,10 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .nav-row[aria-expanded="true"] { background: var(--active); color: var(--fg); }
 
 .sb-scroll { flex: 1; overflow: auto; margin-top: 18px; }
+/* The list's scrollbar shows only while the mouse is over it: at rest the sidebar stays clean. */
+.sb-scroll::-webkit-scrollbar-thumb { background-color: transparent; }
+.sb-scroll:is(:hover, :focus-within)::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); }
+.sb-scroll::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg) 22%, transparent); }
 /* Settings sits apart from the chat list: the list's last row ran into it. */
 #open-settings { margin-top: 8px; position: relative; }
 #open-settings::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; height: 1px; background: var(--border); pointer-events: none; }
