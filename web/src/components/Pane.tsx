@@ -21,6 +21,28 @@ import { Settings } from "./settings/Settings";
 import { PaneBar } from "./TitleBar";
 import { AgentsPill, Thread } from "./thread/Thread";
 
+// An image dragged from inside the app (a tool result, a chip) carries only its data: URL, not a
+// file, and dragover can't read the URL yet: remember it from dragstart.
+let dragged = "";
+addEventListener("dragstart", (e) => {
+  const src = e.target instanceof HTMLImageElement ? e.target.src : "";
+  dragged = /^data:image\/[\w.+-]+;base64,/.test(src) ? src : "";
+});
+addEventListener("dragend", () => {
+  dragged = "";
+});
+// Decoded by hand: the CSP's connect-src has no data:, so fetch(src) would be refused.
+function draggedFile(): File | null {
+  const [head, b64] = dragged.split(",");
+  const mime = head.slice(5, head.indexOf(";"));
+  try {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return new File([bytes], `image.${mime.split("/")[1].replace("jpeg", "jpg")}`, { type: mime });
+  } catch {
+    return null;
+  }
+}
+
 /** The look of a pane: its agent's colors, or the pet pinned in Settings. */
 export function usePaneLook(paneKey: number) {
   const agent = usePane(paneKey, (p) => p.convAgent ?? p.agent);
@@ -86,7 +108,7 @@ function Main({ paneKey }: { paneKey: number }) {
 
   // Native file drops are off (dragDropEnabled), so the page gets them. Files dropped anywhere on
   // the chat are attached, not only on the composer: the thread is the big target people aim at.
-  const hasFiles = (e: React.DragEvent) => [...(e.dataTransfer?.types ?? [])].includes("Files");
+  const hasFiles = (e: React.DragEvent) => !!dragged || [...(e.dataTransfer?.types ?? [])].includes("Files");
   return (
     <main
       ref={main}
@@ -108,12 +130,16 @@ function Main({ paneKey }: { paneKey: number }) {
         e.preventDefault();
         // Some sources (a browser tab, some file managers) list the file only among the items.
         const d = e.dataTransfer;
-        const files = d.files.length
-          ? [...d.files]
-          : [...d.items]
-              .filter((i) => i.kind === "file")
-              .map((i) => i.getAsFile())
-              .filter((f): f is File => f !== null);
+        const own = dragged && !d.files.length ? draggedFile() : null;
+        dragged = "";
+        const files = own
+          ? [own]
+          : d.files.length
+            ? [...d.files]
+            : [...d.items]
+                .filter((i) => i.kind === "file")
+                .map((i) => i.getAsFile())
+                .filter((f): f is File => f !== null);
         addFiles(paneKey, files);
       }}
     >
