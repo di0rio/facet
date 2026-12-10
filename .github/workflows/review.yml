@@ -4,9 +4,8 @@
 # with write access comments `@bruinar` on it. Not on every push: each review spends the plan's limits.
 #
 # Setup, once:
-#   1. Optional, for the bear's name and avatar: a GitHub App named "Bruinar" with the avatar in .github/assets/bruinar.png,
-#      permissions Contents read, Pull requests write, Issues write, installed on this repo.
-#      Its token makes the comments come from the bear instead of github-actions.
+#   1. Optional, for the bear's name and avatar: the Bruinar GitHub App installed on this repo's
+#      account or org. Its token makes the comments come from the bear instead of github-actions.
 #   2. Secrets: BRUINAR_APP_ID and BRUINAR_APP_KEY (the App's private key),
 #      and CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`.
 # Leave ANTHROPIC_API_KEY unset: Claude Code would prefer it and bill the API instead.
@@ -31,6 +30,8 @@ jobs:
   review:
     if: >-
       (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+       # Dependabot and Renovate PRs come from this repo's branches but get no Actions secrets.
+       github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        (github.event.action != 'labeled' || github.event.label.name == 'bruinar')) ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
@@ -82,11 +83,25 @@ jobs:
         run: |
           t="$(printf '%s' "$RAW" | tr -d '[:space:]')"
           case "$t" in
-            sk-ant-*) ;;
+            sk-ant-oat*) ;; # an API key (sk-ant-api...) would bill the API instead of the plan
             *) echo "::error::CLAUDE_CODE_OAUTH_TOKEN is empty or not a plan token (${#t} chars). Run 'claude setup-token' and save its output as the secret."; exit 1 ;;
           esac
           echo "::add-mask::$t"
           echo "PLAN_TOKEN=$t" >> "$GITHUB_ENV"
+
+      # The method always comes from the default branch, over whatever the PR has: a branch older than
+      # Bruinar has no .github/bruinar.md (the bot then gave up without a word), and a PR must not rewrite its own reviewer.
+      - name: Fetch the review method
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .github
+          # The PR that installs Bruinar is the only one whose default branch has no method yet: it keeps its own copy.
+          if gh api "repos/$GITHUB_REPOSITORY/contents/.github/bruinar.md" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/bruinar.md"; then
+            mv "$RUNNER_TEMP/bruinar.md" .github/bruinar.md
+          else
+            echo "::notice::No .github/bruinar.md on the default branch yet; using the PR's copy."
+          fi
 
       - uses: anthropics/claude-code-action@v1
         env:
