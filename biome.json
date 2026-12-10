@@ -1,7 +1,14 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["web/**", "!web/src/styles/**"]
+    "includes": [
+      "web/**",
+      "apps/**",
+      "!web/src/styles/**",
+      "!**/.next",
+      "!**/node_modules",
+      "!apps/site/src/i18n/generated.ts"
+    ]
   },
   "formatter": {
     "indentStyle": "space",
@@ -24,6 +31,11 @@
       "source": {
         "organizeImports": "on"
       }
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
     }
   }
 }

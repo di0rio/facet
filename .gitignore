@@ -5,3 +5,5 @@
 !/binaries/LICENSE-rtk
 /node_modules
 /dist
+/.turbo
+/apps/*/.turbo
