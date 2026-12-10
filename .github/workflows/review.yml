@@ -1,0 +1,111 @@
+# Bruinar: the brown bear reviews pull requests with the repo owner's Claude plan.
+#
+# Runs when a PR is opened or marked ready, when the `bruinar` label is put on it, and when someone
+# with write access comments `@bruinar` on it. Not on every push: each review spends the plan's limits.
+#
+# Setup, once:
+#   1. Optional, for the bear's name and avatar: a GitHub App named "Bruinar" with the avatar in .github/assets/bruinar.png,
+#      permissions Contents read, Pull requests write, Issues write, installed on this repo.
+#      Its token makes the comments come from the bear instead of github-actions.
+#   2. Secrets: BRUINAR_APP_ID and BRUINAR_APP_KEY (the App's private key),
+#      and CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`.
+# Leave ANTHROPIC_API_KEY unset: Claude Code would prefer it and bill the API instead.
+#
+# PRs from forks get no secrets, so only PRs from branches of this repo are reviewed.
+name: Bruinar
+
+on:
+  pull_request:
+    # labeled: putting the `bruinar` label on a PR asks for a review without touching the PR.
+    types: [opened, ready_for_review, reopened, labeled]
+  issue_comment:
+    types: [created]
+
+# pull-requests/issues write: for the fallback below, when the bear's App isn't set up yet.
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  review:
+    if: >-
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       (github.event.action != 'labeled' || github.event.label.name == 'bruinar')) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+       contains(github.event.comment.body, '@bruinar') &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # On the job, not the workflow: every PR comment starts a run, and a workflow-level group let
+    # a plain "thanks" cancel the review in progress. A skipped job never joins this group.
+    concurrency:
+      group: review-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
+    env:
+      PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+      HAS_APP: ${{ secrets.BRUINAR_APP_ID != '' }}
+    steps:
+      # Without the App the review still runs, posted as github-actions instead of the bear.
+      - id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.BRUINAR_APP_ID }}
+          private-key: ${{ secrets.BRUINAR_APP_KEY }}
+
+      # The PR's own code, also when a comment (which runs on the default branch) asked.
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ env.PR }}/head
+          fetch-depth: 1
+
+      # A comment runs with the secrets, and the checkout below would be the fork's code: a fork
+      # controls .github/bruinar.md and CLAUDE.md, so it could steer the bot holding the plan
+      # token. The comment payload doesn't say where the PR comes from, so ask.
+      - name: Refuse fork PRs
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json isCrossRepository -q .isCrossRepository)" != "false" ]; then
+            echo "::error::Bruinar doesn't run on pull requests from forks."
+            exit 1
+          fi
+
+      # A pasted token easily carries a stray space or newline, and the CLI then fails to log in
+      # without saying why. The trimmed copy stays masked in the logs.
+      - name: Clean the plan token
+        env:
+          RAW: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          t="$(printf '%s' "$RAW" | tr -d '[:space:]')"
+          case "$t" in
+            sk-ant-*) ;;
+            *) echo "::error::CLAUDE_CODE_OAUTH_TOKEN is empty or not a plan token (${#t} chars). Run 'claude setup-token' and save its output as the secret."; exit 1 ;;
+          esac
+          echo "::add-mask::$t"
+          echo "PLAN_TOKEN=$t" >> "$GITHUB_ENV"
+
+      - uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }} # gh posts as the same author
+        with:
+          claude_code_oauth_token: ${{ env.PLAN_TOKEN }}
+          github_token: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
+          # Classifying inline comments needs an API key; the method already asks for checked findings.
+          classify_inline_comments: "false"
+          prompt: |
+            Review pull request #${{ env.PR }} of ${{ github.repository }}.
+            Follow the method in .github/bruinar.md exactly.
+          # Read-only on the code: it reads, searches and posts, never edits or pushes.
+          claude_args: >-
+            --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(git log:*),Bash(git diff:*),mcp__github_inline_comment__create_inline_comment"
+
+      # The label is a one-shot request: taken off afterwards, so putting it back asks again.
+      - name: Take the bruinar label off
+        if: always() && github.event.action == 'labeled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label bruinar
