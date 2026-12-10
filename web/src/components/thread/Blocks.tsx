@@ -237,7 +237,8 @@ export const AgentCard = memo(function AgentCard({ it }: { it: Item & { k: "agen
 // Reasoning: open while it streams, folded into "Thought for 12s" once the answer (or a tool)
 // starts. Plain text: it is never sent anywhere.
 export const Think = memo(function Think({ it }: { it: Item & { k: "think" } }) {
-  const [open, setOpen] = useState(true);
+  // Open while it streams; one already done (history, or shown again inside an activity line) starts closed.
+  const [open, setOpen] = useState(!it.done);
   useEffect(() => {
     if (it.done) setOpen(false);
   }, [it.done]);
