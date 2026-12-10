@@ -1,6 +1,7 @@
 // The conversation on screen. Items come from state/chats.ts; each one only redraws when it
 // changes, so a streaming reply costs one block per frame.
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Step } from "../../lib/activity";
 import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { type ListBlock, renderBlocks } from "../../lib/markdown";
@@ -14,6 +15,7 @@ import { signal, useSignal } from "../../state/signals";
 import { toast } from "../../state/ui";
 import { FileChips, SkillChip } from "../composer/Chips";
 import { Icon } from "../Icon";
+import { Activity } from "./Activity";
 import { AgentCard, answerPerm, PermCard, permChoices, Think, ToolRow } from "./Blocks";
 
 // One number for what the turn cost the plan: cache reads weigh what they are priced at, a
@@ -300,6 +302,28 @@ function Spinner({ from, verb, thinking }: { from: number; verb: string; thinkin
   );
 }
 
+// Two or more tools and reasoning blocks in a row fold into one activity line; a lone one keeps
+// its own row, since a summary of one step says nothing the step doesn't.
+function group(items: Item[]): (Item | Step[])[] {
+  const out: (Item | Step[])[] = [];
+  let run: Step[] = [];
+  const flush = () => {
+    if (run.length > 1) out.push(run);
+    else out.push(...run);
+    run = [];
+  };
+  for (const it of items) {
+    // Reasoning still streaming stays out, on its own row, so it can be read as it comes.
+    if (it.k === "tool" || (it.k === "think" && it.done)) run.push(it);
+    else {
+      flush();
+      out.push(it);
+    }
+  }
+  flush();
+  return out;
+}
+
 export function Thread({ paneKey }: { paneKey: number }) {
   const conv = usePane(paneKey, (p) => p.conv);
   const openId = usePane(paneKey, (p) => p.openId);
@@ -429,7 +453,8 @@ export function Thread({ paneKey }: { paneKey: number }) {
         setTimeout(() => delete copy.dataset.done, 1200);
       }}
     >
-      {items.map((it) => {
+      {group(items).map((it) => {
+        if (Array.isArray(it)) return <Activity key={it[0].key} steps={it} />;
         switch (it.k) {
           case "user":
             return <UserMsg key={it.key} it={it} {...bar(it.key === lastUser)} code={code} />;

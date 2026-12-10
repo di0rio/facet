@@ -34,24 +34,45 @@ export function useClock(start: number | undefined, end: number | undefined) {
   return start === undefined ? "" : fmtElapsed((end ?? Date.now()) - start);
 }
 
+// "Running git status" → ["Ran", "git status"] once done: the verb reads bright, the rest muted.
+// A title that doesn't start with a known verb (ACP agents name their own) stays whole.
+const VERBS = t.activity.verbs.split(";").map((v) => v.split("|"));
+export function splitTitle(title: string, done: boolean): [string, string] {
+  for (const [match, live, past] of VERBS)
+    if (title.startsWith(`${match} `)) return [done ? past : live, title.slice(match.length + 1)];
+  return ["", title];
+}
+
+export function Lines({ n }: { n?: [number, number] }) {
+  if (!n || (!n[0] && !n[1])) return null;
+  return (
+    <span className="t-lines">
+      <span className="add">+{n[0]}</span> <span className="del">−{n[1]}</span>
+    </span>
+  );
+}
+
 export const ToolRow = memo(function ToolRow({ it }: { it: Item & { k: "tool" } }) {
   const [open, setOpen] = useState(false);
   const [full, setFull] = useState(false);
   // A tool first seen already finished has no start: its time was never measured, so none shows.
   const time = useClock(it.start, it.end);
+  const live = it.status === "running" || it.status === "pending";
+  const [verb, rest] = splitTitle(it.title, !live);
   return (
     <div className="tool" data-tool={it.tool} data-status={it.status}>
       <button
-        className="tool-head"
+        className={cx("tool-head", live && "shimmer")}
         type="button"
         aria-expanded={open}
         disabled={!it.output} // nothing to expand until the tool has output
         data-tip={it.title}
         onClick={() => setOpen(!open)}
       >
-        <Icon id={toolIcon(it.tool)} className="ico" />
-        <span className="tool-title">{it.title}</span>
-        <span className="tool-time">{time}</span>
+        {verb && <span className="t-verb">{verb}</span>}
+        <span className="t-rest">{rest}</span>
+        <Lines n={it.lines} />
+        <span className="tool-time">{live ? time : ""}</span>
         <Icon id="i-chevron" className="chev" />
       </button>
       {/* The picture the tool gave the agent (an image it read); a click toggles its full size. */}
@@ -237,14 +258,16 @@ export const AgentCard = memo(function AgentCard({ it }: { it: Item & { k: "agen
 // Reasoning: open while it streams, folded into "Thought for 12s" once the answer (or a tool)
 // starts. Plain text: it is never sent anywhere.
 export const Think = memo(function Think({ it }: { it: Item & { k: "think" } }) {
-  const [open, setOpen] = useState(true);
+  // Open while it streams; one already done (history, or shown again inside an activity line) starts closed.
+  const [open, setOpen] = useState(!it.done);
   useEffect(() => {
     if (it.done) setOpen(false);
   }, [it.done]);
   return (
     <details className="think" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="think-sum">
-        {it.done ? t.think.thought({ time: fmtSecs(it.secs ?? 1) }) : t.think.thinking}
+      <summary className={cx("think-sum", !it.done && "shimmer")}>
+        <span className="t-verb">{it.done ? t.activity.thoughtV : t.activity.thinkingV}</span>
+        {it.done && <span className="t-rest">{fmtSecs(it.secs ?? 1)}</span>}
       </summary>
       <div
         className="think-body"
