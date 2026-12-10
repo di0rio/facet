@@ -1,6 +1,7 @@
 // The conversation on screen. Items come from state/chats.ts; each one only redraws when it
 // changes, so a streaming reply costs one block per frame.
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Step } from "../../lib/activity";
 import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { type ListBlock, renderBlocks } from "../../lib/markdown";
@@ -14,7 +15,7 @@ import { signal, useSignal } from "../../state/signals";
 import { toast } from "../../state/ui";
 import { FileChips, SkillChip } from "../composer/Chips";
 import { Icon } from "../Icon";
-import { Activity, type Step } from "./Activity";
+import { Activity } from "./Activity";
 import { AgentCard, answerPerm, PermCard, permChoices, Think, ToolRow } from "./Blocks";
 
 // One number for what the turn cost the plan: cache reads weigh what they are priced at, a
@@ -312,7 +313,8 @@ function group(items: Item[]): (Item | Step[])[] {
     run = [];
   };
   for (const it of items) {
-    if (it.k === "tool" || it.k === "think") run.push(it);
+    // Reasoning still streaming stays out, on its own row, so it can be read as it comes.
+    if (it.k === "tool" || (it.k === "think" && it.done)) run.push(it);
     else {
       flush();
       out.push(it);
