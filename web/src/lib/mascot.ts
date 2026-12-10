@@ -827,13 +827,14 @@ export function createMascot() {
   let bounds = [0, 0];
   const G = 0.005; // px/ms²
 
+  // One bitmap pixel per sprite cell, scaled up by CSS with `image-rendering: pixelated`. Sizing the
+  // bitmap by devicePixelRatio broke at the app zoom (Ctrl +/-): a fractional dpr*PX left seams
+  // between cells, and a dpr read at creation went stale when the zoom changed later.
   function size() {
-    const dpr = devicePixelRatio || 1;
-    canvas.width = COLS * PX * dpr;
-    canvas.height = ROWS * PX * dpr;
+    canvas.width = COLS;
+    canvas.height = ROWS;
     canvas.style.width = `${COLS * PX}px`;
     canvas.style.height = `${ROWS * PX}px`;
-    ctx.setTransform(dpr * PX, 0, 0, dpr * PX, 0, 0);
   }
 
   const shown = () => (dragging ? "dangle" : burst || state);
