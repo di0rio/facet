@@ -26,10 +26,6 @@ permissions:
   pull-requests: write
   issues: write
 
-concurrency:
-  group: review-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
-
 jobs:
   review:
     if: >-
@@ -40,6 +36,11 @@ jobs:
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # On the job, not the workflow: every PR comment starts a run, and a workflow-level group let
+    # a plain "thanks" cancel the review in progress. A skipped job never joins this group.
+    concurrency:
+      group: review-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
     env:
       PR: ${{ github.event.pull_request.number || github.event.issue.number }}
       HAS_APP: ${{ secrets.FACET_REVIEW_APP_ID != '' }}
