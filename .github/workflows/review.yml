@@ -58,11 +58,22 @@ jobs:
           ref: refs/pull/${{ env.PR }}/head
           fetch-depth: 1
 
+      # A pasted token easily carries a stray space or newline, and the CLI then fails to log in
+      # without saying why. The trimmed copy stays masked in the logs.
+      - name: Clean the plan token
+        env:
+          RAW: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          t="$(printf '%s' "$RAW" | tr -d '[:space:]')"
+          echo "::add-mask::$t"
+          echo "PLAN_TOKEN=$t" >> "$GITHUB_ENV"
+
       - uses: anthropics/claude-code-action@v1
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }} # gh posts as the same author
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ env.PLAN_TOKEN }}
+          show_full_output: "true" # temporary: to read why a run fails
           github_token: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
           # Classifying inline comments needs an API key; the method already asks for checked findings.
           classify_inline_comments: "false"
