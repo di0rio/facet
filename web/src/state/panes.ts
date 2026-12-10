@@ -3,6 +3,7 @@
 // sidebar and the shortcuts can read and drive any pane, not only the one they sit in.
 import { createStore } from "zustand/vanilla";
 import { type Agent, isAgent } from "../lib/agents";
+import { saveDrafts, savedDraft } from "../lib/drafts";
 import { prefs } from "../lib/storage";
 import { nextConv } from "./chats";
 
@@ -75,7 +76,7 @@ export function freshPane(key: number, agent: Agent = savedAgent()): Pane {
     locked: null,
     dir: project?.path ?? null,
     accountPick: {},
-    draft: savedDraft(null),
+    draft: "",
     attached: [],
     skills: [],
     mentions: [],
@@ -88,13 +89,10 @@ export function freshPane(key: number, agent: Agent = savedAgent()): Pane {
 
 type State = { panes: Record<number, Pane>; tree: Tree; focused: number; nextKey: number };
 
-// What was typed in each conversation's composer, kept until sent: switching chats or closing
-// the app (even killed) no longer loses it. `new` is the one not yet sent anywhere.
-const draftKey = (id: string | null) => `facet.draft.${id ?? "new"}`;
-export const savedDraft = (id: string | null) => prefs.get(draftKey(id)) ?? "";
-
 export const layout = createStore<State>(() => ({
-  panes: { 0: freshPane(0) },
+  // Only the window's first pane gets the unsent draft back; a split pane starts empty, or the
+  // same text would sit in two composers and could go out twice.
+  panes: { 0: { ...freshPane(0), draft: savedDraft(null) } },
   tree: { leaf: 0 },
   focused: 0,
   nextKey: 1,
@@ -131,16 +129,4 @@ export function paneOf(id: string): number | null {
   return null;
 }
 
-// Saved as it is typed, under the conversation it belongs to. An empty draft is removed.
-layout.subscribe((s, prev) => {
-  for (const [k, p] of Object.entries(s.panes)) {
-    const was = prev.panes[Number(k)];
-    if (!was || p.draft === was.draft || p.openId !== was.openId) continue;
-    try {
-      if (p.draft) localStorage.setItem(draftKey(p.openId), p.draft);
-      else localStorage.removeItem(draftKey(p.openId));
-    } catch {
-      /* the draft just won't survive a restart */
-    }
-  }
-});
+layout.subscribe((s, prev) => saveDrafts(s.panes, prev.panes));
