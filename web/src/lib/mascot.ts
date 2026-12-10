@@ -816,7 +816,7 @@ export function createMascot() {
   }
   let tick = 0;
   let lastActivity = performance.now();
-  let timer = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   // Drag offset from the resting spot; y <= 0 means above the composer's edge.
   const pos = { x: 0, y: 0 };
   let vx = 0; // px/ms
