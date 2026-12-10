@@ -91,7 +91,6 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }} # gh posts as the same author
         with:
           claude_code_oauth_token: ${{ env.PLAN_TOKEN }}
-          show_full_output: "true" # temporary: to read why a run fails
           github_token: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
           # Classifying inline comments needs an API key; the method already asks for checked findings.
           classify_inline_comments: "false"
