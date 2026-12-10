@@ -1,0 +1,533 @@
+@import "tailwindcss";
+
+/* Agent themes, copied from the app (web/src/styles/style.css) so the page tints exactly like Facet.
+   Values only: they come from obsidian-prism (GPL-3.0), the rules are Facet's own.
+   Plain [data-agent] selectors, so a tile or a mini pane can carry its own agent's colours. */
+@property --bg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #141413;
+}
+@property --card {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #1b1a18;
+}
+@property --border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --fg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f2efe9;
+}
+@property --primary {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #d97757;
+}
+@property --rim-1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --rim-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --rim-3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --rim-4 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --rim-spot {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --rim-x {
+  syntax: "<length-percentage>";
+  inherits: true;
+  initial-value: 18%;
+}
+@property --rim-y {
+  syntax: "<length-percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+
+:root,
+[data-agent="claude"] {
+  color-scheme: dark;
+  --bg: #141413;
+  --card: #1b1a18;
+  --border: rgba(245, 240, 230, 0.056);
+  --fg: #f2efe9;
+  --primary: #d97757;
+  --rim-1: rgba(217, 119, 87, 0.8);
+  --rim-2: rgba(232, 162, 124, 0.6);
+  --rim-3: rgba(181, 96, 63, 0.45);
+  --rim-4: rgba(249, 171, 0, 0.22);
+  --rim-spot: rgba(217, 119, 87, 0.85);
+}
+[data-agent="gemini"] {
+  --bg: #0a0d16;
+  --card: #111522;
+  --border: rgba(190, 210, 255, 0.06);
+  --fg: #eef1fa;
+  --primary: #4285f4;
+  --rim-1: rgba(66, 133, 244, 0.75);
+  --rim-2: rgba(155, 114, 203, 0.6);
+  --rim-3: rgba(217, 101, 112, 0.45);
+  --rim-4: rgba(249, 171, 0, 0.25);
+  --rim-spot: rgba(155, 114, 203, 0.85);
+}
+[data-agent="codex"] {
+  --bg: #0c0c0d;
+  --card: #151516;
+  --border: rgba(255, 255, 255, 0.06);
+  --fg: #f1f1f2;
+  --primary: #d4d4d8;
+  --rim-1: rgba(235, 235, 238, 0.7);
+  --rim-2: rgba(16, 163, 127, 0.5);
+  --rim-3: rgba(200, 200, 205, 0.3);
+  --rim-4: rgba(16, 163, 127, 0.14);
+  --rim-spot: rgba(235, 235, 238, 0.6);
+}
+[data-agent="grok"] {
+  --bg: #000000;
+  --card: #0d0d0e;
+  --border: rgba(255, 255, 255, 0.075);
+  --fg: #ffffff;
+  --primary: #ffffff;
+  --rim-1: rgba(255, 255, 255, 0.7);
+  --rim-2: rgba(200, 205, 215, 0.5);
+  --rim-3: rgba(150, 155, 165, 0.3);
+  --rim-4: rgba(255, 255, 255, 0.12);
+  --rim-spot: rgba(255, 255, 255, 0.6);
+}
+[data-agent="cursor"] {
+  --bg: #0b0a10;
+  --card: #13111b;
+  --border: rgba(220, 210, 255, 0.06);
+  --fg: #f1eff8;
+  --primary: #a78bfa;
+  --rim-1: rgba(167, 139, 250, 0.75);
+  --rim-2: rgba(236, 233, 245, 0.5);
+  --rim-3: rgba(124, 99, 214, 0.4);
+  --rim-4: rgba(167, 139, 250, 0.16);
+  --rim-spot: rgba(167, 139, 250, 0.8);
+}
+[data-agent="opencode"] {
+  --bg: #0d0c09;
+  --card: #16140f;
+  --border: rgba(255, 240, 200, 0.06);
+  --fg: #f4f1e8;
+  --primary: #f5c451;
+  --rim-1: rgba(245, 196, 81, 0.75);
+  --rim-2: rgba(240, 236, 225, 0.5);
+  --rim-3: rgba(201, 150, 46, 0.4);
+  --rim-4: rgba(245, 196, 81, 0.16);
+  --rim-spot: rgba(245, 196, 81, 0.8);
+}
+
+:root {
+  --fg-2: color-mix(in srgb, var(--fg) 78%, transparent);
+  --fg-3: color-mix(in srgb, var(--fg) 55%, transparent);
+  --hover: color-mix(in srgb, var(--fg) 5.5%, transparent);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.34, 1.2, 0.64, 1);
+  --press: cubic-bezier(0.34, 1.24, 0.64, 1);
+  --t-theme: 400ms;
+}
+
+/* The same 400 ms cross-fade as the app when the hero switches agent. */
+[data-agent],
+:root {
+  transition:
+    --bg var(--t-theme) var(--ease),
+    --card var(--t-theme) var(--ease),
+    --border var(--t-theme) var(--ease),
+    --fg var(--t-theme) var(--ease),
+    --primary var(--t-theme) var(--ease),
+    --rim-1 var(--t-theme) var(--ease),
+    --rim-2 var(--t-theme) var(--ease),
+    --rim-3 var(--t-theme) var(--ease),
+    --rim-4 var(--t-theme) var(--ease),
+    --rim-spot var(--t-theme) var(--ease);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-line: var(--border);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-hover: var(--hover);
+  --color-primary: var(--primary);
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-serif: var(--font-instrument), Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --ease-facet: var(--ease);
+  --ease-spring: var(--spring);
+}
+
+html {
+  background: var(--bg);
+  color: var(--fg);
+}
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 70%, transparent);
+  outline-offset: 3px;
+}
+/* Tailwind 4 gives buttons the default cursor; everything clickable here shows the hand. */
+button:not(:disabled),
+[role="button"],
+[role="radio"],
+summary,
+input[type="range"],
+select {
+  cursor: pointer;
+}
+::selection {
+  background: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+/* Glass, as in the app's menus and cards. */
+.glass {
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Prism rim: the composer's refractive border, with a spot that follows the pointer (--rim-x/--rim-y). */
+.rim {
+  position: relative;
+}
+.rim::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background:
+    radial-gradient(220px 140px at var(--rim-x) var(--rim-y), var(--rim-spot), transparent 70%),
+    linear-gradient(100deg, var(--rim-1), var(--rim-2) 14%, var(--rim-3) 26%, var(--rim-4) 36%, transparent 54%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  transition:
+    --rim-x 180ms var(--ease),
+    --rim-y 180ms var(--ease);
+}
+
+/* Karaoke title: each word fills left to right as --p goes 0 to 1.2. Lit by default, so the
+   server HTML reads fine before (or without) the script; the script starts it dim. */
+.kw {
+  --p: 1.2;
+  display: inline-block;
+  color: transparent;
+  background: linear-gradient(
+    90deg,
+    var(--fg) calc(var(--p) * 100% - 8%),
+    var(--primary) calc(var(--p) * 100% - 2%),
+    color-mix(in srgb, var(--fg) 22%, transparent) calc(var(--p) * 100% + 6%)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  padding-bottom: 0.08em;
+}
+
+/* The glyph field and the pets come from the app's code (web/src/lib); only their look lives here. */
+.aura {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transition: opacity 600ms var(--ease);
+}
+.chatting > .aura {
+  opacity: 0;
+}
+.mascot {
+  image-rendering: pixelated;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
+  touch-action: none;
+  cursor: grab;
+}
+.mascot-spark {
+  position: absolute;
+  z-index: 2;
+  width: 3px;
+  height: 3px;
+  background: var(--primary);
+  pointer-events: none;
+}
+.mascot[data-pet="grok"] {
+  filter: drop-shadow(1px 0 0 #f2f2f2) drop-shadow(-1px 0 0 #f2f2f2) drop-shadow(0 1px 0 #f2f2f2)
+    drop-shadow(0 -1px 0 #f2f2f2);
+}
+
+/* Film grain over the hero, so the flat dark fills don't band. */
+.grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  opacity: 0.16;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every component's own timing */
+    transition-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: same as above */
+    animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: an infinite loop at 0.01ms would flicker; run once */
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Entrances. Only hidden once scripts run, so the page reads fine without them. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(6px);
+  }
+}
+.js .reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  filter: blur(6px);
+  transition:
+    opacity 900ms var(--ease),
+    transform 900ms var(--ease),
+    filter 900ms var(--ease);
+}
+.js .reveal.in {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+.js .rise-in {
+  animation: rise 900ms var(--ease) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* Karaoke sweep, word after word, in pure CSS so it never waits for hydration. */
+@property --p {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1.2;
+}
+@keyframes karaoke {
+  from {
+    --p: 0;
+  }
+  to {
+    --p: 1.2;
+  }
+}
+.js .kw {
+  animation: karaoke 620ms var(--ease) both;
+  animation-delay: calc(420ms + var(--i, 0) * 260ms);
+}
+
+/* Aura behind the hero: the agent's rim colours drifting slowly. */
+@keyframes drift {
+  50% {
+    transform: translate3d(4%, -3%, 0) scale(1.08);
+  }
+}
+.aura-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(90px);
+  animation: drift 18s ease-in-out infinite;
+}
+
+/* The hero window tilts back and straightens as the page scrolls (set by Motion); flat on phones. */
+@media (max-width: 700px) {
+  .device {
+    /* biome-ignore lint/complexity/noImportantStyles: Motion writes the tilt inline; only !important flattens it */
+    transform: none !important;
+  }
+}
+
+/* Ultracode (Claude's `max` effort), in the app's purple: rim, fill, label sheen and a ring on entry. */
+[data-ultra] {
+  --rim-1: rgba(167, 139, 250, 0.85);
+  --rim-2: rgba(192, 132, 252, 0.7);
+  --rim-3: rgba(109, 40, 217, 0.5);
+  --rim-4: rgba(217, 70, 239, 0.22);
+  --rim-spot: rgba(167, 139, 250, 0.85);
+}
+@keyframes ultra-sheen {
+  to {
+    background-position: -200% 0;
+  }
+}
+.ultra-text {
+  color: transparent;
+  background: linear-gradient(90deg, #c4b5fd, #8b5cf6 25%, #e9d5ff 50%, #8b5cf6 75%, #c4b5fd);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: ultra-sheen 3.2s linear infinite;
+}
+.ultra-fill {
+  background: linear-gradient(90deg, #4c1d95, #7c3aed 55%, #c084fc);
+  box-shadow: 0 0 18px rgba(139, 92, 246, 0.6);
+}
+.ultra-knob {
+  box-shadow:
+    0 1px 6px rgba(0, 0, 0, 0.45),
+    0 0 0 3px rgba(139, 92, 246, 0.35),
+    0 0 18px rgba(139, 92, 246, 0.6);
+}
+@keyframes ultra-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+.ultra-ring {
+  box-shadow: 0 0 0 2px #a78bfa;
+  animation: ultra-ring 620ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+/* Titles rise word by word inside a revealed block (the block itself stays put). */
+.word {
+  display: inline-block;
+}
+.js .reveal:has(.word) {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+.js .reveal .word {
+  opacity: 0;
+  transform: translateY(0.45em) rotate(2deg);
+  filter: blur(8px);
+  transition:
+    opacity 700ms var(--ease),
+    transform 900ms var(--spring),
+    filter 700ms var(--ease);
+  transition-delay: calc(var(--i, 0) * 55ms);
+}
+.js .reveal.in .word {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+/* The sub-line under a split title waits for the words. */
+.js .reveal:has(.word) .after-words {
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity 800ms var(--ease) 380ms,
+    transform 800ms var(--ease) 380ms;
+}
+.js .reveal.in .after-words {
+  opacity: 1;
+  transform: none;
+}
+
+/* Pointer glow on cards: PointerLight writes --rim-x/--rim-y; the rim (::before) and this glow follow. */
+.spot {
+  position: relative;
+  isolation: isolate;
+}
+.spot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(
+    420px circle at var(--rim-x) var(--rim-y),
+    color-mix(in srgb, var(--primary) 13%, transparent),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 400ms var(--ease);
+  pointer-events: none;
+}
+.spot:hover::after {
+  opacity: 1;
+}
+.spot.rim::before {
+  /* Inside the padding edge: these cards clip their overflow, which would cut a ring at -1px. */
+  inset: 0;
+  z-index: 1;
+  opacity: 0.35;
+  transition: opacity 400ms var(--ease);
+}
+.spot.rim:hover::before {
+  opacity: 1;
+}
+
+/* A faint pool of the agent's colour at the top of each section, so the page isn't flat black. */
+.section-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 520px;
+  z-index: -1;
+  background: radial-gradient(60% 100% at 50% 0%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 70%);
+  pointer-events: none;
+}
+.packet circle {
+  filter: drop-shadow(0 0 4px var(--primary)) drop-shadow(0 0 10px var(--rim-spot));
+}
+
+/* The footer's giant wordmark: the rim gradient, fading into the page at the bottom. */
+.bigmark {
+  color: transparent;
+  background: linear-gradient(100deg, var(--rim-1), var(--rim-2) 30%, var(--fg) 55%, var(--rim-3) 80%, var(--rim-4));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent 92%);
+  mask-image: linear-gradient(to bottom, #000 35%, transparent 92%);
+}
+
+/* Jetpack flames flicker while the pets fly in. */
+@keyframes flicker {
+  50% {
+    transform: scaleY(0.7);
+  }
+}
+.flame {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: flicker 90ms steps(2) infinite;
+  filter: drop-shadow(0 2px 3px #ff8a3d);
+}
