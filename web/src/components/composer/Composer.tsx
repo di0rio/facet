@@ -263,14 +263,16 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
       </>
     ),
   }));
+  // Icons only, so the bar stays short; the name is in the tooltip and read by screen readers.
   const modeItems = [
-    { value: "chat", label: "Chat" },
+    { value: "chat", label: <Icon id="i-chat" />, name: "Chat", tip: "Chat" },
     {
       value: "code",
-      label: m("Code"),
-      tip: m(
+      label: <Icon id="i-code" />,
+      name: m("Code"),
+      tip: `${m("Code")}: ${m(
         "The agent works in a folder on your computer: it reads, edits and runs commands, and asks permission first.",
-      ),
+      )}`,
     },
   ];
   const project = mode === "code" ? <ProjectMenu paneKey={paneKey} /> : null;

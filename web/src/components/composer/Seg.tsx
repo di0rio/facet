@@ -3,7 +3,8 @@
 // position is measured after the fonts load, or the width comes out with the fallback font.
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef } from "react";
 
-export type SegItem = { value: string; label: ReactNode; tip?: string; status?: string };
+// `name` is the accessible name when the label is only an icon.
+export type SegItem = { value: string; label: ReactNode; name?: string; tip?: string; status?: string };
 
 export function Seg(props: {
   id: string;
@@ -103,6 +104,7 @@ export function Seg(props: {
           data-mode={id === "mode" ? it.value : undefined}
           data-status={it.status || undefined}
           data-tip={it.tip}
+          aria-label={it.name}
           onClick={() => !disabled && onPick(it.value)}
         >
           {it.label}

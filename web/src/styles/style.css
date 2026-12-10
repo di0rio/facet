@@ -254,6 +254,9 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .nav-row[aria-expanded="true"] { background: var(--active); color: var(--fg); }
 
 .sb-scroll { flex: 1; overflow: auto; margin-top: 18px; }
+/* Settings sits apart from the chat list: the list's last row ran into it. */
+#open-settings { margin-top: 8px; position: relative; }
+#open-settings::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; height: 1px; background: var(--border); pointer-events: none; }
 .section-label { font-size: 11.5px; font-weight: 500; letter-spacing: .02em; color: var(--fg-4); padding: 0 10px 6px; }
 .empty-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; color: var(--fg-4); font-size: 13px; white-space: nowrap; }
 .empty-row svg { width: 15px; height: 15px; }
@@ -670,18 +673,15 @@ textarea:focus-visible { outline: none; }
 .tip.instant { animation: none; }
 @keyframes tip-in { from { opacity: 0; scale: .96; } }
 
-/* Standard properties first (inherited, so the root covers every scroller); the WebKit
-   pseudo-elements only where scrollbar-color is missing, so the two never fight. */
-:root {
-  --sb-thumb: color-mix(in srgb, var(--fg) 12%, transparent);
-  scrollbar-color: var(--sb-thumb) transparent;
-  scrollbar-width: thin;
-}
-@supports not (scrollbar-color: auto) {
-  ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 8px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-}
+/* WebKit's own scrollbar pseudo-elements, not scrollbar-width/scrollbar-color: with those,
+   WebKitGTK draws GTK's overlay scrollbar, which swells to a wide bar under the mouse. The
+   pseudo-elements give one fixed, thin thumb in WebKitGTK, WKWebView and WebView2 alike, and the
+   transparent border keeps it off the edge. */
+:root { --sb-thumb: color-mix(in srgb, var(--fg) 12%, transparent); }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--sb-thumb); background-clip: padding-box; border: 2px solid transparent; border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg) 22%, transparent); }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 
 /* Reduced motion keeps color, background and opacity changes; only movement goes. */
 @media (prefers-reduced-motion: reduce) {

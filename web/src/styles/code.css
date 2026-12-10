@@ -7,6 +7,8 @@
 .composer-bar > .composer-ctx { margin: 0; min-width: 0; }
 .composer-ctx[hidden] { display: none; }
 .seg.mode .seg-thumb { top: 3px; }
+.seg.mode button { padding: 0 9px; }
+.seg.mode button svg { width: 15px; height: 15px; }
 .seg.mode[aria-disabled="true"] button { cursor: default; }
 .seg.mode[aria-disabled="true"] button:not([aria-checked="true"]) { color: var(--fg-4); }
 
