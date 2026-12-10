@@ -66,7 +66,7 @@ jobs:
         run: |
           t="$(printf '%s' "$RAW" | tr -d '[:space:]')"
           case "$t" in
-            sk-ant-oat01-*) ;;
+            sk-ant-*) ;;
             *) echo "::error::CLAUDE_CODE_OAUTH_TOKEN is empty or not a plan token (${#t} chars). Run 'claude setup-token' and save its output as the secret."; exit 1 ;;
           esac
           echo "::add-mask::$t"
