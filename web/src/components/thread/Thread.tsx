@@ -14,6 +14,7 @@ import { signal, useSignal } from "../../state/signals";
 import { toast } from "../../state/ui";
 import { FileChips, SkillChip } from "../composer/Chips";
 import { Icon } from "../Icon";
+import { Activity, type Step } from "./Activity";
 import { AgentCard, answerPerm, PermCard, permChoices, Think, ToolRow } from "./Blocks";
 
 // One number for what the turn cost the plan: cache reads weigh what they are priced at, a
@@ -300,6 +301,27 @@ function Spinner({ from, verb, thinking }: { from: number; verb: string; thinkin
   );
 }
 
+// Two or more tools and reasoning blocks in a row fold into one activity line; a lone one keeps
+// its own row, since a summary of one step says nothing the step doesn't.
+function group(items: Item[]): (Item | Step[])[] {
+  const out: (Item | Step[])[] = [];
+  let run: Step[] = [];
+  const flush = () => {
+    if (run.length > 1) out.push(run);
+    else out.push(...run);
+    run = [];
+  };
+  for (const it of items) {
+    if (it.k === "tool" || it.k === "think") run.push(it);
+    else {
+      flush();
+      out.push(it);
+    }
+  }
+  flush();
+  return out;
+}
+
 export function Thread({ paneKey }: { paneKey: number }) {
   const conv = usePane(paneKey, (p) => p.conv);
   const openId = usePane(paneKey, (p) => p.openId);
@@ -429,7 +451,8 @@ export function Thread({ paneKey }: { paneKey: number }) {
         setTimeout(() => delete copy.dataset.done, 1200);
       }}
     >
-      {items.map((it) => {
+      {group(items).map((it) => {
+        if (Array.isArray(it)) return <Activity key={it[0].key} steps={it} />;
         switch (it.k) {
           case "user":
             return <UserMsg key={it.key} it={it} {...bar(it.key === lastUser)} code={code} />;
