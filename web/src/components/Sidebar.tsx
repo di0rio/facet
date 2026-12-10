@@ -501,8 +501,9 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
   const settings = useUi((s) => s.settings);
   const aside = useRef<HTMLElement>(null);
 
-  // Drag the right edge (or arrow keys on the handle), remembered. One write per frame: each
-  // width change reflows the thread.
+  // Drag the right edge (or arrow keys on the handle), remembered. Mid-drag the width goes straight
+  // to the CSS variable, one write per frame: it lives in App's state, and a state update per frame
+  // re-rendered every pane, which made the drag stutter. State is set once, on release.
   const down = (e: RPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -517,11 +518,12 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
       x = ev.clientX;
       frame.id ||= requestAnimationFrame(() => {
         frame.id = 0;
-        setWidth(clampWidth(x - left));
+        app.style.setProperty("--sb-w", `${clampWidth(x - left)}px`);
       });
     };
     const up = () => {
       handle.removeEventListener("pointermove", move);
+      cancelAnimationFrame(frame.id);
       app.classList.remove("resizing");
       const w = clampWidth(x - left);
       setWidth(w);
