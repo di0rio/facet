@@ -1,18 +1,18 @@
-# Bruin: Facet's brown bear reviews pull requests with the repo owner's Claude plan.
+# Bruinar: the brown bear reviews pull requests with the repo owner's Claude plan.
 #
 # Runs when a PR is opened or marked ready, and again when someone with write access comments
-# `@bruin` on it. Not on every push: each review spends the plan's limits.
+# `@bruinar` on it. Not on every push: each review spends the plan's limits.
 #
 # Setup, once:
-#   1. Optional, for the bear's name and avatar: a GitHub App named "Bruin" (or "Bruin Review" if taken) with the avatar in .github/assets/bruin.png,
+#   1. Optional, for the bear's name and avatar: a GitHub App named "Bruinar" with the avatar in .github/assets/bruinar.png,
 #      permissions Contents read, Pull requests write, Issues write, installed on this repo.
 #      Its token makes the comments come from the bear instead of github-actions.
-#   2. Secrets: FACET_REVIEW_APP_ID and FACET_REVIEW_APP_KEY (the App's private key),
+#   2. Secrets: BRUINAR_APP_ID and BRUINAR_APP_KEY (the App's private key),
 #      and CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`.
 # Leave ANTHROPIC_API_KEY unset: Claude Code would prefer it and bill the API instead.
 #
 # PRs from forks get no secrets, so only PRs from branches of this repo are reviewed.
-name: Bruin
+name: Bruinar
 
 on:
   pull_request:
@@ -32,7 +32,7 @@ jobs:
       (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
        github.event.pull_request.head.repo.full_name == github.repository) ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-       contains(github.event.comment.body, '@bruin') &&
+       contains(github.event.comment.body, '@bruinar') &&
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -43,15 +43,15 @@ jobs:
       cancel-in-progress: true
     env:
       PR: ${{ github.event.pull_request.number || github.event.issue.number }}
-      HAS_APP: ${{ secrets.FACET_REVIEW_APP_ID != '' }}
+      HAS_APP: ${{ secrets.BRUINAR_APP_ID != '' }}
     steps:
       # Without the App the review still runs, posted as github-actions instead of the bear.
       - id: app
         if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ secrets.FACET_REVIEW_APP_ID }}
-          private-key: ${{ secrets.FACET_REVIEW_APP_KEY }}
+          app-id: ${{ secrets.BRUINAR_APP_ID }}
+          private-key: ${{ secrets.BRUINAR_APP_KEY }}
 
       # The PR's own code, also when a comment (which runs on the default branch) asked.
       - uses: actions/checkout@v4
@@ -60,7 +60,7 @@ jobs:
           fetch-depth: 1
 
       # A comment runs with the secrets, and the checkout below would be the fork's code: a fork
-      # controls .github/bruin.md and CLAUDE.md, so it could steer the bot holding the plan
+      # controls .github/bruinar.md and CLAUDE.md, so it could steer the bot holding the plan
       # token. The comment payload doesn't say where the PR comes from, so ask.
       - name: Refuse fork PRs
         if: github.event_name == 'issue_comment'
@@ -68,7 +68,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json isCrossRepository -q .isCrossRepository)" != "false" ]; then
-            echo "::error::Bruin doesn't run on pull requests from forks."
+            echo "::error::Bruinar doesn't run on pull requests from forks."
             exit 1
           fi
 
@@ -96,7 +96,7 @@ jobs:
           classify_inline_comments: "false"
           prompt: |
             Review pull request #${{ env.PR }} of ${{ github.repository }}.
-            Follow the method in .github/bruin.md exactly.
+            Follow the method in .github/bruinar.md exactly.
           # Read-only on the code: it reads, searches and posts, never edits or pushes.
           claude_args: >-
             --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(git log:*),Bash(git diff:*),mcp__github_inline_comment__create_inline_comment"
