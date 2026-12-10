@@ -4,7 +4,7 @@
 # `@facet-review` on it. Not on every push: each review spends the plan's limits.
 #
 # Setup, once:
-#   1. A GitHub App named "Facet Review" with the avatar in .github/assets/facet-review.png,
+#   1. Optional, for the bear's name and avatar: a GitHub App named "Facet Review" with the avatar in .github/assets/facet-review.png,
 #      permissions Contents read, Pull requests write, Issues write, installed on this repo.
 #      Its token makes the comments come from the bear instead of github-actions.
 #   2. Secrets: FACET_REVIEW_APP_ID and FACET_REVIEW_APP_KEY (the App's private key),
@@ -20,8 +20,11 @@ on:
   issue_comment:
     types: [created]
 
+# pull-requests/issues write: for the fallback below, when the bear's App isn't set up yet.
 permissions:
   contents: read
+  pull-requests: write
+  issues: write
 
 concurrency:
   group: review-${{ github.event.pull_request.number || github.event.issue.number }}
@@ -39,8 +42,11 @@ jobs:
     timeout-minutes: 30
     env:
       PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+      HAS_APP: ${{ secrets.FACET_REVIEW_APP_ID != '' }}
     steps:
+      # Without the App the review still runs, posted as github-actions instead of the bear.
       - id: app
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
           app-id: ${{ secrets.FACET_REVIEW_APP_ID }}
@@ -54,10 +60,10 @@ jobs:
 
       - uses: anthropics/claude-code-action@v1
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }} # the gh commands post as the bear too
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }} # gh posts as the same author
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ steps.app.outputs.token }}
+          github_token: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
           # Classifying inline comments needs an API key; the method already asks for checked findings.
           classify_inline_comments: "false"
           prompt: |
