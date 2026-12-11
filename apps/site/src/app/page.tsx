@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { AgentSprite } from "@/components/AgentLogo";
 import { Agents } from "@/components/Agents";
 import { Closing } from "@/components/Closing";
+import { Faq } from "@/components/Faq";
 import { Features } from "@/components/Features";
 import { Footer } from "@/components/Footer";
 import { Hero } from "@/components/Hero";
@@ -31,6 +32,7 @@ export default async function Home() {
         <HowItWorks />
         <Features />
         <Savings />
+        <Faq />
         <Closing release={release} os={os} />
       </main>
       <Footer />

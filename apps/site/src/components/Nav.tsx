@@ -3,9 +3,10 @@
 import { motion, useMotionValueEvent, useScroll, useSpring } from "motion/react";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { getLocale, t, updateLocale } from "@/i18n/generated";
+import { getLocale, t } from "@/i18n/generated";
 import { REPO_URL } from "@/lib/links";
 import { GithubIcon } from "./icons";
+import { switchLocale } from "./LangSwitch";
 import { Magnetic } from "./Magnetic";
 
 const SECTIONS = ["agents", "how", "savings"] as const;
@@ -42,12 +43,6 @@ export function Nav() {
   }, []);
 
   const locale = getLocale();
-  const switchTo = async (l: "en" | "pt") => {
-    if (l === locale) return;
-    await updateLocale(l);
-    // The generated `t` is bound when the page loads, so a fresh render is the reliable switch.
-    location.reload();
-  };
   const label: Record<SectionId, string> = { agents: n.agents, how: n.how, savings: n.savings };
 
   return (
@@ -60,9 +55,9 @@ export function Nav() {
       </a>
       <header className="fixed inset-x-0 top-3 z-40 px-3">
         <nav
-          className={`relative mx-auto flex h-14 max-w-5xl items-center gap-2 overflow-hidden rounded-full border pr-2 pl-5 transition-[background-color,border-color,box-shadow,backdrop-filter] duration-500 ease-[var(--ease)] ${
+          className={`relative mx-auto flex h-14 max-w-5xl items-center gap-2 rounded-full border pr-2.5 pl-5 transition-[background-color,border-color,box-shadow,backdrop-filter] duration-500 ease-[var(--ease)] ${
             stuck
-              ? "border-line bg-[color-mix(in_srgb,var(--card)_62%,transparent)] shadow-[inset_0_1px_0_rgba(255,255,255,.06),0_20px_50px_-20px_rgba(0,0,0,.7)] backdrop-blur-xl backdrop-saturate-150"
+              ? "lite-solid border-line bg-[color-mix(in_srgb,var(--card)_62%,transparent)] shadow-[inset_0_1px_0_rgba(255,255,255,.06),0_20px_50px_-20px_rgba(0,0,0,.7)] backdrop-blur-xl backdrop-saturate-150"
               : "border-transparent"
           }`}
         >
@@ -91,31 +86,42 @@ export function Nav() {
             ))}
           </ul>
 
-          <div className="ml-auto flex items-center gap-1.5 md:ml-0">
-            <fieldset className="flex rounded-full p-0.5 text-[11px] font-medium" aria-label={n.language}>
+          <div className="ml-auto flex items-center gap-1 md:ml-0">
+            <fieldset
+              className="flex h-9 items-center rounded-full border border-line bg-[color-mix(in_srgb,var(--fg)_4%,transparent)] p-0.5 text-[11px] font-medium"
+              aria-label={n.language}
+            >
               {(["en", "pt"] as const).map((l) => (
                 <button
                   key={l}
                   type="button"
                   aria-pressed={l === locale}
-                  onClick={() => switchTo(l)}
-                  className="rounded-full px-2 py-1 uppercase tracking-wide text-fg-3 transition-colors hover:text-fg-2 aria-pressed:text-fg"
+                  onClick={() => switchLocale(l)}
+                  className="relative grid h-full w-8 place-items-center rounded-full uppercase tracking-wide text-fg-3 transition-colors hover:text-fg-2 aria-pressed:text-fg"
                 >
-                  {l}
+                  {l === locale && (
+                    <motion.span
+                      layoutId="nav-lang"
+                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-[color-mix(in_srgb,var(--fg)_12%,transparent)] shadow-[inset_0_1px_0_rgba(255,255,255,.08)]"
+                    />
+                  )}
+                  <span className="relative">{l}</span>
                 </button>
               ))}
             </fieldset>
             <a
               href={REPO_URL}
-              aria-label="GitHub"
+              aria-label={n.github}
               className="grid size-9 place-items-center rounded-full text-fg-3 transition-colors hover:bg-hover hover:text-fg"
             >
               <GithubIcon className="size-[17px]" />
             </a>
+            <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-line sm:block" />
             <Magnetic>
               <a
                 href="#download"
-                className="inline-flex h-10 items-center rounded-full bg-fg px-4 text-sm font-medium text-bg shadow-[0_6px_24px_-8px_var(--primary)] transition-transform active:scale-[.96]"
+                className="inline-flex h-9 items-center rounded-full bg-fg px-4 text-sm font-medium text-bg shadow-[0_6px_24px_-8px_var(--primary)] transition-transform active:scale-[.96]"
               >
                 {n.download}
               </a>
