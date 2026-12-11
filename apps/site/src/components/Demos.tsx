@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, FileDiff, RotateCcw, X } from "lucide-react";
+import { Check, FileDiff, RotateCcw, SquareTerminal, X } from "lucide-react";
 import {
   AnimatePresence,
   animate,
@@ -10,8 +10,10 @@ import {
   useReducedMotion,
   useTransform,
 } from "motion/react";
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { getLocale, t } from "@/i18n/generated";
+import { AgentLogo } from "./AgentLogo";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const SPRING = { type: "spring", stiffness: 380, damping: 32 } as const;
@@ -57,15 +59,15 @@ export function ContextDemo() {
   const lean = mode === "facet";
 
   return (
-    <div ref={ref} className="rounded-2xl border border-line bg-bg p-4">
-      <div className="relative grid grid-cols-2 rounded-xl bg-hover p-0.5 text-[13px]">
+    <div ref={ref} className="absolute inset-0 flex flex-col px-6 pb-7 sm:px-8 sm:pb-8">
+      <div className="relative grid w-fit grid-cols-2 rounded-xl bg-hover p-0.5 text-[13px] [&>button]:px-4">
         {(["terminal", "facet"] as const).map((m) => (
           <button
             key={m}
             type="button"
             aria-pressed={mode === m}
             onClick={() => pick(m)}
-            className="relative z-[1] rounded-[10px] py-1.5 text-fg-3 transition-colors aria-pressed:text-fg"
+            className="relative z-[1] flex items-center justify-center gap-2 rounded-[10px] py-1.5 text-fg-3 transition-colors aria-pressed:text-fg"
           >
             {mode === m && (
               <motion.span
@@ -74,19 +76,33 @@ export function ContextDemo() {
                 className="absolute inset-0 -z-[1] rounded-[10px] bg-[color-mix(in_srgb,var(--fg)_12%,transparent)] shadow-[inset_0_1px_0_rgba(255,255,255,.06)]"
               />
             )}
+            {m === "terminal" ? (
+              <SquareTerminal aria-hidden="true" className="size-4" />
+            ) : (
+              // The app's mark loses its colours when not picked, like an inactive tab.
+              <Image
+                src="/mark.svg"
+                alt=""
+                width={16}
+                height={16}
+                className={`size-4 transition-[filter,opacity] ${lean ? "" : "opacity-60 grayscale"}`}
+              />
+            )}
             {m === "terminal" ? f.terminal : "Facet"}
           </button>
         ))}
       </div>
-      <motion.p className="mt-5 font-serif text-5xl leading-none tabular-nums">{label}</motion.p>
-      <p className="mt-2 text-[13px] text-fg-3">{f.perTurn}</p>
-      <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-hover">
+      <motion.p className="mt-auto pt-6 font-serif text-[clamp(4rem,9vw,6.5rem)] leading-[0.9] tracking-[-0.02em] tabular-nums">
+        {label}
+      </motion.p>
+      <p className="mt-3 max-w-[32ch] text-[13px] leading-snug text-fg-3">{f.perTurn}</p>
+      <div className="mt-6 h-3 overflow-hidden rounded-full bg-hover">
         <motion.div
           style={{ width }}
           className="h-full rounded-full bg-[linear-gradient(90deg,var(--rim-1),var(--primary))] shadow-[0_0_16px_var(--rim-spot)]"
         />
       </div>
-      <p className="mt-5 text-[11px] font-medium uppercase tracking-[0.14em] text-fg-3">{f.left}</p>
+      <p className="mt-7 text-[11px] font-medium uppercase tracking-[0.14em] text-fg-3">{f.left}</p>
       <ul className="mt-2 flex flex-wrap gap-1.5">
         {[f.mcp, f.plugins, f.files].map((x, i) => (
           <motion.li
@@ -110,78 +126,82 @@ export function PermissionDemo() {
   const m = t.components.mock;
   const [answer, setAnswer] = useState<"ask" | "allowed" | "denied">("ask");
   return (
-    <motion.div
-      layout
-      transition={SPRING}
-      data-agent="claude"
-      className="overflow-hidden rounded-2xl border border-line bg-bg text-[13px]"
-    >
-      <AnimatePresence mode="popLayout" initial={false}>
-        {answer === "ask" ? (
-          <motion.div
-            key="ask"
-            initial={{ opacity: 0, filter: "blur(4px)" }}
-            animate={{ opacity: 1, filter: "blur(0px)" }}
-            exit={{ opacity: 0, filter: "blur(4px)" }}
-            transition={{ duration: 0.25 }}
-          >
-            <p className="px-3.5 pt-3 text-[12px] text-fg-3">{m.asks({ agent: "Claude" })}</p>
-            <p className="flex items-center gap-2 px-3.5 pt-1 pb-2.5 font-mono text-fg">
-              <FileDiff className="size-3.5 text-primary" /> {TITLE}
-            </p>
-            {/* Illustrative lines: the shape of the app's diff, not a real change. */}
-            <div className="border-y border-line bg-[color-mix(in_srgb,var(--fg)_2%,transparent)] py-2 font-mono text-[12px] leading-6">
-              <p className="bg-rose-500/10 px-3.5 text-rose-300/90">- if (!line) return null;</p>
-              <p className="bg-emerald-500/10 px-3.5 text-emerald-300/90">+ if (!line?.trim()) return null;</p>
-              <p className="px-3.5 text-fg-3">&nbsp; return tokens(line);</p>
-            </div>
-            <div className="flex gap-2 p-3">
-              <button
-                type="button"
-                onClick={() => setAnswer("allowed")}
-                className="rounded-lg bg-fg px-3.5 py-1.5 text-[12.5px] font-medium text-bg transition-transform active:scale-[.94]"
-              >
-                {m.allow}
-              </button>
-              <button
-                type="button"
-                onClick={() => setAnswer("denied")}
-                className="rounded-lg bg-hover px-3.5 py-1.5 text-[12.5px] text-fg-2 transition-[transform,color] hover:text-fg active:scale-[.94]"
-              >
-                {m.deny}
-              </button>
-            </div>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="receipt"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3, ease: EASE }}
-            className="flex h-11 items-center gap-2.5 px-3.5"
-          >
-            {answer === "allowed" ? (
-              <Check className="size-4 text-emerald-400" />
-            ) : (
-              <X className="size-4 text-rose-400" />
-            )}
-            <span className="truncate text-fg-2">
-              {answer === "allowed" ? m.allowed({ title: TITLE }) : m.denied({ title: TITLE })}
-            </span>
-            <button
-              type="button"
-              onClick={() => setAnswer("ask")}
-              aria-label={m.again}
-              title={m.again}
-              className="ml-auto grid size-7 shrink-0 place-items-center rounded-lg text-fg-3 hover:bg-hover hover:text-fg"
+    <div className="absolute inset-0 pl-6 sm:pl-8">
+      <motion.div
+        layout
+        transition={SPRING}
+        data-agent="claude"
+        style={{ height: answer === "ask" ? "100%" : "auto" }}
+        className="flex flex-col overflow-hidden rounded-tl-2xl border border-r-0 border-b-0 border-line bg-bg text-[13px] shadow-[-24px_-8px_60px_-30px_rgba(0,0,0,.6)]"
+      >
+        <AnimatePresence mode="popLayout" initial={false}>
+          {answer === "ask" ? (
+            <motion.div
+              key="ask"
+              className="flex h-full flex-col"
+              initial={{ opacity: 0, filter: "blur(4px)" }}
+              animate={{ opacity: 1, filter: "blur(0px)" }}
+              exit={{ opacity: 0, filter: "blur(4px)" }}
+              transition={{ duration: 0.25 }}
             >
-              <RotateCcw className="size-3.5" />
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+              <p className="px-5 pt-5 text-[12px] text-fg-3">{m.asks({ agent: "Claude" })}</p>
+              <p className="flex items-center gap-2 px-5 pt-1.5 pb-4 font-mono text-[14px] text-fg">
+                <FileDiff className="size-3.5 text-primary" /> {TITLE}
+              </p>
+              {/* Illustrative lines: the shape of the app's diff, not a real change. */}
+              <div className="border-y border-line bg-[color-mix(in_srgb,var(--fg)_2%,transparent)] py-3 font-mono text-[12.5px] leading-7">
+                <p className="bg-rose-500/10 px-5 text-rose-300/90">- if (!line) return null;</p>
+                <p className="bg-emerald-500/10 px-5 text-emerald-300/90">+ if (!line?.trim()) return null;</p>
+                <p className="px-5 text-fg-3">&nbsp; return tokens(line);</p>
+              </div>
+              <div className="mt-auto flex gap-2.5 p-5">
+                <button
+                  type="button"
+                  onClick={() => setAnswer("allowed")}
+                  className="rounded-lg bg-fg px-4 py-2 text-[13px] font-medium text-bg transition-transform active:scale-[.94]"
+                >
+                  {m.allow}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnswer("denied")}
+                  className="rounded-lg bg-hover px-4 py-2 text-[13px] text-fg-2 transition-[transform,color] hover:text-fg active:scale-[.94]"
+                >
+                  {m.deny}
+                </button>
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="receipt"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3, ease: EASE }}
+              className="flex h-14 items-center gap-2.5 px-5"
+            >
+              {answer === "allowed" ? (
+                <Check className="size-4 text-emerald-400" />
+              ) : (
+                <X className="size-4 text-rose-400" />
+              )}
+              <span className="truncate text-fg-2">
+                {answer === "allowed" ? m.allowed({ title: TITLE }) : m.denied({ title: TITLE })}
+              </span>
+              <button
+                type="button"
+                onClick={() => setAnswer("ask")}
+                aria-label={m.again}
+                title={m.again}
+                className="ml-auto grid size-7 shrink-0 place-items-center rounded-lg text-fg-3 hover:bg-hover hover:text-fg"
+              >
+                <RotateCcw className="size-3.5" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
+    </div>
   );
 }
 
@@ -207,10 +227,10 @@ export function ModelDemo() {
     <div
       data-agent="claude"
       data-ultra={ultra || undefined}
-      className="grid gap-3 sm:grid-cols-[minmax(0,200px)_minmax(0,1fr)]"
+      className="absolute inset-0 grid grid-rows-[auto_1fr] gap-6 px-6 pb-7 sm:grid-cols-[minmax(0,190px)_minmax(0,1fr)] sm:grid-rows-1 sm:gap-8 sm:px-8 sm:pb-8"
     >
-      <div role="radiogroup" aria-label={m.model} className="rounded-2xl border border-line bg-bg p-1.5">
-        <p className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium uppercase tracking-[0.14em] text-fg-3">{m.model}</p>
+      <div role="radiogroup" aria-label={m.model} className="flex flex-col gap-0.5">
+        <p className="px-2.5 pb-2 text-[11px] font-medium uppercase tracking-[0.14em] text-fg-3">{m.model}</p>
         {models.map((name, i) => (
           // biome-ignore lint/a11y/useSemanticElements: a picker row, like the app's menu, not a form radio
           <button
@@ -219,9 +239,12 @@ export function ModelDemo() {
             role="radio"
             aria-checked={model === i}
             onClick={() => setModel(i)}
-            className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13.5px] text-fg-2 transition-colors hover:bg-hover aria-checked:text-fg"
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[14px] text-fg-2 transition-colors hover:bg-hover aria-checked:bg-hover aria-checked:text-fg"
           >
-            {name}
+            <span className="flex items-center gap-2.5">
+              <AgentLogo id="claude" className="size-4 shrink-0" />
+              {name}
+            </span>
             {model === i && (
               <motion.span layoutId="model-check" transition={SPRING}>
                 <Check className="size-3.5 text-primary" />
@@ -231,7 +254,7 @@ export function ModelDemo() {
         ))}
       </div>
 
-      <div className="rim flex flex-col justify-between rounded-2xl border border-line bg-bg p-5 [--rim-x:50%] [--rim-y:0%]">
+      <div className="flex min-w-0 flex-col justify-center gap-10 sm:border-l sm:border-line sm:pl-8">
         <div>
           <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-fg-3">{m.effort}</p>
           <AnimatePresence mode="wait" initial={false}>
@@ -241,7 +264,7 @@ export function ModelDemo() {
               animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
               exit={{ opacity: 0, y: -8, filter: "blur(6px)" }}
               transition={{ duration: 0.22, ease: EASE }}
-              className={`mt-2 font-serif text-5xl leading-none ${ultra ? "ultra-text" : ""}`}
+              className={`mt-3 font-serif text-[clamp(3.25rem,7vw,5.5rem)] leading-none tracking-[-0.02em] ${ultra ? "ultra-text" : ""}`}
             >
               {efforts[effort]}
             </motion.p>
@@ -249,8 +272,8 @@ export function ModelDemo() {
         </div>
 
         <div className="mt-8">
-          <div className="relative h-8">
-            <div className="absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 overflow-hidden rounded-full bg-hover">
+          <div className="relative h-10">
+            <div className="absolute inset-x-0 top-1/2 h-3 -translate-y-1/2 overflow-hidden rounded-full bg-hover">
               <motion.div
                 animate={{ width: `${frac * 100}%` }}
                 transition={SPRING}
@@ -261,13 +284,13 @@ export function ModelDemo() {
               <span
                 key={e}
                 className="pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-fg/30"
-                style={{ left: `calc(10px + (100% - 20px) * ${k / last})` }}
+                style={{ left: `calc(14px + (100% - 28px) * ${k / last})` }}
               />
             ))}
             <motion.span
-              animate={{ left: `calc(10px + (100% - 20px) * ${frac})` }}
+              animate={{ left: `calc(14px + (100% - 28px) * ${frac})` }}
               transition={SPRING}
-              className={`pointer-events-none absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#f2efe9] shadow-[0_1px_6px_rgba(0,0,0,.45)] ${ultra ? "ultra-knob" : ""}`}
+              className={`pointer-events-none absolute top-1/2 size-7 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#f2efe9] shadow-[0_2px_10px_rgba(0,0,0,.5)] ${ultra ? "ultra-knob" : ""}`}
             >
               {rings > 0 && <span key={rings} className="ultra-ring absolute inset-0 rounded-full" />}
             </motion.span>
@@ -283,20 +306,6 @@ export function ModelDemo() {
               className="absolute inset-0 size-full cursor-pointer opacity-0"
             />
           </div>
-          <div className="mt-2 flex justify-between text-[11px] text-fg-3">
-            {efforts.map((e, k) => (
-              <button
-                key={e}
-                type="button"
-                tabIndex={-1}
-                onClick={() => setLevel(k)}
-                className={`transition-colors hover:text-fg ${k === effort ? "text-fg" : ""}`}
-              >
-                {e}
-              </button>
-            ))}
-          </div>
-          <p className="mt-4 text-[12px] text-fg-3">{t.components.features.claudeOnly}</p>
         </div>
       </div>
     </div>
