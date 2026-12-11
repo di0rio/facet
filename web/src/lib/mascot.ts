@@ -34,8 +34,9 @@ type Pet = {
 type Outfit = { pal: Record<string, string>; sink: number; rows: Rows };
 type Fx = { work?: string; burst?: string | null; idle?: { kind: string; start: number } | null };
 
-export function createMascot() {
-  const PX = 3; // one sprite cell = 3 CSS pixels, like prism
+// `px` is CSS pixels per sprite cell (3 like prism). The landing asks for bigger integers so large pets
+// are drawn at real size instead of CSS-scaled, which blurs under the canvas's drop-shadow filter.
+export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
   // 16 columns of pet plus room around it for props (tail, cursor, sparks, "z"s); feet on the
   // canvas's bottom edge, which sits on the composer's.
   const COLS = 26;
@@ -976,13 +977,14 @@ export function createMascot() {
     ].map(([dx, dy]) => {
       const el = document.createElement("span");
       el.className = "mascot-spark";
-      el.style.left = `${cx - 1.5}px`;
-      el.style.top = `${cy - 1.5}px`;
+      el.style.width = el.style.height = `${PX}px`;
+      el.style.left = `${cx - PX / 2}px`;
+      el.style.top = `${cy - PX / 2}px`;
       host.append(el);
       const a = el.animate(
         [
           { transform: "translate(0, 0)", opacity: 1 },
-          { transform: `translate(${dx * 16}px, ${dy * 14}px) scale(.5)`, opacity: 0 },
+          { transform: `translate(${(dx * 16 * PX) / 3}px, ${(dy * 14 * PX) / 3}px) scale(.5)`, opacity: 0 },
         ],
         { duration: 260, delay: 60, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "backwards" },
       );

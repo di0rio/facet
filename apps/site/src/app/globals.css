@@ -184,6 +184,9 @@
 html {
   background: var(--bg);
   color: var(--fg);
+  /* A thin, dark scrollbar instead of the system's grey slab on the page edge. */
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--primary) 40%, transparent) transparent;
 }
 body {
   font-family: var(--font-sans);
@@ -363,11 +366,24 @@ select {
     transform: translate3d(4%, -3%, 0) scale(1.08);
   }
 }
+/* A Gaussian-blurred disc drawn as a plain gradient (solid core, soft shoulder, long tail): the same
+   look as filter: blur(90px) without the per-frame blur pass, which software rendering can't afford. */
 .aura-blob {
   position: absolute;
-  border-radius: 50%;
-  filter: blur(90px);
   animation: drift 18s ease-in-out infinite;
+}
+.aura-blob::before {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background: radial-gradient(
+    closest-side,
+    var(--c) 28%,
+    color-mix(in srgb, var(--c) 60%, transparent) 50%,
+    color-mix(in srgb, var(--c) 28%, transparent) 65%,
+    color-mix(in srgb, var(--c) 8%, transparent) 82%,
+    transparent 98%
+  );
 }
 
 /* The hero window tilts back and straightens as the page scrolls (set by Motion); flat on phones. */
@@ -530,4 +546,30 @@ select {
   transform-origin: 50% 0;
   animation: flicker 90ms steps(2) infinite;
   filter: drop-shadow(0 2px 3px #ff8a3d);
+}
+
+/* Lite mode (software rendering, set by the inline script in layout.tsx): no blur passes. */
+.lite .glass {
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+}
+.lite .lite-solid {
+  background-color: color-mix(in srgb, var(--card) 90%, transparent);
+}
+.lite .glass,
+.lite [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.lite .reveal,
+.lite .reveal .word {
+  filter: none;
+}
+/* Moving three screen-sized layers costs a full composite per frame on the CPU: the aura holds still. */
+.lite .aura-blob {
+  animation: none;
+}
+/* Motion writes the tab-swap blur inline (Demos); only !important can drop it. */
+.lite [style*="blur("] {
+  /* biome-ignore lint/complexity/noImportantStyles: beats the inline filter Motion animates */
+  filter: none !important;
 }
