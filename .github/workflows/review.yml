@@ -52,13 +52,13 @@ jobs:
       # Without the App the review still runs, posted as github-actions instead of the bear.
       - id: app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.BRUINAR_APP_ID }}
           private-key: ${{ secrets.BRUINAR_APP_KEY }}
 
       # The PR's own code, also when a comment (which runs on the default branch) asked.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: refs/pull/${{ env.PR }}/head
           fetch-depth: 1
