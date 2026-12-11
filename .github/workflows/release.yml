@@ -31,7 +31,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Empty `tag` when there is nothing to release: the other jobs are skipped.
       - id: version
         run: |
@@ -74,7 +74,7 @@ jobs:
             target: x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Linux deps
         if: runner.os == 'Linux'
         run: |
@@ -84,7 +84,7 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
       # The interface is built with Bun and Vite (tauri.conf.json `beforeBuildCommand`).
@@ -97,7 +97,7 @@ jobs:
       - name: Fetch rtk
         if: runner.os != 'Windows'
         run: bash scripts/fetch-rtk.sh ${{ matrix.target }}
-      - uses: tauri-apps/tauri-action@v0.5.20
+      - uses: tauri-apps/tauri-action@v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -126,7 +126,7 @@ jobs:
             jq -e --arg p "$p" '.platforms | keys | any(startswith($p))' latest.json > /dev/null || { echo "no $p in latest.json"; exit 1; }
           done
           if grep -q untagged latest.json; then echo "latest.json points at draft URLs"; exit 1; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # One latest.json entry per installer, so .deb/.rpm and NSIS installs update with their
       # own format (see the script).
       - name: Per-installer entries in latest.json
