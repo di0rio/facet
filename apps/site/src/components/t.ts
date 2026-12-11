@@ -91,8 +91,8 @@ export default {
     },
     splitTitle: { en: "Side by side", pt: "Lado a lado" },
     splitBody: {
-      en: "Up to 4 chats at once, each tinted by its own agent. Ctrl+T adds one, Ctrl+\\ splits. The layout comes back when you reopen the app.",
-      pt: "Até 4 conversas ao mesmo tempo, cada uma com a cor do seu agente. Ctrl+T abre uma, Ctrl+\\ divide. O layout volta quando você reabre o app.",
+      en: "Up to 4 chats at once, each tinted by its own agent. Ctrl+T adds one and Ctrl+\\ splits (⌘ on macOS). The layout comes back when you reopen the app.",
+      pt: "Até 4 conversas ao mesmo tempo, cada uma com a cor do seu agente. Ctrl+T abre uma e Ctrl+\\ divide (⌘ no macOS). O layout volta quando você reabre o app.",
     },
     terminal: { en: "Terminal", pt: "Terminal" },
     perTurn: {
@@ -142,8 +142,8 @@ export default {
       pt: "Grátis. Depois da primeira instalação, o app se atualiza sozinho.",
     },
     mac: {
-      en: "Builds aren't notarized, so macOS asks once on first launch.",
-      pt: "As builds não são notarizadas, então o macOS pergunta uma vez na primeira abertura.",
+      en: "macOS blocks the first launch because builds aren't notarized. Open System Settings > Privacy & Security and choose Open Anyway.",
+      pt: "O macOS bloqueia a primeira abertura porque as builds não são notarizadas. Abra Ajustes do Sistema > Privacidade e Segurança e escolha Abrir Mesmo Assim.",
     },
     all: { en: "All files and release notes", pt: "Todos os arquivos e notas da versão" },
     noList: {
@@ -190,8 +190,8 @@ export default {
     platforms: {
       q: { en: "Which systems does it run on?", pt: "Em quais sistemas roda?" },
       a: {
-        en: "Windows (NSIS and MSI), Linux (AppImage, .deb and .rpm) and macOS (Apple Silicon and Intel, as .dmg). macOS builds are not notarized, so Gatekeeper asks once on first launch.",
-        pt: "Windows (NSIS e MSI), Linux (AppImage, .deb e .rpm) e macOS (Apple Silicon e Intel, em .dmg). As builds do macOS não são notarizadas, então o Gatekeeper pergunta uma vez na primeira abertura.",
+        en: "Windows (NSIS and MSI), Linux (AppImage, .deb and .rpm) and macOS (Apple Silicon and Intel, as .dmg). macOS builds are not notarized: on first launch, open System Settings > Privacy & Security and choose Open Anyway.",
+        pt: "Windows (NSIS e MSI), Linux (AppImage, .deb e .rpm) e macOS (Apple Silicon e Intel, em .dmg). As builds do macOS não são notarizadas: na primeira abertura, abra Ajustes do Sistema > Privacidade e Segurança e escolha Abrir Mesmo Assim.",
       },
     },
     price: {
