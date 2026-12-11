@@ -108,13 +108,13 @@ export function Hero({ downloadUrl, osName, sourceUrl }: Props) {
 function Aura() {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[1100px] overflow-hidden">
-      <div className="aura-blob left-[8%] top-[-10%] size-[620px] bg-[var(--rim-1)] opacity-50" />
+      <div className="aura-blob left-[8%] top-[-10%] size-[620px] [--c:var(--rim-1)] opacity-50" />
       <div
-        className="aura-blob right-[4%] top-[6%] size-[520px] bg-[var(--rim-2)] opacity-40"
+        className="aura-blob right-[4%] top-[6%] size-[520px] [--c:var(--rim-2)] opacity-40"
         style={{ animationDelay: "-6s" }}
       />
       <div
-        className="aura-blob left-[34%] top-[34%] size-[560px] bg-[var(--rim-3)] opacity-35"
+        className="aura-blob left-[34%] top-[34%] size-[560px] [--c:var(--rim-3)] opacity-35"
         style={{ animationDelay: "-11s" }}
       />
       <div className="grain absolute inset-0" />

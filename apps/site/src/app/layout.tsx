@@ -13,10 +13,13 @@ const instrument = Instrument_Serif({
   style: ["normal", "italic"],
 });
 
+// Also marks software rendering ("lite": no blur passes, no smooth scroll). ?lite=0/1 forces it for testing.
+const LITE_SCRIPT = `(function(d){d.classList.add("js");var q=/[?&]lite=([01])/.exec(location.search),l;if(q)l=q[1]=="1";else try{var g=document.createElement("canvas").getContext("webgl"),e=g&&g.getExtension("WEBGL_debug_renderer_info"),x=g&&g.getExtension("WEBGL_lose_context");l=!g||/swiftshader|llvmpipe|softpipe|software|basic render/i.test(e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):"");x&&x.loseContext()}catch(_){l=1}if(l)d.classList.add("lite")})(document.documentElement)`;
+
 export async function generateMetadata(): Promise<Metadata> {
   await setLocale();
   return {
-    title: "Facet · Six agents, one window",
+    title: `Facet · ${t.components.footer.tagline}`,
     description: t.components.hero.sub,
     icons: { icon: "/icon.svg" },
   };
@@ -26,10 +29,15 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const locale = await setLocale();
   return (
     // data-agent drives every themed colour; the hero changes it as it cycles agents.
-    <html lang={locale} data-agent="claude" className={`${inter.variable} ${instrument.variable}`}>
+    <html
+      lang={locale}
+      suppressHydrationWarning
+      data-agent="claude"
+      className={`${inter.variable} ${instrument.variable}`}
+    >
       <head>
-        {/* Marks that scripts run, so entrance effects may start hidden; without JS everything shows. */}
-        <script>{`document.documentElement.classList.add("js")`}</script>
+        {/* Marks that scripts run, so entrance effects may start hidden; without JS everything shows. It edits <html> before hydration, hence suppressHydrationWarning there. */}
+        <script>{LITE_SCRIPT}</script>
       </head>
       <body className="min-h-dvh overflow-x-clip">
         <SmoothScroll />
