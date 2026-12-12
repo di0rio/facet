@@ -9,11 +9,14 @@
 # the MSI, which installs a second copy next to it. The bundler signs no .deb/.rpm: those are
 # signed here with TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD).
 #
-# Needs gh (signed in, or GH_TOKEN), jq and npx. DRY_RUN=1 prints latest.json instead of uploading.
+# Needs gh (signed in, or GH_TOKEN), jq and the repo's node_modules (bun install): the signer is
+# the lockfile's @tauri-apps/cli, since it runs with the update key in its environment. DRY_RUN=1 prints latest.json instead of uploading.
 set -euo pipefail
 
 repo=$1
 release="repos/$repo/releases/$2"
+tauri="$(cd "$(dirname "$0")/.." && pwd)/node_modules/.bin/tauri"
+[ -x "$tauri" ] || { echo "no $tauri: run bun install first" >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
@@ -48,7 +51,7 @@ for name in $(jq -r '.assets[].name' <<<"$json"); do
     download "$sig_id" "$name.sig"
   else
     download "$(asset_id "$name")" "$name"
-    npx --yes @tauri-apps/cli@2 signer sign "$name" >/dev/null
+    "$tauri" signer sign "$name" >/dev/null
   fi
   jq --arg k "$key" --arg url "$base$name" --rawfile sig "$name.sig" \
     '.platforms[$k] = {signature: $sig, url: $url}' latest.json >tmp.json
