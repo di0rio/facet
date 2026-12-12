@@ -9,7 +9,7 @@
 
 Rust e Tauri · as CLIs oficiais, nunca as APIs dos modelos · menos tokens que o terminal · até 4 conversas lado a lado
 
-[Baixar](https://github.com/di0rio/facet/releases/latest) · [Como funciona](#como-funciona) · [Quanto ele economiza](#quanto-ele-economiza) · [Um tour rápido](#um-tour-rápido)
+[Site](https://facet.di0rio.dev) · [Baixar](https://github.com/di0rio/facet/releases/latest) · [Como funciona](#como-funciona) · [Quanto ele economiza](#quanto-ele-economiza) · [Um tour rápido](#um-tour-rápido)
 
 [English](README.md) · **Português (Brasil)**
 

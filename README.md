@@ -9,7 +9,7 @@
 
 Rust and Tauri · the official CLIs, never the model APIs · fewer tokens than the terminal · up to 4 chats side by side
 
-[Download](https://github.com/di0rio/facet/releases/latest) · [How it works](#how-it-works) · [How much it saves](#how-much-it-saves) · [A quick tour](#a-quick-tour)
+[Website](https://facet.di0rio.dev) · [Download](https://github.com/di0rio/facet/releases/latest) · [How it works](#how-it-works) · [How much it saves](#how-much-it-saves) · [A quick tour](#a-quick-tour)
 
 **English** · [Português (Brasil)](README.pt-BR.md)
 
