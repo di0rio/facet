@@ -209,11 +209,29 @@ export function PermissionDemo() {
 export function ModelDemo() {
   const m = t.components.mock;
   const models = [m.default, "Fable", "Opus", "Sonnet", "Haiku"];
+  // Each model's art, after the Claude Console's model cards.
+  const art = [
+    { bg: "#d8d2c6", src: "" },
+    { bg: "#6daeed", src: "/models/fable.svg" },
+    { bg: "#f39f78", src: "/models/opus.svg" },
+    { bg: "#f1eee7", src: "/models/sonnet.svg" },
+    { bg: "#bcd0ca", src: "/models/haiku.svg" },
+  ];
+  // Default has no art: the Claude mark sits on a tile of its own, so all five marks share one shape.
+  const mark = (i: number, size: string) =>
+    art[i].src ? (
+      <Image src={art[i].src} alt="" width={64} height={64} className={`${size} shrink-0 rounded-[5px]`} />
+    ) : (
+      <span className={`${size} grid shrink-0 place-items-center rounded-[5px]`} style={{ background: art[i].bg }}>
+        <AgentLogo id="claude" className="size-3/5" />
+      </span>
+    );
   const efforts = [m.default, m.low, m.medium, m.high, "xhigh", "Ultracode"];
   const last = efforts.length - 1;
   const [model, setModel] = useState(2);
   const [effort, setEffort] = useState(3);
   const [rings, setRings] = useState(0);
+  const still = useReducedMotion();
   const ultra = effort === last;
   const frac = effort / last;
 
@@ -230,7 +248,25 @@ export function ModelDemo() {
       className="absolute inset-0 grid grid-rows-[auto_1fr] gap-6 px-6 pb-7 sm:grid-cols-[minmax(0,190px)_minmax(0,1fr)] sm:grid-rows-1 sm:gap-8 sm:px-8 sm:pb-8"
     >
       <div role="radiogroup" aria-label={m.model} className="flex flex-col gap-0.5">
-        <p className="px-2.5 pb-2 text-[11px] font-medium uppercase tracking-[0.14em] text-fg-3">{m.model}</p>
+        <motion.div
+          aria-hidden="true"
+          animate={{ backgroundColor: art[model].bg }}
+          transition={{ duration: 0.24, ease: EASE }}
+          className="relative mb-2.5 grid h-[72px] place-items-center overflow-hidden rounded-xl"
+        >
+          <AnimatePresence initial={false}>
+            <motion.span
+              key={model}
+              initial={{ opacity: 0, scale: still ? 1 : 0.92, y: still ? 0 : 4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: still ? 1 : 1.04, transition: { duration: 0.12, ease: EASE } }}
+              transition={{ duration: 0.24, ease: EASE }}
+              className="absolute"
+            >
+              {mark(model, "size-14")}
+            </motion.span>
+          </AnimatePresence>
+        </motion.div>
         {models.map((name, i) => (
           // biome-ignore lint/a11y/useSemanticElements: a picker row, like the app's menu, not a form radio
           <button
@@ -239,10 +275,10 @@ export function ModelDemo() {
             role="radio"
             aria-checked={model === i}
             onClick={() => setModel(i)}
-            className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[14px] text-fg-2 transition-colors hover:bg-hover aria-checked:bg-hover aria-checked:text-fg"
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[14px] text-fg-2 transition-[background-color,color,scale] duration-150 ease-out hover:bg-hover active:scale-[.98] aria-checked:bg-hover aria-checked:text-fg"
           >
             <span className="flex items-center gap-2.5">
-              <AgentLogo id="claude" className="size-4 shrink-0" />
+              {mark(i, "size-5")}
               {name}
             </span>
             {model === i && (

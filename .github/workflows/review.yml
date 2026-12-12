@@ -28,9 +28,10 @@ permissions:
 
 jobs:
   review:
+    # Dependabot and Renovate PRs come from this repo's branches but get no Actions secrets.
+    # (Comments can't go inside the `>-` block below: there `#` is part of the expression.)
     if: >-
       (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
-       # Dependabot and Renovate PRs come from this repo's branches but get no Actions secrets.
        github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        (github.event.action != 'labeled' || github.event.label.name == 'bruinar')) ||

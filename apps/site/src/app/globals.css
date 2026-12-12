@@ -259,7 +259,10 @@ select {
   );
   -webkit-background-clip: text;
   background-clip: text;
-  padding-bottom: 0.08em;
+  /* background-clip: text only paints inside the box, and italic glyphs lean past its right
+     edge; the padding widens the painted area and the negative margin keeps the spacing. */
+  padding: 0 0.12em 0.08em;
+  margin: 0 -0.12em;
 }
 
 /* The glyph field and the pets come from the app's code (web/src/lib); only their look lives here. */

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Instrument_Serif, Inter } from "next/font/google";
+import { headers } from "next/headers";
 import { PointerLight } from "@/components/PointerLight";
 import { SmoothScroll } from "@/components/SmoothScroll";
 import { setLocale, t } from "@/i18n/generated";
@@ -26,7 +27,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const locale = await setLocale();
+  const [locale, h] = await Promise.all([setLocale(), headers()]);
+  // The CSP in src/proxy.ts only runs inline scripts that carry this request's nonce.
+  const nonce = h.get("x-nonce") ?? undefined;
   return (
     // data-agent drives every themed colour; the hero changes it as it cycles agents.
     <html
@@ -37,7 +40,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         {/* Marks that scripts run, so entrance effects may start hidden; without JS everything shows. It edits <html> before hydration, hence suppressHydrationWarning there. */}
-        <script>{LITE_SCRIPT}</script>
+        <script nonce={nonce}>{LITE_SCRIPT}</script>
       </head>
       <body className="min-h-dvh overflow-x-clip">
         <SmoothScroll />
