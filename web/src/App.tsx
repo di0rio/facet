@@ -8,6 +8,7 @@ import { autoSplit, closePane, restoreLayout, Split, splitPane } from "./compone
 import { TitleBar } from "./components/TitleBar";
 import { Toast } from "./components/Toast";
 import { Tooltip } from "./components/Tooltip";
+import { TrustDialog } from "./components/TrustDialog";
 import { UpdateBanner } from "./components/Updater";
 import { AGENTS } from "./lib/agents";
 import { appWindow, webview } from "./lib/api";
@@ -167,6 +168,7 @@ export function App() {
       <TitleBar />
       {/* A strip across the window under the title bar: it pushes the app down instead of covering it. */}
       <UpdateBanner />
+      <TrustDialog />
       <div
         className={`app${collapsed ? " collapsed" : ""}`}
         id="app"

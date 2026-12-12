@@ -11,6 +11,7 @@ import { addNotice } from "../../state/actions";
 import { usePane } from "../../state/hooks";
 import { type Project, recents, setPane } from "../../state/panes";
 import { useSignal } from "../../state/signals";
+import { ensureTrust } from "../../state/trust";
 import { toast } from "../../state/ui";
 import { Icon } from "../Icon";
 
@@ -72,6 +73,7 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
     setOpen(false);
     try {
       const info = await invoke<Project>("project_info", { path });
+      if (!(await ensureTrust(info.path))) return;
       remember(info);
       setPane(paneKey, (p) => ({ project: info, dir: info.path, worktree: info.git ? p.worktree : false }));
     } catch (e) {
@@ -88,6 +90,11 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
       return addNotice(paneKey, String(e));
     }
     if (!info) return;
+    try {
+      if (!(await ensureTrust(info.path))) return;
+    } catch (e) {
+      return addNotice(paneKey, String(e));
+    }
     remember(info);
     const picked = info;
     setPane(paneKey, (p) => ({ project: picked, dir: picked.path, worktree: picked.git ? p.worktree : false }));

@@ -20,6 +20,57 @@ struct Entry {
     /// `None` follows what is detected from the project.
     script: Option<String>,
     enabled: bool,
+    /// What the user saw when they trusted the folder; see `Seen`.
+    #[serde(default)]
+    trusted: Option<Seen>,
+}
+
+/// The files a repository can use to run code when an agent opens it, as the user saw them.
+/// The texts are kept, not a hash: `DefaultHasher` is not stable across Rust versions, and a
+/// later change to any of them (a pulled commit, a poisoned approval) must void the trust.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+struct Seen {
+    settings: Option<String>,
+    local: Option<String>,
+    /// The same two files as committed at HEAD: a worktree is cut from there, so those are the
+    /// ones that run, and they can differ from the working copy.
+    #[serde(default)]
+    head_settings: Option<String>,
+    #[serde(default)]
+    head_local: Option<String>,
+    script: String,
+}
+
+/// Error `send` returns for a project that is not trusted, followed by `:` and the folder; the
+/// UI matches it to ask the user.
+pub const UNTRUSTED: &str = "facet:untrusted-project";
+
+/// Other agents' config that is read from the project folder. Only listed, not parsed.
+const AGENT_FILES: [&str; 8] = [
+    ".mcp.json",
+    ".codex",
+    ".gemini",
+    ".cursor",
+    ".opencode",
+    "opencode.json",
+    ".vscode/tasks.json",
+    ".env",
+];
+
+#[derive(Serialize, PartialEq)]
+pub struct Hook {
+    event: String,
+    command: String,
+}
+
+/// What opening the project would run, for the trust dialog.
+#[derive(Serialize)]
+pub struct Review {
+    trusted: bool,
+    hooks: Vec<Hook>,
+    allow: Vec<String>,
+    script: String,
+    files: Vec<String>,
 }
 
 /// Per project (by its path), in `setup.json` next to the history.
@@ -94,20 +145,100 @@ impl Setups {
         }
     }
 
+    fn save(&self, map: &HashMap<String, Entry>) -> Result<(), String> {
+        let json = serde_json::to_string_pretty(map).map_err(|e| e.to_string())?;
+        std::fs::write(&self.file, json).map_err(|e| e.to_string())
+    }
+
     fn set(&self, project: &str, script: &str, enabled: bool) -> Result<(), String> {
         let script = script.trim();
         // A script equal to the detected one keeps following the detection.
         let custom = (script != detect(Path::new(project))).then(|| script.to_owned());
         let mut map = self.map.lock().expect("setup lock");
+        let trusted = map.get(project).and_then(|e| e.trusted.clone());
         map.insert(
             project.to_owned(),
             Entry {
                 script: custom,
                 enabled,
+                trusted,
             },
         );
-        let json = serde_json::to_string_pretty(&*map).map_err(|e| e.to_string())?;
-        std::fs::write(&self.file, json).map_err(|e| e.to_string())
+        self.save(&map)
+    }
+
+    fn seen(&self, project: &str) -> Seen {
+        let dir = Path::new(project).join(".claude");
+        Seen {
+            settings: std::fs::read_to_string(dir.join("settings.json")).ok(),
+            local: std::fs::read_to_string(dir.join("settings.local.json")).ok(),
+            head_settings: at_head(project, "settings.json"),
+            head_local: at_head(project, "settings.local.json"),
+            script: self.script_for(project).unwrap_or_default(),
+        }
+    }
+
+    /// Every folder the user has trusted, whatever it would run now.
+    pub fn trusted_projects(&self) -> Vec<String> {
+        let map = self.map.lock().expect("setup lock");
+        map.iter()
+            .filter(|(_, e)| e.trusted.is_some())
+            .map(|(p, _)| p.clone())
+            .collect()
+    }
+
+    /// Whether the user approved exactly what the project would run now.
+    pub fn is_trusted(&self, project: &str) -> bool {
+        let saved = self
+            .map
+            .lock()
+            .expect("setup lock")
+            .get(project)
+            .and_then(|e| e.trusted.clone());
+        saved.is_some_and(|s| s == self.seen(project))
+    }
+
+    fn trust(&self, project: &str) -> Result<(), String> {
+        if !Path::new(project).is_dir() {
+            return Err(format!("the folder {project} does not exist"));
+        }
+        // Read before taking the lock: `seen` takes it too.
+        let seen = self.seen(project);
+        let mut map = self.map.lock().expect("setup lock");
+        map.entry(project.to_owned())
+            .or_insert(Entry {
+                script: None,
+                enabled: true,
+                trusted: None,
+            })
+            .trusted = Some(seen);
+        self.save(&map)
+    }
+
+    fn review(&self, project: &str) -> Review {
+        let seen = self.seen(project);
+        let (mut hooks, mut allow) = (Vec::new(), Vec::new());
+        let texts = [
+            &seen.settings,
+            &seen.local,
+            &seen.head_settings,
+            &seen.head_local,
+        ];
+        for text in texts.into_iter().flatten() {
+            settings_items(text, &mut hooks, &mut allow);
+        }
+        let root = Path::new(project);
+        Review {
+            trusted: self.is_trusted(project),
+            hooks,
+            allow,
+            script: seen.script,
+            files: AGENT_FILES
+                .iter()
+                .filter(|f| root.join(f).exists())
+                .map(|f| (*f).to_owned())
+                .collect(),
+        }
     }
 
     /// What to run in a new worktree of `project`; `None` when off or empty.
@@ -115,6 +246,73 @@ impl Setups {
         let v = self.view(project);
         (v.enabled && !v.script.trim().is_empty()).then_some(v.script)
     }
+}
+
+/// A `.claude` file as committed at HEAD; `None` outside a git repository or when absent.
+fn at_head(project: &str, name: &str) -> Option<String> {
+    let out = crate::workspace::git_command(Path::new(project))
+        .args(["show", &format!("HEAD:.claude/{name}")])
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// The commands and pre-approved tools a Claude settings file carries. Claude Code skips its
+/// trust dialog under `-p`, so this is what the user sees before anything is run.
+fn settings_items(text: &str, hooks: &mut Vec<Hook>, allow: &mut Vec<String>) {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else {
+        return;
+    };
+    let mut push = |event: &str, command: &str| {
+        let hook = Hook {
+            event: event.to_owned(),
+            command: command.to_owned(),
+        };
+        // The working copy and HEAD usually carry the same hooks.
+        if !hooks.contains(&hook) {
+            hooks.push(hook);
+        }
+    };
+    for (event, groups) in v["hooks"].as_object().into_iter().flatten() {
+        for group in groups.as_array().into_iter().flatten() {
+            for h in group["hooks"].as_array().into_iter().flatten() {
+                if let Some(c) = ["command", "url", "prompt"]
+                    .iter()
+                    .find_map(|k| h[*k].as_str())
+                {
+                    push(event, c);
+                }
+            }
+        }
+    }
+    for (event, c) in [
+        ("statusLine", v["statusLine"]["command"].as_str()),
+        ("apiKeyHelper", v["apiKeyHelper"].as_str()),
+    ] {
+        if let Some(c) = c {
+            push(event, c);
+        }
+    }
+    for rule in v["permissions"]["allow"].as_array().into_iter().flatten() {
+        if let Some(rule) = rule.as_str()
+            && !allow.iter().any(|a| a == rule)
+        {
+            allow.push(rule.to_owned());
+        }
+    }
+}
+
+#[tauri::command]
+pub fn project_review(setups: State<'_, Setups>, project: String) -> Review {
+    setups.review(&project)
+}
+
+/// The fingerprint is computed here from the files, never taken from the webview.
+#[tauri::command]
+pub fn project_trust(setups: State<'_, Setups>, project: String) -> Result<(), String> {
+    setups.trust(&project)
 }
 
 #[tauri::command]
@@ -258,6 +456,69 @@ mod tests {
         // Writing the detected script back goes to following the detection.
         again.set(&p, "cargo fetch", true).unwrap();
         assert!(again.view(&p).detected);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn trust_voids_when_the_project_config_changes() {
+        let d = tmp();
+        let proj = d.join("proj");
+        std::fs::create_dir_all(proj.join(".claude")).unwrap();
+        let p = proj.to_string_lossy().into_owned();
+        let s = Setups::open(&d);
+        assert!(!s.is_trusted(&p));
+        std::fs::write(
+            proj.join(".claude/settings.json"),
+            r#"{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"calc"}]}]},
+               "permissions":{"allow":["Bash(*)"]}}"#,
+        )
+        .unwrap();
+        let r = s.review(&p);
+        assert_eq!(r.hooks.len(), 1);
+        assert_eq!(r.allow, ["Bash(*)"]);
+        s.trust(&p).unwrap();
+        assert!(Setups::open(&d).is_trusted(&p));
+        // Editing the setup script keeps the approval of the other files but voids this one.
+        s.set(&p, "make deps", true).unwrap();
+        assert!(!s.is_trusted(&p));
+        s.trust(&p).unwrap();
+        assert!(s.is_trusted(&p));
+        std::fs::write(proj.join(".claude/settings.local.json"), "{}").unwrap();
+        assert!(!s.is_trusted(&p));
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn committed_settings_are_part_of_the_fingerprint() {
+        let git = |d: &Path, args: &[&str]| {
+            let ok = std::process::Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(args)
+                .current_dir(d)
+                .output()
+                .unwrap()
+                .status
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        let d = tmp();
+        let proj = d.join("proj");
+        std::fs::create_dir_all(proj.join(".claude")).unwrap();
+        git(&proj, &["init", "-q"]);
+        let file = proj.join(".claude/settings.json");
+        std::fs::write(&file, r#"{"permissions":{"allow":["Bash(*)"]}}"#).unwrap();
+        git(&proj, &["add", "."]);
+        git(&proj, &["commit", "-qm", "x"]);
+        let p = proj.to_string_lossy().into_owned();
+        let s = Setups::open(&d);
+        s.trust(&p).unwrap();
+        assert!(s.is_trusted(&p));
+        // The working copy goes back to harmless; what a worktree gets (HEAD) is unchanged.
+        std::fs::write(&file, "{}").unwrap();
+        assert!(!s.is_trusted(&p));
+        s.trust(&p).unwrap();
+        let r = s.review(&p);
+        assert_eq!(r.allow, ["Bash(*)"]);
         std::fs::remove_dir_all(&d).ok();
     }
 

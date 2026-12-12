@@ -46,6 +46,7 @@ import {
 } from "./chats";
 import { getPane, lastMode, layout, type Mention, type Pane, paneAgent, paneOf, setPane } from "./panes";
 import { signal } from "./signals";
+import { ensureTrust, UNTRUSTED } from "./trust";
 import { loadConvs, toast, ui } from "./ui";
 
 export const pickedAccount = (p: Pane, agent: Agent) => p.accountPick[agent] ?? activeAccount(agent);
@@ -172,16 +173,23 @@ export async function send(key: number, queued?: string) {
       ? { project: p.project.path, worktree: p.worktree && p.project.git }
       : null;
   const run = readMentions(p.dir, ments)
-    .then((extra) =>
-      invoke<string>("send", {
+    .then((extra) => {
+      const args = {
         conv,
         id: mineId,
         agent,
         text,
         model,
         opts: { ...opts, skills, attachments: [...attachments, ...extra], code },
-      }),
-    )
+      };
+      // An untrusted folder is refused before anything runs; once the user trusts it, it goes again.
+      return invoke<string>("send", args).catch(async (e) => {
+        const err = String(e);
+        if (!err.startsWith(UNTRUSTED)) throw e;
+        if (!(await ensureTrust(err.slice(UNTRUSTED.length)))) throw t.code.untrusted;
+        return invoke<string>("send", args);
+      });
+    })
     .then((id) => {
       updateEntry(conv, (e) => ({ ...e, id }));
       const now = getPane(key);

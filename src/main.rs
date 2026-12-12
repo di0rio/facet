@@ -123,6 +123,8 @@ fn main() {
             accounts::account_use,
             accounts::account_remove,
             accounts::account_hint,
+            setup::project_review,
+            setup::project_trust,
             setup::setup_get,
             setup::setup_set,
             usage::plan_usage,

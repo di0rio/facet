@@ -690,6 +690,20 @@ impl Store {
         Ok(())
     }
 
+    /// Every project and worktree folder a Código conversation uses.
+    pub fn code_dirs(&self) -> Vec<String> {
+        let db = self.db();
+        let Ok(mut st) = db.prepare(
+            "SELECT project_dir FROM conversations WHERE mode = 'code' AND project_dir IS NOT NULL
+             UNION SELECT worktree_dir FROM conversations WHERE mode = 'code' AND worktree_dir IS NOT NULL",
+        ) else {
+            return Vec::new();
+        };
+        st.query_map([], |r| r.get(0))
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default()
+    }
+
     /// `None` for a plain chat.
     pub fn code_of(&self, conv_id: &str) -> Option<CodeInfo> {
         self.db()
