@@ -1,6 +1,6 @@
 [package]
 name = "facet"
-version = "0.14.2"
+version = "0.15.0"
 license = "MIT"
 edition = "2024"
 description = "Desktop client for Claude, Codex, Gemini and Grok over ACP, styled after obsidian-prism."
@@ -34,7 +34,8 @@ tokio = { version = "1", features = ["process", "io-util", "sync", "macros", "ti
 tokio-util = { version = "0.7", features = ["compat"] }
 # Phase 5: conversation history. `bundled` compiles SQLite into the binary, so the app
 # has no system library to find (Windows has none) and the same file format everywhere.
-rusqlite = { version = "0.37", features = ["bundled"] }
+# `fallible_uint`: newer rusqlite only converts u64/usize with it (an error when a value does not fit i64).
+rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }
 # Código mode: the native folder picker for the project. The webview cannot open one (and
 # a path typed by hand is worse), and this is Tauri's official plugin for it. On Linux it asks
 # the desktop's file chooser through xdg-desktop-portal (GNOME shows its Files-style one) instead
