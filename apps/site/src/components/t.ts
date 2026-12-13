@@ -1,11 +1,18 @@
 export default {
+  // Each section opens on a step of one chat turn, so the page reads as a reply coming in.
+  turn: {
+    agents: { en: "Picking an agent", pt: "Escolhendo o agente" },
+    how: { en: "Starting the CLI", pt: "Abrindo a CLI" },
+    features: { en: "Thinking", pt: "Pensando" },
+    savings: { en: "Counting tokens", pt: "Contando tokens" },
+    faq: { en: "Done", pt: "Pronto" },
+  },
   nav: {
     agents: { en: "Agents", pt: "Agentes" },
     how: { en: "How it works", pt: "Como funciona" },
     savings: { en: "Savings", pt: "Economia" },
     download: { en: "Download", pt: "Baixar" },
     skip: { en: "Skip to content", pt: "Pular para o conteúdo" },
-    language: { en: "Language", pt: "Idioma" },
     github: { en: "Facet on GitHub", pt: "Facet no GitHub" },
   },
   hero: {
@@ -44,6 +51,14 @@ export default {
     low: { en: "Low", pt: "Baixo" },
     medium: { en: "Medium", pt: "Médio" },
     high: { en: "High", pt: "Alto" },
+    // Taglines from the model menu Claude Code itself shows (src/catalog.rs in the app).
+    infoDefault: { en: "Your Claude Code setting", pt: "A sua configuração do Claude Code" },
+    infoFable: { en: "For your toughest challenges", pt: "Para os desafios mais difíceis" },
+    infoOpus: { en: "For complex work and everyday tasks", pt: "Para trabalho complexo e o dia a dia" },
+    infoSonnet: { en: "Most efficient for simpler tasks", pt: "O mais eficiente para tarefas simples" },
+    infoHaiku: { en: "Fastest for quick answers", pt: "O mais rápido para respostas rápidas" },
+    provider: { en: "Provider", pt: "Fornecedor" },
+    runsOn: { en: "Runs on", pt: "Roda na" },
   },
   statement: {
     text: {
@@ -52,11 +67,11 @@ export default {
     },
   },
   agents: {
-    kicker: { en: "Agents", pt: "Agentes" },
     title: { en: "Every agent in its own colors", pt: "Cada agente com suas cores" },
     beta: { en: "Beta", pt: "Beta" },
-    runs: { en: "Runs", pt: "Roda com" },
-    signIn: { en: "Sign in", pt: "Entrar" },
+    feed: { en: "Running now", pt: "Rodando agora" },
+    // Alt text for the real screens shown laid back in the agents section.
+    shotAlt: { en: "Facet's home screen on {name}", pt: "A tela inicial do Facet no {name}" },
     betaNote: {
       en: "Beta: runs in Facet, still being tested end to end.",
       pt: "Beta: roda no Facet, ainda em teste de ponta a ponta.",
@@ -69,7 +84,6 @@ export default {
   how: {
     plans: { en: "Your own plans", pt: "Seus planos" },
     child: { en: "child processes", pt: "processos filhos" },
-    kicker: { en: "How it works", pt: "Como funciona" },
     title: { en: "The official CLIs, never the model APIs", pt: "As CLIs oficiais, nunca as APIs dos modelos" },
     sub: {
       en: "Facet starts each vendor's CLI as a child process and talks to it over ACP, or over claude's headless stream-json. Each CLI signs in with its own command. Facet never calls the model APIs and never reads your auth tokens.",
@@ -77,7 +91,15 @@ export default {
     },
   },
   features: {
-    kicker: { en: "What it does", pt: "O que faz" },
+    lead: {
+      en: "Everything below runs like the app: press the keys or click around.",
+      pt: "Tudo aqui embaixo funciona como no app: aperte as teclas ou clique.",
+    },
+    keysHint: { en: "Press the keys", pt: "Aperte as teclas" },
+    keyAdd: { en: "Add a chat", pt: "Abrir conversa" },
+    keySplit: { en: "Split", pt: "Dividir" },
+    keyClose: { en: "Close", pt: "Fechar" },
+    keyAgent: { en: "Switch agent", pt: "Trocar agente" },
     title: { en: "Built for long sessions next to your editor", pt: "Feito para sessões longas do lado do editor" },
     chatTitle: { en: "Lean chat", pt: "Conversa enxuta" },
     chatBody: {
@@ -110,50 +132,21 @@ export default {
     },
   },
   savings: {
-    kicker: { en: "Savings", pt: "Economia" },
     title: { en: "Fewer tokens than the terminal", pt: "Menos tokens que o terminal" },
     sub: {
       en: "Your plan has 5-hour and weekly limits, and every token sent to the model counts. Facet only sends what the chat needs. Measured with the official CLIs, at API prices, which is how plan limits are counted.",
       pt: "Seu plano tem um limite de 5 horas e um semanal, e todo token enviado ao modelo conta. O Facet só manda o que a conversa precisa. Medido com as CLIs oficiais, a preço de API, que é como os limites do plano são contados.",
     },
-    edit: {
-      en: "less to edit a project and test it. Code mode, 2 turns, Sonnet: $0.20 in the terminal, $0.08 in Facet.",
-      pt: "a menos para editar um projeto e testar. Modo Código, 2 turnos, Sonnet: US$ 0,20 no terminal, US$ 0,08 no Facet.",
+    editLabel: { en: "Edit a project and test it", pt: "Editar um projeto e testar" },
+    editHow: { en: "Code mode · 2 turns · Sonnet", pt: "Modo Código · 2 turnos · Sonnet" },
+    refactorLabel: {
+      en: "Refactor, add 4 commands with tests and review",
+      pt: "Refatorar, criar 4 comandos com testes e revisar",
     },
-    refactor: {
-      en: "less to refactor, add 4 commands with tests and review. Code mode, 3 turns, Sonnet: $1.28 against $0.74.",
-      pt: "a menos para refatorar, criar 4 comandos com testes e revisar. Modo Código, 3 turnos, Sonnet: US$ 1,28 contra US$ 0,74.",
-    },
-    context: {
-      en: "tokens of fixed context on every Chat turn (Opus), against about 61,500 in the terminal.",
-      pt: "tokens de contexto fixo em cada turno de Conversa (Opus), contra uns 61.500 no terminal.",
-    },
+    refactorHow: { en: "Code mode · 3 turns · Sonnet", pt: "Modo Código · 3 turnos · Sonnet" },
+    contextLabel: { en: "Fixed context on every Chat turn", pt: "Contexto fixo em cada turno de Conversa" },
+    contextHow: { en: "Chat mode · Opus · tokens", pt: "Modo Conversa · Opus · tokens" },
     method: { en: "How it was measured (Portuguese)", pt: "Como foi medido" },
-  },
-  download: {
-    kicker: { en: "Download", pt: "Baixar" },
-    title: { en: "One install. Six agents.", pt: "Uma instalação. Seis agentes." },
-    source: { en: "View source on GitHub", pt: "Ver código-fonte no GitHub" },
-    others: { en: "Other systems and files", pt: "Outros sistemas e arquivos" },
-    button: { en: "Download for {os}", pt: "Baixar para {os}" },
-    pick: { en: "Download", pt: "Baixar" },
-    sub: {
-      en: "Free. After the first install, the app updates itself.",
-      pt: "Grátis. Depois da primeira instalação, o app se atualiza sozinho.",
-    },
-    mac: {
-      en: "macOS blocks the first launch because builds aren't notarized. Open System Settings > Privacy & Security and choose Open Anyway.",
-      pt: "O macOS bloqueia a primeira abertura porque as builds não são notarizadas. Abra Ajustes do Sistema > Privacidade e Segurança e escolha Abrir Mesmo Assim.",
-    },
-    all: { en: "All files and release notes", pt: "Todos os arquivos e notas da versão" },
-    noList: {
-      en: "Couldn't load the file list from GitHub. Download any file from the release page instead.",
-      pt: "Não foi possível carregar a lista de arquivos do GitHub. Baixe qualquer arquivo pela página da versão.",
-    },
-    needs: {
-      en: "You also need the CLI of each agent you want to use, signed in with your own account.",
-      pt: "Você também precisa da CLI de cada agente que quiser usar, com login feito na sua conta.",
-    },
   },
   faq: {
     kicker: { en: "FAQ", pt: "Perguntas" },
@@ -234,7 +227,6 @@ export default {
     github: { en: "GitHub", pt: "GitHub" },
     releases: { en: "Releases", pt: "Releases" },
     licenseLink: { en: "MIT license", pt: "Licença MIT" },
-    language: { en: "Language", pt: "Idioma" },
     copyright: {
       en: "© {year} Facet. Open source under the MIT license.",
       pt: "© {year} Facet. Open source sob a licença MIT.",
