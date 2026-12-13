@@ -2,7 +2,12 @@ import Image from "next/image";
 import { t } from "@/i18n/generated";
 import { COMPARATIVO_URL, LATEST_URL, LICENSE_URL, REPO_URL } from "@/lib/links";
 import { LangSwitch } from "./LangSwitch";
+import { PetMark } from "./PetMark";
 
+/**
+ * The page's end: the site links, the giant wordmark with the pets living on it, and the fine print
+ * under it.
+ */
 export function Footer() {
   const f = t.components.footer;
   const n = t.components.nav;
@@ -11,7 +16,6 @@ export function Footer() {
     { href: "#how", label: n.how },
     { href: "#savings", label: n.savings },
     { href: "#faq", label: t.components.faq.kicker },
-    { href: "#download", label: n.download },
   ];
   const project = [
     { href: REPO_URL, label: f.github },
@@ -22,8 +26,8 @@ export function Footer() {
   // The page renders per request (it reads the visitor's user agent), so the year is always current.
   const year = new Date().getFullYear();
   return (
-    <footer className="relative z-10 border-t border-line px-5 pt-14 pb-8 sm:px-8">
-      <div className="mx-auto grid max-w-6xl gap-12 md:grid-cols-[1.6fr_1fr_1fr]">
+    <footer className="section-glow relative isolate overflow-hidden pt-16 sm:pt-24">
+      <div className="mx-auto grid max-w-6xl gap-10 border-t border-line px-5 pt-10 sm:grid-cols-[1.6fr_1fr_1fr] sm:px-8">
         <div>
           <a href="#top" className="inline-flex items-center gap-2.5 font-serif text-2xl">
             <Image src="/mark.svg" alt="" width={28} height={28} />
@@ -31,15 +35,18 @@ export function Footer() {
           </a>
           <p className="mt-3 text-fg-3">{f.tagline}</p>
           <div className="mt-6">
-            <LangSwitch />
+            <LangSwitch full />
           </div>
         </div>
         <FooterCol title={f.product} links={product} />
         <FooterCol title={f.project} links={project} />
       </div>
-      <div className="mx-auto mt-12 flex max-w-6xl flex-col gap-3 border-t border-line pt-6 text-[13px] text-fg-3">
+
+      <PetMark />
+
+      <div className="relative z-10 mx-auto flex max-w-6xl flex-col gap-3 px-5 pt-4 pb-8 text-[12px] text-fg-3 sm:flex-row sm:items-start sm:justify-between sm:gap-10 sm:px-8">
         <p className="max-w-3xl text-pretty leading-relaxed">{f.legal}</p>
-        <p>{f.copyright({ year: String(year) })}</p>
+        <p className="shrink-0">{f.copyright({ year: String(year) })}</p>
       </div>
     </footer>
   );
@@ -48,11 +55,12 @@ export function Footer() {
 function FooterCol({ title, links }: { title: string; links: { href: string; label: string }[] }) {
   return (
     <nav aria-label={title}>
-      <p className="font-mono text-xs uppercase tracking-[0.18em] text-fg-2">{title}</p>
-      <ul className="mt-4 grid gap-2.5 text-sm text-fg-3">
+      <p className="text-sm font-medium text-fg-2">{title}</p>
+      <ul className="mt-3 grid gap-0.5 text-sm text-fg-3">
         {links.map((l) => (
           <li key={l.href}>
-            <a href={l.href} className="transition-colors hover:text-fg">
+            {/* The padding makes each link a finger-sized target without spreading the list. */}
+            <a href={l.href} className="inline-block py-1.5 transition-colors hover:text-fg">
               {l.label}
             </a>
           </li>
