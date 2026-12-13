@@ -5,7 +5,7 @@ import { motion, useReducedMotion, useScroll, useTransform } from "motion/react"
 import { useRef } from "react";
 import { t } from "@/i18n/generated";
 import { AGENTS, COMMANDS } from "@/lib/agents";
-import { Section, SectionHead } from "./Section";
+import { Lead, Section, SplitHead, TurnHead, Wrap } from "./Section";
 
 const W = 1000;
 const ROW = 64;
@@ -29,7 +29,12 @@ export function HowItWorks() {
 
   return (
     <Section id="how">
-      <SectionHead kicker={h.kicker} title={h.title} sub={h.sub} />
+      <Wrap>
+        <TurnHead step="how" />
+        <SplitHead title={h.title}>
+          <Lead>{h.sub}</Lead>
+        </SplitHead>
+      </Wrap>
       <div ref={ref}>
         <svg
           viewBox={`0 0 ${W} ${TOP * 2 + ROW * (AGENTS.length - 1)}`}

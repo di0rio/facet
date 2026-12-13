@@ -3,10 +3,10 @@
 import { motion, useMotionValueEvent, useScroll, useSpring } from "motion/react";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { getLocale, t } from "@/i18n/generated";
+import { t } from "@/i18n/generated";
 import { REPO_URL } from "@/lib/links";
 import { GithubIcon } from "./icons";
-import { switchLocale } from "./LangSwitch";
+import { LangSwitch } from "./LangSwitch";
 import { Magnetic } from "./Magnetic";
 
 const SECTIONS = ["agents", "how", "savings"] as const;
@@ -16,7 +16,7 @@ type SectionId = (typeof SECTIONS)[number];
  * A floating glass capsule: transparent over the hero, glass once the page scrolls. A pill slides
  * under the link of the section on screen, and a hairline along the bottom fills with progress.
  */
-export function Nav() {
+export function Nav({ downloadUrl }: { downloadUrl: string }) {
   const n = t.components.nav;
   const { scrollY, scrollYProgress } = useScroll();
   const progress = useSpring(scrollYProgress, { stiffness: 200, damping: 40, restDelta: 0.001 });
@@ -42,7 +42,6 @@ export function Nav() {
     return () => io.disconnect();
   }, []);
 
-  const locale = getLocale();
   const label: Record<SectionId, string> = { agents: n.agents, how: n.how, savings: n.savings };
 
   return (
@@ -87,29 +86,7 @@ export function Nav() {
           </ul>
 
           <div className="ml-auto flex items-center gap-1 md:ml-0">
-            <fieldset
-              className="flex h-9 items-center rounded-full border border-line bg-[color-mix(in_srgb,var(--fg)_4%,transparent)] p-0.5 text-[11px] font-medium"
-              aria-label={n.language}
-            >
-              {(["en", "pt"] as const).map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  aria-pressed={l === locale}
-                  onClick={() => switchLocale(l)}
-                  className="relative grid h-full w-8 place-items-center rounded-full uppercase tracking-wide text-fg-3 transition-colors hover:text-fg-2 aria-pressed:text-fg"
-                >
-                  {l === locale && (
-                    <motion.span
-                      layoutId="nav-lang"
-                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-[color-mix(in_srgb,var(--fg)_12%,transparent)] shadow-[inset_0_1px_0_rgba(255,255,255,.08)]"
-                    />
-                  )}
-                  <span className="relative">{l}</span>
-                </button>
-              ))}
-            </fieldset>
+            <LangSwitch />
             <a
               href={REPO_URL}
               aria-label={n.github}
@@ -120,8 +97,8 @@ export function Nav() {
             <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-line sm:block" />
             <Magnetic>
               <a
-                href="#download"
-                className="inline-flex h-9 items-center rounded-full bg-fg px-4 text-sm font-medium text-bg shadow-[0_6px_24px_-8px_var(--primary)] transition-transform active:scale-[.96]"
+                href={downloadUrl}
+                className="inline-flex h-9 items-center rounded-full bg-fg px-4 text-sm font-medium text-bg shadow-[0_6px_24px_-8px_var(--primary)] transition-transform duration-150 ease-out active:scale-[.97]"
               >
                 {n.download}
               </a>

@@ -22,7 +22,11 @@ import { AgentLogo } from "./AgentLogo";
 import { GlyphField } from "./GlyphField";
 import { Pet } from "./Pet";
 
-type Props = { agent: Agent; onPick: (a: Agent) => void; onHover: (on: boolean) => void };
+type Props = {
+  agent: Agent;
+  onPick: (a: Agent) => void;
+  onHover?: (on: boolean) => void;
+};
 
 /**
  * The app's home screen, drawn in HTML with the app's own glyph field and pet. It starts tilted
@@ -45,8 +49,8 @@ export function FacetWindow({ agent, onPick, onHover }: Props) {
       <motion.div
         style={{ rotateX, scale, y, transformOrigin: "50% 0%" }}
         className="device relative overflow-hidden rounded-[18px] border border-white/10 bg-bg shadow-[0_40px_120px_-30px_rgba(0,0,0,.85),0_0_140px_-40px_var(--primary)]"
-        onPointerEnter={() => onHover(true)}
-        onPointerLeave={() => onHover(false)}
+        onPointerEnter={() => onHover?.(true)}
+        onPointerLeave={() => onHover?.(false)}
       >
         {/* Title bar */}
         <div className="flex h-10 items-center gap-1 border-b border-line bg-[color-mix(in_srgb,var(--card)_50%,var(--bg))] pl-2 text-fg-3">
@@ -118,7 +122,7 @@ function Composer({ agent, onPick }: { agent: Agent; onPick: (a: Agent) => void 
               aria-pressed={a === agent}
               aria-label={t.components.hero.pick({ name: AGENT_NAMES[a] })}
               onClick={() => onPick(a)}
-              className="group relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-[11px] text-[11.5px] font-medium text-fg-3 transition-colors duration-200 hover:text-fg-2 active:scale-[.94] aria-pressed:text-fg"
+              className="group relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-[11px] text-[11.5px] font-medium text-fg-3 transition-[color,transform] duration-150 ease-out hover:text-fg-2 active:scale-[.97] aria-pressed:text-fg"
             >
               {a === agent && (
                 <motion.span

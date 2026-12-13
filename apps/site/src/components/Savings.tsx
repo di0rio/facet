@@ -1,48 +1,98 @@
 "use client";
 
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, SquareTerminal } from "lucide-react";
 import { animate, useInView, useReducedMotion } from "motion/react";
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { getLocale, t } from "@/i18n/generated";
 import { COMPARATIVO_URL } from "@/lib/links";
 import { Reveal } from "./Reveal";
-import { Section, SectionHead } from "./Section";
+import { Lead, Section, SplitHead, TurnHead, Wrap } from "./Section";
 
-// Measured numbers from the README ("How much it saves"); never round them up for effect.
+const tag = () => (getLocale() === "pt" ? "pt-BR" : "en-US");
+const usd = (n: number) => n.toLocaleString(tag(), { style: "currency", currency: "USD" });
+const num = (n: number) => `~${n.toLocaleString(tag())}`;
+
+/**
+ * Terminal against Facet as a table set on the page between rules, the Facet column lit in the agent's colour.
+ * Measured numbers from the README ("How much it saves"); never round them up for effect.
+ */
 export function Savings() {
   const s = t.components.savings;
+  const rows = [
+    { label: s.editLabel, how: s.editHow, term: 0.2, facet: 0.08, fmt: usd },
+    { label: s.refactorLabel, how: s.refactorHow, term: 1.28, facet: 0.74, fmt: usd },
+    { label: s.contextLabel, how: s.contextHow, term: 61_500, facet: 1_900, fmt: num },
+  ];
+  const ref = useRef<HTMLTableElement>(null);
+  const seen = useInView(ref, { once: true, amount: 0.4 });
+  const reduced = useReducedMotion();
+  const grown = seen || !!reduced;
+
   return (
     <Section id="savings">
-      <SectionHead kicker={s.kicker} title={s.title} sub={s.sub} />
-      {/* One dominant stat spanning both rows, two secondary ones stacked beside it. */}
-      <div className="mx-auto mt-16 grid max-w-6xl grid-cols-1 gap-4 lg:grid-cols-12">
-        <Stat
-          className="lg:col-span-7 lg:row-span-2"
-          big
-          n="01"
-          value={60}
-          prefix="−"
-          suffix="%"
-          body={s.edit}
-          bars={[0.2, 0.08]}
-          money
-        />
-        <Stat
-          className="lg:col-span-5"
-          n="02"
-          value={42}
-          prefix="−"
-          suffix="%"
-          body={s.refactor}
-          bars={[1.28, 0.74]}
-          money
-        />
-        <Stat className="lg:col-span-5" n="03" value={1900} prefix="~" body={s.context} bars={[61500, 1900]} />
-      </div>
-      <Reveal className="mt-10 flex justify-center">
+      <Wrap>
+        <TurnHead step="savings" />
+        <SplitHead title={s.title}>
+          <Lead>{s.sub}</Lead>
+        </SplitHead>
+      </Wrap>
+      <Reveal className="mx-auto mt-14 max-w-6xl">
+        <table ref={ref} className="w-full border-collapse border-y border-line text-left">
+          <thead>
+            <tr className="text-[13px]">
+              <td className="w-[38%] py-4 pr-4" />
+              <th scope="col" className="px-3 py-4 font-medium text-fg-3 sm:px-6">
+                <span className="flex items-center gap-2">
+                  <SquareTerminal aria-hidden="true" className="size-4" />
+                  Terminal
+                </span>
+              </th>
+              <th
+                scope="col"
+                className="bg-[color-mix(in_srgb,var(--primary)_7%,transparent)] px-3 py-4 font-medium text-fg sm:px-6"
+              >
+                <span className="flex items-center gap-2">
+                  <Image src="/mark.svg" alt="" width={16} height={16} className="size-4" />
+                  Facet
+                </span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const delta = Math.round((1 - r.facet / r.term) * 100);
+              return (
+                <tr key={r.label} className="border-t border-line align-top">
+                  <th scope="row" className="py-6 pr-4 font-normal sm:py-8">
+                    <span className="block text-pretty text-[15px] leading-snug text-fg sm:text-base">{r.label}</span>
+                    <span className="mt-1.5 block text-[12.5px] text-fg-3">{r.how}</span>
+                  </th>
+                  <td className="px-3 py-6 sm:px-6 sm:py-8">
+                    <span className="block font-serif text-3xl leading-none tracking-[-0.02em] text-fg-3 tabular-nums sm:text-5xl">
+                      {r.fmt(r.term)}
+                    </span>
+                    <Bar width={grown ? 100 : 0} />
+                  </td>
+                  <td className="bg-[color-mix(in_srgb,var(--primary)_7%,transparent)] px-3 py-6 sm:px-6 sm:py-8">
+                    <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span className="font-serif text-3xl leading-none tracking-[-0.02em] text-fg tabular-nums sm:text-5xl">
+                        {r.fmt(r.facet)}
+                      </span>
+                      <Delta value={delta} run={seen && !reduced} />
+                    </span>
+                    <Bar width={grown ? Math.max(2, (r.facet / r.term) * 100) : 0} lit />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Reveal>
+      <Reveal className="mx-auto mt-6 flex max-w-6xl">
         <a
           href={COMPARATIVO_URL}
-          className="glass group inline-flex items-center gap-2 rounded-full py-2.5 pr-3.5 pl-5 text-sm text-fg-2 transition-colors hover:text-fg"
+          className="group inline-flex items-center gap-1.5 text-sm text-fg-2 underline decoration-line underline-offset-4 transition-colors hover:text-fg hover:decoration-fg-3"
         >
           {s.method}
           <ArrowUpRight
@@ -55,100 +105,33 @@ export function Savings() {
   );
 }
 
-const tag = () => (getLocale() === "pt" ? "pt-BR" : "en-US");
-const usd = (n: number) => n.toLocaleString(tag(), { style: "currency", currency: "USD" });
-const num = (n: number) => n.toLocaleString(tag());
+function Bar({ width, lit = false }: { width: number; lit?: boolean }) {
+  return (
+    <span className="mt-4 block h-1.5 overflow-hidden rounded-full bg-hover">
+      <span
+        className={`block h-full rounded-full transition-[width] duration-[1600ms] ease-[var(--ease)] ${lit ? "bg-[linear-gradient(90deg,var(--rim-3),var(--primary))] delay-200" : "bg-fg/25"}`}
+        style={{ width: `${width}%` }}
+      />
+    </span>
+  );
+}
 
-/** A hero number that counts up the first time it is seen, over Terminal and Facet bars that grow in. */
-function Stat({
-  className = "",
-  big = false,
-  n,
-  value,
-  prefix = "",
-  suffix = "",
-  body,
-  bars,
-  money = false,
-}: {
-  className?: string;
-  /** The dominant card: a larger number and room around it. */
-  big?: boolean;
-  n: string;
-  value: number;
-  prefix?: string;
-  suffix?: string;
-  body: string;
-  /** Terminal and Facet, the two measured amounts the number comes from. */
-  bars: [number, number];
-  money?: boolean;
-}) {
-  const ref = useRef<HTMLElement>(null);
-  const seen = useInView(ref, { once: true, amount: 0.5 });
-  const reduced = useReducedMotion();
-  // Server HTML shows the real number; the count runs once the stat is seen.
+/** The saving as a pill that counts up the first time the table is seen; server HTML has the real number. */
+function Delta({ value, run }: { value: number; run: boolean }) {
   const [shown, setShown] = useState(value);
   useEffect(() => {
-    if (!seen || reduced) return;
-    // A fixed-length ease-out, not a spring: a slow spring tail sat on wrong numbers (−59%) for seconds.
-    // Starts near the value already on screen, so it never drops to 0 before counting.
+    if (!run) return;
+    // A fixed-length ease-out from near the value, never from 0, so it never sits on a wrong number.
     const c = animate(value * 0.6, value, {
       duration: 1.6,
       ease: [0.22, 1, 0.36, 1],
-      onUpdate: (v) => setShown(Math.max(0, Math.round(v))),
+      onUpdate: (v) => setShown(Math.round(v)),
     });
     return () => c.stop();
-  }, [seen, reduced, value]);
+  }, [run, value]);
   return (
-    <Reveal className={`${className} min-w-0`}>
-      <article
-        ref={ref}
-        className={`glass spot rim flex h-full flex-col overflow-hidden rounded-3xl px-6 py-7 sm:px-8 sm:py-8 ${big ? "lg:justify-between lg:p-12" : ""}`}
-      >
-        {big && (
-          // Faint glow behind the hero number, in the agent's colour.
-          <span
-            aria-hidden
-            className="pointer-events-none absolute -top-24 -left-24 -z-10 size-[28rem] rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--primary)_16%,transparent),transparent)]"
-          />
-        )}
-        <div>
-          <p className="font-mono text-[12px] tracking-[0.12em] text-fg-3">{n}</p>
-          <p
-            className={`mt-4 font-serif leading-[0.95] tracking-[-0.03em] tabular-nums text-fg ${big ? "text-[5.5rem] sm:text-[8rem] lg:text-[15rem] xl:text-[17rem]" : "text-7xl sm:text-8xl"}`}
-          >
-            {prefix}
-            {num(shown)}
-            {suffix}
-          </p>
-          <p
-            className={`mt-5 text-pretty leading-relaxed text-fg-2 ${big ? "max-w-[44ch] text-base lg:text-lg" : "text-[15px]"}`}
-          >
-            {body}
-          </p>
-        </div>
-        <div className={`grid gap-4 ${big ? "mt-12 gap-6" : "mt-8"}`}>
-          {(["Terminal", "Facet"] as const).map((who, k) => (
-            <div key={who}>
-              <div className="mb-2 flex items-baseline justify-between text-[13px]">
-                <span className={k ? "font-medium text-fg" : "text-fg-3"}>{who}</span>
-                <span className={`tabular-nums ${k ? "text-fg" : "text-fg-3"}`}>
-                  {money ? usd(bars[k]) : `~${num(bars[k])}`}
-                </span>
-              </div>
-              <span className={`block overflow-hidden rounded-full bg-hover ${big ? "h-4" : "h-2"}`}>
-                <span
-                  className={`block h-full rounded-full transition-[width] duration-[1600ms] ease-[var(--ease)] ${k ? "bg-[linear-gradient(90deg,var(--rim-3),var(--primary))] shadow-[0_0_18px_var(--rim-spot)]" : "bg-fg/25"}`}
-                  style={{
-                    width: seen || reduced ? `${Math.max(2, (bars[k] / bars[0]) * 100)}%` : "0%",
-                    transitionDelay: k ? "250ms" : "0ms",
-                  }}
-                />
-              </span>
-            </div>
-          ))}
-        </div>
-      </article>
-    </Reveal>
+    <span className="rounded-full border border-[color-mix(in_srgb,var(--primary)_45%,transparent)] px-2 py-0.5 text-[12.5px] font-medium text-primary tabular-nums">
+      −{shown}%
+    </span>
   );
 }

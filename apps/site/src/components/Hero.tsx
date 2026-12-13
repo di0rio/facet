@@ -70,16 +70,16 @@ export function Hero({ downloadUrl, osName, sourceUrl }: Props) {
           {h.sub}
         </p>
         <div
-          className="rise-in mt-8 flex flex-wrap justify-center gap-3"
+          className="rise-in mx-auto mt-8 flex max-w-xs flex-col gap-3 sm:max-w-none sm:flex-row sm:flex-wrap sm:justify-center"
           style={{ "--d": "1050ms" } as React.CSSProperties}
         >
           <Magnetic>
             <a
               href={downloadUrl}
-              className="group relative inline-flex h-12 items-center gap-2 overflow-hidden rounded-full bg-fg px-6 font-medium text-bg shadow-[0_0_0_1px_rgba(255,255,255,.1),0_10px_40px_-10px_var(--primary)] transition-transform duration-150 ease-[var(--press)] active:scale-[.96]"
+              className="group relative inline-flex h-12 w-full items-center justify-center gap-2 sm:w-auto overflow-hidden rounded-full bg-fg px-6 font-medium text-bg shadow-[0_0_0_1px_rgba(255,255,255,.1),0_10px_40px_-10px_var(--primary)] transition-transform duration-150 ease-[var(--press)] active:scale-[.96]"
             >
               {/* A sheen that crosses the button on hover. */}
-              <span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-[linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent)] opacity-0 transition-[left,opacity] duration-700 ease-[var(--ease)] group-hover:left-[120%] group-hover:opacity-100" />
+              <span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-[linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent)] opacity-0 transition-[translate,opacity] duration-700 ease-[var(--ease)] group-hover:translate-x-[510%] group-hover:opacity-100" />
               <Download className="size-[18px] transition-transform duration-300 ease-[var(--spring)] group-hover:translate-y-0.5" />
               {osName ? h.downloadFor({ os: osName }) : h.downloadAny}
             </a>
@@ -87,14 +87,17 @@ export function Hero({ downloadUrl, osName, sourceUrl }: Props) {
           <Magnetic>
             <a
               href={sourceUrl}
-              className="glass inline-flex h-12 items-center gap-2 rounded-full px-6 font-medium transition-[background-color,transform] duration-150 hover:bg-hover active:scale-[.96]"
+              className="glass inline-flex h-12 w-full items-center justify-center gap-2 sm:w-auto rounded-full px-6 font-medium transition-[background-color,transform] duration-150 hover:bg-hover active:scale-[.96]"
             >
               <GithubIcon className="size-[18px]" />
               {h.source}
             </a>
           </Magnetic>
         </div>
-        <p className="rise-in mt-5 text-[13px] text-fg-3" style={{ "--d": "1150ms" } as React.CSSProperties}>
+        <p
+          className="rise-in mt-5 text-balance text-[13px] text-fg-3"
+          style={{ "--d": "1150ms" } as React.CSSProperties}
+        >
           {h.meta}
         </p>
       </div>

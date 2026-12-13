@@ -5,10 +5,10 @@ import { useId, useState } from "react";
 import { t } from "@/i18n/generated";
 import { REPO_URL } from "@/lib/links";
 import { Reveal } from "./Reveal";
-import { Section } from "./Section";
+import { Section, TurnHead, Wrap } from "./Section";
 import { Words } from "./Words";
 
-export function Faq() {
+export function Faq({ downloadUrl }: { downloadUrl: string }) {
   const f = t.components.faq;
   const items = [f.plan, f.agents, f.missing, f.platforms, f.price, f.updates, f.privacy, f.import];
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set([0]));
@@ -16,6 +16,9 @@ export function Faq() {
 
   return (
     <Section id="faq">
+      <Wrap>
+        <TurnHead step="faq" />
+      </Wrap>
       <div className="mx-auto grid max-w-6xl gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
         {/* The heading stays in view while the list on the right is read. */}
         <div className="lg:sticky lg:top-32 lg:self-start">
@@ -29,7 +32,7 @@ export function Faq() {
             <div className="after-words mt-8 flex flex-wrap gap-3">
               <a
                 href={`${REPO_URL}/issues`}
-                className="group inline-flex h-10 items-center gap-1 rounded-xl bg-fg pr-3 pl-4 text-sm font-medium text-bg transition-opacity hover:opacity-90"
+                className="group inline-flex h-10 items-center gap-1 rounded-xl bg-fg pr-3 pl-4 text-sm font-medium text-bg transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[.97]"
               >
                 {f.moreCta}
                 <ChevronRight
@@ -38,8 +41,8 @@ export function Faq() {
                 />
               </a>
               <a
-                href="#download"
-                className="inline-flex h-10 items-center rounded-xl border border-line px-4 text-sm font-medium text-fg transition-colors hover:bg-hover"
+                href={downloadUrl}
+                className="inline-flex h-10 items-center rounded-xl border border-line px-4 text-sm font-medium text-fg transition-[background-color,transform] duration-150 ease-out hover:bg-hover active:scale-[.97]"
               >
                 {t.components.nav.download}
               </a>
@@ -48,7 +51,7 @@ export function Faq() {
         </div>
 
         <Reveal delay={100}>
-          <div className="flex flex-col gap-3">
+          <div className="border-t border-line">
             {items.map((item, i) => (
               <Item
                 key={item.q}
@@ -74,9 +77,7 @@ export function Faq() {
 
 function Item({ q, a, open, onToggle, id }: { q: string; a: string; open: boolean; onToggle: () => void; id: string }) {
   return (
-    <div
-      className={`rounded-3xl transition-colors duration-300 ${open ? "bg-[color-mix(in_srgb,var(--fg)_6%,transparent)]" : "bg-[color-mix(in_srgb,var(--fg)_4%,transparent)] hover:bg-[color-mix(in_srgb,var(--fg)_6%,transparent)]"}`}
-    >
+    <div className="border-b border-line">
       <h3>
         <button
           type="button"
@@ -84,9 +85,9 @@ function Item({ q, a, open, onToggle, id }: { q: string; a: string; open: boolea
           aria-expanded={open}
           aria-controls={`${id}-panel`}
           onClick={onToggle}
-          className="flex w-full items-center gap-6 rounded-3xl px-6 py-5 text-left outline-none focus-visible:ring-2 focus-visible:ring-fg/40 sm:px-7 sm:py-6"
+          className="group flex w-full items-center gap-6 py-6 text-left outline-none focus-visible:ring-2 focus-visible:ring-fg/40 sm:py-7"
         >
-          <span className="flex-1 text-pretty text-lg font-semibold leading-snug tracking-tight text-fg sm:text-xl">
+          <span className="flex-1 text-pretty text-lg font-semibold leading-snug tracking-tight text-fg-2 transition-colors group-hover:text-fg group-aria-expanded:text-fg sm:text-xl">
             {q}
           </span>
           <span
@@ -107,9 +108,7 @@ function Item({ q, a, open, onToggle, id }: { q: string; a: string; open: boolea
         className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
       >
         <div className="min-h-0 overflow-hidden">
-          <p className="max-w-[62ch] text-pretty px-6 pb-6 text-base leading-relaxed text-fg-2 sm:px-7 sm:pb-7 sm:text-[17px]">
-            {a}
-          </p>
+          <p className="max-w-[62ch] text-pretty pb-7 text-base leading-relaxed text-fg-2 sm:text-[17px]">{a}</p>
         </div>
       </div>
     </div>
