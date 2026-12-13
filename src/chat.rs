@@ -680,6 +680,19 @@ pub async fn send(
     let setup = Setup::new(model.clone(), &opts);
     // Fetched here instead of as parameters to stay under clippy's argument limit.
     let store = app.state::<Store>();
+    // Nothing runs in a folder the user has not approved: its hooks, setup script and agent
+    // config would otherwise run with no dialog, since the CLIs skip theirs when headless.
+    let project = match (&id, &opts.code) {
+        (Some(id), _) => store.code_of(id).map(|c| c.project),
+        (None, Some(c)) => Some(c.project.clone()),
+        (None, None) => None,
+    };
+    if let Some(p) = project
+        && !app.state::<Setups>().is_trusted(&p)
+    {
+        // The folder goes with it: a chat reopened from the history has none in the UI.
+        return Err(format!("{}:{p}", setup::UNTRUSTED));
+    }
     let chat = app.state::<Chat>();
     let mut chat = chat.0.lock().await;
     // Set when this message creates a worktree that has a setup script to run.

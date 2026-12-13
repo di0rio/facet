@@ -171,7 +171,7 @@
 .d-row.add { background: color-mix(in srgb, var(--ok) 13%, transparent); }
 .d-row.del { background: color-mix(in srgb, var(--danger) 13%, transparent); }
 .d-row.add .d-text, .d-row.del .d-text { color: var(--fg); }
-.d-more { padding: 4px 12px; color: var(--fg-4); }
+.d-more { padding: 4px 12px; color: var(--fg-4); background: none; border: 0; font: inherit; cursor: pointer; text-align: left; }
 
 @media (prefers-reduced-motion: reduce) {
   .tool, .perm { animation: none; }

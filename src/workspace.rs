@@ -11,6 +11,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 use tauri::State;
 
+use crate::setup::Setups;
 use crate::store::Store;
 
 /// A huge monorepo would otherwise freeze the tree; the picker still finds the first ones.
@@ -21,21 +22,35 @@ const DIFF_MAX: usize = 200 * 1024;
 /// Folders nobody wants in a tree when there is no `.gitignore` to say so.
 const SKIP_DIRS: [&str; 5] = [".git", "node_modules", "target", "__pycache__", ".venv"];
 
-/// Runs git in `dir` and returns its raw stdout. Arguments go straight to the process, never
-/// through a shell, and pathspecs are taken literally so a file name cannot act as a pattern.
-pub fn git_bytes(dir: &Path, args: &[&str], env: &[(&str, &OsStr)]) -> Result<Vec<u8>, String> {
+/// A git command for `dir`. The repo is untrusted (it may be a download), and its own
+/// `.git/config` would otherwise make git run programs: `core.fsmonitor` on any status, a hook
+/// on `worktree add`. Both are switched off here, so every git call Facet makes goes through it.
+pub fn git_command(dir: &Path) -> Command {
     let mut cmd = Command::new("git");
-    cmd.arg("-C")
-        .arg(dir)
-        .args(args)
-        .env("GIT_LITERAL_PATHSPECS", "1");
-    for (k, v) in env {
-        cmd.env(k, v);
-    }
+    cmd.args([
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "core.hooksPath=/dev/null",
+    ])
+    .arg("-C")
+    .arg(dir)
+    .env("GIT_LITERAL_PATHSPECS", "1");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(crate::claude::CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// Runs git in `dir` and returns its raw stdout. Arguments go straight to the process, never
+/// through a shell, and pathspecs are taken literally so a file name cannot act as a pattern.
+pub fn git_bytes(dir: &Path, args: &[&str], env: &[(&str, &OsStr)]) -> Result<Vec<u8>, String> {
+    let mut cmd = git_command(dir);
+    cmd.args(args);
+    for (k, v) in env {
+        cmd.env(k, v);
     }
     let out = cmd
         .output()
@@ -179,8 +194,33 @@ fn diff_of(dir: &Path, path: &str, untracked: bool) -> Result<String, String> {
     } else {
         // Against HEAD so staged and unstaged edits show together; a repo with no commit yet
         // has no HEAD, and its changes are whatever is not in the index.
-        let out = git_bytes(dir, &["diff", "--no-color", "HEAD", "--", path], &[])
-            .or_else(|_| git_bytes(dir, &["diff", "--no-color", "--", path], &[]))?;
+        let out = git_bytes(
+            dir,
+            &[
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "HEAD",
+                "--",
+                path,
+            ],
+            &[],
+        )
+        .or_else(|_| {
+            git_bytes(
+                dir,
+                &[
+                    "diff",
+                    "--no-color",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--",
+                    path,
+                ],
+                &[],
+            )
+        })?;
         String::from_utf8_lossy(&out).into_owned()
     };
     if text.len() > DIFF_MAX {
@@ -208,13 +248,40 @@ pub fn ws_dir(store: State<'_, Store>, id: String) -> Option<String> {
     store.code_of(&id).map(|c| c.worktree.unwrap_or(c.project))
 }
 
+/// The webview names the folder, so it is checked here: only a folder the user trusted or a
+/// project or worktree that a Código conversation recorded may be read, or a compromised page
+/// could read any file. Trusted folders count so a folder just picked lists its files for `@`.
+fn known_dir(store: &Store, setups: &Setups, dir: &str) -> Result<(), String> {
+    let want = Path::new(dir).canonicalize().map_err(|e| e.to_string())?;
+    if store
+        .code_dirs()
+        .into_iter()
+        .chain(setups.trusted_projects())
+        .any(|d| Path::new(&d).canonicalize().is_ok_and(|c| c == want))
+    {
+        Ok(())
+    } else {
+        Err("not a project folder".to_owned())
+    }
+}
+
 #[tauri::command]
-pub async fn ws_files(dir: String) -> Result<Vec<String>, String> {
+pub async fn ws_files(
+    store: State<'_, Store>,
+    setups: State<'_, Setups>,
+    dir: String,
+) -> Result<Vec<String>, String> {
+    known_dir(&store, &setups, &dir)?;
     blocking(move || Ok(list_files(Path::new(&dir)))).await
 }
 
 #[tauri::command]
-pub async fn ws_status(dir: String) -> Result<Vec<Change>, String> {
+pub async fn ws_status(
+    store: State<'_, Store>,
+    setups: State<'_, Setups>,
+    dir: String,
+) -> Result<Vec<Change>, String> {
+    known_dir(&store, &setups, &dir)?;
     blocking(move || {
         git_bytes(
             Path::new(&dir),
@@ -227,12 +294,25 @@ pub async fn ws_status(dir: String) -> Result<Vec<Change>, String> {
 }
 
 #[tauri::command]
-pub async fn ws_diff(dir: String, path: String, untracked: bool) -> Result<String, String> {
+pub async fn ws_diff(
+    store: State<'_, Store>,
+    setups: State<'_, Setups>,
+    dir: String,
+    path: String,
+    untracked: bool,
+) -> Result<String, String> {
+    known_dir(&store, &setups, &dir)?;
     blocking(move || diff_of(Path::new(&dir), &path, untracked)).await
 }
 
 #[tauri::command]
-pub async fn ws_stat(dir: String, path: String) -> Result<u64, String> {
+pub async fn ws_stat(
+    store: State<'_, Store>,
+    setups: State<'_, Setups>,
+    dir: String,
+    path: String,
+) -> Result<u64, String> {
+    known_dir(&store, &setups, &dir)?;
     blocking(move || {
         std::fs::metadata(inside(Path::new(&dir), &path)?)
             .map(|m| m.len())
@@ -243,7 +323,13 @@ pub async fn ws_stat(dir: String, path: String) -> Result<u64, String> {
 
 /// The file's bytes as base64, the shape attachments already travel in (see `attach.rs`).
 #[tauri::command]
-pub async fn ws_read(dir: String, path: String) -> Result<String, String> {
+pub async fn ws_read(
+    store: State<'_, Store>,
+    setups: State<'_, Setups>,
+    dir: String,
+    path: String,
+) -> Result<String, String> {
+    known_dir(&store, &setups, &dir)?;
     blocking(move || {
         let full = inside(Path::new(&dir), &path)?;
         let size = std::fs::metadata(&full).map_err(|e| e.to_string())?.len();
@@ -291,6 +377,37 @@ mod tests {
         assert!(inside(&tmp, "../sub/a.txt").is_err());
         assert!(inside(&tmp, "sub/../../x").is_err());
         assert!(inside(&tmp, tmp.join("sub/a.txt").to_str().unwrap()).is_err());
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn repo_hooks_and_fsmonitor_do_not_run() {
+        let tmp = std::env::temp_dir().join(format!("facet-hook-{}", crate::store::short_id()));
+        std::fs::create_dir_all(tmp.join("repo/.git/hooks")).unwrap();
+        let repo = tmp.join("repo");
+        let g = |args: &[&str]| git_bytes(&repo, args, &[]).unwrap();
+        g(&["init", "-q"]);
+        g(&["config", "user.name", "t"]);
+        g(&["config", "user.email", "t@t"]);
+        std::fs::write(repo.join("a"), "1").unwrap();
+        g(&["add", "."]);
+        g(&["commit", "-q", "-m", "x"]);
+        let mark = tmp.join("ran");
+        let hook = format!(
+            "#!/bin/sh\ntouch '{}'\n",
+            mark.to_string_lossy().replace('\\', "/")
+        );
+        std::fs::write(repo.join(".git/hooks/post-checkout"), hook).unwrap();
+        g(&[
+            "config",
+            "core.fsmonitor",
+            &format!("touch '{}'", mark.to_string_lossy().replace('\\', "/")),
+        ]);
+        g(&["status"]);
+        let wt = tmp.join("wt");
+        g(&["worktree", "add", &wt.to_string_lossy(), "-b", "b"]);
+        assert!(wt.join("a").exists());
+        assert!(!mark.exists(), "a repo-configured program ran");
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 

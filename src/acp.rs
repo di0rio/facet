@@ -238,23 +238,15 @@ fn picks(out: &Out, options: &[SessionConfigOption]) -> (Option<Pick>, Option<Pi
 }
 
 /// The command line that starts `args` (program first). The program is resolved to an
-/// absolute path, so a CLI that is not on this process's PATH still starts. Only npm's
-/// `.cmd`/`.bat` shims need `cmd /C` on Windows, since CreateProcess won't run them directly;
-/// an unresolved name goes through `cmd /C` too, so the shell's own error says what is missing.
+/// absolute path, so a CLI that is not on this process's PATH still starts. An unresolved name
+/// stays bare and fails to spawn ("program not found"): never through `cmd /C`, which searches
+/// the current folder first and would run a `claude.bat` planted in the Código project. npm's
+/// `.cmd`/`.bat` shims are spawned directly too: Rust runs them through cmd itself and escapes
+/// the arguments, refusing the ones it cannot escape safely.
 pub fn argv(args: &[&str]) -> Vec<String> {
-    let found = crate::agents::resolve(args[0]);
-    let via_cmd = cfg!(windows)
-        && found.as_ref().is_none_or(|p| {
-            p.extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
-        });
-    let program = found.map_or_else(|| args[0].to_owned(), |p| p.to_string_lossy().into_owned());
-    let mut v: Vec<String> = if via_cmd {
-        vec!["cmd".into(), "/C".into()]
-    } else {
-        vec![]
-    };
-    v.push(program);
+    let program = crate::agents::resolve(args[0])
+        .map_or_else(|| args[0].to_owned(), |p| p.to_string_lossy().into_owned());
+    let mut v = vec![program];
     v.extend(args[1..].iter().map(|a| (*a).to_owned()));
     v
 }

@@ -128,7 +128,9 @@ function DiffView({ d }: { d: Diff }) {
   const rows = diffRows(d.old, d.new);
   // Short diffs open by themselves; a long one is a click away.
   const [open, setOpen] = useState(rows.length <= 30);
-  const MAX = 400;
+  // The rest is one click away: a permission card must be able to show everything it approves.
+  const [all, setAll] = useState(false);
+  const MAX = all ? Number.POSITIVE_INFINITY : 400;
   return (
     <div className="diff">
       <button className="diff-head" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -148,7 +150,11 @@ function DiffView({ d }: { d: Diff }) {
             <span className="d-text">{text || " "}</span>
           </div>
         ))}
-        {rows.length > MAX && <div className="d-more">{t.code.moreLines({ n: rows.length - MAX })}</div>}
+        {rows.length > MAX && (
+          <button className="d-more" type="button" onClick={() => setAll(true)}>
+            {t.code.moreLines({ n: rows.length - MAX })}
+          </button>
+        )}
       </div>
     </div>
   );

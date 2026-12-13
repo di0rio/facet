@@ -355,6 +355,18 @@ const MESSAGES = {
       en: "One command per line, run in the new worktree. The output shows in the chat and doesn't go to the agent.",
       pt: "Um comando por linha, rodando na worktree nova. A saída aparece na conversa e não vai para o agente.",
     },
+    trustTitle: { en: "Trust this folder?", pt: "Confiar nesta pasta?" },
+    trustBody: {
+      en: "The agent will run in this folder and it can start the programs below without asking you. Only continue if you trust where it came from.",
+      pt: "O agente vai rodar nesta pasta e ela pode iniciar os programas abaixo sem perguntar. Só continue se você confia na origem.",
+    },
+    trustHooks: { en: "Commands that run on their own (hooks)", pt: "Comandos que rodam sozinhos (hooks)" },
+    trustAllow: { en: "Actions allowed without asking", pt: "Ações liberadas sem perguntar" },
+    trustScript: { en: "Setup script of the new worktree", pt: "Script de setup da worktree nova" },
+    trustFiles: { en: "Settings of other agents in the folder", pt: "Configurações de outros agentes na pasta" },
+    trustNone: { en: "Nothing that runs on its own was found.", pt: "Nada que rode sozinho foi encontrado." },
+    trustYes: { en: "Trust this folder", pt: "Confiar nesta pasta" },
+    untrusted: { en: "Folder not trusted: nothing was run.", pt: "Pasta sem confiança: nada foi executado." },
     worktreeRemoved: {
       en: "Worktree removed. The branch stays in the repository.",
       pt: "Worktree removida. O branch continua no repositório.",

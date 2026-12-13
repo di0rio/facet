@@ -126,7 +126,7 @@ pub const TERSE: &str = "Reply short and direct: no preamble, filler, pleasantri
 /// rules. Not WebFetch: approved with no one asking, a page could tell the model to fetch an
 /// address carrying the chat's content, and the chat may hold pasted secrets. Measured: 2.8k
 /// tokens of prefix instead of 1.0k, plus what each search brings into the context.
-fn chat_args(terse: bool, web: bool) -> Vec<String> {
+fn chat_args(terse: bool, web: bool, dir: &Path) -> Vec<String> {
     let mut prompt = if terse {
         format!("{CHAT_PROMPT} {TERSE}")
     } else {
@@ -154,8 +154,27 @@ fn chat_args(terse: bool, web: bool) -> Vec<String> {
     if web {
         a.extend(["--allowedTools".into(), tools.into()]);
     }
-    a.extend(["--system-prompt".into(), prompt]);
+    // Multi-line text goes in a file: Windows cannot pass a newline to an npm `claude.cmd`
+    // (std refuses it rather than let cmd.exe split the line), and the user's rules have many.
+    match prompt
+        .contains(['\n', '\r'])
+        .then(|| prompt_file(dir, &prompt))
+        .flatten()
+    {
+        Some(f) => a.extend(["--system-prompt-file".into(), f]),
+        None => a.extend(["--system-prompt".into(), prompt]),
+    }
     a
+}
+
+/// One file per distinct prompt, so processes starting at once never overwrite each other's.
+fn prompt_file(dir: &Path, text: &str) -> Option<String> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    let f = dir.join(format!("system-prompt-{:016x}.md", h.finish()));
+    std::fs::write(&f, text).ok()?;
+    Some(f.to_string_lossy().into_owned())
 }
 
 /// How Facet's `claude` processes name themselves to Anthropic (`cc_entrypoint` in the billing
@@ -256,7 +275,9 @@ fn spawn(
             cmd.arg("--settings").arg(f);
         }
     } else {
-        cmd.args(chat_args(terse, web).into_iter().filter(slash));
+        // The chat folder's parent is Facet's own data folder, out of the agent's working dir.
+        let dir = cwd.parent().unwrap_or(cwd);
+        cmd.args(chat_args(terse, web, dir).into_iter().filter(slash));
     }
     if let Some(id) = resume {
         cmd.args(["--resume", id]);
@@ -398,7 +419,7 @@ fn changed_lines(old: &str, new: &str) -> [usize; 2] {
 }
 
 /// The lines an edit tool adds and removes, read from its input before it runs.
-fn edit_lines(name: &str, input: &Value) -> Option<[usize; 2]> {
+fn edit_lines(name: &str, input: &Value, cwd: &Path) -> Option<[usize; 2]> {
     let text = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_owned();
     match name {
         "Edit" => Some(changed_lines(
@@ -413,7 +434,7 @@ fn edit_lines(name: &str, input: &Value) -> Option<[usize; 2]> {
         // already happened, both sides match and the count is empty (the UI then shows none);
         // the permission card's diff has the same limit.
         "Write" => {
-            let old = existing(input["file_path"].as_str()?).unwrap_or_default();
+            let old = existing(input["file_path"].as_str()?, cwd).unwrap_or_default();
             Some(changed_lines(&old, &text(input, "content")))
         }
         _ => None,
@@ -445,14 +466,45 @@ fn result_image(content: &Value) -> Option<String> {
     )
 }
 
-/// An existing file's text for the diff, unless it is not text or is too big to show.
-fn existing(path: &str) -> Option<String> {
+/// A path the model named that is safe to touch before any approval: absolute, inside the
+/// session's folder, and not a network or device path. Opening `\\host\share` on Windows
+/// makes the OS authenticate to that host, which leaks the user's NTLM hash.
+fn inside(path: &str, cwd: &Path) -> bool {
+    use std::path::Component;
+    let p = Path::new(path);
+    if !p.is_absolute() || path.starts_with("\\") || path.starts_with("//") {
+        return false;
+    }
+    // `..` could climb out of the folder after the prefix check; no honest tool call needs it.
+    if p.components()
+        .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_)) && !is_drive(&c))
+    {
+        return false;
+    }
+    p.starts_with(cwd)
+}
+
+/// A plain drive letter (`C:`), the only prefix a local path has.
+fn is_drive(c: &std::path::Component) -> bool {
+    use std::path::{Component, Prefix};
+    matches!(c, Component::Prefix(p) if matches!(p.kind(), Prefix::Disk(_)))
+}
+
+/// An existing file's text for the diff, unless it is not text, is too big to show, or is
+/// outside the session's folder.
+fn existing(path: &str, cwd: &Path) -> Option<String> {
+    if !inside(path, cwd) {
+        return None;
+    }
     let meta = std::fs::metadata(path).ok()?;
     if meta.len() > 200_000 {
         return None;
     }
     std::fs::read_to_string(path).ok()
 }
+
+/// The longest command the permission card shows; past it the request is denied.
+const MAX_SHOWN: usize = 50_000;
 
 /// The permission card for a tool the CLI wants to run. "Always" is only offered when the CLI
 /// suggested a rule to remember (`permission_suggestions`), since that is what it applies.
@@ -493,8 +545,13 @@ fn permission_prompt(tool: &str, input: &Value, suggestions: &Value, cwd: &Path)
             )
         }
         "Write" => {
-            let old = existing(file);
-            let verb = if old.is_some() { "Rewrite" } else { "Create" };
+            let old = existing(file, cwd);
+            // Outside the folder the file is not read, so whether it exists is unknown.
+            let verb = match (&old, inside(file, cwd)) {
+                (Some(_), _) => "Rewrite",
+                (None, true) => "Create",
+                (None, false) => "Write",
+            };
             (
                 format!("{verb} file {}", rel(cwd, file)),
                 "write",
@@ -538,7 +595,8 @@ fn permission_prompt(tool: &str, input: &Value, suggestions: &Value, cwd: &Path)
     Prompt {
         title,
         tool: category.to_owned(),
-        detail: detail.map(|d| clip(&d)),
+        // Whole: what the user approves is `updatedInput`, so a clipped card would hide a payload.
+        detail,
         diff,
         options,
     }
@@ -627,7 +685,7 @@ fn handle(
                         status: Some("running".to_owned()),
                         output: None,
                         image: None,
-                        lines: edit_lines(name, &b["input"]),
+                        lines: edit_lines(name, &b["input"], &ctx.cwd),
                     });
                 }
             }
@@ -670,6 +728,13 @@ fn handle(
                 &suggestions,
                 &ctx.cwd,
             );
+            // Too long to read is too long to approve: refused instead of shown clipped.
+            if prompt.detail.as_ref().is_some_and(|d| d.len() > MAX_SHOWN) {
+                let _ = ctx
+                    .answers
+                    .send(permission_reply(&request_id, None, &input, &suggestions));
+                return Line::Continue;
+            }
             // The wait is its own task: this loop keeps reading, and a stop can still get in.
             let (out, answers) = (out.clone(), ctx.answers.clone());
             tokio::spawn(async move {
@@ -1554,24 +1619,34 @@ mod tests {
             { "old_string": "a", "new_string": "b" },
             { "old_string": "c\nd", "new_string": "" },
         ]});
-        assert_eq!(edit_lines("MultiEdit", &multi), Some([1, 3]));
-        assert_eq!(edit_lines("Bash", &json!({ "command": "ls" })), None);
+        assert_eq!(
+            edit_lines("MultiEdit", &multi, Path::new("/p")),
+            Some([1, 3])
+        );
+        assert_eq!(
+            edit_lines("Bash", &json!({ "command": "ls" }), Path::new("/p")),
+            None
+        );
     }
 
     #[test]
     fn chat_gets_web_tools_only_when_asked() {
-        let bare = chat_args(true, false);
+        let tmp = std::env::temp_dir();
+        let bare = chat_args(true, false, &tmp);
         let at = |a: &[String], k: &str| a.iter().position(|x| x == k).map(|i| a[i + 1].clone());
         assert_eq!(at(&bare, "--tools").as_deref(), Some(""));
         assert_eq!(at(&bare, "--allowedTools"), None);
-        let web = chat_args(true, true);
+        let web = chat_args(true, true, &tmp);
         assert_eq!(at(&web, "--tools").as_deref(), Some("WebSearch"));
         assert_eq!(at(&web, "--allowedTools").as_deref(), Some("WebSearch"));
-        assert!(
-            at(&web, "--system-prompt")
-                .unwrap()
-                .starts_with(CHAT_PROMPT)
-        );
+        // With the user's rules the prompt has newlines, so it goes in a file.
+        let prompt = at(&web, "--system-prompt")
+            .or_else(|| {
+                at(&web, "--system-prompt-file").map(|f| std::fs::read_to_string(f).unwrap())
+            })
+            .unwrap();
+        assert!(prompt.starts_with(CHAT_PROMPT));
+        assert_eq!(at(&bare, "--system-prompt-file"), None);
     }
 
     #[test]
@@ -1725,6 +1800,25 @@ mod tests {
 
     fn input() -> Value {
         json!({ "file_path": "/p/src/a.rs", "old_string": "x", "new_string": "y" })
+    }
+
+    #[test]
+    fn model_paths_are_read_only_inside_the_project() {
+        let cwd = Path::new(if cfg!(windows) { "C:\\p" } else { "/p" });
+        let (a, b) = if cfg!(windows) {
+            ("C:\\p\\src\\a.rs", "C:\\other\\a.rs")
+        } else {
+            ("/p/src/a.rs", "/other/a.rs")
+        };
+        assert!(inside(a, cwd));
+        assert!(!inside(b, cwd));
+        assert!(!inside("src/a.rs", cwd));
+        assert!(!inside("\\\\evil\\share\\x", cwd));
+        assert!(!inside("//evil/share/x", cwd));
+        assert!(!inside("\\\\?\\UNC\\evil\\share\\x", cwd));
+        assert!(!inside("\\\\.\\pipe\\x", cwd));
+        let up = format!("{a}/../../x");
+        assert!(!inside(&up, cwd));
     }
 
     #[test]

@@ -52,13 +52,13 @@ jobs:
       # Without the App the review still runs, posted as github-actions instead of the bear.
       - id: app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.BRUINAR_APP_ID }}
           private-key: ${{ secrets.BRUINAR_APP_KEY }}
 
       # The PR's own code, also when a comment (which runs on the default branch) asked.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: refs/pull/${{ env.PR }}/head
           fetch-depth: 1
@@ -104,7 +104,7 @@ jobs:
             echo "::notice::No .github/bruinar.md on the default branch yet; using the PR's copy."
           fi
 
-      - uses: anthropics/claude-code-action@v1
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }} # gh posts as the same author
         with:

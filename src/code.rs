@@ -3,7 +3,6 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -122,13 +121,8 @@ pub struct ProjectInfo {
 
 /// Runs git in `dir`. The error is git's own message, so the user sees the real reason.
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(dir).args(args);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(crate::claude::CREATE_NO_WINDOW);
-    }
+    let mut cmd = crate::workspace::git_command(dir);
+    cmd.args(args);
     let out = cmd
         .output()
         .map_err(|e| format!("could not run git ({e}). Is it installed and on PATH?"))?;
