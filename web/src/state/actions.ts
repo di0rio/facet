@@ -135,6 +135,13 @@ export async function send(key: number, queued?: string) {
   if (!p) return;
   const text = queued ?? p.draft.trim();
   if (!text && !(queued === undefined && (p.attached.length || p.mentions.length))) return;
+  // The CLIs run with slash commands off (lean setup) and headless has no /clear anyway:
+  // Claude Code's /clear is "start over, keep the old session in history", which is newChat.
+  if (queued === undefined && /^\/clear$/i.test(text)) {
+    // Emptied first, under the chat it was typed in: otherwise the saved draft brings it back.
+    setPane(key, { draft: "" });
+    return newChat(key);
+  }
   const live = getEntry(p.conv);
   if (live?.busy) {
     if (queued === undefined && (p.skills.length || p.mentions.length)) return attachError(key, t.app.waitSkills);
