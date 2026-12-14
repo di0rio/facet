@@ -307,9 +307,14 @@ function ArchivedGroup({ children, count, holdsActive }: { children: ReactNode; 
   const [picked, setOpen] = useState(() => prefs.get("facet.archivedOpen") === "1");
   // The chat on screen is never hidden in a folded group, or it looks like it vanished.
   const open = picked || holdsActive;
+  const [unfolding, setUnfolding] = useState(false);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
-    <div className={cx("conv-group project", !open && "folded")} role="group" aria-label={t.app.archived}>
+    <div
+      className={cx("conv-group project", !open && "folded", unfolding && "unfolding")}
+      role="group"
+      aria-label={t.app.archived}
+    >
       <button
         className="project-head"
         type="button"
@@ -318,6 +323,7 @@ function ArchivedGroup({ children, count, holdsActive }: { children: ReactNode; 
         onClick={() => {
           prefs.set("facet.archivedOpen", picked ? "0" : "1");
           setOpen(!picked);
+          setUnfolding(!picked);
         }}
       >
         <Icon id="i-archive" className="glyph" />
@@ -333,6 +339,8 @@ function ArchivedGroup({ children, count, holdsActive }: { children: ReactNode; 
 // Folded projects, by folder path; the fold is a view preference only.
 function ProjectGroup({ dir, children, count }: { dir: string; children: ReactNode; count: number }) {
   const [folded, setFolded] = useState(() => prefs.json<string[]>("facet.projectsFolded", []).includes(dir));
+  // Only an unfold the user asked for animates: the list at startup appears at once.
+  const [unfolding, setUnfolding] = useState(false);
   const name =
     dir
       .replace(/[\\/]+$/, "")
@@ -340,7 +348,11 @@ function ProjectGroup({ dir, children, count }: { dir: string; children: ReactNo
       .pop() || dir;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
-    <div className={cx("conv-group project", folded && "folded")} role="group" aria-label={name}>
+    <div
+      className={cx("conv-group project", folded && "folded", unfolding && "unfolding")}
+      role="group"
+      aria-label={name}
+    >
       <button
         className="project-head"
         type="button"
@@ -352,6 +364,7 @@ function ProjectGroup({ dir, children, count }: { dir: string; children: ReactNo
           else set.add(dir);
           prefs.set("facet.projectsFolded", JSON.stringify([...set]));
           setFolded(!folded);
+          setUnfolding(folded);
         }}
       >
         <Icon id="i-folder" className="glyph" />
@@ -363,6 +376,10 @@ function ProjectGroup({ dir, children, count }: { dir: string; children: ReactNo
     </div>
   );
 }
+
+// A row is new to its place when it was just created or just pinned, unpinned, archived or brought
+// back: it then rises in where it landed instead of jumping there.
+const placeOf = (c: Conv) => `${c.id}:${c.pinned ? 1 : 0}:${c.archived ? 1 : 0}`;
 
 function ConvList() {
   const convs = useUi((s) => s.convs);
@@ -383,7 +400,7 @@ function ConvList() {
   const seen = known.current;
   useEffect(() => {
     known.current ??= new Set();
-    for (const c of convs) known.current.add(c.id);
+    for (const c of convs) known.current.add(placeOf(c));
   }, [convs]);
 
   // Tapping elsewhere withdraws the delete question.
@@ -400,7 +417,7 @@ function ConvList() {
     <Row
       key={c.id}
       c={c}
-      enter={seen !== null && !seen.has(c.id)}
+      enter={seen !== null && !seen.has(placeOf(c))}
       active={paneOf(c.id) === focused}
       state={states.get(c.id) ?? ""}
       editing={editing?.id === c.id ? editing.kind : null}

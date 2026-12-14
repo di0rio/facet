@@ -511,6 +511,12 @@ textarea:focus-visible { outline: none; }
   transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease);
 }
 .conv.enter { animation: rise var(--t-enter) var(--ease) both; }
+/* Unfolding a group by hand: its rows follow one another in, a few at a time. */
+.conv-group.unfolding .conv { animation: rise 220ms var(--ease) both; }
+.conv-group.unfolding .conv:nth-child(3) { animation-delay: 30ms; }
+.conv-group.unfolding .conv:nth-child(4) { animation-delay: 60ms; }
+.conv-group.unfolding .conv:nth-child(5) { animation-delay: 90ms; }
+.conv-group.unfolding .conv:nth-child(n + 6) { animation-delay: 120ms; }
 .conv.active { background: var(--active); color: var(--fg); }
 .conv-main {
   display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
@@ -607,7 +613,7 @@ textarea:focus-visible { outline: none; }
 
 /* Reduced motion keeps color, background and opacity changes; only movement goes. */
 @media (prefers-reduced-motion: reduce) {
-  .greet, .hero, .composer, .thread, .msg, .msg-notice, .conv.enter, .sb-search, .queued-item, .settings, .s-body { animation: rise-fade 200ms linear both !important; }
+  .greet, .hero, .composer, .thread, .msg, .msg-notice, .conv.enter, .conv-group.unfolding .conv, .sb-search, .queued-item, .settings, .s-body { animation: rise-fade 200ms linear both !important; }
   .agent-toggle .chev { transition: none; }
   .tip { animation: none !important; }
   .sidebar, .seg.ready .seg-thumb { transition: none !important; }
@@ -979,6 +985,9 @@ html[data-mascot="off"] .mascot { display: none; }
 .code-copy svg { width: 14px; height: 14px; }
 .code:hover .code-copy, .code-copy:focus-visible { opacity: 1; }
 .code-copy[data-done] { color: var(--primary); opacity: 1; }
+/* The tick lands with a small pop, so a copy reads as done without looking for the colour. */
+@keyframes copied { from { scale: .7; opacity: .4; } }
+.code-copy[data-done] svg { animation: copied 180ms var(--ease) both; }
 @media (hover: hover) { .code-copy:hover { color: var(--fg); } }
 
 /* Read by screen readers, not shown. */
@@ -1321,7 +1330,7 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
   display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 10px;
   border-radius: 12px; background: var(--card); border: 1px solid var(--border);
   box-shadow: 0 10px 28px -12px rgba(0, 0, 0, .6);
-  animation: rise var(--t-enter) var(--ease) both;
+  /* No entrance: it opens from Ctrl+F, and a keyboard action shows up at once. */
 }
 .find-bar input {
   width: 180px; height: 28px; font: inherit; font-size: 13px; color: var(--fg);
