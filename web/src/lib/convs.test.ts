@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Conv } from "../state/ui";
-import { splitConvs } from "./convs";
+import { moveProject, orderProjects, splitConvs } from "./convs";
 
 const conv = (id: string, flags: Partial<Conv> = {}): Conv => ({
   id,
@@ -30,4 +30,19 @@ test("a search finds archived chats in their usual place", () => {
   expect(s.archived).toEqual([]);
   expect(ids(s.rest)).toEqual(["a", "x"]);
   expect(ids(s.pinned)).toEqual(["p"]);
+});
+
+test("projects keep the order they were dragged into; new ones come first", () => {
+  expect(orderProjects(["c", "a", "b"], [])).toEqual(["c", "a", "b"]);
+  expect(orderProjects(["c", "a", "b"], ["b", "a", "c"])).toEqual(["b", "a", "c"]);
+  expect(orderProjects(["n", "a", "b"], ["b", "a"])).toEqual(["n", "b", "a"]);
+  // A saved folder with no chats left just drops out.
+  expect(orderProjects(["a"], ["gone", "a"])).toEqual(["a"]);
+});
+
+test("moving a project lands it before or after the target", () => {
+  expect(moveProject(["a", "b", "c"], "a", "c", true)).toEqual(["b", "c", "a"]);
+  expect(moveProject(["a", "b", "c"], "c", "a", false)).toEqual(["c", "a", "b"]);
+  expect(moveProject(["a", "b", "c"], "b", "b", true)).toEqual(["a", "b", "c"]);
+  expect(moveProject(["a", "b"], "a", "missing", true)).toEqual(["a", "b"]);
 });
