@@ -18,10 +18,10 @@ import { composing, cx } from "../lib/format";
 import { m, t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
 import { deleteConv, exportConv, newChat, openConv, removeWorktree, syncTitle } from "../state/actions";
-import { chats } from "../state/chats";
+import { chats, updateEntry } from "../state/chats";
 import { useLayout, useUi } from "../state/hooks";
 import { layout, paneOf } from "../state/panes";
-import { type Conv, closeSearch, loadConvs, toast, ui } from "../state/ui";
+import { type Conv, closeSearch, loadConvs, setUnread, toast, ui } from "../state/ui";
 import { Icon } from "./Icon";
 import { autoSplit, dropConv, dropTarget, Ghost, type Hit, showDrop } from "./Split";
 
@@ -54,6 +54,12 @@ function useConvStates() {
       .map((p) => p.conv)
       .join(","),
   );
+  const openIds = useLayout((s) =>
+    Object.values(s.panes)
+      .map((p) => p.openId)
+      .join(","),
+  );
+  const marked = useUi((s) => s.markedUnread);
   const states = useStore(chats, (s) => {
     const open = new Set(shown.split(",").map(Number));
     let out = "";
@@ -67,16 +73,18 @@ function useConvStates() {
     }
     return out;
   });
-  return useMemo(
-    () =>
-      new Map(
-        states
-          .split(";")
-          .filter(Boolean)
-          .map((kv) => kv.split("=") as [string, string]),
-      ),
-    [states],
-  );
+  return useMemo(() => {
+    const map = new Map(
+      states
+        .split(";")
+        .filter(Boolean)
+        .map((kv) => kv.split("=") as [string, string]),
+    );
+    // A hand-made mark only shows while the chat is not on screen, like a real unread reply.
+    const onScreen = new Set(openIds.split(","));
+    for (const id of marked) if (!map.has(id) && !onScreen.has(id)) map.set(id, "unread");
+    return map;
+  }, [states, marked, openIds]);
 }
 
 type RowProps = {
@@ -476,6 +484,7 @@ function ConvList() {
   const states = useConvStates();
   const [editing, setEditing] = useState<{ id: string; kind: "rename" | "confirm" } | null>(null);
   const [menuFor, setMenuFor] = useState<Conv | null>(null);
+  const menuState = menuFor ? (states.get(menuFor.id) ?? "") : "";
   const [order, setOrder] = useState(() => prefs.json<string[]>(ORDER_KEY, []));
   // Ids already shown, so only new rows animate in (null: first load, no motion).
   const known = useRef<Set<string> | null>(null);
@@ -588,6 +597,21 @@ function ConvList() {
                   <Icon id="i-edit" />
                   {m("Rename")}
                 </ContextMenu.Item>
+                {menuState !== "running" && menuState !== "needs" && (
+                  <ContextMenu.Item
+                    className="menu-item"
+                    onClick={() => {
+                      if (menuState === "unread") {
+                        setUnread(menuFor.id, false);
+                        for (const e of Object.values(chats.getState().entries))
+                          if (e.id === menuFor.id) updateEntry(e.conv, (x) => ({ ...x, unread: false }));
+                      } else setUnread(menuFor.id, true);
+                    }}
+                  >
+                    <Icon id={menuState === "unread" ? "i-read" : "i-unread"} />
+                    {menuState === "unread" ? t.app.markRead : t.app.markUnread}
+                  </ContextMenu.Item>
+                )}
                 <ContextMenu.Item
                   className="menu-item"
                   onClick={() => invoke("conv_pin", { id: menuFor.id, on: !menuFor.pinned }).catch(loadConvs)}

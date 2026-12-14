@@ -19,6 +19,8 @@ import {
   GitBranch,
   Globe,
   type LucideIcon,
+  Mail,
+  MailOpen,
   MessageCircle,
   PanelLeft,
   PanelRight,
@@ -42,6 +44,8 @@ import {
 const LUCIDE: Record<string, LucideIcon> = {
   "i-agent": Bot,
   "i-pin": Pin,
+  "i-unread": Mail,
+  "i-read": MailOpen,
   "i-unpin": PinOff,
   "i-archive": Archive,
   "i-unarchive": ArchiveRestore,

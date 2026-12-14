@@ -203,6 +203,8 @@ const MESSAGES = {
       en: "Interrupt the reply and send the queue (Ctrl+Enter)",
       pt: "Interrompe a resposta e envia a fila (Ctrl+Enter)",
     },
+    markUnread: { en: "Mark as unread", pt: "Marcar como não lida" },
+    markRead: { en: "Mark as read", pt: "Marcar como lida" },
     pinned: { en: "Pinned", pt: "Fixadas" },
     pin: { en: "Pin", pt: "Fixar" },
     unpin: { en: "Unpin", pt: "Desafixar" },

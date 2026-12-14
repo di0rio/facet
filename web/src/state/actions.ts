@@ -47,7 +47,7 @@ import {
 import { getPane, lastMode, layout, type Mention, type Pane, paneAgent, paneOf, setPane } from "./panes";
 import { signal } from "./signals";
 import { ensureTrust, UNTRUSTED } from "./trust";
-import { loadConvs, toast, ui } from "./ui";
+import { loadConvs, setUnread, toast, ui } from "./ui";
 
 export const pickedAccount = (p: Pane, agent: Agent) => p.accountPick[agent] ?? activeAccount(agent);
 
@@ -422,6 +422,7 @@ function historyItems(messages: Message[]): Item[] {
 /** Opens `id` in pane `key`, or brings forward the pane that already shows it: two views of one
  * conversation would fight over its events. */
 export async function openConv(key: number, id: string) {
+  setUnread(id, false);
   const shown = paneOf(id);
   if (shown !== null) {
     focusPane(shown);
@@ -652,6 +653,7 @@ export async function deleteConv(id: string) {
   // A dirty worktree stops the delete; the reason is shown and the row comes back.
   try {
     await invoke("conv_delete", { id });
+    setUnread(id, false);
     dropDraft(id); // only once it's really gone: a refused delete brings the row, and its draft, back
   } catch (e) {
     toast(String(e));
