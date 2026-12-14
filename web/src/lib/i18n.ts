@@ -545,8 +545,6 @@ const MARKUP_PT = new Map<string, string>([
     "O modelo padrão vale para conversas novas. O Opus é o que mais gasta do plano.",
   ],
   ["Language", "Idioma"],
-  ["Animated background", "Fundo animado"],
-  ["Moving characters on the home screen.", "Caracteres animados na tela inicial."],
   ["Show cards on the home screen", "Mostrar cards na tela inicial"],
   ["Activity and plan usage.", "Atividade e uso do plano."],
   ["Mascot", "Mascote"],

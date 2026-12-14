@@ -2,7 +2,6 @@
 import {
   type ClipboardEvent,
   type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -12,7 +11,7 @@ import {
 } from "react";
 import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
-import { composing, cx, reduceMotion } from "../../lib/format";
+import { composing, cx } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { createMascot, type Mascot } from "../../lib/mascot";
 import { placeMenu } from "../../lib/place";
@@ -63,7 +62,6 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const [suggest, setSuggest] = useState<Suggest | null>(null);
   const [active, setActive] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [pulse, setPulse] = useState(false);
   const modelLabel = useModelLabel(paneKey);
 
   // ---------- Signals from the chat logic
@@ -73,12 +71,6 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
       const el = ta.current;
       if (el) el.setSelectionRange(el.value.length, el.value.length);
     });
-  });
-  // Reply done: the rim flares once.
-  useSignal(paneKey, "pulse", () => {
-    if (reduceMotion()) return;
-    setPulse(false);
-    requestAnimationFrame(() => setPulse(true));
   });
   const errTimer = useRef(0);
   useSignal(paneKey, "attachError", (msg) => {
@@ -227,29 +219,6 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
     addFiles(paneKey, [new File([bytes], `${t.app.pasted}.png`, { type: "image/png" })]);
   };
 
-  // The rim's light follows the pointer, in CSS: only a custom property changes, so nothing
-  // repaints while the pointer is elsewhere. One write per frame.
-  const rim = useRef(0);
-  const onPointerMove = (e: PointerEvent) => {
-    pet.current?.activity();
-    if (rim.current) return;
-    const { clientX, clientY } = e;
-    rim.current = requestAnimationFrame(() => {
-      rim.current = 0;
-      const el = box.current;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      el.style.setProperty("--rim-x", `${clientX - r.left}px`);
-      el.style.setProperty("--rim-y", `${clientY - r.top}px`);
-    });
-  };
-  const onPointerLeave = () => {
-    cancelAnimationFrame(rim.current);
-    rim.current = 0;
-    box.current?.style.removeProperty("--rim-x");
-    box.current?.style.removeProperty("--rim-y");
-  };
-
   const empty = draft.trim() === "";
   const stop = busy && empty;
   const agentItems = AGENTS.map((a) => ({
@@ -280,12 +249,10 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the whole card is the input target
     <div
-      className={cx("composer", !empty && "has-text", busy && "busy", drop && "drop", pulse && "pulse")}
+      className={cx("composer", !empty && "has-text", busy && "busy", drop && "drop")}
       id="composer"
       ref={box}
-      onPointerMove={onPointerMove}
-      onPointerLeave={onPointerLeave}
-      onAnimationEnd={(e) => e.animationName === "rim-pulse" && setPulse(false)}
+      onPointerMove={() => pet.current?.activity()}
       onMouseDown={(e) => {
         // The whole card is the input target, not just the text lines.
         const target = e.target as Element;

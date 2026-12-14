@@ -21,7 +21,7 @@ Rust and Tauri · the official CLIs, never the model APIs · fewer tokens than t
 
 <br>
 
-A desktop client in Rust (Tauri) to chat with Claude, Codex, Gemini, Grok, Cursor and OpenCode in one window, as a replacement for the Claude desktop app. The look follows [obsidian-prism](https://github.com/RMvdesi/obsidian-prism).
+A desktop client in Rust (Tauri) to chat with Claude, Codex, Gemini, Grok, Cursor and OpenCode in one window, as a replacement for the Claude desktop app. The per-agent colours started from [obsidian-prism](https://github.com/RMvdesi/obsidian-prism).
 
 Personal, open-source project (MIT, see [LICENSE](LICENSE)). Facet is not affiliated with Anthropic, OpenAI, Google, xAI, Anysphere or the OpenCode team. Everyone uses their own accounts and follows each service's terms.
 
@@ -151,8 +151,8 @@ cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 
 Facet's code is MIT (see [LICENSE](LICENSE)). The exceptions:
 
-- The Inter font in `web/public/fonts/` is OFL 1.1 and ships inside the binary, so `Inter-LICENSE.txt` must ship with it. The same goes for Instrument Serif (OFL 1.1, greeting and headings) with `InstrumentSerif-LICENSE.txt`.
+- The Geist and Geist Mono fonts in `web/public/fonts/` are OFL 1.1 (Vercel) and ship inside the binary, so `Geist-LICENSE.txt` must ship with them.
 - The Claude, Codex, Gemini and Grok logos in `web/index.html` come from [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT). The Cursor and OpenCode icons are Facet's own drawings. The trademarks belong to their companies and only identify each service.
 - [rtk-oss](https://github.com/rtk-ai/rtk) 1.2.1 (Apache-2.0, the `rtk-oss` build, not the BUSL `rtk`) compresses shell output in Code mode with Claude (as a hook) and Codex (on its PATH, with a one-line instruction). `scripts/fetch-rtk.ps1` or `scripts/fetch-rtk.sh` download it (SHA256 checked) into `binaries/` (outside git), and it ships inside the app in `rtk/` with `LICENSE-rtk`. Without it Facet uses an `rtk` installed on PATH if that one supports `rtk hook claude`, and otherwise runs normally and skips rtk.
 - Code highlighting uses [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), from npm. The colors in `web/src/styles/hljs-facet.css` are Facet's.
-- The colors, glass, shadows, rim gradient and animation curves in `web/src/styles/style.css` come from obsidian-prism's `style.css`, which is GPL-3.0. Only the values were reused; the HTML, CSS rules and JS are Facet's. If this repo ever includes code from prism (JS, CSS, shaders, sprites), the whole repo has to become GPL-3.0.
+- The per-agent colors in `web/src/styles/style.css` come from obsidian-prism's `style.css`, which is GPL-3.0. Only the values were reused; the HTML, CSS rules and JS are Facet's. If this repo ever includes code from prism (JS, CSS, shaders, sprites), the whole repo has to become GPL-3.0.

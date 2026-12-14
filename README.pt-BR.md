@@ -21,7 +21,7 @@ Rust e Tauri · as CLIs oficiais, nunca as APIs dos modelos · menos tokens que 
 
 <br>
 
-Cliente desktop em Rust (Tauri) para conversar com Claude, Codex, Gemini, Grok, Cursor e OpenCode numa janela só, no lugar do Claude desktop. O visual segue o [obsidian-prism](https://github.com/RMvdesi/obsidian-prism).
+Cliente desktop em Rust (Tauri) para conversar com Claude, Codex, Gemini, Grok, Cursor e OpenCode numa janela só, no lugar do Claude desktop. As cores por agente partiram do [obsidian-prism](https://github.com/RMvdesi/obsidian-prism).
 
 Projeto pessoal e de código aberto (licença MIT, veja [LICENSE](LICENSE)). O Facet não é afiliado à Anthropic, à OpenAI, ao Google, à xAI, à Anysphere nem ao time do OpenCode. Cada pessoa usa as próprias contas e segue os termos de cada serviço.
 
@@ -153,8 +153,8 @@ cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 
 O código do Facet é MIT (veja [LICENSE](LICENSE)). As exceções:
 
-- A fonte Inter em `web/public/fonts/` é OFL 1.1 e vai embutida no binário, então o `Inter-LICENSE.txt` precisa ir junto. O mesmo vale para a Instrument Serif (OFL 1.1, saudação e títulos), com `InstrumentSerif-LICENSE.txt`.
+- As fontes Geist e Geist Mono em `web/public/fonts/` são OFL 1.1 (Vercel) e vão embutidas no binário, então o `Geist-LICENSE.txt` precisa ir junto.
 - Os logos do Claude, Codex, Gemini e Grok em `web/index.html` vêm do [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT). Os ícones do Cursor e do OpenCode são desenhos do Facet. As marcas são das respectivas empresas e aparecem só para identificar cada serviço.
 - O [rtk-oss](https://github.com/rtk-ai/rtk) 1.2.1 (Apache-2.0, build `rtk-oss`, não a `rtk` BUSL) comprime a saída dos comandos de shell no modo Código com o Claude (por hook) e com o Codex (no PATH dele, com uma instrução de uma linha). `scripts/fetch-rtk.ps1` ou `scripts/fetch-rtk.sh` baixam o binário (com SHA256 conferido) para `binaries/` (fora do git), e ele vai dentro do app em `rtk/`, junto de `LICENSE-rtk`. Sem ele o Facet usa um `rtk` instalado no PATH, se esse aceitar `rtk hook claude`; se não, roda normalmente e só pula o rtk.
 - O realce de sintaxe usa o [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), via npm. As cores em `web/src/styles/hljs-facet.css` são do Facet.
-- As cores, o vidro, as sombras, o gradiente da borda e as curvas de animação em `web/src/styles/style.css` vêm do `style.css` do obsidian-prism, que é GPL-3.0. Só os valores foram reaproveitados; o HTML, as regras de CSS e o JS são do Facet. Se este repo um dia tiver código do prism (JS, CSS, shaders, sprites), ele inteiro precisa virar GPL-3.0.
+- As cores por agente em `web/src/styles/style.css` vêm do `style.css` do obsidian-prism, que é GPL-3.0. Só os valores foram reaproveitados; o HTML, as regras de CSS e o JS são do Facet. Se este repo um dia tiver código do prism (JS, CSS, shaders, sprites), ele inteiro precisa virar GPL-3.0.

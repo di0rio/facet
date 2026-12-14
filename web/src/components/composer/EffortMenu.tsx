@@ -9,7 +9,6 @@ import { effortName, pickedEffort, setPick } from "../../state/catalog";
 import { updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { paneAgent } from "../../state/panes";
-import { signal } from "../../state/signals";
 import { Icon } from "../Icon";
 
 const KNOB = 24; // px, keep in sync with .effort-knob: stops run between the knob's centers
@@ -72,9 +71,6 @@ export function EffortMenu({
   const resettable = opts.some((o) => o.value === "") && opts.some((o) => o.value !== "" && o.value === picked);
 
   useEffect(() => {
-    signal(paneKey, "ultra", ultra);
-  }, [paneKey, ultra]);
-  useEffect(() => {
     if (!opts.length) setOpen(false);
   }, [opts.length, setOpen]);
 
@@ -94,7 +90,6 @@ export function EffortMenu({
       el.classList.add("ultra-enter");
       setTimeout(() => el.classList.remove("ultra-enter"), 700);
     }
-    signal(paneKey, "pulse");
   };
 
   const setIndex = (n: number) => {

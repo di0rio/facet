@@ -28,6 +28,6 @@
   --color-primary: var(--primary);
   --color-hover: var(--hover);
   --color-active: var(--active);
-  --font-sans: "Inter", system-ui, sans-serif;
-  --font-serif: "Instrument Serif", serif;
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
 }

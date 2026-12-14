@@ -89,13 +89,9 @@
   .tool-head:not(:disabled):hover .chev { opacity: .7; }
   .tool-head:not(:disabled):hover .t-verb, .act-sum:hover .t-verb { color: var(--fg); }
 }
-/* Live: light sweeps across the text, like the spinner's verb. */
-.shimmer > .t-verb, .shimmer > .t-rest {
-  background: linear-gradient(90deg, var(--fg-4) 0%, var(--fg) 50%, var(--fg-4) 100%) 0 0 / 200% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: shimmer 2s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) { .shimmer > .t-verb, .shimmer > .t-rest { animation: none; background: none; color: var(--fg-3); } }
+/* Live: the row breathes, like the spinner's verb. */
+.shimmer > .t-verb, .shimmer > .t-rest { color: var(--fg-2); animation: breathe-text 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .shimmer > .t-verb, .shimmer > .t-rest { animation: none; } }
 .tool-out {
   max-height: 220px; overflow: auto; margin: 4px 0 6px 20px; padding: 8px 10px; border-radius: 10px;
   font: 11.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--fg-2);
