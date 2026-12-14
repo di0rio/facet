@@ -1378,3 +1378,17 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
   font: 500 11px/1.4 var(--mono); color: var(--fg-3);
 }
 .palette-empty { padding: 14px 10px; font-size: 13px; color: var(--fg-4); }
+
+/* "Ask more agents": a count on the button once some are picked. */
+.also-ask { position: relative; }
+.also-ask[data-on] { color: var(--primary); }
+.also-count {
+  position: absolute; top: -2px; right: -2px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px;
+  display: grid; place-items: center; font: 600 10px/1 var(--sans); font-style: normal;
+  color: var(--bg); background: var(--primary);
+}
+.also-menu .tick-wrap { margin-left: auto; display: flex; }
+.also-menu .menu-item .tick { margin-left: 0; }
+.also-menu .menu-item[data-checked] { color: var(--fg); }
+.also-menu .menu-item[data-checked] .tick { opacity: 1; }
+.also-menu .menu-item[data-disabled] { opacity: .45; }

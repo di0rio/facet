@@ -34,6 +34,7 @@ import { getPane, type Mode, paneAgent, setPane } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
 import { Icon } from "../Icon";
 import { usePaneLook } from "../Pane";
+import { AlsoAsk } from "./AlsoAsk";
 import { Tray } from "./Chips";
 import { EffortMenu } from "./EffortMenu";
 import { ModelMenu, useModelLabel } from "./ModelMenu";
@@ -355,6 +356,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           tip={chatting ? t.app.agentFixed : undefined}
           onPick={(a) => setAgent(paneKey, a as Agent)}
         />
+        {!chatting && mode === "chat" && <AlsoAsk paneKey={paneKey} />}
         <Seg
           id="mode"
           className="mode"
