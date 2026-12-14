@@ -1106,6 +1106,20 @@ pub fn conv_handoff(
     Ok(new)
 }
 
+/// Continues `id` in a new conversation with the same agent, from before message `before`
+/// (`Store::branch`). Returns its id.
+#[tauri::command]
+pub fn conv_branch(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: String,
+    before: Option<i64>,
+) -> Result<String, String> {
+    let new = store.branch(&id, before).map_err(|e| e.to_string())?;
+    store::changed(&app);
+    Ok(new)
+}
+
 /// What a new chat with ACP agent `agent` offers to pick (see `acp::offer`), in the account the
 /// composer shows (`None` is the active one).
 #[tauri::command]

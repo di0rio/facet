@@ -23,6 +23,9 @@ type State = {
   query: string;
   /** The pane whose find bar (Ctrl+F) is open. */
   findPane: number | null;
+  paletteOpen: boolean;
+  /** Chats the user marked unread by hand; opening one clears its mark. */
+  markedUnread: string[];
   convs: Conv[];
   convsLoaded: boolean;
   toast: { text: string; seq: number } | null;
@@ -34,10 +37,20 @@ export const ui = createStore<State>(() => ({
   searchOpen: false,
   query: "",
   findPane: null,
+  paletteOpen: false,
+  markedUnread: prefs.json<string[]>("facet.unread", []),
   convs: [],
   convsLoaded: false,
   toast: null,
 }));
+
+export function setUnread(id: string, on: boolean) {
+  const cur = ui.getState().markedUnread;
+  if (cur.includes(id) === on) return;
+  const next = on ? [...cur, id] : cur.filter((x) => x !== id);
+  prefs.set("facet.unread", JSON.stringify(next));
+  ui.setState({ markedUnread: next });
+}
 
 let toastSeq = 0;
 let toastTimer = 0;

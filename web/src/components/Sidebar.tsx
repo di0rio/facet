@@ -13,15 +13,15 @@ import {
 import { useStore } from "zustand";
 import { isAgent } from "../lib/agents";
 import { invoke } from "../lib/api";
-import { splitConvs } from "../lib/convs";
+import { moveProject, orderProjects, splitConvs } from "../lib/convs";
 import { composing, cx } from "../lib/format";
 import { m, t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
 import { deleteConv, exportConv, newChat, openConv, removeWorktree, syncTitle } from "../state/actions";
-import { chats } from "../state/chats";
+import { chats, updateEntry } from "../state/chats";
 import { useLayout, useUi } from "../state/hooks";
 import { layout, paneOf } from "../state/panes";
-import { type Conv, closeSearch, loadConvs, toast, ui } from "../state/ui";
+import { type Conv, closeSearch, loadConvs, setUnread, toast, ui } from "../state/ui";
 import { Icon } from "./Icon";
 import { autoSplit, dropConv, dropTarget, Ghost, type Hit, showDrop } from "./Split";
 
@@ -54,6 +54,12 @@ function useConvStates() {
       .map((p) => p.conv)
       .join(","),
   );
+  const openIds = useLayout((s) =>
+    Object.values(s.panes)
+      .map((p) => p.openId)
+      .join(","),
+  );
+  const marked = useUi((s) => s.markedUnread);
   const states = useStore(chats, (s) => {
     const open = new Set(shown.split(",").map(Number));
     let out = "";
@@ -67,16 +73,18 @@ function useConvStates() {
     }
     return out;
   });
-  return useMemo(
-    () =>
-      new Map(
-        states
-          .split(";")
-          .filter(Boolean)
-          .map((kv) => kv.split("=") as [string, string]),
-      ),
-    [states],
-  );
+  return useMemo(() => {
+    const map = new Map(
+      states
+        .split(";")
+        .filter(Boolean)
+        .map((kv) => kv.split("=") as [string, string]),
+    );
+    // A hand-made mark only shows while the chat is not on screen, like a real unread reply.
+    const onScreen = new Set(openIds.split(","));
+    for (const id of marked) if (!map.has(id) && !onScreen.has(id)) map.set(id, "unread");
+    return map;
+  }, [states, marked, openIds]);
 }
 
 type RowProps = {
@@ -336,8 +344,23 @@ function ArchivedGroup({ children, count, holdsActive }: { children: ReactNode; 
   );
 }
 
-// Folded projects, by folder path; the fold is a view preference only.
-function ProjectGroup({ dir, children, count }: { dir: string; children: ReactNode; count: number }) {
+const ORDER_KEY = "facet.projectOrder";
+
+// Folded projects, by folder path; the fold is a view preference only. The head drags to reorder
+// (Alt+Up/Down from the keyboard); `onMove` gets the target folder and the side it lands on.
+function ProjectGroup({
+  dir,
+  children,
+  count,
+  onMove,
+}: {
+  dir: string;
+  children: ReactNode;
+  count: number;
+  onMove: (target: string, after: boolean) => void;
+}) {
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const dragged = useRef(false); // the click that ends a drag must not also fold the group
   const [folded, setFolded] = useState(() => prefs.json<string[]>("facet.projectsFolded", []).includes(dir));
   // Only an unfold the user asked for animates: the list at startup appears at once.
   const [unfolding, setUnfolding] = useState(false);
@@ -352,13 +375,78 @@ function ProjectGroup({ dir, children, count }: { dir: string; children: ReactNo
       className={cx("conv-group project", folded && "folded", unfolding && "unfolding")}
       role="group"
       aria-label={name}
+      data-dir={dir}
     >
       <button
         className="project-head"
         type="button"
         data-tip={dir}
         aria-expanded={!folded}
+        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+        onKeyDown={(e) => {
+          if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+          e.preventDefault();
+          const heads = [...document.querySelectorAll<HTMLElement>(".conv-group[data-dir]")];
+          const i = heads.findIndex((h) => h.dataset.dir === dir);
+          const next = heads[e.key === "ArrowUp" ? i - 1 : i + 1]?.dataset.dir;
+          if (next) onMove(next, e.key === "ArrowDown");
+          // The head stays focused after the list re-renders in the new order.
+          const head = e.currentTarget;
+          requestAnimationFrame(() => head.isConnected && head.focus());
+        }}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          const el = e.currentTarget;
+          const x0 = e.clientX;
+          const y0 = e.clientY;
+          let active = false;
+          let over: { el: HTMLElement; after: boolean } | null = null;
+          const mark = (next: typeof over) => {
+            if (over?.el !== next?.el || over?.after !== next?.after) {
+              over?.el.removeAttribute("data-drop");
+              next?.el.setAttribute("data-drop", next.after ? "after" : "before");
+            }
+            over = next;
+          };
+          const move = (ev: PointerEvent) => {
+            if (!active) {
+              if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+              active = true;
+              try {
+                el.setPointerCapture(ev.pointerId);
+              } catch {
+                /* moves still arrive while the pointer stays on the list */
+              }
+            }
+            setDrag({ x: ev.clientX, y: ev.clientY });
+            const group = document
+              .elementFromPoint(ev.clientX, ev.clientY)
+              ?.closest<HTMLElement>(".conv-group[data-dir]");
+            if (!group || group.dataset.dir === dir) return mark(null);
+            const r = group.getBoundingClientRect();
+            mark({ el: group, after: ev.clientY > r.top + r.height / 2 });
+          };
+          const end = (ev: PointerEvent) => {
+            el.removeEventListener("pointermove", move);
+            el.removeEventListener("pointerup", end);
+            el.removeEventListener("pointercancel", end);
+            if (!active) return;
+            dragged.current = true;
+            setTimeout(() => {
+              dragged.current = false;
+            }, 0);
+            setDrag(null);
+            const target = over?.el.dataset.dir;
+            const after = over?.after ?? false;
+            mark(null);
+            if (ev.type === "pointerup" && target) onMove(target, after);
+          };
+          el.addEventListener("pointermove", move);
+          el.addEventListener("pointerup", end);
+          el.addEventListener("pointercancel", end);
+        }}
         onClick={() => {
+          if (dragged.current) return;
           const set = new Set(prefs.json<string[]>("facet.projectsFolded", []));
           if (folded) set.delete(dir);
           else set.add(dir);
@@ -373,6 +461,7 @@ function ProjectGroup({ dir, children, count }: { dir: string; children: ReactNo
         <Icon id="i-chevron" className="chev" />
       </button>
       {children}
+      {drag && <Ghost text={name} x={drag.x} y={drag.y} />}
     </div>
   );
 }
@@ -395,6 +484,8 @@ function ConvList() {
   const states = useConvStates();
   const [editing, setEditing] = useState<{ id: string; kind: "rename" | "confirm" } | null>(null);
   const [menuFor, setMenuFor] = useState<Conv | null>(null);
+  const menuState = menuFor ? (states.get(menuFor.id) ?? "") : "";
+  const [order, setOrder] = useState(() => prefs.json<string[]>(ORDER_KEY, []));
   // Ids already shown, so only new rows animate in (null: first load, no motion).
   const known = useRef<Set<string> | null>(null);
   const seen = known.current;
@@ -439,8 +530,19 @@ function ConvList() {
   }
   // Código conversations by project folder, most recent project first; the rest by date.
   const { pinned, rest, archived } = splitConvs(convs, query);
-  const projects = new Map<string, Conv[]>();
-  for (const c of rest) if (c.project) projects.set(c.project, [...(projects.get(c.project) ?? []), c]);
+  const byDir = new Map<string, Conv[]>();
+  for (const c of rest) if (c.project) byDir.set(c.project, [...(byDir.get(c.project) ?? []), c]);
+  const projects = orderProjects([...byDir.keys()], order).map((d) => [d, byDir.get(d) ?? []] as const);
+  const moveTo = (dir: string) => (target: string, after: boolean) => {
+    const next = moveProject(
+      projects.map(([d]) => d),
+      dir,
+      target,
+      after,
+    );
+    prefs.set(ORDER_KEY, JSON.stringify(next));
+    setOrder(next);
+  };
   const groups: { label: string; list: Conv[] }[] = [];
   for (const c of rest.filter((x) => !x.project)) {
     const g = groupOf(c.updatedAt);
@@ -449,7 +551,16 @@ function ConvList() {
   }
   return (
     <ContextMenu.Root onOpenChange={(open) => !open && setMenuFor(null)}>
-      <ContextMenu.Trigger id="conv-list" aria-label={m("Chats")}>
+      <ContextMenu.Trigger
+        id="conv-list"
+        aria-label={m("Chats")}
+        onContextMenuCapture={(e) => {
+          // The menu's actions are a chat's: on a folder, a label or empty space it would open empty.
+          if ((e.target as Element).closest(".conv")) return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      >
         {pinned.length > 0 && (
           // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
           <div className="conv-group" role="group" aria-label={t.app.pinned}>
@@ -457,9 +568,9 @@ function ConvList() {
             {pinned.map(row)}
           </div>
         )}
-        {projects.size > 0 && <div className="section-label">{t.app.projects}</div>}
+        {projects.length > 0 && <div className="section-label">{t.app.projects}</div>}
         {[...projects].map(([dir, list]) => (
-          <ProjectGroup key={dir} dir={dir} count={list.length}>
+          <ProjectGroup key={dir} dir={dir} count={list.length} onMove={moveTo(dir)}>
             {list.map(row)}
           </ProjectGroup>
         ))}
@@ -486,6 +597,21 @@ function ConvList() {
                   <Icon id="i-edit" />
                   {m("Rename")}
                 </ContextMenu.Item>
+                {menuState !== "running" && menuState !== "needs" && (
+                  <ContextMenu.Item
+                    className="menu-item"
+                    onClick={() => {
+                      if (menuState === "unread") {
+                        setUnread(menuFor.id, false);
+                        for (const e of Object.values(chats.getState().entries))
+                          if (e.id === menuFor.id) updateEntry(e.conv, (x) => ({ ...x, unread: false }));
+                      } else setUnread(menuFor.id, true);
+                    }}
+                  >
+                    <Icon id={menuState === "unread" ? "i-read" : "i-unread"} />
+                    {menuState === "unread" ? t.app.markRead : t.app.markUnread}
+                  </ContextMenu.Item>
+                )}
                 <ContextMenu.Item
                   className="menu-item"
                   onClick={() => invoke("conv_pin", { id: menuFor.id, on: !menuFor.pinned }).catch(loadConvs)}

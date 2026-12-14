@@ -1,5 +1,5 @@
 //! Código mode's side panel and `@` picker: the project's files and what changed in them.
-//! Read-only: nothing here writes to the project (the agent does that), and nothing here
+//! Reads, except `ws_commit`, which the user runs by hand from the Changes tab. Nothing here
 //! talks to a model, so it costs no tokens.
 
 use std::ffi::OsStr;
@@ -321,6 +321,84 @@ pub async fn ws_stat(
     .await
 }
 
+/// Stages everything and commits it with the user's message; returns the new short hash.
+/// Unlike `git_command`, the repo's hooks run (husky, pre-commit): this is the user committing by
+/// hand, in a folder a Código conversation already works in, so its checks must not be skipped.
+fn commit_all(dir: &Path, message: &str) -> Result<String, String> {
+    let message = message.trim();
+    if message.is_empty() {
+        return Err("empty commit message".to_owned());
+    }
+    git_bytes(dir, &["add", "-A"], &[])?;
+    let mut cmd = Command::new("git");
+    cmd.args(["-c", "core.fsmonitor=false", "-C"])
+        .arg(dir)
+        .args(["commit", "-q", "-m", message]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(crate::claude::CREATE_NO_WINDOW);
+    }
+    let out = cmd
+        .output()
+        .map_err(|e| format!("could not run git ({e}). Is it installed and on PATH?"))?;
+    if !out.status.success() {
+        // A hook prints its reason on stdout as often as on stderr.
+        let both = [out.stderr, out.stdout].concat();
+        return Err(String::from_utf8_lossy(&both).trim().to_owned());
+    }
+    let hash = git_bytes(dir, &["rev-parse", "--short", "HEAD"], &[])?;
+    Ok(String::from_utf8_lossy(&hash).trim().to_owned())
+}
+
+#[tauri::command]
+pub async fn ws_commit(
+    store: State<'_, Store>,
+    setups: State<'_, Setups>,
+    dir: String,
+    message: String,
+) -> Result<String, String> {
+    known_dir(&store, &setups, &dir)?;
+    blocking(move || commit_all(Path::new(&dir), &message)).await
+}
+
+/// Editors Facet can open a folder in, by the command their installer puts on PATH.
+const EDITORS: [&str; 3] = ["code", "cursor", "zed"];
+
+/// The installed ones, in that order.
+#[tauri::command]
+pub fn editors() -> Vec<&'static str> {
+    EDITORS
+        .into_iter()
+        .filter(|e| crate::agents::resolve(e).is_some())
+        .collect()
+}
+
+#[tauri::command]
+pub fn open_in_editor(
+    store: State<'_, Store>,
+    setups: State<'_, Setups>,
+    dir: String,
+    editor: String,
+) -> Result<(), String> {
+    known_dir(&store, &setups, &dir)?;
+    // Only a name from the list: the webview must not pick the program to run.
+    let name = EDITORS
+        .into_iter()
+        .find(|e| *e == editor)
+        .ok_or("unknown editor")?;
+    let bin = crate::agents::resolve(name).ok_or("editor not found")?;
+    let mut cmd = Command::new(bin);
+    cmd.arg(&dir);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(crate::claude::CREATE_NO_WINDOW);
+    }
+    // Not waited on: the editor lives on after this returns.
+    cmd.spawn().map(drop).map_err(|e| e.to_string())
+}
+
 /// The file's bytes as base64, the shape attachments already travel in (see `attach.rs`).
 #[tauri::command]
 pub async fn ws_read(
@@ -346,6 +424,25 @@ pub async fn ws_read(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn commit_all_stages_new_files_and_rejects_empty_messages() {
+        let d = std::env::temp_dir().join(format!("facet-commit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let git = |args: &[&str]| git_bytes(&d, args, &[]).unwrap();
+        git(&["init", "-q"]);
+        git(&["config", "user.email", "t@example.com"]);
+        git(&["config", "user.name", "t"]);
+        std::fs::write(d.join("a.txt"), "hi").unwrap();
+        assert!(commit_all(&d, "  ").is_err());
+        let hash = commit_all(&d, "add a").unwrap();
+        assert!(!hash.is_empty());
+        assert!(git(&["status", "--porcelain"]).is_empty());
+        // Nothing left to commit is git's own error, passed through.
+        assert!(commit_all(&d, "again").is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn status_kinds_and_renames() {

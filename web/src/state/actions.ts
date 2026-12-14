@@ -1,5 +1,7 @@
 // What the chat does, apart from drawing it: sending, the queue, opening and leaving chats,
 // redoing a turn. The agents run in Rust (src/chat.rs), which also writes the history.
+
+import { splitPane } from "../components/Split";
 import { AGENT_NAMES, type Agent } from "../lib/agents";
 import { invoke, notify } from "../lib/api";
 import { dropDraft, savedDraft } from "../lib/drafts";
@@ -44,10 +46,10 @@ import {
   userItem,
   withNotice,
 } from "./chats";
-import { getPane, lastMode, layout, type Mention, type Pane, paneAgent, paneOf, setPane } from "./panes";
+import { getPane, lastMode, layout, type Mention, type Pane, paneAgent, paneOf, parentOf, setPane } from "./panes";
 import { signal } from "./signals";
 import { ensureTrust, UNTRUSTED } from "./trust";
-import { loadConvs, toast, ui } from "./ui";
+import { loadConvs, setUnread, toast, ui } from "./ui";
 
 export const pickedAccount = (p: Pane, agent: Agent) => p.accountPick[agent] ?? activeAccount(agent);
 
@@ -142,6 +144,7 @@ export async function send(key: number, queued?: string) {
     setPane(key, { draft: "" });
     return newChat(key);
   }
+  if (queued === undefined && !p.chatting && p.mode === "chat" && p.alsoAsk.length) askOthers(key);
   const live = getEntry(p.conv);
   if (live?.busy) {
     if (queued === undefined && (p.skills.length || p.mentions.length)) return attachError(key, t.app.waitSkills);
@@ -224,6 +227,31 @@ function endTurn(conv: number, error: string) {
   const next = finishTurn(e, error);
   putEntry(next);
   turnEnded(next, { kind: "error", message: error }, false);
+}
+
+// The first message also goes to the agents picked in "Ask more agents", each in a new pane to the
+// right, before this pane sends its own. Each is a normal turn of its agent: nothing is shared.
+function askOthers(key: number) {
+  const p = getPane(key);
+  if (!p) return;
+  const made: number[] = [];
+  let at = key;
+  for (const agent of p.alsoAsk) {
+    const k = splitPane(at, "row", "after");
+    if (k === null) break; // the window is full: the rest are skipped, splitPane said so
+    setPane(k, { agent, mode: "chat", draft: p.draft, attached: [...p.attached], skills: [...p.skills] });
+    made.push(k);
+    at = k;
+  }
+  // Equal columns: each split took half of the last one, which left the first answer at 50%.
+  made.forEach((k, i) => {
+    const node = parentOf(k)?.up;
+    if (node && !("leaf" in node)) node.ratio = 1 / (made.length + 1 - i);
+  });
+  if (made.length) layout.setState({ tree: structuredClone(layout.getState().tree) });
+  for (const k of made) void send(k);
+  setPane(key, { alsoAsk: [] });
+  focusPane(key, false);
 }
 
 export async function stopReply(key: number) {
@@ -422,6 +450,7 @@ function historyItems(messages: Message[]): Item[] {
 /** Opens `id` in pane `key`, or brings forward the pane that already shows it: two views of one
  * conversation would fight over its events. */
 export async function openConv(key: number, id: string) {
+  setUnread(id, false);
   const shown = paneOf(id);
   if (shown !== null) {
     focusPane(shown);
@@ -633,6 +662,27 @@ export async function toggleRemote(key: number) {
 }
 
 // A copy of the chat for another agent (src/store.rs `handoff`); the original stays as it was.
+/** Continues the open chat in a new one from reply `itemKey`: everything up to the next question.
+ * The new chat sends that history once, shortened, like a handoff; the original stays as it is. */
+export async function branch(key: number, itemKey: number) {
+  const p = getPane(key);
+  const id = p?.openId;
+  const e = p && getEntry(p.conv);
+  if (!p || !id || !e || e.busy) return;
+  try {
+    const at = e.items.findIndex((it) => it.key === itemKey);
+    // Which question this reply answers, counted from the top: the database knows it by that order.
+    const asked = e.items.slice(0, at + 1).filter((it) => it.k === "user").length;
+    const { messages } = await invoke<{ messages: Message[] }>("conv_get", { id });
+    const next = messages.filter((m) => m.role === "user")[asked];
+    const fresh = await invoke<string>("conv_branch", { id, before: next?.id ?? null });
+    await openConv(key, fresh);
+    addNotice(key, t.app.branched);
+  } catch (err) {
+    toast(t.app.branchFailed({ error: err }));
+  }
+}
+
 export async function handoff(key: number, id: string, agent: Agent) {
   const name = AGENT_NAMES[agent];
   try {
@@ -652,6 +702,7 @@ export async function deleteConv(id: string) {
   // A dirty worktree stops the delete; the reason is shown and the row comes back.
   try {
     await invoke("conv_delete", { id });
+    setUnread(id, false);
     dropDraft(id); // only once it's really gone: a refused delete brings the row, and its draft, back
   } catch (e) {
     toast(String(e));

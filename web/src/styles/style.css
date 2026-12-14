@@ -1343,3 +1343,52 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 .find-bar .icon-btn:disabled { color: var(--fg-4); }
 ::highlight(find) { background-color: color-mix(in srgb, var(--primary) 28%, transparent); }
 ::highlight(find-current) { background-color: var(--primary); color: var(--bg); }
+
+/* Where a dragged project folder will land: a line on the target group's edge. */
+.conv-group[data-drop] { position: relative; }
+.conv-group[data-drop]::before {
+  content: ""; position: absolute; left: 8px; right: 8px; height: 2px; border-radius: 2px;
+  background: var(--primary); pointer-events: none;
+}
+.conv-group[data-drop="before"]::before { top: -1px; }
+.conv-group[data-drop="after"]::before { bottom: -1px; }
+
+/* ---------- Command palette (Ctrl+Shift+P): no entrance, it comes from the keyboard. */
+.palette {
+  width: min(560px, calc(100vw - 32px)); max-height: min(440px, 70vh); margin: 12vh auto auto;
+  padding: 0; display: flex; flex-direction: column;
+  color: var(--fg); background: var(--card); border: 1px solid var(--menu-bd); border-radius: 14px;
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .7);
+}
+.palette:not([open]) { display: none; }
+.palette::backdrop { background: color-mix(in srgb, #000 40%, transparent); }
+.palette-input {
+  flex: none; height: 48px; padding: 0 16px; font: inherit; font-size: 14.5px; color: var(--fg);
+  background: none; border: 0; border-bottom: 1px solid var(--border); outline: none;
+}
+.palette-input::placeholder { color: var(--fg-4); }
+.palette-list { overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
+.palette-item {
+  display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 10px; border-radius: 8px;
+  color: var(--fg-2); cursor: pointer;
+}
+.palette-item[aria-selected="true"] { background: var(--hover); color: var(--fg); }
+.palette-item kbd {
+  margin-left: auto; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border);
+  font: 500 11px/1.4 var(--mono); color: var(--fg-3);
+}
+.palette-empty { padding: 14px 10px; font-size: 13px; color: var(--fg-4); }
+
+/* "Ask more agents": a count on the button once some are picked. */
+.also-ask { position: relative; }
+.also-ask[data-on] { color: var(--primary); }
+.also-count {
+  position: absolute; top: -2px; right: -2px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px;
+  display: grid; place-items: center; font: 600 10px/1 var(--sans); font-style: normal;
+  color: var(--bg); background: var(--primary);
+}
+.also-menu .tick-wrap { margin-left: auto; display: flex; }
+.also-menu .menu-item .tick { margin-left: 0; }
+.also-menu .menu-item[data-checked] { color: var(--fg); }
+.also-menu .menu-item[data-checked] .tick { opacity: 1; }
+.also-menu .menu-item[data-disabled] { opacity: .45; }

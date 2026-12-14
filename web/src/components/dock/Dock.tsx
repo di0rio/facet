@@ -1,17 +1,20 @@
 // Right panel of a pane: the project's files, what changed in them (src/workspace.rs) and the
-// terminal. Read-only, and it never talks to a model.
+// terminal. It never talks to a model; a diff line's comment goes into the draft for the user to send.
 import {
   type CSSProperties,
+  Fragment,
   type ReactNode,
   type PointerEvent as RPointerEvent,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { useStore } from "zustand";
 import { invoke } from "../../lib/api";
+import { diffLines, lineComment } from "../../lib/diff";
 import { cx } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { highlightDiff } from "../../lib/markdown";
@@ -33,7 +36,8 @@ import { forgetFiles, rankFiles, workspaceFiles } from "../../lib/workspace";
 import { addMention } from "../../state/attach";
 import { usePane } from "../../state/hooks";
 import { type DockTab, getPane, setPane } from "../../state/panes";
-import { useSignal } from "../../state/signals";
+import { signal, useSignal } from "../../state/signals";
+import { toast } from "../../state/ui";
 import { Icon } from "../Icon";
 
 export function toggleDock(paneKey: number) {
@@ -195,8 +199,10 @@ const KIND_NAME: Record<string, string> = {
   "?": t.dock.untracked,
 };
 
-function DiffBox({ dir, c }: { dir: string | null; c: Change }) {
+function DiffBox({ dir, c, paneKey }: { dir: string | null; c: Change; paneKey: number }) {
   const [text, setText] = useState<string | null>(null);
+  const [at, setAt] = useState<number | null>(null);
+  const [note, setNote] = useState("");
   useEffect(() => {
     let live = true;
     invoke<string>("ws_diff", { dir, path: c.path, untracked: c.kind === "?" })
@@ -206,20 +212,132 @@ function DiffBox({ dir, c }: { dir: string | null; c: Change }) {
       live = false;
     };
   }, [dir, c.path, c.kind]);
+  const lines = useMemo(() => (text ? diffLines(text) : []), [text]);
   if (text === null) return <div className="ws-note">{t.dock.loading}</div>;
+  if (!text.trim())
+    return (
+      <pre className="ws-diff">
+        <code className="hljs">{t.dock.noTextDiff}</code>
+      </pre>
+    );
+  const send = () => {
+    const l = at === null ? undefined : lines[at];
+    if (!l || !note.trim()) return;
+    const block = lineComment(c.path, l, note);
+    setPane(paneKey, (p) => ({ draft: p.draft.trim() ? `${p.draft.trimEnd()}\n\n${block}` : block }));
+    signal(paneKey, "focusDraft");
+    signal(paneKey, "caretEnd");
+    setAt(null);
+    setNote("");
+  };
   return (
     <pre className="ws-diff">
-      {text.trim() ? (
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: hljs escapes the source
-        <code className="hljs" dangerouslySetInnerHTML={{ __html: highlightDiff(text) }} />
-      ) : (
-        <code className="hljs">{t.dock.noTextDiff}</code>
-      )}
+      <code className="hljs">
+        {lines.map((l, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a diff's lines never reorder
+          <Fragment key={i}>
+            {l.kind === "meta" ? (
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: hljs escapes the source
+              <span className="dl" dangerouslySetInnerHTML={{ __html: highlightDiff(l.text) }} />
+            ) : (
+              <button
+                type="button"
+                className={cx("dl dl-btn", at === i && "on")}
+                data-kind={l.kind}
+                data-tip={l.line === null ? undefined : t.dock.commentTip({ n: l.line })}
+                aria-label={t.dock.commentTip({ n: l.line ?? 0 })}
+                onClick={() => setAt(at === i ? null : i)}
+              >
+                {/* biome-ignore lint/security/noDangerouslySetInnerHtml: hljs escapes the source */}
+                <span dangerouslySetInnerHTML={{ __html: highlightDiff(l.text) || " " }} />
+              </button>
+            )}
+            {at === i && (
+              <span className="dl-note">
+                <textarea
+                  // biome-ignore lint/a11y/noAutofocus: opened by the click on this line
+                  autoFocus
+                  rows={2}
+                  value={note}
+                  placeholder={t.dock.commentPlaceholder}
+                  aria-label={t.dock.commentPlaceholder}
+                  onChange={(e) => setNote(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                      e.preventDefault();
+                      send();
+                    } else if (e.key === "Escape") {
+                      e.stopPropagation();
+                      setAt(null);
+                    }
+                  }}
+                />
+                <span className="dl-note-actions">
+                  <button type="button" className="btn sm" onClick={() => setAt(null)}>
+                    {t.common.cancel}
+                  </button>
+                  <button type="button" className="btn sm primary" disabled={!note.trim()} onClick={send}>
+                    {t.dock.addToMessage}
+                  </button>
+                </span>
+              </span>
+            )}
+          </Fragment>
+        ))}
+      </code>
     </pre>
   );
 }
 
-function Changes({ dir, list, error }: { dir: string | null; list: Change[] | null; error: string | null }) {
+function CommitBar({ dir, onDone }: { dir: string | null; onDone: () => void }) {
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const commit = () => {
+    if (!dir || !msg.trim() || busy) return;
+    setBusy(true);
+    invoke<string>("ws_commit", { dir, message: msg })
+      .then((hash) => {
+        toast(t.dock.committed({ hash }));
+        setMsg("");
+        onDone();
+      })
+      .catch((e) => toast(String(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <form
+      className="commit-bar"
+      onSubmit={(e) => {
+        e.preventDefault();
+        commit();
+      }}
+    >
+      <input
+        value={msg}
+        placeholder={t.dock.commitPlaceholder}
+        aria-label={t.dock.commitPlaceholder}
+        onChange={(e) => setMsg(e.target.value)}
+      />
+      <button type="submit" className="btn sm primary" disabled={!msg.trim() || busy}>
+        {t.dock.commit}
+      </button>
+    </form>
+  );
+}
+
+function Changes({
+  dir,
+  list,
+  error,
+  paneKey,
+  onCommitted,
+}: {
+  dir: string | null;
+  list: Change[] | null;
+  error: string | null;
+  paneKey: number;
+  onCommitted: () => void;
+}) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new folder closes the diffs
   useEffect(() => setOpen(new Set()), [dir]);
@@ -238,6 +356,7 @@ function Changes({ dir, list, error }: { dir: string | null; list: Change[] | nu
     );
   return (
     <div className="dock-list">
+      <CommitBar dir={dir} onDone={onCommitted} />
       {list.map((c) => {
         const slash = c.path.lastIndexOf("/");
         const on = open.has(c.path);
@@ -260,7 +379,7 @@ function Changes({ dir, list, error }: { dir: string | null; list: Change[] | nu
               <span className="ws-name">{c.path.slice(slash + 1)}</span>
               {slash >= 0 && <span className="ws-dim">{c.path.slice(0, slash)}</span>}
             </button>
-            <div>{on && <DiffBox dir={dir} c={c} />}</div>
+            <div>{on && <DiffBox dir={dir} c={c} paneKey={paneKey} />}</div>
           </div>
         );
       })}
@@ -357,6 +476,18 @@ function Term({ conv, cwd, visible }: { conv: string; cwd: string | null; visibl
 
 // ---------- The panel
 const DOCK_MIN = 280;
+const EDITOR_NAMES: Record<string, string> = { code: "VS Code", cursor: "Cursor", zed: "Zed" };
+// Asked once per app run: installing an editor while Facet is open is rare enough.
+let editorsAsked: Promise<string[]> | null = null;
+function useFirstEditor() {
+  const [first, setFirst] = useState<string | null>(null);
+  useEffect(() => {
+    editorsAsked ??= invoke<string[]>("editors").catch(() => []);
+    editorsAsked.then((l) => setFirst(l[0] ?? null));
+  }, []);
+  return first;
+}
+
 export function Dock({ paneKey }: { paneKey: number }) {
   const wanted = usePane(paneKey, (p) => p.dockWanted);
   const tab = usePane(paneKey, (p) => p.dockTab);
@@ -365,6 +496,7 @@ export function Dock({ paneKey }: { paneKey: number }) {
   const aside = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(() => Number(prefs.get("facet.dockWidth")) || 0);
   const [stamp, setStamp] = useState(0);
+  const editor = useFirstEditor();
   const [changes, setChanges] = useState<{ list: Change[] | null; error: string | null }>({ list: null, error: null });
 
   const available = (x: DockTab) => (x === "term" ? true : !!dir);
@@ -493,6 +625,18 @@ export function Dock({ paneKey }: { paneKey: number }) {
           </button>
         ))}
       </div>
+      {/* Outside the tab list: it opens the editor, it is not a tab. */}
+      {dir && editor && (
+        <button
+          type="button"
+          className="icon-btn dock-editor"
+          aria-label={t.dock.openIn({ name: EDITOR_NAMES[editor] ?? editor })}
+          data-tip={t.dock.openIn({ name: EDITOR_NAMES[editor] ?? editor })}
+          onClick={() => invoke("open_in_editor", { dir, editor }).catch((e) => toast(String(e)))}
+        >
+          <Icon id="i-external" />
+        </button>
+      )}
       {wanted && shown === "files" && (
         <div className="dock-pane" role="tabpanel">
           <Files dir={dir} paneKey={paneKey} stamp={stamp} />
@@ -500,7 +644,7 @@ export function Dock({ paneKey }: { paneKey: number }) {
       )}
       {wanted && shown === "changes" && (
         <div className="dock-pane" role="tabpanel">
-          <Changes dir={dir} list={changes.list} error={changes.error} />
+          <Changes dir={dir} list={changes.list} error={changes.error} paneKey={paneKey} onCommitted={refresh} />
         </div>
       )}
       <Term conv={termConv} cwd={dir} visible={wanted && shown === "term"} />

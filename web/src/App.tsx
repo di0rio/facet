@@ -1,6 +1,7 @@
 // The window: title bar, sidebar, the split panes and what floats over them.
 import { CSPProvider } from "@base-ui/react/csp-provider";
 import { type CSSProperties, useEffect, useState } from "react";
+import { type Command, CommandPalette } from "./components/CommandPalette";
 import { toggleTerminal } from "./components/dock/Dock";
 import { usePaneLook } from "./components/Pane";
 import { Sidebar } from "./components/Sidebar";
@@ -10,7 +11,7 @@ import { Toast } from "./components/Toast";
 import { Tooltip } from "./components/Tooltip";
 import { TrustDialog } from "./components/TrustDialog";
 import { UpdateBanner } from "./components/Updater";
-import { AGENTS } from "./lib/agents";
+import { AGENT_NAMES, AGENTS } from "./lib/agents";
 import { appWindow, webview } from "./lib/api";
 import { copyText } from "./lib/format";
 import { t } from "./lib/i18n";
@@ -18,7 +19,7 @@ import { startLinks } from "./lib/links";
 import { prefs } from "./lib/storage";
 import { dropTerms, startTerminals } from "./lib/terminals";
 import { syncTray } from "./lib/tray";
-import { newChat, setAgent } from "./state/actions";
+import { exportConv, newChat, setAgent } from "./state/actions";
 import { startAgents } from "./state/agents";
 import { startCatalog } from "./state/catalog";
 import { getEntry, startChatEvents } from "./state/chats";
@@ -39,6 +40,57 @@ function copyLastReply() {
   const last = p && getEntry(p.conv)?.items.findLast((it) => it.k === "assistant" && it.text);
   if (last && last.k === "assistant")
     copyText(last.text).then((ok) => toast(ok ? t.common.copied : t.common.copyFailed));
+}
+
+function zoomStep(dir: 1 | -1 | 0) {
+  const zoom = Number(prefs.get("facet.zoom")) || 1;
+  const zi = ZOOMS.indexOf(ZOOMS.includes(zoom) ? zoom : 1);
+  setZoom(dir === 0 ? 1 : ZOOMS[Math.min(Math.max(zi + dir, 0), ZOOMS.length - 1)]);
+}
+
+// The same actions as the shortcuts below, for the palette; built each time it opens, so only
+// what applies to the focused pane is listed.
+function paletteCommands(): Command[] {
+  const p = t.palette;
+  const focused = layout.getState().focused;
+  const pane = getPane(focused);
+  const list: Command[] = [
+    { id: "new-chat", label: p.newChat, keys: "Ctrl+N", run: () => newChat(focused) },
+    { id: "new-pane", label: p.newPane, keys: "Ctrl+T", run: () => autoSplit() },
+    { id: "split-right", label: p.splitRight, keys: "Ctrl+\\", run: () => splitPane(focused, "row", "after") },
+    { id: "split-down", label: p.splitDown, keys: "Ctrl+Shift+\\", run: () => splitPane(focused, "col", "after") },
+  ];
+  if (focused !== 0) list.push({ id: "close-pane", label: p.closePane, keys: "Ctrl+W", run: () => closePane(focused) });
+  if (pane?.chatting)
+    list.push({ id: "find", label: p.find, keys: "Ctrl+F", run: () => ui.setState({ findPane: focused }) });
+  list.push(
+    { id: "search", label: p.searchChats, keys: "Ctrl+K", run: openSearch },
+    { id: "sidebar", label: p.sidebar, keys: "Ctrl+B", run: () => setCollapsed(!ui.getState().collapsed) },
+    { id: "settings", label: p.settings, keys: "Ctrl+,", run: () => ui.setState({ settings: true }) },
+    { id: "terminal", label: p.terminal, keys: "Ctrl+`", run: () => toggleTerminal(focused) },
+  );
+  if (pane?.chatting) list.push({ id: "copy", label: p.copyReply, keys: "Ctrl+Shift+C", run: copyLastReply });
+  const open = pane?.openId;
+  if (open) list.push({ id: "export", label: p.exportChat, run: () => exportConv(open) });
+  for (const [i, a] of AGENTS.entries())
+    list.push({
+      id: `agent-${a}`,
+      label: p.switchAgent({ name: AGENT_NAMES[a] }),
+      keys: `Ctrl+${i + 1}`,
+      run: () => setAgent(focused, a),
+    });
+  list.push(
+    { id: "zoom-in", label: p.zoomIn, keys: "Ctrl+=", run: () => zoomStep(1) },
+    { id: "zoom-out", label: p.zoomOut, keys: "Ctrl+-", run: () => zoomStep(-1) },
+    { id: "zoom-reset", label: p.zoomReset, keys: "Ctrl+0", run: () => zoomStep(0) },
+    {
+      id: "fullscreen",
+      label: p.fullscreen,
+      keys: "F11",
+      run: () => appWindow.isFullscreen().then((f) => appWindow.setFullscreen(!f)),
+    },
+  );
+  return list;
 }
 
 // ABNT2 keyboards have the backslash key next to Z, which reports IntlBackslash.
@@ -81,6 +133,9 @@ function onShortcut(e: KeyboardEvent) {
     if (k === "c") {
       e.preventDefault();
       copyLastReply();
+    } else if (k === "p") {
+      e.preventDefault();
+      ui.setState({ paletteOpen: !ui.getState().paletteOpen });
     }
     return;
   }
@@ -183,6 +238,7 @@ export function App() {
         <Sidebar width={sbWidth} setWidth={setSbWidth} />
         <Split />
       </div>
+      <CommandPalette commands={paletteCommands} />
       <Toast />
       <Tooltip />
     </CSPProvider>

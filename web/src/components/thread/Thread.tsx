@@ -6,7 +6,15 @@ import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/forma
 import { m, t } from "../../lib/i18n";
 import { type ListBlock, renderBlocks } from "../../lib/markdown";
 import { SPIN_VERBS } from "../../lib/verbs";
-import { addNotice, pickAccount, pickAccountEverywhere, pickedAccount, redo, rewind } from "../../state/actions";
+import {
+  addNotice,
+  branch,
+  pickAccount,
+  pickAccountEverywhere,
+  pickedAccount,
+  redo,
+  rewind,
+} from "../../state/actions";
 import { catalog, pickedModel } from "../../state/catalog";
 import { getEntry, type Item, type Usage } from "../../state/chats";
 import { useEntry, useLayout, usePane } from "../../state/hooks";
@@ -79,6 +87,7 @@ function Actions({
   text,
   onEdit,
   onRewind,
+  onBranch,
   bar,
   asking,
 }: {
@@ -86,6 +95,7 @@ function Actions({
   text: string;
   onEdit?: () => void;
   onRewind?: () => void;
+  onBranch?: () => void;
   bar: Bar;
   asking?: boolean;
 }) {
@@ -111,6 +121,7 @@ function Actions({
         ? btn("edit", t.common.edit, "i-edit", bar.busy || !bar.last, () => onEdit?.())
         : btn("regen", t.app.regenerate, "i-refresh", bar.busy || !bar.last, () => redo(bar.paneKey))}
       {kind === "user" && btn("rewind", t.app.rewindHere, "i-undo", bar.busy || !bar.openId, () => onRewind?.())}
+      {kind === "assistant" && btn("branch", t.app.branchHere, "i-branch", bar.busy || !bar.openId, () => onBranch?.())}
     </div>
   );
 }
@@ -271,7 +282,9 @@ const AssistantMsg = memo(function AssistantMsg(props: { it: Item & { k: "assist
         )}
         {it.error && <ErrorNote message={it.error} bar={bar} />}
       </div>
-      {done && (it.text || it.error) && <Actions kind="assistant" text={it.text} bar={bar} />}
+      {done && (it.text || it.error) && (
+        <Actions kind="assistant" text={it.text} bar={bar} onBranch={() => branch(bar.paneKey, it.key)} />
+      )}
     </>
   );
 });

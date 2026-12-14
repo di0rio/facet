@@ -100,3 +100,40 @@
 .term-x:hover, .term-add:hover { background: var(--hover); color: var(--fg); }
 .term-x svg { width: 8px; height: 8px; stroke-width: 1.4; }
 .term-add svg { width: 14px; height: 14px; }
+
+/* Open the folder in an editor: in the tab row's corner, but not one of the tabs. */
+.dock { position: relative; }
+.dock-editor { position: absolute; top: 8px; right: 10px; width: 30px; height: 30px; }
+.dock-tabs { padding-right: 48px; }
+
+/* Commit everything with the user's own message, above the changed files. */
+.commit-bar { display: flex; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.commit-bar input {
+  flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 8px; font: inherit; font-size: 12.5px;
+  color: var(--fg); background: var(--hover); border: 1px solid var(--border);
+}
+.commit-bar input::placeholder { color: var(--fg-4); }
+.commit-bar input:focus-visible { outline: none; border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
+
+/* Each diff line is a button: a click opens a comment box under it for the agent. */
+.ws-diff .dl { display: block; padding: 0 10px; }
+.ws-diff .dl[data-kind="add"] { background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.ws-diff .dl[data-kind="del"] { background: color-mix(in srgb, var(--danger) 13%, transparent); }
+.ws-diff .dl .hljs-addition, .ws-diff .dl .hljs-deletion { display: inline; padding: 0; background: none; }
+.ws-diff .dl-btn {
+  width: 100%; font: inherit; text-align: left; color: inherit; background: none; border: 0;
+  cursor: pointer; white-space: pre;
+}
+@media (hover: hover) { .ws-diff .dl-btn:hover { background: var(--hover); } }
+.ws-diff .dl-btn.on { box-shadow: inset 2px 0 0 var(--primary); }
+.ws-diff .dl-note {
+  display: flex; flex-direction: column; gap: 6px; margin: 4px 10px 8px; padding: 8px; white-space: normal;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--card);
+  font-family: var(--sans);
+}
+.dl-note textarea {
+  resize: vertical; min-height: 44px; padding: 6px 8px; border-radius: 8px; font: inherit; font-size: 12.5px;
+  color: var(--fg); background: var(--hover); border: 1px solid var(--border); outline: none;
+}
+.dl-note textarea:focus-visible { border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
+.dl-note-actions { display: flex; justify-content: flex-end; gap: 6px; }
