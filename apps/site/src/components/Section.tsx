@@ -31,7 +31,7 @@ export function TurnHead({ step }: { step: Step }) {
 export function SplitHead({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <Reveal className="grid gap-6 md:grid-cols-12 md:items-end">
-      <h2 className="text-balance font-serif text-[clamp(2.4rem,4.8vw,4.25rem)] leading-[1.02] tracking-[-0.015em] md:col-span-7">
+      <h2 className="text-balance text-[clamp(2.1rem,4.2vw,3.5rem)] font-semibold leading-[1.04] tracking-[-0.035em] md:col-span-7">
         <Words text={title} />
       </h2>
       {children && <div className="after-words md:col-span-5 md:col-start-8">{children}</div>}
@@ -51,7 +51,7 @@ export function Wrap({ children, className = "" }: { children: ReactNode; classN
 
 export function Section({ id, children, className = "" }: { id?: string; children: ReactNode; className?: string }) {
   return (
-    <section id={id} className={`section-glow relative isolate scroll-mt-20 px-5 py-24 sm:px-8 sm:py-32 ${className}`}>
+    <section id={id} className={`relative isolate scroll-mt-20 px-5 py-24 sm:px-8 sm:py-32 ${className}`}>
       {children}
     </section>
   );

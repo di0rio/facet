@@ -93,15 +93,12 @@ export function ContextDemo() {
           </button>
         ))}
       </div>
-      <motion.p className="mt-auto pt-6 font-serif text-[clamp(4rem,9vw,6.5rem)] leading-[0.9] tracking-[-0.02em] tabular-nums">
+      <motion.p className="mt-auto pt-6 text-[clamp(3.5rem,8vw,6rem)] font-semibold leading-[0.9] tracking-[-0.04em] tabular-nums">
         {label}
       </motion.p>
       <p className="mt-3 max-w-[32ch] text-[13px] leading-snug text-fg-3">{f.perTurn}</p>
       <div className="mt-6 h-3 overflow-hidden rounded-full bg-hover">
-        <motion.div
-          style={{ width }}
-          className="h-full rounded-full bg-[linear-gradient(90deg,var(--rim-1),var(--primary))] shadow-[0_0_16px_var(--rim-spot)]"
-        />
+        <motion.div style={{ width }} className="h-full rounded-full bg-primary" />
       </div>
       <p className="mt-7 text-[13px] font-medium text-fg-3">{f.left}</p>
       <ul className="mt-2 flex flex-wrap gap-1.5">
@@ -366,7 +363,7 @@ export function ModelDemo() {
               animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
               exit={{ opacity: 0, y: -8, filter: "blur(6px)" }}
               transition={{ duration: 0.22, ease: EASE }}
-              className={`font-serif text-[clamp(2rem,4vw,2.75rem)] leading-none tracking-[-0.02em] ${ultra ? "ultra-text" : ""}`}
+              className={`text-[clamp(1.75rem,3.6vw,2.5rem)] font-semibold leading-none tracking-[-0.035em] ${ultra ? "ultra-text" : ""}`}
             >
               {efforts[effort]}
             </motion.p>
@@ -376,9 +373,6 @@ export function ModelDemo() {
         {/* The stage: the model sets the pet's size, the effort fills its thought cloud. */}
         <div className="flex min-h-44 items-end gap-1 border-b border-line">
           <div className="relative shrink-0">
-            {ultra && (
-              <span className="ultra-aura absolute -inset-3 rounded-full bg-[radial-gradient(closest-side,rgba(167,139,250,.45),rgba(217,70,239,.15)_60%,transparent)]" />
-            )}
             {rings > 0 && (
               <span
                 key={rings}
@@ -411,7 +405,7 @@ export function ModelDemo() {
             <motion.div
               animate={{ width: `${frac * 100}%` }}
               transition={SPRING}
-              className={`h-full rounded-full ${ultra ? "ultra-fill" : "bg-[linear-gradient(90deg,var(--rim-3),var(--primary))]"}`}
+              className={`h-full rounded-full ${ultra ? "ultra-fill" : "bg-primary"}`}
             />
           </div>
           <motion.span
@@ -470,7 +464,7 @@ function Thought({ level, ultra, lift }: { level: number; ultra: boolean; lift: 
         layout
         animate={{ width: w }}
         transition={{ type: "spring", stiffness: 300, damping: 22 }}
-        className={`max-w-full overflow-hidden break-all rounded-[18px] border bg-[color-mix(in_srgb,var(--bg)_80%,transparent)] px-3 py-2 font-mono text-[12px] leading-[18px] ${tone} ${ultra ? "shadow-[0_0_28px_rgba(167,139,250,.35)]" : ""}`}
+        className={`max-w-full overflow-hidden break-all rounded-[18px] border bg-[color-mix(in_srgb,var(--bg)_80%,transparent)] px-3 py-2 font-mono text-[12px] leading-[18px] ${tone} ${ultra ? "" : ""}`}
       >
         {chars ? text || "\u00a0" : "…"}
       </motion.div>

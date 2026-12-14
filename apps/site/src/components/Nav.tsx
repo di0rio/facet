@@ -13,7 +13,7 @@ const SECTIONS = ["agents", "how", "savings"] as const;
 type SectionId = (typeof SECTIONS)[number];
 
 /**
- * A floating glass capsule: transparent over the hero, glass once the page scrolls. A pill slides
+ * A floating capsule: transparent over the hero, solid once the page scrolls. A pill slides
  * under the link of the section on screen, and a hairline along the bottom fills with progress.
  */
 export function Nav({ downloadUrl }: { downloadUrl: string }) {
@@ -54,13 +54,11 @@ export function Nav({ downloadUrl }: { downloadUrl: string }) {
       </a>
       <header className="fixed inset-x-0 top-3 z-40 px-3">
         <nav
-          className={`relative mx-auto flex h-14 max-w-5xl items-center gap-2 rounded-full border pr-2.5 pl-5 transition-[background-color,border-color,box-shadow,backdrop-filter] duration-500 ease-[var(--ease)] ${
-            stuck
-              ? "lite-solid border-line bg-[color-mix(in_srgb,var(--card)_62%,transparent)] shadow-[inset_0_1px_0_rgba(255,255,255,.06),0_20px_50px_-20px_rgba(0,0,0,.7)] backdrop-blur-xl backdrop-saturate-150"
-              : "border-transparent"
+          className={`relative mx-auto flex h-14 max-w-5xl items-center gap-2 rounded-full border pr-2.5 pl-5 transition-[background-color,border-color,box-shadow] duration-500 ease-[var(--ease)] ${
+            stuck ? "border-line bg-card shadow-[0_16px_40px_-20px_rgba(0,0,0,.7)]" : "border-transparent"
           }`}
         >
-          <a href="#top" className="flex items-center gap-2.5 font-serif text-2xl">
+          <a href="#top" className="flex items-center gap-2.5 text-xl font-semibold tracking-[-0.03em]">
             <Image src="/mark.svg" alt="" width={24} height={24} priority />
             Facet
           </a>
@@ -98,7 +96,7 @@ export function Nav({ downloadUrl }: { downloadUrl: string }) {
             <Magnetic>
               <a
                 href={downloadUrl}
-                className="inline-flex h-9 items-center rounded-full bg-fg px-4 text-sm font-medium text-bg shadow-[0_6px_24px_-8px_var(--primary)] transition-transform duration-150 ease-out active:scale-[.97]"
+                className="inline-flex h-9 items-center rounded-full bg-fg px-4 text-sm font-medium text-bg transition-transform duration-150 ease-out active:scale-[.97]"
               >
                 {n.download}
               </a>
@@ -109,7 +107,7 @@ export function Nav({ downloadUrl }: { downloadUrl: string }) {
           <motion.span
             aria-hidden="true"
             style={{ scaleX: progress, opacity: stuck ? 1 : 0 }}
-            className="absolute inset-x-6 bottom-0 h-px origin-left bg-[linear-gradient(90deg,transparent,var(--primary),var(--rim-2))] transition-opacity duration-500"
+            className="absolute inset-x-6 bottom-0 h-px origin-left bg-primary transition-opacity duration-500"
           />
         </nav>
       </header>

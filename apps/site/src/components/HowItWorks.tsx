@@ -96,7 +96,7 @@ export function HowItWorks() {
           })}
           <circle cx={FACET_X} cy={MID} r={46} fill="var(--card)" stroke="var(--border)" />
           <image href="/mark.svg" x={FACET_X - 24} y={MID - 24} width={48} height={48} />
-          <text x={FACET_X} y={MID + 76} textAnchor="middle" fill="var(--fg)" fontSize={18} className="font-serif">
+          <text x={FACET_X} y={MID + 76} textAnchor="middle" fill="var(--fg)" fontSize={18} fontWeight={600}>
             Facet
           </text>
           <text x={(FACET_X + PILL_X) / 2 + 20} y={TOP - 34} textAnchor="middle" fill="var(--fg-3)" fontSize={13}>
@@ -104,7 +104,7 @@ export function HowItWorks() {
           </text>
           <circle cx={PLAN_X} cy={MID} r={46} fill="var(--card)" stroke="var(--border)" />
           <KeyRound x={PLAN_X - 18} y={MID - 18} width={36} height={36} color="var(--primary)" strokeWidth={1.6} />
-          <text x={PLAN_X} y={MID + 76} textAnchor="middle" fill="var(--fg)" fontSize={18} className="font-serif">
+          <text x={PLAN_X} y={MID + 76} textAnchor="middle" fill="var(--fg)" fontSize={18} fontWeight={600}>
             {h.plans}
           </text>
         </svg>

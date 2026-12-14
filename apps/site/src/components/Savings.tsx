@@ -69,14 +69,14 @@ export function Savings() {
                     <span className="mt-1.5 block text-[12.5px] text-fg-3">{r.how}</span>
                   </th>
                   <td className="px-3 py-6 sm:px-6 sm:py-8">
-                    <span className="block font-serif text-3xl leading-none tracking-[-0.02em] text-fg-3 tabular-nums sm:text-5xl">
+                    <span className="block text-3xl font-semibold leading-none tracking-[-0.035em] text-fg-3 tabular-nums sm:text-5xl">
                       {r.fmt(r.term)}
                     </span>
                     <Bar width={grown ? 100 : 0} />
                   </td>
                   <td className="bg-[color-mix(in_srgb,var(--primary)_7%,transparent)] px-3 py-6 sm:px-6 sm:py-8">
                     <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <span className="font-serif text-3xl leading-none tracking-[-0.02em] text-fg tabular-nums sm:text-5xl">
+                      <span className="text-3xl font-semibold leading-none tracking-[-0.035em] text-fg tabular-nums sm:text-5xl">
                         {r.fmt(r.facet)}
                       </span>
                       <Delta value={delta} run={seen && !reduced} />
@@ -109,7 +109,7 @@ function Bar({ width, lit = false }: { width: number; lit?: boolean }) {
   return (
     <span className="mt-4 block h-1.5 overflow-hidden rounded-full bg-hover">
       <span
-        className={`block h-full rounded-full transition-[width] duration-[1600ms] ease-[var(--ease)] ${lit ? "bg-[linear-gradient(90deg,var(--rim-3),var(--primary))] delay-200" : "bg-fg/25"}`}
+        className={`block h-full rounded-full transition-[width] duration-[1600ms] ease-[var(--ease)] ${lit ? "bg-primary delay-200" : "bg-fg/25"}`}
         style={{ width: `${width}%` }}
       />
     </span>
