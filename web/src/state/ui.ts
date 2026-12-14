@@ -10,6 +10,8 @@ export type Conv = {
   updatedAt: number;
   project?: string | null;
   worktree?: string | null;
+  pinned?: boolean;
+  archived?: boolean;
 };
 
 type State = {

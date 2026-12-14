@@ -90,6 +90,11 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE conversations ADD COLUMN resume_at TEXT;
     ALTER TABLE conversations ADD COLUMN resume_by INTEGER;
 ",
+    // Sidebar flags set by the user: pinned rows stay on top, archived ones leave the list.
+    "
+    ALTER TABLE conversations ADD COLUMN pinned   INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+",
 ];
 
 /// Claude Code's prompt cache lives one hour (subscription default); past it, every token of
@@ -123,6 +128,8 @@ pub struct ConvSummary {
     pub worktree: bool,
     /// The Código project folder; the sidebar groups conversations by it.
     pub project: Option<String>,
+    pub pinned: bool,
+    pub archived: bool,
 }
 
 /// Tokens one turn spent, as the agent reported them. `tokens_in` is the uncached input;
@@ -743,7 +750,8 @@ impl Store {
             .map(like_pattern);
         let db = self.db();
         let mut stmt = db.prepare(
-            "SELECT c.id, c.agent, c.title, c.updated_at, c.worktree_dir, c.project_dir FROM conversations c
+            "SELECT c.id, c.agent, c.title, c.updated_at, c.worktree_dir, c.project_dir, c.pinned, c.archived
+             FROM conversations c
              WHERE ?1 IS NULL
                 OR c.title LIKE ?1 ESCAPE '\\'
                 OR EXISTS (SELECT 1 FROM messages m
@@ -760,6 +768,8 @@ impl Store {
                     .get::<_, Option<String>>(4)?
                     .is_some_and(|w| Path::new(&w).is_dir()),
                 project: r.get(5)?,
+                pinned: r.get(6)?,
+                archived: r.get(7)?,
             })
         })?
         .collect()
@@ -950,6 +960,22 @@ impl Store {
         Ok(())
     }
 
+    pub fn set_pinned(&self, id: &str, on: bool) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations SET pinned = ?2 WHERE id = ?1",
+            params![id, on],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_archived(&self, id: &str, on: bool) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations SET archived = ?2 WHERE id = ?1",
+            params![id, on],
+        )?;
+        Ok(())
+    }
+
     /// Returns the snapshots no message points to anymore (see `orphaned`).
     pub fn delete(&self, id: &str) -> rusqlite::Result<Vec<String>> {
         let mut db = self.db();
@@ -1051,6 +1077,30 @@ pub fn conv_rename(
         return Ok(());
     }
     store.rename(&id, &title).map_err(|e| e.to_string())?;
+    changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn conv_pin(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: String,
+    on: bool,
+) -> Result<(), String> {
+    store.set_pinned(&id, on).map_err(|e| e.to_string())?;
+    changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn conv_archive(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: String,
+    on: bool,
+) -> Result<(), String> {
+    store.set_archived(&id, on).map_err(|e| e.to_string())?;
     changed(&app);
     Ok(())
 }
@@ -1175,6 +1225,13 @@ mod tests {
         assert_eq!(s.list(Some("lifetimes")).unwrap().len(), 1);
         assert_eq!(s.list(Some("CACAU em pó")).unwrap()[0].id, a);
         assert_eq!(s.list(Some("100%")).unwrap().len(), 1);
+
+        // Flags round-trip and leave the order alone.
+        s.set_pinned(&a, true).unwrap();
+        s.set_archived(&b, true).unwrap();
+        let all = s.list(None).unwrap();
+        assert!(all[1].pinned && !all[1].archived);
+        assert!(all[0].archived && !all[0].pinned);
         assert_eq!(s.list(Some("%")).unwrap().len(), 1);
         assert_eq!(s.list(Some("_")).unwrap().len(), 0);
         assert_eq!(s.list(Some("   ")).unwrap().len(), 2);

@@ -13,6 +13,7 @@ import {
 import { useStore } from "zustand";
 import { isAgent } from "../lib/agents";
 import { invoke } from "../lib/api";
+import { splitConvs } from "../lib/convs";
 import { composing, cx } from "../lib/format";
 import { m, t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
@@ -20,7 +21,7 @@ import { deleteConv, exportConv, newChat, openConv, removeWorktree, syncTitle } 
 import { chats } from "../state/chats";
 import { useLayout, useUi } from "../state/hooks";
 import { layout, paneOf } from "../state/panes";
-import { type Conv, closeSearch, loadConvs, ui } from "../state/ui";
+import { type Conv, closeSearch, loadConvs, toast, ui } from "../state/ui";
 import { Icon } from "./Icon";
 import { autoSplit, dropConv, dropTarget, Ghost, type Hit, showDrop } from "./Split";
 
@@ -301,6 +302,34 @@ const Row = memo(function Row({ c, enter, active, state, editing, setEditing, on
   );
 });
 
+// Archived chats, folded until opened; the fold is a view preference only.
+function ArchivedGroup({ children, count, holdsActive }: { children: ReactNode; count: number; holdsActive: boolean }) {
+  const [picked, setOpen] = useState(() => prefs.get("facet.archivedOpen") === "1");
+  // The chat on screen is never hidden in a folded group, or it looks like it vanished.
+  const open = picked || holdsActive;
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
+    <div className={cx("conv-group project", !open && "folded")} role="group" aria-label={t.app.archived}>
+      <button
+        className="project-head"
+        type="button"
+        aria-expanded={open}
+        disabled={holdsActive}
+        onClick={() => {
+          prefs.set("facet.archivedOpen", picked ? "0" : "1");
+          setOpen(!picked);
+        }}
+      >
+        <Icon id="i-archive" className="glyph" />
+        <span className="project-name">{t.app.archived}</span>
+        <span className="project-count">{count}</span>
+        <Icon id="i-chevron" className="chev" />
+      </button>
+      {children}
+    </div>
+  );
+}
+
 // Folded projects, by folder path; the fold is a view preference only.
 function ProjectGroup({ dir, children, count }: { dir: string; children: ReactNode; count: number }) {
   const [folded, setFolded] = useState(() => prefs.json<string[]>("facet.projectsFolded", []).includes(dir));
@@ -392,10 +421,11 @@ function ConvList() {
     );
   }
   // Código conversations by project folder, most recent project first; the rest by date.
+  const { pinned, rest, archived } = splitConvs(convs, query);
   const projects = new Map<string, Conv[]>();
-  for (const c of convs) if (c.project) projects.set(c.project, [...(projects.get(c.project) ?? []), c]);
+  for (const c of rest) if (c.project) projects.set(c.project, [...(projects.get(c.project) ?? []), c]);
   const groups: { label: string; list: Conv[] }[] = [];
-  for (const c of convs.filter((x) => !x.project)) {
+  for (const c of rest.filter((x) => !x.project)) {
     const g = groupOf(c.updatedAt);
     if (groups.at(-1)?.label !== g) groups.push({ label: g, list: [] });
     groups.at(-1)?.list.push(c);
@@ -403,6 +433,13 @@ function ConvList() {
   return (
     <ContextMenu.Root onOpenChange={(open) => !open && setMenuFor(null)}>
       <ContextMenu.Trigger id="conv-list" aria-label={m("Chats")}>
+        {pinned.length > 0 && (
+          // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
+          <div className="conv-group" role="group" aria-label={t.app.pinned}>
+            <div className="section-label">{t.app.pinned}</div>
+            {pinned.map(row)}
+          </div>
+        )}
         {projects.size > 0 && <div className="section-label">{t.app.projects}</div>}
         {[...projects].map(([dir, list]) => (
           <ProjectGroup key={dir} dir={dir} count={list.length}>
@@ -416,6 +453,11 @@ function ConvList() {
             {g.list.map(row)}
           </div>
         ))}
+        {archived.length > 0 && (
+          <ArchivedGroup count={archived.length} holdsActive={archived.some((c) => paneOf(c.id) === focused)}>
+            {archived.map(row)}
+          </ArchivedGroup>
+        )}
       </ContextMenu.Trigger>
       {/* The same actions as the hover buttons, for right click, the menu key and Shift+F10. */}
       <ContextMenu.Portal keepMounted>
@@ -426,6 +468,25 @@ function ConvList() {
                 <ContextMenu.Item className="menu-item" onClick={() => setEditing({ id: menuFor.id, kind: "rename" })}>
                   <Icon id="i-edit" />
                   {m("Rename")}
+                </ContextMenu.Item>
+                <ContextMenu.Item
+                  className="menu-item"
+                  onClick={() => invoke("conv_pin", { id: menuFor.id, on: !menuFor.pinned }).catch(loadConvs)}
+                >
+                  <Icon id={menuFor.pinned ? "i-unpin" : "i-pin"} />
+                  {menuFor.pinned ? t.app.unpin : t.app.pin}
+                </ContextMenu.Item>
+                <ContextMenu.Item
+                  className="menu-item"
+                  onClick={() => {
+                    const on = !menuFor.archived;
+                    invoke("conv_archive", { id: menuFor.id, on })
+                      .then(() => on && toast(t.app.archivedToast))
+                      .catch(loadConvs);
+                  }}
+                >
+                  <Icon id={menuFor.archived ? "i-unarchive" : "i-archive"} />
+                  {menuFor.archived ? t.app.unarchive : t.app.archive}
                 </ContextMenu.Item>
                 <ContextMenu.Item className="menu-item" onClick={() => exportConv(menuFor.id)}>
                   <Icon id="i-download" />

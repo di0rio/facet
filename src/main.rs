@@ -114,6 +114,8 @@ fn main() {
             store::conv_list,
             store::conv_get,
             store::conv_rename,
+            store::conv_pin,
+            store::conv_archive,
             store::conv_delete,
             store::activity,
             skills::skills_list,

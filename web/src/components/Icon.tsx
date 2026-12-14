@@ -1,4 +1,6 @@
 import {
+  Archive,
+  ArchiveRestore,
   ArrowRightLeft,
   ArrowUp,
   Bot,
@@ -21,6 +23,8 @@ import {
   PanelLeft,
   PanelRight,
   Pencil,
+  Pin,
+  PinOff,
   Plus,
   RefreshCw,
   Search,
@@ -37,6 +41,10 @@ import {
 // sprite in index.html: the first are drawn to match native 10px buttons, the second are brands.
 const LUCIDE: Record<string, LucideIcon> = {
   "i-agent": Bot,
+  "i-pin": Pin,
+  "i-unpin": PinOff,
+  "i-archive": Archive,
+  "i-unarchive": ArchiveRestore,
   "i-arrow-up": ArrowUp,
   "i-branch": GitBranch,
   "i-chat": MessageCircle,
