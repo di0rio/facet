@@ -52,6 +52,14 @@ function decorate(html: string, open: boolean) {
     pre.replaceWith(box);
     box.append(pre, btn);
   }
+  // A wide table scrolls inside this box; the table itself keeps display: table, so screen
+  // readers still navigate it by cell.
+  for (const table of tpl.content.querySelectorAll("table")) {
+    const box = document.createElement("div");
+    box.className = "table-wrap";
+    table.replaceWith(box);
+    box.append(table);
+  }
   return tpl.innerHTML;
 }
 

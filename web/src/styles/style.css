@@ -556,6 +556,9 @@ textarea:focus-visible { outline: none; }
 .msg pre code { padding: 0; background: none; }
 .msg a, .msg-notice a { color: var(--primary); text-decoration: none; }
 .msg blockquote { padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--fg) 15%, transparent); color: var(--fg-2); }
+/* A wide table scrolls in its box, like a code block; otherwise it widens the whole thread and a
+   horizontal bar shows up above the composer. */
+.msg .table-wrap { max-width: 100%; overflow-x: auto; }
 .msg table { border-collapse: collapse; }
 .msg th, .msg td { padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); text-align: left; }
 .msg hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
