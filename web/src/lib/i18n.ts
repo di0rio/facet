@@ -214,6 +214,12 @@ const MESSAGES = {
     alsoAsk: { en: "Ask more agents", pt: "Perguntar a mais agentes" },
     alsoAskN: { en: "Also asking {n} more", pt: "Perguntando a mais {n}" },
     alsoAskHead: { en: "Also send the first message to", pt: "Mandar a primeira mensagem também para" },
+    branchHere: { en: "Continue in a new chat from here", pt: "Continuar daqui numa conversa nova" },
+    branched: {
+      en: "New chat from that point. The agent gets the history once, shortened; the original chat is unchanged.",
+      pt: "Conversa nova a partir daquele ponto. O agente recebe o histórico uma vez, resumido; a original não muda.",
+    },
+    branchFailed: { en: "Could not branch the chat: {error}", pt: "Não deu para ramificar a conversa: {error}" },
     markUnread: { en: "Mark as unread", pt: "Marcar como não lida" },
     markRead: { en: "Mark as read", pt: "Marcar como lida" },
     pinned: { en: "Pinned", pt: "Fixadas" },

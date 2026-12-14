@@ -560,6 +560,34 @@ impl Store {
         Ok(id)
     }
 
+    /// A new conversation with the same agent holding `src` up to, not including, message
+    /// `before` (all of it when `None`). It starts like a handoff (seed 2): the copied messages
+    /// reach the agent once, as a shortened transcript; the original keeps its own session.
+    pub fn branch(&self, src: &str, before: Option<i64>) -> rusqlite::Result<String> {
+        let id = new_id();
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let n = tx.execute(
+            "INSERT INTO conversations (id, agent, model, title, created_at, updated_at, mode,
+                                        project_dir, worktree_dir, worktree_branch, account, seed)
+             SELECT ?2, agent, model, title || ' (branch)', ?3, ?3, mode, project_dir,
+                    worktree_dir, worktree_branch, account, 2
+             FROM conversations WHERE id = ?1",
+            params![src, id, now_ms()],
+        )?;
+        if n == 0 {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        tx.execute(
+            "INSERT INTO messages (conv_id, role, content, created_at, attachments, skills)
+             SELECT ?2, role, content, created_at, attachments, skills FROM messages
+             WHERE conv_id = ?1 AND role != 'error' AND (?3 IS NULL OR id < ?3) ORDER BY id",
+            params![src, id, before],
+        )?;
+        tx.commit()?;
+        Ok(id)
+    }
+
     /// Whether a conversation other than `conv_id` runs in this worktree (after a handoff).
     pub fn worktree_shared(&self, conv_id: &str, worktree: &str) -> bool {
         self.db()
@@ -1338,6 +1366,34 @@ mod tests {
         );
         s.set_agent_session(&a, "new").unwrap();
         assert!(!s.seed_of(&a));
+    }
+
+    #[test]
+    fn branch_copies_up_to_the_next_question() {
+        let s = mem();
+        let a = s.create_conv("claude", Some("opus"), "Bolo").unwrap();
+        s.add_message(&a, "user", "q1", None).unwrap();
+        s.add_message(&a, "agent", "a1", None).unwrap();
+        s.add_message(&a, "user", "q2", None).unwrap();
+        s.add_message(&a, "agent", "a2", None).unwrap();
+        let q2 = s.get(&a).unwrap().unwrap().messages[2].id;
+        let b = s.branch(&a, Some(q2)).unwrap();
+        let got = s.get(&b).unwrap().unwrap();
+        assert_eq!(got.conv.agent, "claude");
+        assert_eq!(got.conv.title, "Bolo (branch)");
+        let texts: Vec<_> = got.messages.iter().map(|m| m.content.as_str()).collect();
+        assert_eq!(texts, ["q1", "a1"]);
+        assert!(s.handoff_of(&b));
+        // The original is untouched, and no cut copies everything.
+        assert_eq!(s.get(&a).unwrap().unwrap().messages.len(), 4);
+        assert_eq!(
+            s.get(&s.branch(&a, None).unwrap())
+                .unwrap()
+                .unwrap()
+                .messages
+                .len(),
+            4
+        );
     }
 
     #[test]

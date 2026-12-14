@@ -662,6 +662,27 @@ export async function toggleRemote(key: number) {
 }
 
 // A copy of the chat for another agent (src/store.rs `handoff`); the original stays as it was.
+/** Continues the open chat in a new one from reply `itemKey`: everything up to the next question.
+ * The new chat sends that history once, shortened, like a handoff; the original stays as it is. */
+export async function branch(key: number, itemKey: number) {
+  const p = getPane(key);
+  const id = p?.openId;
+  const e = p && getEntry(p.conv);
+  if (!p || !id || !e || e.busy) return;
+  try {
+    const at = e.items.findIndex((it) => it.key === itemKey);
+    // Which question this reply answers, counted from the top: the database knows it by that order.
+    const asked = e.items.slice(0, at + 1).filter((it) => it.k === "user").length;
+    const { messages } = await invoke<{ messages: Message[] }>("conv_get", { id });
+    const next = messages.filter((m) => m.role === "user")[asked];
+    const fresh = await invoke<string>("conv_branch", { id, before: next?.id ?? null });
+    await openConv(key, fresh);
+    addNotice(key, t.app.branched);
+  } catch (err) {
+    toast(t.app.branchFailed({ error: err }));
+  }
+}
+
 export async function handoff(key: number, id: string, agent: Agent) {
   const name = AGENT_NAMES[agent];
   try {

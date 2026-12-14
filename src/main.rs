@@ -94,6 +94,7 @@ fn main() {
             chat::conv_lighten,
             chat::conv_rewind,
             chat::conv_handoff,
+            chat::conv_branch,
             chat::remote_control,
             chat::agent_offer,
             code::permission_answer,
