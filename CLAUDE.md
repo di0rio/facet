@@ -4,7 +4,7 @@ Cliente desktop (Tauri 2) que substitui o Claude desktop: na mesma interface o u
 
 - Plano, fases e fontes: [docs/PLANO.md](docs/PLANO.md). Leia antes de implementar uma fase.
 - O que já foi feito, com medições: [docs/HISTORICO.md](docs/HISTORICO.md). Consulte quando precisar do porquê de algo.
-- Visual: o mais próximo possível do [obsidian-prism](https://github.com/RMvdesi/obsidian-prism); medidas em [docs/ANALISE-PRISM.md](docs/ANALISE-PRISM.md) e `DESIGN.md`.
+- Visual: superfícies sólidas, fonte Geist, sem vidro nem borda brilhante (redesign de dez/2026, saiu do [obsidian-prism](https://github.com/RMvdesi/obsidian-prism)); o tom por agente e os pets ficam. Regras em `DESIGN.md`.
 
 Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Histórico vai para `docs/HISTORICO.md`, não aqui.
 
@@ -28,9 +28,9 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 - `src/code.rs`, `snapshot.rs`, `workspace.rs`: modo Código (pasta, worktree, permissões, "Voltar até aqui").
 - `src/lean.rs`, `rtk.rs`, `skills.rs`: economia de tokens (setup enxuto, saída de comando comprimida, skills só com `/nome`).
 - `src/usage.rs`, `accounts.rs`, `import.rs`, `term.rs`, `setup.rs`, `tray.rs`: uso dos planos, contas extras, importação, terminal, script da worktree, bandeja (fechar sem sair; instância única).
-- `web/src/state/` (lógica: `actions.ts` envia/abre/refaz, `chats.ts` eventos → itens, `panes.ts` painéis e split, `catalog.ts` modelos/contas/uso), `web/src/components/` (telas), `web/src/lib/api.ts` (única porta para o Rust), `web/src/lib/i18n.ts` (inglês padrão, pt-BR em `MESSAGES`; texto fixo via `m("...")` e `MARKUP_PT`). `glyphs.ts` e `mascot.ts` são canvas portado do JS antigo (`@ts-nocheck`, fora do Biome).
+- `web/src/state/` (lógica: `actions.ts` envia/abre/refaz, `chats.ts` eventos → itens, `panes.ts` painéis e split, `catalog.ts` modelos/contas/uso), `web/src/components/` (telas), `web/src/lib/api.ts` (única porta para o Rust), `web/src/lib/i18n.ts` (inglês padrão, pt-BR em `MESSAGES`; texto fixo via `m("...")` e `MARKUP_PT`). `mascot.ts` é canvas portado do JS antigo (`@ts-nocheck`, fora do Biome).
 
-- `apps/site/`: landing page (Next.js 16, Tailwind, Motion, better-intl, Turborepo workspace). Traduções em `t.ts` ao lado de cada seção; reaproveita `glyphs.ts`/`mascot.ts` do app via alias `@app/*`. `bun run site` sobe o dev.
+- `apps/site/`: landing page (Next.js 16, Tailwind, Motion, better-intl, Turborepo workspace). Traduções em `t.ts` ao lado de cada seção; reaproveita `mascot.ts` do app via alias `@app/*`. `bun run site` sobe o dev.
 
 ## Próximo passo
 

@@ -26,10 +26,10 @@ export function Footer() {
   // The page renders per request (it reads the visitor's user agent), so the year is always current.
   const year = new Date().getFullYear();
   return (
-    <footer className="section-glow relative isolate overflow-hidden pt-16 sm:pt-24">
+    <footer className="relative isolate overflow-hidden pt-16 sm:pt-24">
       <div className="mx-auto grid max-w-6xl gap-10 border-t border-line px-5 pt-10 sm:grid-cols-[1.6fr_1fr_1fr] sm:px-8">
         <div>
-          <a href="#top" className="inline-flex items-center gap-2.5 font-serif text-2xl">
+          <a href="#top" className="inline-flex items-center gap-2.5 text-xl font-semibold tracking-[-0.03em]">
             <Image src="/mark.svg" alt="" width={28} height={28} />
             Facet
           </a>

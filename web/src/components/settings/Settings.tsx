@@ -341,13 +341,6 @@ export function Settings() {
                     onChange={(on) => (root.dataset.outfits = on ? "on" : "off")}
                   />
                 </Row>
-                <Row name={m("Animated background")} sub={m("Moving characters on the home screen.")}>
-                  <PrefSwitch
-                    pref="glyphs"
-                    label={m("Animated background")}
-                    onChange={(on) => (root.dataset.glyphs = on ? "on" : "off")}
-                  />
-                </Row>
                 <Row name={m("Show cards on the home screen")} sub={m("Activity and plan usage.")}>
                   <PrefSwitch
                     pref="homeCards"

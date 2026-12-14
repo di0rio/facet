@@ -1,8 +1,7 @@
 // One pane: its chat (thread, home, composer), its own side panel and, past the first pane, its
-// own header. Pane 0 also holds the settings view and the glyph field: one of each per window.
+// own header. Pane 0 also holds the settings view: one per window.
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx, reduceMotion } from "../lib/format";
-import { startGlyphs } from "../lib/glyphs";
 import { m, t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
 import { focusPane, stopReply } from "../state/actions";
@@ -19,6 +18,7 @@ import { Queue } from "./home/Queue";
 import { SetupCard } from "./home/Setup";
 import { Settings } from "./settings/Settings";
 import { PaneBar } from "./TitleBar";
+import { FindBar } from "./thread/FindBar";
 import { AgentsPill, Thread } from "./thread/Thread";
 
 // An image dragged from inside the app (a tool result, a chip) carries only its data: URL, not a
@@ -60,13 +60,8 @@ function Main({ paneKey }: { paneKey: number }) {
   const settings = useUi((s) => s.settings) && paneKey === 0;
   const queueLen = useEntry(conv, (e) => e?.queue.length ?? 0);
   const main = useRef<HTMLElement>(null);
-  const glyphs = useRef<HTMLCanvasElement>(null);
   const [drop, setDrop] = useState(false);
   const [wide, setWide] = useState(false);
-
-  useEffect(() => {
-    if (paneKey === 0 && glyphs.current) startGlyphs(glyphs.current);
-  }, [paneKey]);
 
   // Room for the wide quota card is the pane's own width, not the window's.
   useEffect(() => {
@@ -145,9 +140,8 @@ function Main({ paneKey }: { paneKey: number }) {
         addFiles(paneKey, files);
       }}
     >
-      {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: a decorative canvas that never takes focus */}
-      {paneKey === 0 && <canvas id="glyphs" ref={glyphs} className="aura" aria-hidden="true" />}
       {paneKey === 0 && settings && <Settings />}
+      <FindBar paneKey={paneKey} />
       <Thread paneKey={paneKey} />
       <section className="home">
         <div className="greet">
@@ -166,11 +160,9 @@ function Main({ paneKey }: { paneKey: number }) {
 
 export function Pane({ paneKey, style }: { paneKey: number; style?: CSSProperties }) {
   const look = usePaneLook(paneKey);
-  const [ultra, setUltra] = useState(false);
   const split = useLayout((s) => !("leaf" in s.tree));
   const title = usePane(paneKey, (p) => p.title);
   const project = usePane(paneKey, (p) => (p.mode === "code" && p.project ? p.project.name : ""));
-  useSignal(paneKey, "ultra", (on) => setUltra(!!on));
 
   // Esc stops a streaming reply, but only when it has nothing else to close first: the menus
   // take their Esc in the capture phase and stop it there.
@@ -189,14 +181,7 @@ export function Pane({ paneKey, style }: { paneKey: number; style?: CSSPropertie
   }, [paneKey]);
 
   return (
-    <div
-      className="pane"
-      data-key={paneKey}
-      data-agent={look}
-      data-pane={paneKey || undefined}
-      data-ultra={ultra ? "" : undefined}
-      style={style}
-    >
+    <div className="pane" data-key={paneKey} data-agent={look} data-pane={paneKey || undefined} style={style}>
       {paneKey !== 0 && <PaneBar paneKey={paneKey} />}
       {/* In a split the window's title bar is shared, so the first pane gets its own header. */}
       {paneKey === 0 && split && (

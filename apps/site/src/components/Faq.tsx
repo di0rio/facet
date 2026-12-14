@@ -23,7 +23,7 @@ export function Faq({ downloadUrl }: { downloadUrl: string }) {
         {/* The heading stays in view while the list on the right is read. */}
         <div className="lg:sticky lg:top-32 lg:self-start">
           <Reveal>
-            <h2 className="text-balance font-serif text-5xl leading-[1] tracking-[-0.02em] sm:text-6xl lg:text-7xl">
+            <h2 className="text-balance text-5xl font-semibold leading-[1] tracking-[-0.04em] sm:text-6xl">
               <Words text={f.title} />
             </h2>
             <p className="after-words mt-6 max-w-[28ch] text-pretty text-xl leading-snug text-fg-3 sm:text-2xl">

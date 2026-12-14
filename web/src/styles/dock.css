@@ -28,7 +28,7 @@
 .dock-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--primary); }
 @media (hover: hover) { .dock-tabs button:hover { background: var(--hover); color: var(--fg-2); } }
 .dock-count {
-  font: 600 10.5px/16px "Inter", system-ui, sans-serif; font-style: normal; min-width: 16px; padding: 0 5px;
+  font: 600 10.5px/16px var(--sans); font-style: normal; min-width: 16px; padding: 0 5px;
   border-radius: 999px; text-align: center; color: var(--send-fg); background: var(--primary);
 }
 .dock-count[hidden] { display: none; }

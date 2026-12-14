@@ -1,18 +1,13 @@
 import type { Metadata } from "next";
-import { Instrument_Serif, Inter } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import { headers } from "next/headers";
-import { PointerLight } from "@/components/PointerLight";
 import { SmoothScroll } from "@/components/SmoothScroll";
 import { setLocale, t } from "@/i18n/generated";
 import "./globals.css";
 
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
-const instrument = Instrument_Serif({
-  variable: "--font-instrument",
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-});
+// The same faces as the app (web/public/fonts), so the page reads like Facet itself.
+const geist = Geist({ variable: "--font-geist", subsets: ["latin"] });
+const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 // Also marks software rendering ("lite": no blur passes, no smooth scroll). ?lite=0/1 forces it for testing.
 const LITE_SCRIPT = `(function(d){d.classList.add("js");var q=/[?&]lite=([01])/.exec(location.search),l;if(q)l=q[1]=="1";else try{var g=document.createElement("canvas").getContext("webgl"),e=g&&g.getExtension("WEBGL_debug_renderer_info"),x=g&&g.getExtension("WEBGL_lose_context");l=!g||/swiftshader|llvmpipe|softpipe|software|basic render/i.test(e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):"");x&&x.loseContext()}catch(_){l=1}if(l)d.classList.add("lite")})(document.documentElement)`;
@@ -36,7 +31,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       lang={locale}
       suppressHydrationWarning
       data-agent="claude"
-      className={`${inter.variable} ${instrument.variable}`}
+      className={`${geist.variable} ${geistMono.variable}`}
     >
       <head>
         {/* Marks that scripts run, so entrance effects may start hidden; without JS everything shows. It edits <html> before hydration, hence suppressHydrationWarning there. */}
@@ -44,7 +39,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-dvh overflow-x-clip">
         <SmoothScroll />
-        <PointerLight />
         {children}
       </body>
     </html>

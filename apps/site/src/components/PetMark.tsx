@@ -77,7 +77,7 @@ export function PetMark() {
       <motion.div ref={layer} style={reduced ? undefined : { y }} className="relative">
         <p
           ref={word}
-          className="bigmark text-center font-serif text-[clamp(120px,27vw,440px)] leading-[0.78] tracking-[-0.03em]"
+          className="bigmark text-center font-semibold text-[clamp(110px,25vw,400px)] leading-[0.78] tracking-[-0.04em]"
         >
           <span ref={base} className="inline-block h-0 w-0" />
           {WORD.map((ch, i) => (

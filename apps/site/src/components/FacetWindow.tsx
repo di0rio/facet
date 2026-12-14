@@ -19,7 +19,6 @@ import { useRef } from "react";
 import { t } from "@/i18n/generated";
 import { AGENT_NAMES, AGENTS, type Agent } from "@/lib/agents";
 import { AgentLogo } from "./AgentLogo";
-import { GlyphField } from "./GlyphField";
 import { Pet } from "./Pet";
 
 type Props = {
@@ -48,7 +47,7 @@ export function FacetWindow({ agent, onPick, onHover }: Props) {
     >
       <motion.div
         style={{ rotateX, scale, y, transformOrigin: "50% 0%" }}
-        className="device relative overflow-hidden rounded-[18px] border border-white/10 bg-bg shadow-[0_40px_120px_-30px_rgba(0,0,0,.85),0_0_140px_-40px_var(--primary)]"
+        className="device relative overflow-hidden rounded-[18px] border border-white/10 bg-bg shadow-[0_40px_100px_-30px_rgba(0,0,0,.8)]"
         onPointerEnter={() => onHover?.(true)}
         onPointerLeave={() => onHover?.(false)}
       >
@@ -73,12 +72,11 @@ export function FacetWindow({ agent, onPick, onHover }: Props) {
               <Settings className="size-4" /> {m.settings}
             </span>
           </aside>
-          {/* Main pane: the glyph field fills it, as on the app's home */}
+          {/* Main pane, as on the app's home */}
           <div className="relative flex min-w-0 flex-col items-center justify-end overflow-hidden px-4 pb-5 sm:px-8 sm:pb-7">
-            <GlyphField />
             <div className="relative z-[1] mb-auto pt-[12%] text-center">
-              <p className="font-serif text-xl italic text-fg-2">{m.hello}</p>
-              <p className="font-serif text-4xl leading-tight sm:text-5xl">{m.help}</p>
+              <p className="text-sm font-medium text-fg-3">{m.hello}</p>
+              <p className="mt-1.5 text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl">{m.help}</p>
             </div>
             <Composer agent={agent} onPick={onPick} />
           </div>
@@ -90,20 +88,8 @@ export function FacetWindow({ agent, onPick, onHover }: Props) {
 
 function Composer({ agent, onPick }: { agent: Agent; onPick: (a: Agent) => void }) {
   const m = t.components.mock;
-  const el = useRef<HTMLDivElement>(null);
-  // The rim's light follows the pointer, like the app's composer.
-  const move = (e: React.PointerEvent) => {
-    const r = el.current?.getBoundingClientRect();
-    if (!r || !el.current) return;
-    el.current.style.setProperty("--rim-x", `${((e.clientX - r.left) / r.width) * 100}%`);
-    el.current.style.setProperty("--rim-y", `${((e.clientY - r.top) / r.height) * 100}%`);
-  };
   return (
-    <div
-      ref={el}
-      onPointerMove={move}
-      className="rim relative z-[1] w-full max-w-[780px] rounded-[22px] border border-line bg-[color-mix(in_srgb,color-mix(in_srgb,var(--card),var(--fg)_3.5%)_88%,transparent)] px-1.5 pt-2 pb-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,.075),0_14px_40px_rgba(0,0,0,.34)] backdrop-blur-[24px] backdrop-saturate-[1.35]"
-    >
+    <div className="relative z-[1] w-full max-w-[780px] rounded-2xl border border-[color-mix(in_srgb,var(--primary)_55%,var(--border))] bg-card px-1.5 pt-2 pb-1.5">
       <Pet agent={agent} className="absolute right-14 bottom-[calc(100%-1px)] z-[2]" />
       <p className="px-3 pt-1 pb-6 text-left text-[15px] text-fg-3">{m.ask}</p>
       <div className="flex items-center gap-1.5">
@@ -127,8 +113,8 @@ function Composer({ agent, onPick }: { agent: Agent; onPick: (a: Agent) => void 
               {a === agent && (
                 <motion.span
                   layoutId="agent-thumb"
-                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                  className="absolute inset-0 -z-[0] rounded-full bg-[color-mix(in_srgb,var(--fg)_11%,transparent)] shadow-[inset_0_1px_0_color-mix(in_srgb,var(--fg)_8%,transparent)]"
+                  transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+                  className="absolute inset-0 -z-[0] rounded-full bg-[color-mix(in_srgb,var(--fg)_11%,transparent)]"
                 />
               )}
               <AgentLogo

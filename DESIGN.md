@@ -20,13 +20,13 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 
 ## Brand
 
-- Look: as close as possible to [obsidian-prism](https://github.com/RMvdesi/obsidian-prism). Values only (prism is GPL-3.0); measurements in `docs/ANALISE-PRISM.md`.
+- Look: a quiet, modern dev tool. Solid surfaces, one border for elevation, no glass, no glowing rims, no gradient text. Left obsidian-prism in Dec 2026; the per-agent palette values still come from it (GPL-3.0, values only).
 - Logo: "CD" mark (`icons/`).
-- Colour: dark only, tinted per agent through `data-agent` (`--bg`, `--primary`, `--rim-*`, registered with `@property`, 400 ms fade). Tokens derived with `color-mix` (`--fg-2/3/4`, `--hover`).
-- Material: glass `blur(16px) saturate(140%)`, 1 px borders with inner highlight, prism rim on the composer (135°, blue/purple/red) with a light that follows the mouse.
-- Type: Inter (UI, 14px/1.45 body), Instrument Serif (greeting and headings).
-- Motion: `--ease` `cubic-bezier(.22,1,.36,1)`, `--spring` `cubic-bezier(.34,1.4,.64,1)`, press `scale(.92/.985)`.
-- Character: glyph field background (`web/src/lib/glyphs.ts`) on the home screen, one pixel-art mascot per agent (`web/src/lib/mascot.ts`).
+- Colour: dark only, tinted per agent through `data-agent` (`--bg`, `--primary`, registered with `@property`, 400 ms fade). Focus shows as the agent's colour on the composer border. Tokens derived with `color-mix` (`--fg-2/3/4`, `--hover`).
+- Material: solid `--card` surfaces, 1 px borders, 12–14 px radii; only floating menus add a soft drop shadow.
+- Type: Geist (UI, 14px/1.45 body; headings semibold, tracking −0.025 to −0.04em), Geist Mono for code and numbers. Self-hosted in `web/public/fonts/`; the site loads the same faces.
+- Motion: exponential ease-out only (`--ease`, `--spring` = `cubic-bezier(.16,1,.3,1)`), no overshoot; live states breathe in opacity instead of a gradient sweep.
+- Character: one pixel-art mascot per agent (`web/src/lib/mascot.ts`). The glyph field background is gone.
 
 ## References
 
@@ -76,6 +76,8 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-10 — Magnetic buttons pull at most 5px and measure from their resting box — the first version fed its own offset and pushed the hero's Download over "View source".
 - 2026-12-10 — Landing: every clickable element shows the pointer cursor (Tailwind 4 resets buttons to the default one); the download card's file list is one row per system with each file as a chip, and the card straightens while the list is open.
 - 2026-12-10 — The hero has no release chip: the owner didn't want it; the version still shows on the download card.
+
+- 2026-12-14 — Redesign away from obsidian-prism, app and site together: Geist instead of Inter and Instrument Serif, solid surfaces instead of glass, border instead of the prism rim, no glyph field, no aura or grain on the site, no gradient text, no overshoot easing, no section kickers. Pets and per-agent colour stay — the owner found the prism look dated and wanted something more modern; those two are what only Facet has.
 
 ## Open questions
 

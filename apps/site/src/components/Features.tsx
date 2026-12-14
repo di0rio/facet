@@ -172,7 +172,7 @@ function KeysSplit() {
             animate={{ opacity: 1, scale: 1 }}
             transition={{ type: "spring", stiffness: 300, damping: 30 }}
             style={{ gridArea: AREAS[s.panes.length - 1][i] }}
-            className="relative flex min-h-0 cursor-pointer flex-col overflow-hidden rounded-xl border border-line bg-bg text-left transition-[border-color,box-shadow,background-color] duration-300 aria-pressed:border-[color-mix(in_srgb,var(--primary)_55%,transparent)] aria-pressed:shadow-[0_0_30px_-10px_var(--primary)]"
+            className="relative flex min-h-0 cursor-pointer flex-col overflow-hidden rounded-xl border border-line bg-bg text-left transition-[border-color,box-shadow,background-color] duration-300 aria-pressed:border-[color-mix(in_srgb,var(--primary)_55%,transparent)]"
           >
             <span className="flex h-7 shrink-0 items-center gap-2 border-b border-line px-3 text-[11px] text-fg-3">
               <span className="size-1.5 rounded-full bg-primary" />

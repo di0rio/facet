@@ -102,6 +102,12 @@ function onShortcut(e: KeyboardEvent) {
   } else if (k === "k") {
     e.preventDefault();
     openSearch();
+  } else if (k === "f") {
+    // The webview has no find of its own; this one searches the focused pane's conversation.
+    e.preventDefault();
+    if (focused === 0 && ui.getState().settings) return;
+    if (ui.getState().findPane === focused) dispatchEvent(new Event("facet-find"));
+    else ui.setState({ findPane: focused });
   } else if (k >= "1" && k <= String(AGENTS.length)) {
     e.preventDefault();
     setAgent(focused, AGENTS[Number(k) - 1]);
