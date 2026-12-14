@@ -32,6 +32,7 @@ import {
   Search,
   Settings,
   Square,
+  SquareArrowOutUpRight,
   SquarePen,
   SquareTerminal,
   Trash,
@@ -44,6 +45,7 @@ import {
 const LUCIDE: Record<string, LucideIcon> = {
   "i-agent": Bot,
   "i-pin": Pin,
+  "i-external": SquareArrowOutUpRight,
   "i-unread": Mail,
   "i-read": MailOpen,
   "i-unpin": PinOff,

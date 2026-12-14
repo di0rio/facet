@@ -452,6 +452,13 @@ const MESSAGES = {
     resize: { en: "Resize panes", pt: "Redimensionar painéis" },
   },
   dock: {
+    commitPlaceholder: { en: "Commit message", pt: "Mensagem do commit" },
+    commit: { en: "Commit all", pt: "Commitar tudo" },
+    committed: { en: "Committed {hash}", pt: "Commit {hash} feito" },
+    commentTip: { en: "Comment on line {n}", pt: "Comentar a linha {n}" },
+    commentPlaceholder: { en: "What should change here?", pt: "O que deve mudar aqui?" },
+    addToMessage: { en: "Add to message", pt: "Pôr na mensagem" },
+    openIn: { en: "Open folder in {name}", pt: "Abrir a pasta no {name}" },
     mentionTip: { en: "{path}\nClick to mention it in the message", pt: "{path}\nClique para mencionar na mensagem" },
     noFiles: { en: "No files found.", pt: "Nenhum arquivo encontrado." },
     nothing: { en: "Nothing found.", pt: "Nada encontrado." },
