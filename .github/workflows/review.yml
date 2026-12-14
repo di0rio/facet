@@ -117,6 +117,7 @@ jobs:
             Follow the method in .github/bruinar.md exactly.
           # Read-only on the code: it reads, searches and posts, never edits or pushes.
           claude_args: >-
+            --setting-sources user
             --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(git log:*),Bash(git diff:*),mcp__github_inline_comment__create_inline_comment"
 
       # The label is a one-shot request: taken off afterwards, so putting it back asks again.
