@@ -1,10 +1,12 @@
 // What the window knows about each agent, shared by every pane: the models and effort levels it
 // offers, its accounts, and its plan usage. Only what the agents and CLIs report; "—" until then.
 import { createStore } from "zustand/vanilla";
-import { AGENTS, type Agent } from "../lib/agents";
-import { invoke, listen } from "../lib/api";
+import { AGENT_NAMES, AGENTS, type Agent } from "../lib/agents";
+import { invoke, listen, notify } from "../lib/api";
 import { LOCALE_TAG, t } from "../lib/i18n";
+import { limitAlerts, type Warned } from "../lib/limits";
 import { prefs } from "../lib/storage";
+import { toast } from "./ui";
 
 export type Option = { value: string; name: string; chip?: string; sub?: string; tip?: string; older?: boolean };
 export type Account = { id: string; label: string; principal: boolean; active: boolean };
@@ -209,6 +211,32 @@ export function setUsage(agent: Agent, account: string, windows: Window[]) {
   catalog.setState((s) => ({ usage: { ...s.usage, [k]: windows }, usageAt: { ...s.usageAt, [k]: at } }));
   // The cache is the principal account's; another account's reading is never stored there.
   if (account === "main") prefs.set(`facet.usage.${agent}`, JSON.stringify({ at, windows }));
+  warnLimits(agent, account, windows);
+}
+
+// A plan window past 80% or 95% is told once per cycle: a toast, and the system notification
+// when Facet is in the background, so the user can switch agent before being cut off mid-task.
+function warnLimits(agent: Agent, account: string, windows: Window[]) {
+  const saved = prefs.json<Warned>("facet.limitWarned", {});
+  const { alerts, warned } = limitAlerts(`${agent}:${account}`, windows, saved, Date.now() / 1000);
+  if (JSON.stringify(warned) !== JSON.stringify(saved)) prefs.set("facet.limitWarned", JSON.stringify(warned));
+  // Only the highest one: two windows crossing together is one piece of news.
+  const top = alerts.sort((a, b) => b.window.used - a.window.used)[0];
+  if (!top) return;
+  const w = top.window;
+  const args = { agent: AGENT_NAMES[agent], pct: String(Math.round(w.used * 100)), window: w.name };
+  const text = w.resetsAt
+    ? t.app.limitWarnAt({
+        ...args,
+        time: new Date(w.resetsAt * 1000).toLocaleString(LOCALE_TAG, {
+          weekday: "short",
+          hour: "numeric",
+          minute: "2-digit",
+        }),
+      })
+    : t.app.limitWarn(args);
+  toast(text);
+  if (!document.hasFocus()) notify(AGENT_NAMES[agent], text);
 }
 
 // Last result per agent, so the vial has a value right at startup. A window past its reset

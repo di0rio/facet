@@ -203,6 +203,14 @@ const MESSAGES = {
       en: "Interrupt the reply and send the queue (Ctrl+Enter)",
       pt: "Interrompe a resposta e envia a fila (Ctrl+Enter)",
     },
+    limitWarn: {
+      en: "{agent} has used {pct}% of its {window} limit.",
+      pt: "{agent} já usou {pct}% do limite de {window}.",
+    },
+    limitWarnAt: {
+      en: "{agent} has used {pct}% of its {window} limit. It resets {time}.",
+      pt: "{agent} já usou {pct}% do limite de {window}. Renova {time}.",
+    },
     markUnread: { en: "Mark as unread", pt: "Marcar como não lida" },
     markRead: { en: "Mark as read", pt: "Marcar como lida" },
     pinned: { en: "Pinned", pt: "Fixadas" },
