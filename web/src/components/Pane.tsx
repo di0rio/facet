@@ -18,6 +18,7 @@ import { Queue } from "./home/Queue";
 import { SetupCard } from "./home/Setup";
 import { Settings } from "./settings/Settings";
 import { PaneBar } from "./TitleBar";
+import { FindBar } from "./thread/FindBar";
 import { AgentsPill, Thread } from "./thread/Thread";
 
 // An image dragged from inside the app (a tool result, a chip) carries only its data: URL, not a
@@ -140,6 +141,7 @@ function Main({ paneKey }: { paneKey: number }) {
       }}
     >
       {paneKey === 0 && settings && <Settings />}
+      <FindBar paneKey={paneKey} />
       <Thread paneKey={paneKey} />
       <section className="home">
         <div className="greet">

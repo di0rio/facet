@@ -19,6 +19,8 @@ type State = {
   settingsAt?: string;
   searchOpen: boolean;
   query: string;
+  /** The pane whose find bar (Ctrl+F) is open. */
+  findPane: number | null;
   convs: Conv[];
   convsLoaded: boolean;
   toast: { text: string; seq: number } | null;
@@ -29,6 +31,7 @@ export const ui = createStore<State>(() => ({
   settings: false,
   searchOpen: false,
   query: "",
+  findPane: null,
   convs: [],
   convsLoaded: false,
   toast: null,

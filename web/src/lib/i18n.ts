@@ -203,6 +203,12 @@ const MESSAGES = {
       en: "Interrupt the reply and send the queue (Ctrl+Enter)",
       pt: "Interrompe a resposta e envia a fila (Ctrl+Enter)",
     },
+    findLabel: { en: "Find in chat", pt: "Buscar na conversa" },
+    findCount: { en: "{n} of {total}", pt: "{n} de {total}" },
+    findNone: { en: "No results", pt: "Nenhum resultado" },
+    findPrev: { en: "Previous match (Shift+Enter)", pt: "Resultado anterior (Shift+Enter)" },
+    findNext: { en: "Next match (Enter)", pt: "Próximo resultado (Enter)" },
+    findClose: { en: "Close search (Esc)", pt: "Fechar busca (Esc)" },
     tokens: { en: "≈ {n} plan tokens", pt: "≈ {n} tokens do plano" },
     usageTip: {
       en: "{fresh} input · {out} output · {cache} reread from cache (counted at 1/10)",
