@@ -9,8 +9,12 @@ export function Tooltip() {
     if (!tip) return;
     let timer = 0;
     let hiddenAt = 0;
+    // The tip's owner can go away under it (a button that unmounts after its own click, a panel
+    // that closes): no mouse or focus event says so, so while a tip shows its owner is checked.
+    let watch = 0;
     const hide = () => {
       clearTimeout(timer);
+      clearInterval(watch);
       if (!tip.hidden) hiddenAt = performance.now();
       tip.hidden = true;
     };
@@ -36,6 +40,10 @@ export function Tooltip() {
           tip.style.left = `${left}px`;
           tip.style.top = `${above > 8 ? above : r.bottom + 8}px`;
           tip.dataset.side = above > 8 ? "above" : "below";
+          clearInterval(watch);
+          watch = window.setInterval(() => {
+            if (!el.isConnected || !el.checkVisibility() || !el.dataset.tip) hide();
+          }, 250);
         },
         warm ? 0 : delay,
       );
@@ -59,6 +67,7 @@ export function Tooltip() {
     document.addEventListener("mousedown", hide);
     document.addEventListener("keydown", key);
     return () => {
+      hide();
       document.removeEventListener("mouseover", over);
       document.removeEventListener("focusin", focus);
       document.removeEventListener("focusout", hide);
