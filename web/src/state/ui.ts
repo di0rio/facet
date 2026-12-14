@@ -23,6 +23,7 @@ type State = {
   query: string;
   /** The pane whose find bar (Ctrl+F) is open. */
   findPane: number | null;
+  paletteOpen: boolean;
   /** Chats the user marked unread by hand; opening one clears its mark. */
   markedUnread: string[];
   convs: Conv[];
@@ -36,6 +37,7 @@ export const ui = createStore<State>(() => ({
   searchOpen: false,
   query: "",
   findPane: null,
+  paletteOpen: false,
   markedUnread: prefs.json<string[]>("facet.unread", []),
   convs: [],
   convsLoaded: false,
