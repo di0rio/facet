@@ -625,6 +625,7 @@ const MARKUP_PT = new Map<string, string>([
   ["Lean code", "Código enxuto"],
   ["MCP servers in lean mode", "Servidores MCP no modo enxuto"],
   ["The ones checked stay on in lean code.", "Os marcados continuam no código enxuto."],
+  ["This Claude account has no MCP servers.", "Esta conta do Claude não tem servidores MCP."],
   ["Compress command output (rtk)", "Comprimir saída de comandos (rtk)"],
   ["Subagents", "Subagentes"],
   ["Notify when the reply finishes", "Avisar quando a resposta terminar"],

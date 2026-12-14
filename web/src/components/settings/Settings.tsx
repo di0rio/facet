@@ -149,37 +149,44 @@ const SHORTCUTS: [string, string[]][] = [
 ];
 
 function LeanMcps() {
-  const [names, setNames] = useState<string[]>([]);
+  // null until the list arrives, so the empty text does not flash in before it.
+  const [names, setNames] = useState<string[] | null>(null);
   useEffect(() => {
     invoke<string[]>("lean_mcps")
       .then(setNames)
       .catch(() => {});
   }, []);
   const [picked, setPicked] = useState(() => new Set(prefs.json<string[]>("facet.leanCode.mcps", [])));
-  if (!names.length) return null;
+  if (!names) return null;
   return (
     <div className="s-row" id="lean-mcps-row">
       <div>
         <div className="s-name">{m("MCP servers in lean mode")}</div>
-        <div className="s-sub">{m("The ones checked stay on in lean code.")}</div>
-        <div className="s-checks">
-          {names.map((n) => (
-            <label key={n}>
-              <input
-                type="checkbox"
-                checked={picked.has(n)}
-                onChange={(e) => {
-                  const next = new Set(picked);
-                  if (e.target.checked) next.add(n);
-                  else next.delete(n);
-                  setPicked(next);
-                  prefs.set("facet.leanCode.mcps", JSON.stringify([...next]));
-                }}
-              />{" "}
-              {n}
-            </label>
-          ))}
+        <div className="s-sub">
+          {/* Shown even when empty: an extra account has its own servers, and a missing row
+              read as if Facet had no MCP option at all. */}
+          {names.length ? m("The ones checked stay on in lean code.") : m("This Claude account has no MCP servers.")}
         </div>
+        {names.length > 0 && (
+          <div className="s-checks">
+            {names.map((n) => (
+              <label key={n}>
+                <input
+                  type="checkbox"
+                  checked={picked.has(n)}
+                  onChange={(e) => {
+                    const next = new Set(picked);
+                    if (e.target.checked) next.add(n);
+                    else next.delete(n);
+                    setPicked(next);
+                    prefs.set("facet.leanCode.mcps", JSON.stringify([...next]));
+                  }}
+                />{" "}
+                {n}
+              </label>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
