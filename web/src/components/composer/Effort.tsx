@@ -1,31 +1,17 @@
-// The effort pill next to the model chip, and its slider: discrete stops (Claude's levels, or the
-// thought levels an ACP agent lists), a track that fills as the level goes up.
-import { type CSSProperties, type PointerEvent, useEffect, useRef } from "react";
-import { cx, reduceMotion } from "../../lib/format";
-import { m, t } from "../../lib/i18n";
+// The reasoning effort, inside the model menu: discrete stops (Claude's levels, or the thought levels
+// an ACP agent lists) on a track that fills as the level goes up.
+import { type CSSProperties, type PointerEvent, useRef } from "react";
+import { m } from "../../lib/i18n";
 import { effortName, pickedEffort, setPick } from "../../state/catalog";
 import { updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { paneAgent } from "../../state/panes";
-import { Fit } from "../Fit";
 import { Icon } from "../Icon";
-import { Pop } from "./Pop";
 
 const KNOB = 24; // px, keep in sync with .effort-knob: stops run between the knob's centers
 
-export function EffortMenu({
-  paneKey,
-  open,
-  setOpen,
-  modelLabel,
-  openModels,
-}: {
-  paneKey: number;
-  open: boolean;
-  setOpen: (open: boolean) => void;
-  modelLabel: string;
-  openModels: () => void;
-}) {
+/** The pane's effort: the stops its agent offers, the one in use and how to change it. */
+export function useEffort(paneKey: number) {
   const agent = usePane(paneKey, paneAgent);
   const conv = usePane(paneKey, (p) => p.conv);
   const opts = useCatalog((s) => s.efforts[agent]);
@@ -34,12 +20,6 @@ export function EffortMenu({
   const running = useEntry(conv, (e) => e?.effortReal ?? null);
   const real = running ?? offer ?? null;
   const picked = pickedEffort(agent);
-
-  const chip = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const track = useRef<HTMLDivElement>(null);
-  // Leaving for the model menu: the focus goes there, not back to this pill.
-  const toModels = useRef(false);
 
   // Where the slider sits: the pick, else what the agent says it runs (ACP agents list no
   // "default" stop), else the first stop (Claude's "Default").
@@ -56,27 +36,8 @@ export function EffortMenu({
   // On "Default" the agent's own level is what really runs, so the pill says that.
   const realName =
     picked === "" && real ? effortName(opts.find((o) => o.value === real) ?? { value: real, name: real }) : null;
-  const shown = realName ?? label;
-  // Ultracode (Claude's `max`) turns purple: pill, slider and the composer rim.
-  const ultra = opts.length > 0 && (realName ? real : opts[i]?.value) === "max";
   // A saved level the agent no longer lists already shows as the default: nothing to reset.
   const resettable = opts.some((o) => o.value === "") && opts.some((o) => o.value !== "" && o.value === picked);
-
-  useEffect(() => {
-    if (!opts.length) setOpen(false);
-  }, [opts.length, setOpen]);
-
-  // Only on the user's own pick, never when a saved Ultracode is restored at launch.
-  const ultraEnter = () => {
-    if (reduceMotion()) return;
-    for (const el of [menu.current, chip.current]) {
-      if (!el) continue;
-      el.classList.remove("ultra-enter");
-      void el.offsetWidth; // restart if the previous one is still playing
-      el.classList.add("ultra-enter");
-      setTimeout(() => el.classList.remove("ultra-enter"), 700);
-    }
-  };
 
   const setIndex = (n: number) => {
     const o = opts[n];
@@ -84,9 +45,13 @@ export function EffortMenu({
     setPick("effort", agent, o.value);
     // Until the agent confirms on the next message, show the pick, not the old one.
     updateEntry(conv, (e) => ({ ...e, effortReal: null }));
-    if (o.value === "max") ultraEnter();
   };
 
+  return { opts, i, label, realName, resettable, setIndex };
+}
+
+export function EffortSlider({ opts, i, label, realName, resettable, setIndex }: ReturnType<typeof useEffort>) {
+  const track = useRef<HTMLDivElement>(null);
   const stopAt = (clientX: number) => {
     const r = track.current?.getBoundingClientRect();
     if (!r) return i;
@@ -106,65 +71,24 @@ export function EffortMenu({
   };
   const end = (e: PointerEvent<HTMLDivElement>) => e.currentTarget.classList.remove("dragging");
 
-  if (!opts.length) return null;
   const last = opts.length - 1;
   return (
-    <Pop
-      paneKey={paneKey}
-      open={open}
-      setOpen={setOpen}
-      label={m("Reasoning effort")}
-      className={cx("effort-menu", ultra && "ultra")}
-      align="end"
-      popup={{
-        ref: menu,
-        initialFocus: track,
-        finalFocus: () => {
-          const back = !toModels.current;
-          toModels.current = false;
-          return back;
-        },
-      }}
-      trigger={
-        <button
-          className={cx("model-chip effort-chip", ultra && "ultra")}
-          type="button"
-          ref={chip}
-          data-tip={t.effort.label({ level: shown })}
-        >
-          <Icon id="i-effort" className="glyph" />
-          <Fit id="effort-name" text={shown} all={opts.map(effortName)} />
-        </button>
-      }
-    >
-      <button
-        className="icon-btn effort-reset"
-        type="button"
-        hidden={!resettable}
-        aria-label={m("Back to default")}
-        data-tip={m("Back to default")}
-        onClick={() => {
-          setIndex(opts.findIndex((o) => o.value === ""));
-          track.current?.focus({ preventScroll: true });
-        }}
-      >
-        <Icon id="i-undo" />
-      </button>
+    <div className="effort">
       <div className="effort-head">
-        <b id="effort-value">{realName ? `${label} (${realName})` : label}</b>
-        {/* The model line under the level opens the model menu, like the reference picker. */}
+        <Icon id="i-effort" />
+        <span>{realName ? `${label} (${realName})` : label}</span>
         <button
-          className="effort-model"
+          className="icon-btn"
           type="button"
-          aria-label={m("Switch model")}
+          hidden={!resettable}
+          aria-label={m("Back to default")}
+          data-tip={m("Back to default")}
           onClick={() => {
-            toModels.current = true;
-            setOpen(false);
-            openModels();
+            setIndex(opts.findIndex((o) => o.value === ""));
+            track.current?.focus({ preventScroll: true });
           }}
         >
-          <span>{modelLabel}</span>
-          <Icon id="i-chevron" className="chev" />
+          <Icon id="i-undo" />
         </button>
       </div>
       <div
@@ -204,6 +128,6 @@ export function EffortMenu({
         </div>
         <i className="effort-knob" aria-hidden="true" />
       </div>
-    </Pop>
+    </div>
   );
 }

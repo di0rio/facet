@@ -352,6 +352,8 @@ struct Turn {
     has_text: bool,
     has_thinking: bool,
     interrupted: bool,
+    /// The text block being streamed, to tell a reply from a failure (`is_failure`).
+    last_text: String,
 }
 
 /// What reading the stream needs besides the line.
@@ -787,6 +789,9 @@ fn handle(
         }
         Some("stream_event") => {
             let ev = &v["event"];
+            if ev["type"] == "content_block_start" && ev["content_block"]["type"] == "text" {
+                turn.last_text.clear();
+            }
             match ev["type"].as_str() {
                 // A new text block after tool use would otherwise glue onto the previous one.
                 Some("content_block_start")
@@ -813,6 +818,7 @@ fn handle(
                 Some("content_block_delta") if ev["delta"]["type"] == "text_delta" => {
                     if let Some(text) = ev["delta"]["text"].as_str() {
                         turn.has_text = true;
+                        turn.last_text.push_str(text);
                         out.emit(ChatEvent::Delta { text: text.into() });
                     }
                 }
@@ -825,7 +831,9 @@ fn handle(
             context(out, &v);
             Line::End(done(&v))
         }
-        Some("result") if v["is_error"] == true => Line::End(ChatEvent::error(error_text(&v))),
+        Some("result") if is_failure(&v, &turn.last_text) => {
+            Line::End(ChatEvent::error(error_text(&v)))
+        }
         Some("result") => {
             context(out, &v);
             Line::End(done(&v))
@@ -1028,6 +1036,15 @@ async fn compact(
             _ => {}
         }
     }
+}
+
+/// The CLI can flag a finished turn with `is_error` and repeat the reply in `result`: shown as an
+/// error, the whole answer came up twice, the second time in red. A real failure's text (a limit,
+/// an API error) is never the text that was just streamed.
+fn is_failure(result: &Value, streamed: &str) -> bool {
+    let streamed = streamed.trim();
+    result["is_error"] == true
+        && (streamed.is_empty() || result["result"].as_str().map(str::trim) != Some(streamed))
 }
 
 /// A failed turn's reason. Errors raised before any request (a bad flag value, say) leave
@@ -1686,6 +1703,9 @@ mod tests {
         });
         assert!(missing_point(&ChatEvent::error(error_text(&refused))));
         let failed = json!({ "type": "result", "is_error": true, "result": "API Error: 500" });
+        assert!(is_failure(&failed, ""));
+        assert!(is_failure(&failed, "Half a reply"));
+        assert!(!is_failure(&failed, "API Error: 500\n"), "the reply itself");
         assert_eq!(error_text(&failed), "API Error: 500");
         assert!(!missing_point(&ChatEvent::error(error_text(&failed))));
         assert_eq!(

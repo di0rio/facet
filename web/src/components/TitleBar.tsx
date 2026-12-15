@@ -42,16 +42,14 @@ function MoreMenu({ paneKey }: { paneKey: number }) {
                 <span>{remote ? t.app.remoteOff : t.app.remoteOn}</span>
               </Menu.Item>
             )}
-            <Menu.Group>
-              <Menu.GroupLabel className="menu-label">{m("Continue with")}</Menu.GroupLabel>
-              {/* Handing off to the agent the chat already uses would only copy it. */}
-              {AGENTS.filter((a) => a !== agent).map((a) => (
-                <Menu.Item key={a} className="menu-item" onClick={() => handoff(paneKey, openId, a)}>
-                  <Icon id={`g-${a}`} className="glyph" />
-                  {AGENT_NAMES[a]}
-                </Menu.Item>
-              ))}
-            </Menu.Group>
+            <Menu.Separator className="menu-sep" />
+            {/* Handing off to the agent the chat already uses would only copy it. */}
+            {AGENTS.filter((a) => a !== agent).map((a) => (
+              <Menu.Item key={a} className="menu-item" onClick={() => handoff(paneKey, openId, a)}>
+                <Icon id={`g-${a}`} className="glyph" />
+                {t.app.continueWith({ agent: AGENT_NAMES[a] })}
+              </Menu.Item>
+            ))}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

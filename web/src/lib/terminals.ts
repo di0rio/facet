@@ -37,10 +37,11 @@ function theme(from: Element) {
   const css = getComputedStyle(from);
   const get = (name: string) => css.getPropertyValue(name).trim();
   return {
-    background: get("--sidebar") || "#131314",
-    foreground: get("--fg") || "#e3e3e3",
-    cursor: get("--primary") || "#e3e3e3",
-    selectionBackground: "rgba(160, 160, 160, .3)",
+    background: get("--bg"),
+    foreground: get("--text"),
+    cursor: get("--accent"),
+    // xterm can't parse color-mix; a registered colour reads back as `rgb(r, g, b)`.
+    selectionBackground: get("--text").replace(/^rgb\((.*)\)$/, "rgba($1, 0.3)"),
   };
 }
 
@@ -49,8 +50,8 @@ function make(key: string, container: HTMLElement): Shell {
   host.className = "term-host";
   container.append(host);
   const term = new Terminal({
-    fontFamily: 'ui-monospace, "Cascadia Mono", Consolas, monospace',
-    fontSize: 12.5,
+    fontFamily: '"Geist Mono", ui-monospace, monospace',
+    fontSize: 12,
     cursorBlink: true,
     scrollback: 5000,
     theme: theme(container),

@@ -206,11 +206,6 @@ export function App() {
       wasNarrow = narrow;
     };
     addEventListener("resize", resize);
-    // The entrance (greeting, cards, composer) has played by now: from here on it never replays,
-    // so resizing or switching modes can't make things blink.
-    const entered = setTimeout(() => {
-      document.documentElement.dataset.entered = "";
-    }, 1000);
     document.fonts.ready.then(() => {
       restoreLayout();
       focusIfLost(); // ready to type at launch
@@ -222,7 +217,6 @@ export function App() {
       removeEventListener("dragover", stop);
       removeEventListener("drop", stop);
       removeEventListener("resize", resize);
-      clearTimeout(entered);
     };
   }, []);
 

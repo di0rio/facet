@@ -1,4 +1,4 @@
-// The composer's popovers (effort, project, usage): Base UI places them, moves the focus in and
+// The composer's popovers (model, project, usage): Base UI places them, moves the focus in and
 // back to the trigger, and closes them on Esc, on an outside click and when Tab leaves.
 import { Popover } from "@base-ui/react/popover";
 import type { ComponentProps, ReactElement, ReactNode } from "react";

@@ -1,5 +1,5 @@
 // The settings view, over the first pane's chat.
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { appVersion, invoke } from "../../lib/api";
 import { focusIfLost } from "../../lib/focus";
 import { LANG, m, t } from "../../lib/i18n";
@@ -16,44 +16,17 @@ import { Import } from "./Import";
 
 const root = document.documentElement;
 
-function Row({
-  name,
-  sub,
-  tags,
-  children,
-  id,
-}: {
-  name: string;
-  sub?: string;
-  tags?: string[];
-  children?: ReactNode;
-  id?: string;
-}) {
+function Row({ name, children }: { name: string; children?: ReactNode }) {
   return (
     <div className="s-row">
-      <div className="s-text">
-        <div className="s-name">
-          {name}
-          {/* Agent and mode names, the same in every language. */}
-          {tags?.map((tag) => (
-            <span className="s-tag" key={tag}>
-              {tag}
-            </span>
-          ))}
-        </div>
-        {sub && (
-          <div className="s-sub" id={id}>
-            {sub}
-          </div>
-        )}
-      </div>
+      <span className="s-name">{name}</span>
       {children}
     </div>
   );
 }
 
 const OptRow = ({ o }: { o: Opt }) => (
-  <Row name={m(o.name)} sub={m(o.sub)} tags={o.tags}>
+  <Row name={m(o.name)}>
     <PrefSwitch pref={o.pref} label={m(o.name)} def={o.def} />
   </Row>
 );
@@ -70,61 +43,21 @@ const SECTIONS = [
 ] as const;
 type Section = (typeof SECTIONS)[number][0];
 
-// Read at send time (state/actions.ts `picks`); these switches only persist the choice. Short
-// copy on purpose: the scope tags say where each applies, and one note says when.
-type Opt = { pref: string; name: string; sub: string; tags: string[]; def?: "on" | "off" };
-const CONTEXT: Opt[] = [
-  {
-    pref: "autocompact",
-    name: "Summarize long chats automatically",
-    sub: "Summarizes long chats so they don't stop.",
-    tags: ["Claude"],
-  },
-  {
-    pref: "lightenIdle",
-    name: "Lighten after an hour idle",
-    sub: "After an hour idle, the chat comes back cheaper.",
-    tags: ["Claude"],
-  },
+// Read at send time (state/actions.ts `picks`); these switches only persist the choice. Grouped by
+// who they reach, and named by what they do, so no row needs a description.
+type Opt = { pref: string; name: string; def?: "on" | "off" };
+const CLAUDE: Opt[] = [
+  { pref: "autocompact", name: "Summarize long chats automatically" },
+  { pref: "lightenIdle", name: "Trim the context after an hour idle" },
   // Off unless asked for: a summary for a chat the user never comes back to is spent for nothing.
-  {
-    pref: "idleCompact",
-    name: "Summarize idle chats",
-    sub: "Summarizes big idle chats before they get expensive.",
-    tags: ["Claude"],
-    def: "off",
-  },
-];
-const REPLIES: Opt[] = [
-  { pref: "terse", name: "Short replies", sub: "Direct answers, no fluff.", tags: [] },
+  { pref: "idleCompact", name: "Summarize big chats left idle", def: "off" },
   // Off unless asked for: it makes every Chat prompt bigger.
-  {
-    pref: "chatWeb",
-    name: "Web search in Chat",
-    sub: "Chat can search the web and follow your global instructions. Spends a little more.",
-    tags: ["Claude", "Chat"],
-    def: "off",
-  },
+  { pref: "chatWeb", name: "Web search and global instructions in Chat", def: "off" },
 ];
-const CODE: Opt[] = [
-  {
-    pref: "autoMode",
-    name: "Auto mode",
-    sub: "Approves safe actions by itself; risky ones still ask.",
-    tags: ["Claude"],
-  },
-  {
-    pref: "leanCode",
-    name: "Lean code",
-    sub: "Loads only the essentials, to spend less.",
-    tags: ["Claude"],
-  },
-  {
-    pref: "subagents",
-    name: "Subagents",
-    sub: "Lets Claude split the work with helpers.",
-    tags: ["Claude"],
-  },
+const CLAUDE_CODE: Opt[] = [
+  { pref: "autoMode", name: "Approve safe actions automatically" },
+  { pref: "subagents", name: "Subagents in new chats" },
+  { pref: "leanCode", name: "Lean setup in new chats" },
 ];
 
 const PETS = [
@@ -156,44 +89,38 @@ function LeanMcps({ names }: { names: string[] | null }) {
   const [picked, setPicked] = useState(() => new Set(prefs.json<string[]>("facet.leanCode.mcps", [])));
   return (
     <div className="s-row" id="lean-mcps-row">
-      <div>
-        <div className="s-name">{m("MCP servers in lean mode")}</div>
-        <div className="s-sub">
-          {/* Shown even when empty: an extra account has its own servers, and a missing row
-              read as if Facet had no MCP option at all. */}
-          {names?.length === 0
-            ? m("This Claude account has no MCP servers.")
-            : m("The ones checked stay on in lean code.")}
+      {/* Shown even when empty: an extra account has its own servers, and a missing row read as if
+          Facet had no MCP option at all. */}
+      <span className="s-name">{m("MCP servers kept in the lean setup")}</span>
+      {names?.length ? (
+        <div className="s-checks">
+          {names.map((n) => (
+            <label key={n}>
+              <input
+                type="checkbox"
+                checked={picked.has(n)}
+                onChange={(e) => {
+                  const next = new Set(picked);
+                  if (e.target.checked) next.add(n);
+                  else next.delete(n);
+                  setPicked(next);
+                  prefs.set("facet.leanCode.mcps", JSON.stringify([...next]));
+                }}
+              />{" "}
+              {n}
+            </label>
+          ))}
         </div>
-        {names?.length !== 0 && (
-          <div className="s-checks">
-            {!names && "—"}
-            {names?.map((n) => (
-              <label key={n}>
-                <input
-                  type="checkbox"
-                  checked={picked.has(n)}
-                  onChange={(e) => {
-                    const next = new Set(picked);
-                    if (e.target.checked) next.add(n);
-                    else next.delete(n);
-                    setPicked(next);
-                    prefs.set("facet.leanCode.mcps", JSON.stringify([...next]));
-                  }}
-                />{" "}
-                {n}
-              </label>
-            ))}
-          </div>
-        )}
-      </div>
+      ) : (
+        <span className="s-value">{names ? m("None") : "—"}</span>
+      )}
     </div>
   );
 }
 
 export function Settings() {
   const [version, setVersion] = useState("");
-  const [rtk, setRtk] = useState(true);
+  const [rtk, setRtk] = useState(false);
   const [pet, setPet] = useState(prefs.get("facet.pet") ?? "");
   const [tray, setTray] = useState<TrayState | null>(null);
   const [mcps, setMcps] = useState<string[] | null>(null);
@@ -210,7 +137,7 @@ export function Settings() {
     appVersion()
       .then((v) => setVersion(`v${v}`))
       .catch(() => {});
-    // Without the bundled binary there is nothing to switch on: say so instead of pretending.
+    // Without the binary there is nothing to switch on, so the row only shows once it is found.
     invoke<boolean>("rtk_available")
       .then(setRtk)
       .catch(() => {});
@@ -273,8 +200,8 @@ export function Settings() {
           </div>
           <div className="s-body" key={section}>
             {section === "general" && (
-              <div className="s-card glass">
-                <Row name={m("Language")} sub={m("The window reloads.")}>
+              <div className="s-card">
+                <Row name={m("Language")}>
                   <Select
                     value={LANG}
                     label={m("Language")}
@@ -289,47 +216,37 @@ export function Settings() {
                     }}
                   />
                 </Row>
-                <Row name={m("Notify when the reply finishes")} sub={m("When the window is in the background.")}>
-                  <PrefSwitch pref="notify" label={m("Notify when the reply finishes")} />
+                <Row name={m("Notify when a reply finishes in the background")}>
+                  <PrefSwitch pref="notify" label={m("Notify when a reply finishes in the background")} />
                 </Row>
-                <Row
-                  name={m("Keep running in the tray")}
-                  sub={
-                    tray && !tray.available
-                      ? m("Not available on this desktop.")
-                      : m("Closing the window keeps Facet running.")
-                  }
-                >
-                  <PrefSwitch
-                    pref="tray"
-                    label={m("Keep running in the tray")}
-                    checked={!!tray?.available && tray.close}
-                    disabled={!tray?.available}
-                    onChange={(on) => {
-                      setTray((s) => s && { ...s, close: on });
-                      syncTray()
-                        .then(setTray)
-                        .catch(() => {});
-                    }}
-                  />
-                </Row>
+                {/* Only where the desktop has a tray: a switch that can't work needs an excuse. */}
+                {tray?.available && (
+                  <Row name={m("Keep running in the tray when closed")}>
+                    <PrefSwitch
+                      pref="tray"
+                      label={m("Keep running in the tray when closed")}
+                      checked={tray.close}
+                      onChange={(on) => {
+                        setTray((s) => s && { ...s, close: on });
+                        syncTray()
+                          .then(setTray)
+                          .catch(() => {});
+                      }}
+                    />
+                  </Row>
+                )}
               </div>
             )}
 
             {section === "agents" && (
-              <>
-                <div className="s-card glass" id="agent-rows">
-                  <AgentRows />
-                </div>
-                <p className="s-note">
-                  {m("The default model is used in new chats. Opus spends the most of your plan.")}
-                </p>
-              </>
+              <div className="s-card" id="agent-rows">
+                <AgentRows />
+              </div>
             )}
 
             {section === "look" && (
-              <div className="s-card glass">
-                <Row name={m("Pet and theme")} sub={m("Follows the agent by default.")}>
+              <div className="s-card">
+                <Row name={m("Pet and theme")}>
                   <Select
                     value={pet}
                     label={m("Pet and theme")}
@@ -341,25 +258,18 @@ export function Settings() {
                     }}
                   />
                 </Row>
-                <Row name={m("Mascot")} sub={m("The pet above the message box.")}>
+                <Row name={m("Mascot")}>
                   <PrefSwitch
                     pref="mascot"
                     label={m("Mascot")}
                     onChange={(on) => (root.dataset.mascot = on ? "on" : "off")}
                   />
                 </Row>
-                <Row name={m("Seasonal outfits")} sub={m("Costumes on holidays.")}>
+                <Row name={m("Seasonal outfits")}>
                   <PrefSwitch
                     pref="outfits"
                     label={m("Seasonal outfits")}
                     onChange={(on) => (root.dataset.outfits = on ? "on" : "off")}
-                  />
-                </Row>
-                <Row name={m("Show cards on the home screen")} sub={m("Activity and plan usage.")}>
-                  <PrefSwitch
-                    pref="homeCards"
-                    label={m("Show cards on the home screen")}
-                    onChange={(on) => (root.dataset.homeCards = on ? "on" : "off")}
                   />
                 </Row>
               </div>
@@ -367,58 +277,43 @@ export function Settings() {
 
             {section === "behavior" && (
               <>
-                <p className="s-lede">{m("Ways to spend less of your plan. They apply from the next message.")}</p>
-                <h4 className="s-label">{m("Long chats")}</h4>
-                <div className="s-card glass">
-                  {CONTEXT.map((o) => (
+                <h4 className="s-label">{m("All agents")}</h4>
+                <div className="s-card">
+                  <OptRow o={{ pref: "terse", name: "Short replies" }} />
+                </div>
+                <h4 className="s-label">Claude</h4>
+                <div className="s-card">
+                  {CLAUDE.map((o) => (
                     <OptRow key={o.pref} o={o} />
                   ))}
                 </div>
-                <h4 className="s-label">{m("Replies")}</h4>
-                <div className="s-card glass">
-                  {REPLIES.map((o) => (
+                <h4 className="s-label">{m("Claude in Code mode")}</h4>
+                <div className="s-card">
+                  {CLAUDE_CODE.map((o) => (
                     <OptRow key={o.pref} o={o} />
                   ))}
+                  {/* Right under the lean setup: they only matter while it is on. */}
+                  <LeanMcps names={mcps} />
                 </div>
-                <h4 className="s-label">{m("Code mode")}</h4>
-                <div className="s-card glass">
-                  {CODE.map((o) => (
-                    <Fragment key={o.pref}>
-                      <OptRow o={o} />
-                      {/* Its servers right under it: they only matter while it is on. */}
-                      {o.pref === "leanCode" && <LeanMcps names={mcps} />}
-                    </Fragment>
-                  ))}
-                  <Row
-                    name={m("Compress command output (rtk)")}
-                    sub={rtk ? m("Shortens command output before the AI reads it.") : t.agents.rtkMissing}
-                    tags={["Claude", "Codex"]}
-                  >
-                    <PrefSwitch
-                      pref="rtk"
-                      label={m("Compress command output (rtk)")}
-                      disabled={!rtk}
-                      checked={rtk ? undefined : false}
-                    />
-                  </Row>
-                </div>
-                <p className="s-note">{m("Lean code and Subagents apply to new chats.")}</p>
+                {rtk && (
+                  <>
+                    <h4 className="s-label">{m("Claude and Codex in Code mode")}</h4>
+                    <div className="s-card">
+                      <OptRow o={{ pref: "rtk", name: "Compress command output" }} />
+                    </div>
+                  </>
+                )}
               </>
             )}
 
             {section === "import" && (
-              <>
-                <p className="s-lede">
-                  {m("Brings your Claude Code and Codex chats into Facet, right where they stopped.")}
-                </p>
-                <div className="s-card glass" id="import-card">
-                  <Import />
-                </div>
-              </>
+              <div className="s-card" id="import-card">
+                <Import />
+              </div>
             )}
 
             {section === "keys" && (
-              <div className="s-card glass">
+              <div className="s-card">
                 {SHORTCUTS.map(([name, keys]) => (
                   <div className="s-row" key={name}>
                     <span className="s-name">{m(name)}</span>
@@ -433,14 +328,12 @@ export function Settings() {
             )}
 
             {section === "about" && (
-              <div className="s-card glass">
+              <div className="s-card">
                 <div className="s-row">
-                  <div className="s-text">
-                    <div className="s-name">
-                      Facet <span id="app-version">{version}</span>
-                    </div>
-                    <div className="s-sub">{m("Your logins stay with each CLI. Facet never sees them.")}</div>
-                  </div>
+                  <span className="s-name">Facet</span>
+                  <span className="s-value" id="app-version">
+                    {version}
+                  </span>
                 </div>
                 <UpdateCheck />
               </div>

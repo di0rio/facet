@@ -1,12 +1,11 @@
 // The conversation on screen. Items come from state/chats.ts; each one only redraws when it
 // changes, so a streaming reply costs one block per frame.
-import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Step } from "../../lib/activity";
 import { focusIfLost } from "../../lib/focus";
 import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { type ListBlock, renderBlocks } from "../../lib/markdown";
-import { SPIN_VERBS } from "../../lib/verbs";
 import {
   addNotice,
   branch,
@@ -91,6 +90,7 @@ function Actions({
   onBranch,
   bar,
   asking,
+  usage,
 }: {
   kind: "user" | "assistant";
   text: string;
@@ -99,6 +99,7 @@ function Actions({
   onBranch?: () => void;
   bar: Bar;
   asking?: boolean;
+  usage?: ReactNode;
 }) {
   const btn = (act: string, label: string, icon: string, hidden: boolean, onClick: () => void) => (
     <button
@@ -133,6 +134,7 @@ function Actions({
           {btn("regen", t.app.regenerate, "i-refresh", bar.busy || !bar.last, () => redo(bar.paneKey))}
         </>
       )}
+      {usage}
     </div>
   );
 }
@@ -313,24 +315,31 @@ const AssistantMsg = memo(function AssistantMsg(props: { it: Item & { k: "assist
     <>
       <div className={cx("msg assistant", it.restored && "restored", it.streaming && "streaming")}>
         <Blocks text={it.text} streaming={it.streaming} />
-        {it.usage && (
-          <div className="msg-usage" title={usageTip(it.usage)}>
-            {t.app.tokens({ n: tokenFmt.format(usageTotal(it.usage, agent)) })}
-          </div>
-        )}
         {it.error && <ErrorNote message={it.error} bar={bar} />}
       </div>
       {done && (it.text || it.error) && (
-        <Actions kind="assistant" text={it.text} bar={bar} onBranch={() => branch(bar.paneKey, it.key)} />
+        <Actions
+          kind="assistant"
+          text={it.text}
+          bar={bar}
+          onBranch={() => branch(bar.paneKey, it.key)}
+          usage={
+            it.usage && (
+              <span className="msg-usage" title={usageTip(it.usage)}>
+                {t.app.tokens({ n: tokenFmt.format(usageTotal(it.usage, agent)) })}
+              </span>
+            )
+          }
+        />
       )}
     </>
   );
 });
 
 const SPIN_GLYPHS = ["·", "✢", "✳", "✶", "✻", "✽"];
-// While an agent works: Claude Code's spinner (a glyph that blooms back and forth, one word per
-// turn, the seconds so far).
-function Spinner({ from, verb, thinking }: { from: number; verb: string; thinking: boolean }) {
+// While an agent works: Claude Code's spinner (a glyph that blooms back and forth, and the
+// seconds so far).
+function Spinner({ from, thinking }: { from: number; thinking: boolean }) {
   const [frame, setFrame] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setFrame((f) => f + 1), 120);
@@ -345,12 +354,8 @@ function Spinner({ from, verb, thinking }: { from: number; verb: string; thinkin
     // the thread's aria-busy already says it
     <div className="spinner" aria-hidden="true">
       <span className="spin-glyph">{reduced ? "✻" : SPIN_GLYPHS[k < n ? k : 2 * n - 2 - k]}</span>
-      <span className="spin-verb">{verb || SPIN_VERBS[0]}…</span>
-      <span className="spin-meta">
-        {/* The clock has a fixed width, and what comes and goes sits after it. */}({t.think.escHint} ·{" "}
-        <span className="spin-time">{time}</span>
-        {thinking && ` · ${t.think.thinking}`})
-      </span>
+      <span className="spin-verb">{thinking ? t.activity.thinkingV : t.app.working}…</span>
+      <span className="spin-meta">{time}</span>
     </div>
   );
 }
@@ -516,11 +521,7 @@ export function Thread({ paneKey }: { paneKey: number }) {
               <Fragment key={it.key}>
                 <AssistantMsg it={it} {...bar(it.key === lastAgent)} agent={agent} />
                 {it.key === entry?.reply && entry.spin && (
-                  <Spinner
-                    from={entry.spin.from}
-                    verb={entry.spin.verb}
-                    thinking={!!think && think.k === "think" && !think.done}
-                  />
+                  <Spinner from={entry.spin.from} thinking={!!think && think.k === "think" && !think.done} />
                 )}
               </Fragment>
             );

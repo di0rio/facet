@@ -1,20 +1,19 @@
 // One pane: its chat (thread, home, composer), its own side panel and, past the first pane, its
 // own header. Pane 0 also holds the settings view: one per window.
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cx, reduceMotion } from "../lib/format";
-import { m, t } from "../lib/i18n";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { cx } from "../lib/format";
+import { t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
 import { focusPane, stopReply } from "../state/actions";
 import { addFiles } from "../state/attach";
 import { getEntry } from "../state/chats";
-import { useCatalog, useEntry, useLayout, usePane, useUi } from "../state/hooks";
+import { useCatalog, useLayout, usePane, useUi } from "../state/hooks";
 import { getPane, layout } from "../state/panes";
-import { useSignal } from "../state/signals";
 import { ui } from "../state/ui";
 import { Composer } from "./composer/Composer";
 import { Dock } from "./dock/Dock";
-import { HomeCards } from "./home/HomeCards";
 import { Queue } from "./home/Queue";
+import { Resume } from "./home/Resume";
 import { SetupCard } from "./home/Setup";
 import { Settings } from "./settings/Settings";
 import { PaneBar } from "./TitleBar";
@@ -55,53 +54,9 @@ export function usePaneLook(paneKey: number) {
 
 function Main({ paneKey }: { paneKey: number }) {
   const chatting = usePane(paneKey, (p) => p.chatting);
-  const back = usePane(paneKey, (p) => p.back);
-  const conv = usePane(paneKey, (p) => p.conv);
   const settings = useUi((s) => s.settings) && paneKey === 0;
-  const queueLen = useEntry(conv, (e) => e?.queue.length ?? 0);
   const main = useRef<HTMLElement>(null);
   const [drop, setDrop] = useState(false);
-  const [wide, setWide] = useState(false);
-
-  // Room for the wide quota card is the pane's own width, not the window's.
-  useEffect(() => {
-    const el = main.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setWide(el.clientWidth > 900));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // FLIP: the composer jumps between the middle of the home and the bottom of the chat (or moves
-  // when the queue appears); play that jump backwards from where it was. Opening a saved chat or
-  // going back home has nothing to fly from (`back` and the instant signal skip it).
-  const last = useRef<DOMRect | null>(null);
-  const anim = useRef<Animation | null>(null);
-  const instant = useRef(false);
-  useSignal(paneKey, "instant", () => {
-    instant.current = true;
-  });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the composer moves when these change
-  useLayoutEffect(() => {
-    const composer = main.current?.querySelector<HTMLElement>(".composer");
-    if (!composer) return;
-    const first = last.current;
-    anim.current?.cancel();
-    anim.current = null;
-    const now = composer.getBoundingClientRect();
-    last.current = now;
-    if (!first || instant.current || back || reduceMotion()) {
-      instant.current = false;
-      return;
-    }
-    const dx = first.left - now.left;
-    const dy = first.top - now.top;
-    if (!dx && !dy) return;
-    anim.current = composer.animate(
-      { translate: [`${dx}px ${dy}px`, "0 0"] },
-      { duration: 420, easing: "cubic-bezier(.22, 1, .36, 1)" },
-    );
-  }, [chatting, queueLen, back]);
 
   // Native file drops are off (dragDropEnabled), so the page gets them. Files dropped anywhere on
   // the chat are attached, not only on the composer: the thread is the big target people aim at.
@@ -109,7 +64,7 @@ function Main({ paneKey }: { paneKey: number }) {
   return (
     <main
       ref={main}
-      className={cx("main", chatting && "chatting", settings && "settings", back && "back")}
+      className={cx("main", chatting && "chatting", settings && "settings")}
       onPointerDownCapture={() => layout.getState().focused !== paneKey && focusPane(paneKey, false)}
       onFocusCapture={() => layout.getState().focused !== paneKey && focusPane(paneKey, false)}
       onDragOver={(e) => {
@@ -144,15 +99,11 @@ function Main({ paneKey }: { paneKey: number }) {
       <FindBar paneKey={paneKey} />
       <Thread paneKey={paneKey} />
       <section className="home">
-        <div className="greet">
-          <span>{m("Hello")}</span>
-        </div>
-        <h1 className="hero">{m("How can I help?")}</h1>
         <SetupCard paneKey={paneKey} />
-        {paneKey === 0 && <HomeCards paneWide={wide} />}
         <Queue paneKey={paneKey} />
         <AgentsPill paneKey={paneKey} />
         <Composer paneKey={paneKey} drop={drop} />
+        {!chatting && <Resume paneKey={paneKey} />}
       </section>
     </main>
   );

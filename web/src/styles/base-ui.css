@@ -3,11 +3,14 @@
    data-closed, which .menu already animates on. */
 .bu-pos { z-index: 40; outline: none; }
 .bu-pos > .menu { position: relative; inset: auto; max-height: min(360px, var(--available-height)); transform-origin: var(--transform-origin); }
-.menu-item[data-highlighted] { background: var(--hover); color: var(--fg); outline: none; }
+/* The effort slider on top of the list: a little taller than the other menus. */
+.bu-pos > .model-menu { max-height: min(440px, var(--available-height)); }
+.bu-pos > .usage-pop { max-height: min(420px, var(--available-height)); }
+.menu-item[data-highlighted] { background: var(--fill); color: var(--text); outline: none; }
 /* Inside the row: the menu scrolls, so an outer ring would be cut off. */
 .menu .menu-item:focus-visible {
-  background: var(--hover); color: var(--fg);
-  outline: 2px solid color-mix(in srgb, var(--primary) 70%, transparent); outline-offset: -2px;
+  background: var(--fill); color: var(--text);
+  outline: 2px solid var(--accent); outline-offset: -2px;
 }
 
 /* A reply is drawn per markdown block (lib/markdown.ts); the wrapper must not change the layout,
@@ -19,12 +22,9 @@
 /* The terminal's xterm hosts sit in their own box, so React never touches them. */
 .term-hosts { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
-/* Select items (settings): Base UI marks the chosen one with data-selected. */
-.fsel-menu .tick-wrap { margin-left: auto; display: flex; }
-.fsel-menu .menu-item .tick { margin-left: 0; }
-.fsel-menu .menu-item[data-selected] { color: var(--fg); }
-.fsel-menu .menu-item[data-selected] .tick { opacity: 1; }
-.fsel-menu.menu { position: relative; inset: auto; }
+/* Base UI marks the chosen item with data-selected (selects) or data-checked (checkbox menus). */
+.tick-wrap { margin-left: auto; display: flex; }
+.menu-item:is([data-selected], [data-checked]) .tick { opacity: 1; }
 .switch[data-disabled] { opacity: .4; cursor: default; }
 
 /* React mounts in #root; the window layout (title bar over the app grid) is body's own flex. */

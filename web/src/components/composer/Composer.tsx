@@ -1,4 +1,4 @@
-// The message box: text, attachments, agent and mode switches, model, effort and usage. One per pane.
+// The message box: text, attachments, agent and mode switches, model and usage. One per pane.
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -36,8 +36,7 @@ import { Icon } from "../Icon";
 import { usePaneLook } from "../Pane";
 import { AlsoAsk } from "./AlsoAsk";
 import { Tray } from "./Chips";
-import { EffortMenu } from "./EffortMenu";
-import { ModelMenu, useModelLabel } from "./ModelMenu";
+import { ModelMenu } from "./ModelMenu";
 import { ProjectMenu } from "./ProjectMenu";
 import { CtxRing, UsageRing } from "./Rings";
 import { Seg } from "./Seg";
@@ -58,12 +57,9 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const box = useRef<HTMLDivElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
-  const [modelOpen, setModelOpen] = useState(false);
-  const [effortOpen, setEffortOpen] = useState(false);
   const [suggest, setSuggest] = useState<Suggest | null>(null);
   const [active, setActive] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const modelLabel = useModelLabel(paneKey);
 
   // ---------- Signals from the chat logic
   useSignal(paneKey, "focusDraft", () => ta.current?.focus({ preventScroll: true }));
@@ -265,7 +261,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
     >
       <button
         type="button"
-        className="icon-btn round to-end"
+        className="icon-btn to-end"
         hidden={!away}
         aria-label={t.app.toEnd}
         data-tip={t.app.toEnd}
@@ -286,10 +282,8 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
       >
         {suggest?.kind === "skill" &&
           suggest.items.map((sk, i) => (
-            <SuggestItem key={sk.name} on={i === active} onPick={() => pick(i)} head={i === 0 ? "Skills" : undefined}>
+            <SuggestItem key={sk.name} on={i === active} onPick={() => pick(i)} tip={sk.description}>
               <span className="skill-name">/{sk.name}</span>
-              <span className="skill-desc">{sk.description}</span>
-              {sk.usesFiles && <span className="skill-hint">{t.app.usesFiles}</span>}
             </SuggestItem>
           ))}
         {suggest?.kind === "mention" &&
@@ -318,8 +312,31 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           e.target.value = ""; // so picking the same file again still fires `change`
         }}
       />
-      {/* In a conversation the folder chip moves from above the text into the bar. */}
-      {!chatting && project}
+      {/* Fixed once the conversation starts, so there only the folder stays, in the bar. */}
+      {!chatting && (
+        <div className="composer-top">
+          <Seg
+            id="agents"
+            label={m("Agent")}
+            items={agentItems}
+            value={agent}
+            onPick={(a) => setAgent(paneKey, a as Agent)}
+          />
+          <Seg
+            id="mode"
+            className="mode"
+            label={m("Mode")}
+            items={modeItems}
+            value={mode}
+            onPick={(v) => {
+              // The user's own pick, kept for the next new conversation and the next launch.
+              prefs.set("facet.mode", v);
+              setPane(paneKey, { mode: v as Mode });
+            }}
+          />
+          {project}
+        </div>
+      )}
       <textarea
         id="draft"
         ref={ta}
@@ -339,7 +356,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
       />
       <div className="composer-bar">
         <button
-          className="icon-btn round"
+          className="icon-btn"
           type="button"
           id="attach"
           aria-label={m("Attach files")}
@@ -348,50 +365,11 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           <Icon id="i-plus" />
         </button>
         {chatting && project}
-        <Seg
-          id="agents"
-          label={m("Agent")}
-          items={agentItems}
-          value={agent}
-          disabled={chatting}
-          tip={chatting ? t.app.agentFixed : undefined}
-          onPick={(a) => setAgent(paneKey, a as Agent)}
-        />
-        <Seg
-          id="mode"
-          className="mode"
-          label={m("Mode")}
-          items={modeItems}
-          value={mode}
-          disabled={chatting}
-          tip={chatting ? t.code.modeFixed : undefined}
-          onPick={(v) => {
-            // The user's own pick, kept for the next new conversation and the next launch.
-            prefs.set("facet.mode", v);
-            setPane(paneKey, { mode: v as Mode });
-          }}
-        />
-        {/* After the mode switch: it shows up when the agents' status arrives and leaves in Código, and
-            before it, it pushed the switch away from the pointer. */}
         {!chatting && mode === "chat" && <AlsoAsk paneKey={paneKey} />}
         <div className="bar-right">
           <CtxRing paneKey={paneKey} />
           <UsageRing paneKey={paneKey} composer={box as RefObject<HTMLDivElement>} />
-          <EffortMenu
-            paneKey={paneKey}
-            open={effortOpen}
-            setOpen={setEffortOpen}
-            modelLabel={modelLabel}
-            openModels={() => setModelOpen(true)}
-          />
-          <ModelMenu
-            paneKey={paneKey}
-            open={modelOpen}
-            setOpen={(o) => {
-              setModelOpen(o);
-              if (o) setEffortOpen(false);
-            }}
-          />
+          <ModelMenu paneKey={paneKey} />
           {/* While busy the button stops the reply, unless there is text: then it queues it. */}
           <button
             className="send"
@@ -409,19 +387,18 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   );
 }
 
-function SuggestItem(props: { on: boolean; onPick: () => void; head?: string; children: ReactNode }) {
+function SuggestItem(props: { on: boolean; onPick: () => void; tip?: string; children: ReactNode }) {
   return (
-    <>
-      {props.head && <div className="menu-label">{props.head}</div>}
-      <button
-        type="button"
-        className="menu-item skill-item"
-        role="option"
-        aria-selected={props.on}
-        onClick={props.onPick}
-      >
-        {props.children}
-      </button>
-    </>
+    <button
+      type="button"
+      data-tip={props.tip || undefined}
+      aria-description={props.tip || undefined}
+      className="menu-item skill-item"
+      role="option"
+      aria-selected={props.on}
+      onClick={props.onPick}
+    >
+      {props.children}
+    </button>
   );
 }

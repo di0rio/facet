@@ -7,11 +7,9 @@ import {
   type PointerEvent as RPointerEvent,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
-import { useStore } from "zustand";
 import { isAgent } from "../lib/agents";
 import { invoke } from "../lib/api";
 import { moveProject, orderProjects, splitConvs } from "../lib/convs";
@@ -21,6 +19,7 @@ import { m, t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
 import { deleteConv, exportConv, newChat, openConv, removeWorktree, syncTitle } from "../state/actions";
 import { chats, updateEntry } from "../state/chats";
+import { STATE_LABEL, useConvStates } from "../state/convStates";
 import { useLayout, useUi } from "../state/hooks";
 import { layout, paneOf } from "../state/panes";
 import { type Conv, closeSearch, loadConvs, setUnread, toast, ui } from "../state/ui";
@@ -40,55 +39,6 @@ function groupOf(ms: number) {
   return t.app.older;
 }
 
-const STATE_TIP: Record<string, string> = {
-  running: t.app.replying,
-  unread: t.app.replyReady,
-  needs: t.app.needsPermission,
-};
-
-/** What every conversation is doing, for the dots: a running turn, a question, an unread reply.
- * Read as strings, not as the stores' objects: every keystroke rewrites the panes and every
- * streamed frame the chats, and the whole list re-rendered on each (4 ms a key with 20 chats). Now
- * it renders only when a dot actually changes. */
-function useConvStates() {
-  const shown = useLayout((s) =>
-    Object.values(s.panes)
-      .map((p) => p.conv)
-      .join(","),
-  );
-  const openIds = useLayout((s) =>
-    Object.values(s.panes)
-      .map((p) => p.openId)
-      .join(","),
-  );
-  const marked = useUi((s) => s.markedUnread);
-  const states = useStore(chats, (s) => {
-    const open = new Set(shown.split(",").map(Number));
-    let out = "";
-    for (const e of Object.values(s.entries)) {
-      if (!e.id) continue;
-      const needs = e.items.some((it) => it.k === "perm" && !it.settled);
-      // Background subagents keep working after the turn ends.
-      const running = e.busy || e.items.some((it) => it.k === "agent" && it.status === "running");
-      const state = needs ? "needs" : running ? "running" : !open.has(e.conv) && e.unread ? "unread" : "";
-      if (state) out += `${e.id}=${state};`;
-    }
-    return out;
-  });
-  return useMemo(() => {
-    const map = new Map(
-      states
-        .split(";")
-        .filter(Boolean)
-        .map((kv) => kv.split("=") as [string, string]),
-    );
-    // A hand-made mark only shows while the chat is not on screen, like a real unread reply.
-    const onScreen = new Set(openIds.split(","));
-    for (const id of marked) if (!map.has(id) && !onScreen.has(id)) map.set(id, "unread");
-    return map;
-  }, [states, marked, openIds]);
-}
-
 /** The row that takes the place of `id` once it leaves the list, for the focus to go to. */
 function nextRow(id: string) {
   const rows = [...document.querySelectorAll<HTMLElement>("#conv-list .conv")].filter((r) => r.checkVisibility());
@@ -98,7 +48,6 @@ function nextRow(id: string) {
 
 type RowProps = {
   c: Conv;
-  enter: boolean;
   active: boolean;
   state: string;
   editing: "rename" | "confirm" | null;
@@ -107,7 +56,7 @@ type RowProps = {
 };
 
 // Memoized: a list re-render (a dot changes) redraws only the rows whose props changed.
-const Row = memo(function Row({ c, enter, active, state, editing, setEditing, onMenu }: RowProps) {
+const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }: RowProps) {
   const agent = isAgent(c.agent) ? c.agent : "claude";
   const main = useRef<HTMLButtonElement>(null);
   const [value, setValue] = useState(c.title);
@@ -201,7 +150,6 @@ const Row = memo(function Row({ c, enter, active, state, editing, setEditing, on
     <div
       className={cx(
         "conv",
-        enter && "enter",
         active && "active",
         editing === "rename" && "renaming",
         editing === "confirm" && "confirming",
@@ -241,9 +189,10 @@ const Row = memo(function Row({ c, enter, active, state, editing, setEditing, on
       >
         <Icon id={`g-${agent}`} className="glyph" />
         <span className="conv-title">{c.title}</span>
+        {c.pinned && <Icon id="i-pin" className="conv-pin" />}
         {/* No state, no image: an unnamed role="img" would be read as an empty image. */}
-        {STATE_TIP[state] ? (
-          <i className="conv-dot" role="img" data-tip={STATE_TIP[state]} aria-label={STATE_TIP[state]} />
+        {STATE_LABEL[state] ? (
+          <i className="conv-dot" role="img" data-tip={STATE_LABEL[state]} aria-label={STATE_LABEL[state]} />
         ) : (
           <i className="conv-dot" aria-hidden="true" />
         )}
@@ -329,18 +278,13 @@ const Row = memo(function Row({ c, enter, active, state, editing, setEditing, on
 });
 
 // Archived chats, folded until opened; the fold is a view preference only.
-function ArchivedGroup({ children, count, holdsActive }: { children: ReactNode; count: number; holdsActive: boolean }) {
+function ArchivedGroup({ children, holdsActive }: { children: ReactNode; holdsActive: boolean }) {
   const [picked, setOpen] = useState(() => prefs.get("facet.archivedOpen") === "1");
   // The chat on screen is never hidden in a folded group, or it looks like it vanished.
   const open = picked || holdsActive;
-  const [unfolding, setUnfolding] = useState(false);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
-    <div
-      className={cx("conv-group project", !open && "folded", unfolding && "unfolding")}
-      role="group"
-      aria-label={t.app.archived}
-    >
+    <div className={cx("conv-group project", !open && "folded")} role="group" aria-label={t.app.archived}>
       <button
         className="project-head"
         type="button"
@@ -349,12 +293,10 @@ function ArchivedGroup({ children, count, holdsActive }: { children: ReactNode; 
         onClick={() => {
           prefs.set("facet.archivedOpen", picked ? "0" : "1");
           setOpen(!picked);
-          setUnfolding(!picked);
         }}
       >
         <Icon id="i-archive" className="glyph" />
         <span className="project-name">{t.app.archived}</span>
-        <span className="project-count">{count}</span>
         <Icon id="i-chevron" className="chev" />
       </button>
       {children}
@@ -369,19 +311,15 @@ const ORDER_KEY = "facet.projectOrder";
 function ProjectGroup({
   dir,
   children,
-  count,
   onMove,
 }: {
   dir: string;
   children: ReactNode;
-  count: number;
   onMove: (target: string, after: boolean) => void;
 }) {
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const dragged = useRef(false); // the click that ends a drag must not also fold the group
   const [folded, setFolded] = useState(() => prefs.json<string[]>("facet.projectsFolded", []).includes(dir));
-  // Only an unfold the user asked for animates: the list at startup appears at once.
-  const [unfolding, setUnfolding] = useState(false);
   const name =
     dir
       .replace(/[\\/]+$/, "")
@@ -389,12 +327,7 @@ function ProjectGroup({
       .pop() || dir;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
-    <div
-      className={cx("conv-group project", folded && "folded", unfolding && "unfolding")}
-      role="group"
-      aria-label={name}
-      data-dir={dir}
-    >
+    <div className={cx("conv-group project", folded && "folded")} role="group" aria-label={name} data-dir={dir}>
       <button
         className="project-head"
         type="button"
@@ -470,12 +403,10 @@ function ProjectGroup({
           else set.add(dir);
           prefs.set("facet.projectsFolded", JSON.stringify([...set]));
           setFolded(!folded);
-          setUnfolding(folded);
         }}
       >
         <Icon id="i-folder" className="glyph" />
         <span className="project-name">{name}</span>
-        <span className="project-count">{count}</span>
         <Icon id="i-chevron" className="chev" />
       </button>
       {children}
@@ -483,10 +414,6 @@ function ProjectGroup({
     </div>
   );
 }
-
-// A row is new to its place when it was just created or just pinned, unpinned, archived or brought
-// back: it then rises in where it landed instead of jumping there.
-const placeOf = (c: Conv) => `${c.id}:${c.pinned ? 1 : 0}:${c.archived ? 1 : 0}`;
 
 function ConvList() {
   const convs = useUi((s) => s.convs);
@@ -505,15 +432,6 @@ function ConvList() {
   const [menuFor, setMenuFor] = useState<Conv | null>(null);
   const menuState = menuFor ? (states.get(menuFor.id) ?? "") : "";
   const [order, setOrder] = useState(() => prefs.json<string[]>(ORDER_KEY, []));
-  // Ids already shown, so only new rows animate in (null: first load, no motion).
-  const known = useRef<Set<string> | null>(null);
-  const seen = known.current;
-  useEffect(() => {
-    if (!loaded) return;
-    known.current ??= new Set();
-    for (const c of convs) known.current.add(placeOf(c));
-  }, [convs, loaded]);
-
   // Tapping elsewhere withdraws the delete question.
   useEffect(() => {
     if (editing?.kind !== "confirm") return;
@@ -528,7 +446,6 @@ function ConvList() {
     <Row
       key={c.id}
       c={c}
-      enter={seen !== null && !seen.has(placeOf(c))}
       active={paneOf(c.id) === focused}
       state={states.get(c.id) ?? ""}
       editing={editing?.id === c.id ? editing.kind : null}
@@ -544,7 +461,6 @@ function ConvList() {
       // biome-ignore lint/a11y/useSemanticElements: a labelled list of chat rows, not a form
       <div id="conv-list" role="group" aria-label={m("Chats")}>
         <div className="empty-row">
-          <Icon id="i-chat" />
           <span>{query ? t.app.nothingFound : t.app.noChats}</span>
         </div>
       </div>
@@ -586,13 +502,11 @@ function ConvList() {
         {pinned.length > 0 && (
           // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
           <div className="conv-group" role="group" aria-label={t.app.pinned}>
-            <div className="section-label">{t.app.pinned}</div>
             {pinned.map(row)}
           </div>
         )}
-        {projects.length > 0 && <div className="section-label">{t.app.projects}</div>}
         {[...projects].map(([dir, list]) => (
-          <ProjectGroup key={dir} dir={dir} count={list.length} onMove={moveTo(dir)}>
+          <ProjectGroup key={dir} dir={dir} onMove={moveTo(dir)}>
             {list.map(row)}
           </ProjectGroup>
         ))}
@@ -604,7 +518,7 @@ function ConvList() {
           </div>
         ))}
         {archived.length > 0 && (
-          <ArchivedGroup count={archived.length} holdsActive={archived.some((c) => paneOf(c.id) === focused)}>
+          <ArchivedGroup holdsActive={archived.some((c) => paneOf(c.id) === focused)}>
             {archived.map(row)}
           </ArchivedGroup>
         )}

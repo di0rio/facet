@@ -25,6 +25,16 @@ export function fmtReset(secs: number) {
   return (days === 1 ? t.app.resetInDay : t.app.resetInDays)({ n: days });
 }
 
+const ago = new Intl.RelativeTimeFormat(LOCALE_TAG, { numeric: "auto", style: "short" });
+/** "now", "5 min. ago", "yesterday". */
+export function fmtAgo(ms: number) {
+  const min = Math.max(0, Math.round((Date.now() - ms) / 60_000));
+  if (min === 0) return ago.format(0, "second");
+  if (min < 60) return ago.format(-min, "minute");
+  const h = Math.round(min / 60);
+  return h < 24 ? ago.format(-h, "hour") : ago.format(-Math.round(h / 24), "day");
+}
+
 export const baseName = (path: string) =>
   path
     .replace(/[\\/]+$/, "")

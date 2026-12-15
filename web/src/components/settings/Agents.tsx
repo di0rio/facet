@@ -26,8 +26,8 @@ import { CopyButton, LoginBox } from "../home/Setup";
 import { Icon } from "../Icon";
 import { Select } from "./Controls";
 
+// Only what needs attention gets a label: connected is the normal state.
 const PILLS: Record<string, [string, string]> = {
-  ok: [t.agents.connected, "ok"],
   login: [t.agents.needsLogin, "warn"],
   missing: [t.agents.notInstalled, "off"],
   wait: [t.agents.checking, "wait"],
@@ -57,6 +57,14 @@ function Actions({ agent, st }: { agent: Agent; st: Status | undefined }) {
   const state = stateOf(s, agent);
   return (
     <div className="agent-actions" ref={box}>
+      {/* The command itself, next to its copy button, instead of a sentence about it. */}
+      {state === "missing" && <code className="agent-cmd">{st.install_cmd}</code>}
+      {state === "login" && TERMINAL_LOGIN.includes(agent) && (
+        <>
+          <code className="agent-cmd">{st.login_hint}</code>
+          {agent === "claude" && <code className="agent-cmd">/login</code>}
+        </>
+      )}
       {state === "missing" && <CopyButton text={st.install_cmd} label={t.common.copyCommand} tip={st.install_cmd} />}
       {state === "login" && TERMINAL_LOGIN.includes(agent) && (
         <CopyButton
@@ -89,31 +97,13 @@ function Actions({ agent, st }: { agent: Agent; st: Status | undefined }) {
   );
 }
 
-function Hint({ agent, st }: { agent: Agent; st: Status | undefined }) {
-  const state = useAgents((s) => stateOf(s, agent));
-  if (!st) return <p className="agent-hint" hidden />;
-  let parts: [string, string, string?] | null = null;
-  if (state === "missing") parts = [t.agents.installWith, st.install_cmd];
-  else if (state === "login" && agent === "claude") parts = [t.agents.run, st.login_hint, t.agents.inTerminalLogin];
-  else if (state === "login" && TERMINAL_LOGIN.includes(agent))
-    parts = [t.agents.run, st.login_hint, t.agents.inTerminal];
-  if (!parts) return <p className="agent-hint" hidden />;
-  return (
-    <p className="agent-hint">
-      {parts[0]}
-      <code>{parts[1]}</code>
-      {parts[2] ?? ""}
-    </p>
-  );
-}
-
 // ACP agents only know their models after a session; the last list is cached for this.
 function DefaultModel({ agent }: { agent: Agent }) {
   const opts = useCatalog((s) => s.models[agent]);
   useCatalog((s) => s.picks);
   const list = opts.length ? opts : prefs.json<{ value: string; name: string }[]>(`facet.modelopts.${agent}`, []);
   const choices = [
-    { value: "", label: t.common.default },
+    { value: "", label: t.common.defaultModel },
     ...list.filter((o) => o.value !== "").map((o) => ({ value: o.value, label: o.name })),
   ];
   const picked = pickedModel(agent);
@@ -168,11 +158,11 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
 
   return (
     <div className="agent-accounts" ref={box}>
-      <div className="acct-title">{t.accounts.title}</div>
       {list.map((a) => {
         const k = acctKey(agent, a.id);
         const s = acct.status[k];
-        const [label, cls] = !s ? PILLS.wait : !s.installed ? PILLS.missing : s.logged_in ? PILLS.ok : PILLS.login;
+        // The main account's state, and its sign-in button, are the agent's own line above.
+        const pill = a.principal ? null : !s ? PILLS.wait : !s.installed || s.logged_in ? null : PILLS.login;
         const twin = a.principal
           ? null
           : list.find(
@@ -221,8 +211,13 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
                   {a.label}
                 </button>
               )}
-              {a.active && <span className="pill ok">{t.accounts.inUse}</span>}
-              <span className={`pill ${cls}`}>{label}</span>
+              {acct.hint[k] && <span className="acct-id">{acct.hint[k]}</span>}
+              {a.active && list.length > 1 && (
+                <span role="img" aria-label={t.accounts.inUse} data-tip={t.accounts.inUse} className="acct-on">
+                  <Icon id="i-check" />
+                </span>
+              )}
+              {pill && <span className={cx("pill", pill[1])}>{pill[0]}</span>}
               <span className="grow" />
               <div className="agent-actions">
                 {!a.active && (
@@ -234,7 +229,7 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
                     {t.accounts.useThis}
                   </button>
                 )}
-                {s?.installed && !s.logged_in && !(agent === "claude" && a.principal) && (
+                {s?.installed && !s.logged_in && !a.principal && (
                   <button
                     className="btn sm primary"
                     type="button"
@@ -284,10 +279,8 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
                   ))}
               </div>
             </div>
-            {/* Only Claude says who is logged in; the line is there before the answer. */}
-            {agent === "claude" && <p className="acct-sub">{acct.hint[k] || "—"}</p>}
             {twin && (
-              <p className="acct-sub acct-warn">
+              <p className="acct-sub acct-warn" data-tip={t.accounts.sameLoginFix}>
                 {t.accounts.sameLogin({ other: twin.principal ? t.accounts.main : twin.label })}{" "}
                 <button className="btn sm link" type="button" onClick={() => startLogin(agent, false, a.id)}>
                   {t.accounts.signInAgain}
@@ -307,7 +300,6 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
           </div>
         );
       })}
-      {agent === "claude" && list.length > 1 && <p className="acct-sub">{t.accounts.extraNote}</p>}
       {adding ? (
         <div className="acct-add">
           <input
@@ -427,7 +419,7 @@ export function AgentRows() {
     <>
       {AGENTS.map((a) => {
         const state = stateOf(states, a);
-        const [label, cls] = PILLS[state];
+        const pill = PILLS[state];
         // Closed by default: one line per agent. One that needs a login or an install opens by
         // itself, since its row holds what to do next.
         const isOpen = open[a] ?? (state === "login" || state === "missing"); // until the effect above runs
@@ -447,13 +439,12 @@ export function AgentRows() {
                 <span className="agent-name" data-tip={a === "gemini" ? t.agents.viaAntigravity : undefined}>
                   {AGENT_NAMES[a]}
                 </span>
-                <span className={cx("pill", cls)}>{label}</span>
+                {pill && <span className={cx("pill", pill[1])}>{pill[0]}</span>}
               </button>
               <DefaultModel agent={a} />
             </div>
             <div className="agent-body" id={body} hidden={!isOpen}>
               <Actions agent={a} st={status[a]} />
-              <Hint agent={a} st={status[a]} />
               <LoginBox agent={a} />
               <Accounts agent={a} acct={acct} read={(id) => read(a, id)} />
             </div>

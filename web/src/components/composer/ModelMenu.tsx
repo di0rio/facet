@@ -1,17 +1,17 @@
-// The model chip and its menu: the agent's models and, when there are several, its accounts.
-import { Menu } from "@base-ui/react/menu";
-import { useRef } from "react";
+// The model chip and its menu: the reasoning effort, the agent's models and, when there are
+// several, its accounts.
+import { useRef, useState } from "react";
 import { AGENT_NAMES } from "../../lib/agents";
-import { cx } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { addNotice, pickAccount, pickAccountEverywhere, pickedAccount } from "../../state/actions";
-import { type Option, pickedModel, setPick } from "../../state/catalog";
+import { effortName, type Option, pickedModel, setPick } from "../../state/catalog";
 import { ctxById, getEntry, updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { getPane, paneAgent } from "../../state/panes";
 import { Fit } from "../Fit";
 import { Icon } from "../Icon";
-import { usePaneLook } from "../Pane";
+import { EffortSlider, useEffort } from "./Effort";
+import { Pop } from "./Pop";
 
 /** The chip's label: what the agent says it runs, else the pick. */
 export function useModelLabel(paneKey: number) {
@@ -37,15 +37,8 @@ function warnModelSwitch(paneKey: number, pick: string) {
   addNotice(paneKey, t.app.modelSwitchCost({ k: Math.round(ctx.used / 1000) }));
 }
 
-export function ModelMenu({
-  paneKey,
-  open,
-  setOpen,
-}: {
-  paneKey: number;
-  open: boolean;
-  setOpen: (open: boolean) => void;
-}) {
+export function ModelMenu({ paneKey }: { paneKey: number }) {
+  const [open, setOpen] = useState(false);
   const agent = usePane(paneKey, paneAgent);
   const conv = usePane(paneKey, (p) => p.conv);
   const accountPick = usePane(paneKey, (p) => p.accountPick[agent]);
@@ -53,10 +46,13 @@ export function ModelMenu({
   const accounts = useCatalog((s) => s.accounts[agent]);
   useCatalog((s) => s.picks);
   const label = useModelLabel(paneKey);
-  const look = usePaneLook(paneKey);
-  const chip = useRef<HTMLButtonElement>(null);
+  const effort = useEffort(paneKey);
+  // On "Default" the agent's own level is what really runs, so the chip says that.
+  const level = effort.opts.length ? (effort.realName ?? effort.label) : "";
+  const tip = level ? `${label}\n${t.effort.label({ level })}` : label;
+  const menu = useRef<HTMLDivElement>(null);
 
-  const empty = options.length === 0 && accounts.length <= 1;
+  const empty = options.length === 0 && accounts.length <= 1 && !level;
   const picked = { model: pickedModel(agent), account: accountPick ?? pickedAccount(getPane(paneKey), agent) };
 
   const pickModel = (value: string) => {
@@ -64,87 +60,108 @@ export function ModelMenu({
     setPick("model", agent, value);
     // Until the agent confirms on the next message, show the pick, not the old one.
     updateEntry(conv, (e) => ({ ...e, model: null }));
+    setOpen(false);
   };
 
-  const items = (title: string, list: Option[]) =>
-    list.length > 0 && (
-      <>
-        <div className="menu-label">{title}</div>
+  const section = (kind: "model" | "account", name: string, list: Option[], first = false) =>
+    list.length ? (
+      // biome-ignore lint/a11y/useSemanticElements: a named group of menu rows, not a form
+      <div role="group" aria-label={name}>
+        {!first && <div className="menu-sep" />}
         {list.map((o) => (
-          <Menu.RadioItem
-            key={o.value}
-            value={o.value}
-            closeOnClick
-            className={cx("menu-item", o.sub && "two-line")}
+          <button
+            key={`${kind}:${o.value}`}
+            type="button"
+            className="menu-item"
+            data-kind={kind}
+            aria-pressed={o.value === picked[kind]}
             data-tip={o.tip}
+            onClick={() => {
+              if (kind === "model") return pickModel(o.value);
+              pickAccount(paneKey, agent, o.value);
+              setOpen(false);
+            }}
           >
-            {o.sub ? (
-              <span className="mi-text">
-                <span className="mi-label">{o.name}</span>
-                <span className="mi-sub">{o.sub}</span>
-              </span>
-            ) : (
-              // One line, cut with an ellipsis: ACP model names can be long.
-              <span className="mi-label" title={o.tip ? undefined : o.name}>
-                {o.name}
-              </span>
-            )}
+            {kind === "account" && <Icon id="i-user" />}
+            {/* One line, cut with an ellipsis: ACP model names can be long. */}
+            <span className="mi-label" title={o.tip ? undefined : o.name}>
+              {o.name}
+            </span>
             <Icon id="i-check" className="tick" />
-          </Menu.RadioItem>
+          </button>
         ))}
-      </>
-    );
+      </div>
+    ) : null;
+
+  const current = options.filter((o) => !o.older);
+  // The widest level next to each model, so picking another never moves the rings beside the chip.
+  const widest = effort.opts.map(effortName).reduce((a, b) => (b.length > a.length ? b : a), level);
 
   return (
-    <Menu.Root open={open} onOpenChange={(o) => setOpen(o && !empty)}>
-      <Menu.Trigger
-        className="model-chip"
-        ref={chip}
-        id="model-chip"
-        // Not `disabled`: the tooltip says why there is nothing to pick yet.
-        aria-disabled={empty}
-        data-label={label}
-        data-tip={empty ? t.app.modelsAfterFirst({ agent: AGENT_NAMES[agent] }) : label}
-      >
-        <Icon id={`g-${agent}`} className="glyph" />
-        <Fit id="model-name" text={label} all={options.filter((o) => !o.older).map((o) => o.chip ?? o.name)} />
-        <Icon id="i-chevron" className="chev" />
-      </Menu.Trigger>
-      <Menu.Portal keepMounted>
-        <Menu.Positioner className="bu-pos" data-agent={look} side="top" align="end" sideOffset={10}>
-          {/* Named, not the default: the effort menu opens this one too, and its button is gone by then. */}
-          <Menu.Popup className="menu glass model-menu" aria-label={t.app.model} finalFocus={chip}>
-            <Menu.RadioGroup value={picked.model} onValueChange={pickModel}>
-              {items(
-                t.app.model,
-                options.filter((o) => !o.older),
-              )}
-              {items(
-                t.app.olderVersions,
-                options.filter((o) => o.older),
-              )}
-            </Menu.RadioGroup>
-            {/* Only worth a section when there is a choice. */}
-            {accounts.length > 1 && (
+    <Pop
+      paneKey={paneKey}
+      open={open}
+      setOpen={(o) => setOpen(o && !empty)}
+      label={t.app.model}
+      className="model-menu"
+      align="end"
+      // Opens on the model in use, like the folder menu.
+      popup={{
+        ref: menu,
+        initialFocus: () =>
+          menu.current?.querySelector<HTMLElement>('[data-kind="model"][aria-pressed="true"]') ?? true,
+      }}
+      trigger={
+        <button
+          className="model-chip"
+          type="button"
+          id="model-chip"
+          // Not `disabled`: the tooltip says why there is nothing to pick yet.
+          aria-disabled={empty}
+          // The text folds away in a narrow pane.
+          aria-label={tip.replace("\n", ", ")}
+          data-tip={empty ? t.app.modelsAfterFirst({ agent: AGENT_NAMES[agent] }) : tip}
+        >
+          <Icon id={`g-${agent}`} className="glyph" />
+          <Fit
+            id="model-name"
+            text={
               <>
-                <Menu.RadioGroup value={picked.account} onValueChange={(id) => pickAccount(paneKey, agent, id)}>
-                  {items(
-                    t.app.account,
-                    accounts.map((a) => ({ value: a.id, name: a.label })),
-                  )}
-                </Menu.RadioGroup>
-                <Menu.Item
-                  className="menu-item all-panes"
-                  data-tip={t.app.accountEverywhereTip}
-                  onClick={() => pickAccountEverywhere(agent, picked.account)}
-                >
-                  {t.app.accountEverywhere}
-                </Menu.Item>
+                {label}
+                {level && <span id="effort-name"> {level}</span>}
               </>
-            )}
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
+            }
+            all={current.map((o) => `${o.chip ?? o.name} ${widest}`)}
+          />
+          <Icon id="i-chevron" className="chev" />
+        </button>
+      }
+    >
+      {level && <EffortSlider {...effort} />}
+      {section("model", t.app.model, current, !level)}
+      {section(
+        "model",
+        t.app.olderVersions,
+        options.filter((o) => o.older),
+      )}
+      {/* Only worth a section when there is a choice. */}
+      {section(
+        "account",
+        t.app.account,
+        accounts.length > 1 ? accounts.map((a) => ({ value: a.id, name: a.label })) : [],
+      )}
+      {accounts.length > 1 && (
+        <button
+          className="menu-item all-panes"
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            pickAccountEverywhere(agent, picked.account);
+          }}
+        >
+          {t.app.accountEverywhere}
+        </button>
+      )}
+    </Pop>
   );
 }

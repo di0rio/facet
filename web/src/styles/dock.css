@@ -2,36 +2,34 @@
 .dock {
   position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
   /* Never more than 45% of its pane: beside a split pane the chat kept a sliver. */
-  width: min(var(--dock-w, 400px), 45cqi); background: var(--sidebar); border-left: 1px solid var(--border);
-  animation: rise var(--t-enter) var(--ease) both;
+  width: min(var(--dock-w, 400px), 45cqi); background: var(--bg); border-left: 1px solid var(--line);
 }
 /* In a narrow pane the dock floats over the chat instead of squeezing it. */
 @container (max-width: 620px) {
   .dock {
     position: absolute; inset: 0 0 0 auto; z-index: 3;
-    width: min(var(--dock-w, 400px), 88cqi); box-shadow: var(--menu-shadow);
+    width: min(var(--dock-w, 400px), 100%);
   }
 }
 .dock[hidden] { display: none; }
 .dock-resize { position: absolute; top: 0; bottom: 0; left: 0; width: 6px; cursor: col-resize; z-index: 2; }
-.dock-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--primary); opacity: 0; transition: opacity 160ms var(--ease); }
+.dock-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--accent); opacity: 0; transition: opacity 160ms var(--ease); }
 .dock-resize:focus-visible { outline: none; }
 .dock-resize:focus-visible::after { opacity: 1; }
 .dock-resize:hover::after, .app.resizing .dock-resize::after { opacity: .55; }
 
-.dock-tabs { display: flex; gap: 2px; flex: none; padding: 8px 10px 0; border-bottom: 1px solid var(--border); }
+.dock-tabs { display: flex; gap: var(--s-1); flex: none; padding: var(--s-2) calc(2 * var(--s-5)) 0 var(--s-2); border-bottom: 1px solid var(--line); }
 .dock-tabs button {
-  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px;
-  font-size: 12.5px; color: var(--fg-3); border-radius: 8px 8px 0 0;
-  transition: color var(--t-fast) var(--hover-ease), background-color var(--t-fast) var(--hover-ease);
+  position: relative; display: inline-flex; align-items: center; gap: var(--s-2); height: 32px; padding: 0 var(--s-2);
+  font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); border-radius: var(--s-2) var(--s-2) 0 0;
 }
 .dock-tabs button[hidden] { display: none; }
-.dock-tabs button[aria-selected="true"] { color: var(--fg); }
-.dock-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--primary); }
-@media (hover: hover) { .dock-tabs button:hover { background: var(--hover); color: var(--fg-2); } }
+.dock-tabs button[aria-selected="true"] { color: var(--text); }
+.dock-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: var(--s-1); background: var(--accent); }
+@media (hover: hover) { .dock-tabs button:hover { background: var(--fill); color: var(--text); } }
 .dock-count {
-  font: 600 10.5px/16px var(--sans); font-style: normal; min-width: 24px; padding: 0 5px; font-variant-numeric: tabular-nums;
-  border-radius: 999px; text-align: center; color: var(--send-fg); background: var(--primary);
+  font: 600 var(--t-sm)/var(--l-sm) var(--sans); font-style: normal; min-width: 24px; font-variant-numeric: tabular-nums; padding: 0 var(--s-1);
+  border-radius: 999px; text-align: center; color: var(--bg); background: var(--accent);
 }
 /* Keeps its place until the count is read: appearing, it pushed the Terminal tab. */
 .dock-count[hidden] { display: inline-block; visibility: hidden; }
@@ -39,108 +37,101 @@
 .dock-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .dock-pane[hidden] { display: none; }
 .dock-search {
-  flex: none; margin: 10px 10px 4px; height: 30px; padding: 0 10px; border-radius: 8px; font: inherit; font-size: 12.5px;
-  color: var(--fg); background: var(--hover); border: 1px solid var(--border);
+  flex: none; margin: var(--s-2) var(--s-2) var(--s-1); height: 32px; padding: 0 var(--s-2); border-radius: var(--s-2); font: inherit; font-size: var(--t-sm); line-height: var(--l-sm);
+  color: var(--text); background: var(--fill); border: 1px solid var(--line);
 }
-.dock-search:focus-visible { outline: none; border-color: color-mix(in srgb, var(--primary) 60%, var(--border)); }
-.dock-list { flex: 1; min-height: 0; overflow: auto; padding: 6px 6px 12px; font-size: 12.5px; }
-.dock-empty { padding: 14px 10px; color: var(--fg-4); font-size: 12px; }
+.dock-search:focus-visible { outline: none; border-color: var(--accent); }
+.dock-list { flex: 1; min-height: 0; overflow: auto; padding: var(--s-2) var(--s-2) var(--s-3); font-size: var(--t-sm); line-height: var(--l-sm); }
+.dock-empty { padding: var(--s-3) var(--s-2); color: var(--muted); font-size: var(--t-sm); line-height: var(--l-sm); }
 
 .ws-row {
-  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; padding: 2px 8px; border-radius: 6px;
-  color: var(--fg-2); text-align: left;
-  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease);
+  display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 24px; padding: var(--s-1) var(--s-2); border-radius: var(--s-1);
+  color: var(--text); text-align: left;
 }
-@media (hover: hover) { .ws-row:hover { background: var(--hover); color: var(--fg); } }
-.ws-row > svg { flex: none; width: 14px; height: 14px; color: var(--fg-3); }
+@media (hover: hover) { .ws-row:hover { background: var(--fill); color: var(--text); } }
+.ws-row > svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
 .ws-row .chev { width: 12px; height: 12px; rotate: -90deg; transition: rotate var(--t-fast) var(--ease); }
 .ws-row[aria-expanded="true"] .chev { rotate: 0deg; }
 .ws-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-dir { color: var(--fg-3); }
-.ws-dim { margin-left: auto; padding-left: 8px; flex: none; color: var(--fg-4); font-size: 11px; white-space: nowrap; }
+.ws-dir { color: var(--muted); }
+.ws-dim { margin-left: auto; padding-left: var(--s-2); flex: none; color: var(--muted); font-size: var(--t-sm); line-height: var(--l-sm); white-space: nowrap; }
 
 .ws-kind {
-  flex: none; width: 16px; text-align: center; font: 600 11px/16px ui-monospace, "Cascadia Mono", Consolas, monospace;
-  color: var(--warn);
+  flex: none; width: 16px; text-align: center; font: 600 var(--t-sm)/var(--l-sm) var(--mono);
+  color: var(--accent);
 }
-.ws-kind[data-k="A"], .ws-kind[data-k="?"] { color: var(--ok); }
+.ws-kind[data-k="A"], .ws-kind[data-k="?"] { color: var(--text); }
 .ws-kind[data-k="D"], .ws-kind[data-k="U"] { color: var(--danger); }
-.ws-change .ws-row[aria-expanded="true"] { background: var(--hover); color: var(--fg); }
+.ws-change .ws-row[aria-expanded="true"] { background: var(--fill); color: var(--text); }
 .ws-diff {
-  margin: 2px 0 8px; max-height: 360px; overflow: auto; border-radius: 8px; border: 1px solid var(--border);
-  font: 11.5px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace; user-select: text; background: var(--hover);
+  margin: var(--s-1) 0 var(--s-2); max-height: 360px; overflow: auto; border-radius: var(--s-2); border: 1px solid var(--line);
+  font: var(--t-sm)/var(--l-sm) var(--mono); user-select: text; background: var(--fill);
 }
-.ws-diff code { display: block; min-width: max-content; padding: 6px 0; white-space: pre; background: none; }
-.ws-diff .hljs-addition, .ws-diff .hljs-deletion { display: inline-block; width: 100%; padding: 0 10px; }
-.ws-diff .hljs-addition { background: color-mix(in srgb, var(--ok) 13%, transparent); }
-.ws-diff .hljs-deletion { background: color-mix(in srgb, var(--danger) 13%, transparent); }
-.ws-diff .hljs-meta, .ws-diff .hljs-comment { padding: 0 10px; }
-.ws-change:has(.ws-wait) .ws-name { animation: breathe-text 1.6s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .ws-change:has(.ws-wait) .ws-name { animation: none; opacity: .6; } }
+.ws-diff code { display: block; min-width: max-content; padding: var(--s-2) 0; white-space: pre; background: none; }
+.ws-diff .hljs-addition, .ws-diff .hljs-deletion { display: inline-block; width: 100%; padding: 0 var(--s-2); }
+.ws-diff .hljs-addition { background: var(--fill); }
+.ws-diff .hljs-deletion { color: var(--danger); }
+.ws-diff .hljs-meta, .ws-diff .hljs-comment { padding: 0 var(--s-2); }
+.ws-change:has(.ws-wait) .ws-name { opacity: .6; }
 
 /* Terminal tab: xterm fills the pane, on the dock's own background. */
-.term-pane { position: relative; padding: 6px 4px 4px 10px; }
+.term-pane { position: relative; padding: var(--s-2) var(--s-1) var(--s-1) var(--s-2); }
 .term-host { flex: 1; min-height: 0; }
 /* The cursor alone is easy to miss, and an unfocused shell shows one too. */
-.term-host:focus-within { outline: 1px solid color-mix(in srgb, var(--primary) 55%, var(--border)); outline-offset: 2px; border-radius: 4px; }
+.term-host:focus-within { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: var(--s-1); }
 .term-host[hidden] { display: none; }
 .term-host .xterm { height: 100%; }
 .term-host .xterm-viewport { background: transparent !important; }
-.term-ended { display: none; position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; font-size: 12px; color: var(--fg-2); background: var(--card); border: 1px solid var(--border); }
+.term-ended { display: none; position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-2); border-radius: var(--s-3); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--text); background: var(--surface); border: 1px solid var(--line); }
 .term-pane.ended .term-ended { display: flex; }
 
-/* Narrow windows: the panel floats over the chat instead of squeezing it. */
-@media (max-width: 860px) {
-  .dock { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(var(--dock-w, 400px), 100%); box-shadow: -12px 0 32px rgba(0, 0, 0, .3); }
-}
-@media (prefers-reduced-motion: reduce) { .dock { animation: none; } }
 /* Terminal tabs: one shell per tab, all in the conversation's folder. */
-.term-bar { display: flex; align-items: center; gap: 2px; flex: none; margin: 0 0 6px -4px; overflow-x: auto; scrollbar-width: none; }
-.term-tab { display: flex; align-items: center; flex: none; height: 26px; border-radius: 7px; color: var(--fg-3); transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease); }
-.term-tab:hover { background: var(--hover); color: var(--fg-2); }
-.term-tab[aria-selected="true"] { background: var(--hover); color: var(--fg); }
-.term-pick { height: 100%; padding: 0 4px 0 9px; font-size: 12px; white-space: nowrap; }
-.term-x, .term-add { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--fg-3); }
-.term-x { margin-right: 2px; opacity: 0; }
+.term-bar { display: flex; align-items: center; gap: var(--s-1); flex: none; margin: 0 0 var(--s-2) calc(-1 * var(--s-1)); overflow-x: auto; scrollbar-width: none; }
+.term-tab { display: flex; align-items: center; flex: none; height: 24px; border-radius: var(--s-2); color: var(--muted); }
+.term-tab:hover { background: var(--fill); color: var(--text); }
+.term-tab[aria-selected="true"] { background: var(--fill); color: var(--text); }
+.term-pick { height: 100%; padding: 0 var(--s-1) 0 var(--s-2); font-size: var(--t-sm); line-height: var(--l-sm); white-space: nowrap; }
+.term-x, .term-add { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--s-1); color: var(--muted); }
+.term-x { margin-right: var(--s-1); opacity: 0; }
 .term-tab:hover .term-x, .term-tab[aria-selected="true"] .term-x, .term-x:focus-visible { opacity: 1; }
-.term-pick:focus-visible, .term-x:focus-visible, .term-add:focus-visible { outline-offset: -2px; border-radius: 6px; }
-.term-x:hover, .term-add:hover { background: var(--hover); color: var(--fg); }
+.term-pick:focus-visible, .term-x:focus-visible, .term-add:focus-visible { outline-offset: -2px; border-radius: var(--s-1); }
+.term-x:hover, .term-add:hover { background: var(--fill); color: var(--text); }
 .term-x svg { width: 8px; height: 8px; stroke-width: 1.4; }
-.term-add svg { width: 14px; height: 14px; }
+.term-add svg { width: 16px; height: 16px; }
 
 /* Open the folder in an editor: in the tab row's corner, but not one of the tabs. */
-.dock-editor { position: absolute; top: 8px; right: 10px; width: 30px; height: 30px; }
-.dock-tabs { padding-right: 48px; }
+.dock-editor { position: absolute; top: 8px; right: 10px; width: 32px; height: 32px; }
 
 /* Commit everything with the user's own message, above the changed files. */
-.commit-bar { display: flex; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.commit-bar { display: flex; gap: var(--s-2); padding: var(--s-2) var(--s-2); border-bottom: 1px solid var(--line); }
+.commit-bar .btn { height: 32px; }
 .commit-bar input {
-  flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 8px; font: inherit; font-size: 12.5px;
-  color: var(--fg); background: var(--hover); border: 1px solid var(--border);
+  flex: 1; min-width: 0; height: 32px; padding: 0 var(--s-2); border-radius: var(--s-2); font: inherit; font-size: var(--t-sm); line-height: var(--l-sm);
+  color: var(--text); background: var(--fill); border: 1px solid var(--line);
 }
-.commit-bar input::placeholder { color: var(--fg-4); }
-.commit-bar input:focus-visible { outline: none; border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
+.commit-bar input::placeholder { color: var(--muted); }
+.commit-bar input:focus-visible { outline: none; border-color: var(--accent); }
 
 /* Each diff line is a button: a click opens a comment box under it for the agent. */
-.ws-diff .dl { display: block; padding: 0 10px; }
-.ws-diff .dl[data-kind="add"] { background: color-mix(in srgb, var(--ok) 13%, transparent); }
-.ws-diff .dl[data-kind="del"] { background: color-mix(in srgb, var(--danger) 13%, transparent); }
+.ws-diff .dl { display: block; padding: 0 var(--s-2); }
+.ws-diff .dl[data-kind="add"] { background: var(--fill); }
+.ws-diff .dl[data-kind="del"] { color: var(--danger); }
 .ws-diff .dl .hljs-addition, .ws-diff .dl .hljs-deletion { display: inline; padding: 0; background: none; }
 .ws-diff .dl-btn {
   width: 100%; font: inherit; text-align: left; color: inherit; background: none; border: 0;
   cursor: pointer; white-space: pre;
 }
-@media (hover: hover) { .ws-diff .dl-btn:hover { background: var(--hover); } }
+@media (hover: hover) { .ws-diff .dl-btn:hover { background: var(--fill); } }
 .ws-diff .dl-btn:focus-visible, .ws-row:focus-visible { outline-offset: -2px; }
-.ws-diff .dl-btn.on { box-shadow: inset 2px 0 0 var(--primary); }
+.ws-diff .dl-btn.on { box-shadow: inset 2px 0 0 var(--accent); }
 .ws-diff .dl-note {
-  display: flex; flex-direction: column; gap: 6px; margin: 4px 10px 8px; padding: 8px; white-space: normal;
-  border: 1px solid var(--border); border-radius: 10px; background: var(--card);
+  display: flex; flex-direction: column; gap: var(--s-2); margin: var(--s-1) var(--s-2) var(--s-2); padding: var(--s-2); white-space: normal;
+  border: 1px solid var(--line); border-radius: var(--s-3); background: var(--surface);
   font-family: var(--sans);
 }
 .dl-note textarea {
-  resize: vertical; min-height: 44px; padding: 6px 8px; border-radius: 8px; font: inherit; font-size: 12.5px;
-  color: var(--fg); background: var(--hover); border: 1px solid var(--border); outline: none;
+  resize: vertical; min-height: 44px; padding: var(--s-2) var(--s-2); border-radius: var(--s-2); font: inherit; font-size: var(--t-sm); line-height: var(--l-sm);
+  color: var(--text); background: var(--fill); border: 1px solid var(--line); outline: none;
 }
-.dl-note textarea:focus-visible { border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
-.dl-note-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.dl-note textarea:focus-visible { border-color: var(--accent); }
+.dl-note-actions { display: flex; justify-content: flex-end; gap: var(--s-2); }

@@ -1,7 +1,7 @@
 // Messages typed while the agent is still answering wait here and go out when it ends, like
 // Claude Code's queue. Arrow up pulls them back into the draft to edit.
 import { m, t } from "../../lib/i18n";
-import { sendNow } from "../../state/actions";
+import { editQueue, sendNow } from "../../state/actions";
 import { useEntry, usePane } from "../../state/hooks";
 import { signal } from "../../state/signals";
 
@@ -19,7 +19,9 @@ export function Queue({ paneKey }: { paneKey: number }) {
         </div>
       ))}
       <div className="queue-hint">
-        <span>{t.app.queueHint}</span>
+        <button className="btn sm link" type="button" data-tip={t.app.queueEditTip} onClick={() => editQueue(paneKey)}>
+          {t.common.edit}
+        </button>
         <button
           className="btn sm queue-now"
           type="button"

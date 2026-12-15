@@ -12,11 +12,9 @@ export function Seg(props: {
   className?: string;
   items: SegItem[];
   value: string;
-  disabled: boolean;
-  tip?: string;
   onPick: (value: string) => void;
 }) {
-  const { id, label, className, items, value, disabled, tip, onPick } = props;
+  const { id, label, className, items, value, onPick } = props;
   const seg = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLSpanElement>(null);
 
@@ -71,7 +69,7 @@ export function Seg(props: {
   // Radio-group keys: arrows move and select, wrapping around.
   const onKey = (e: KeyboardEvent) => {
     const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key];
-    if (!step || disabled) return;
+    if (!step) return;
     e.preventDefault();
     const i = items.findIndex((it) => it.value === value);
     const next = items[(i + step + items.length) % items.length];
@@ -86,8 +84,6 @@ export function Seg(props: {
       aria-label={label}
       id={id}
       ref={seg}
-      aria-disabled={disabled}
-      data-tip={tip}
       onKeyDown={onKey}
     >
       <span className="seg-thumb" aria-hidden="true" ref={thumb} />
@@ -105,7 +101,7 @@ export function Seg(props: {
           data-status={it.status || undefined}
           data-tip={it.tip}
           aria-label={it.name}
-          onClick={() => !disabled && onPick(it.value)}
+          onClick={() => onPick(it.value)}
         >
           {it.label}
         </button>

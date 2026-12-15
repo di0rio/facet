@@ -23,8 +23,6 @@ export type Pane = {
   convAgent: Agent | null;
   chatting: boolean;
   title: string | null;
-  /** Coming back home: a short fade instead of the launch entrance. */
-  back: boolean;
   mode: Mode;
   project: Project | null;
   /** The box in the project menu, for a conversation not started yet. */
@@ -71,7 +69,6 @@ export function freshPane(key: number, agent: Agent = savedAgent()): Pane {
     convAgent: null,
     chatting: false,
     title: null,
-    back: false,
     mode: lastMode(),
     project,
     worktree: false,

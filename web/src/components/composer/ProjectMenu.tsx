@@ -133,8 +133,6 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
           </button>
         }
       >
-        <div className="menu-label">{t.code.recent}</div>
-        {recents().length === 0 && <div className="menu-empty">{t.code.noneYet}</div>}
         {recents().map((r) => (
           <button
             key={r.path}
@@ -149,7 +147,7 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
             <Icon id="i-check" className="tick" />
           </button>
         ))}
-        <div className="menu-sep" />
+        {recents().length > 0 && <div className="menu-sep" />}
         <button className="menu-item" type="button" onClick={pick}>
           <Icon id="i-folder" />
           {t.code.openFolder}
@@ -207,9 +205,6 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
                 onChange={(e) => script && setSetup({ ...script, script: e.target.value })}
                 onBlur={(e) => script && saveSetup({ ...script, script: e.target.value })}
               />
-              <div className="setup-hint">
-                {script?.detected && script.script ? t.code.setupDetected : t.code.setupHint}
-              </div>
             </div>
           </div>
         )}
