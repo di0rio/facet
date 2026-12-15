@@ -162,8 +162,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .win-btn .ic-restore, .win-btn.maximized .ic-max { display: none; }
 .win-btn.maximized .ic-restore { display: block; }
 .win-btn:focus-visible { outline-offset: -2px; }
-/* The grid switches at once (animating columns reflows the window every frame); the sidebar
-   overflows its 0-width column and slides, so only a transform animates. */
+/* No slide: the column switches at once, and a sidebar sliding in left its column empty (a dark
+   strip) until it arrived. Toggled many times a day by Ctrl+B, so instant reads better anyway. */
 .app.collapsed { grid-template-columns: 0 minmax(0, 1fr) auto; }
 
 /* ---------- Sidebar */
@@ -175,15 +175,13 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   background: var(--sidebar);
   border-right: 1px solid var(--border);
   padding: 10px;
-  /* Above .main, which it overlaps while sliding in or out of the 0-width column. */
   position: relative; z-index: 2;
-  transition: translate 320ms var(--ease), opacity 320ms var(--ease), visibility 0s;
 }
 /* Drag handle on the sidebar's right edge; the line lights up on hover and while dragging. */
 .sb-resize { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 1; }
 .sb-resize::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 2px; background: var(--primary); opacity: 0; transition: opacity 160ms var(--ease); }
 .sb-resize:hover::after, .app.resizing .sb-resize::after { opacity: .55; }
-.app.collapsed .sidebar { translate: -100% 0; opacity: 0; visibility: hidden; transition: translate 320ms var(--ease), opacity 320ms var(--ease), visibility 0s 320ms; }
+.app.collapsed .sidebar { visibility: hidden; }
 
 .icon-btn {
   display: grid; place-items: center;
@@ -619,7 +617,7 @@ textarea:focus-visible { outline: none; }
   .greet, .hero, .composer, .thread, .msg, .msg-notice, .conv.enter, .conv-group.unfolding .conv, .sb-search, .queued-item, .settings, .s-body { animation: rise-fade 200ms linear both !important; }
   .agent-toggle .chev { transition: none; }
   .tip { animation: none !important; }
-  .sidebar, .seg.ready .seg-thumb { transition: none !important; }
+  .seg.ready .seg-thumb { transition: none !important; }
   .icon-btn, .nav-row, .menu-item, .send, .model-chip { transition-property: background-color, color, opacity, box-shadow !important; }
   .menu, .menu[data-open] { scale: 1; }
   .menu { transition: opacity var(--t-menu-out) linear, visibility 0s var(--t-menu-out); }
