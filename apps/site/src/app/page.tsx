@@ -1,7 +1,9 @@
 import { headers } from "next/headers";
+import { AgentSprite } from "@/components/AgentLogo";
 import { Agents } from "@/components/Agents";
+import { CodeMode } from "@/components/CodeMode";
+import { Effort } from "@/components/Effort";
 import { Faq } from "@/components/Faq";
-import { Features } from "@/components/Features";
 import { Footer } from "@/components/Footer";
 import { Hero } from "@/components/Hero";
 import { Nav } from "@/components/Nav";
@@ -17,17 +19,20 @@ export default async function Home() {
   const os = detectOs(ua);
   // Download fetches the visitor's file when the system is known; otherwise it opens the releases page.
   const main = os ? release?.assets.find((a) => a.os === os) : undefined;
+  const download = { downloadUrl: main?.url ?? LATEST_URL, osName: os && main ? OS_NAMES[os] : null };
   return (
-    <div className="mx-auto max-w-5xl px-5 sm:px-8">
-      <Nav />
-      <main id="main" className="grid gap-20 pt-12 pb-20 sm:gap-24 sm:pt-20">
-        <Hero downloadUrl={main?.url ?? LATEST_URL} osName={os && main ? OS_NAMES[os] : null} />
+    <>
+      <AgentSprite />
+      <Nav downloadUrl={download.downloadUrl} />
+      <main id="main">
+        <Hero {...download} />
         <Agents />
-        <Features />
+        <CodeMode />
+        <Effort />
         <Savings />
         <Faq />
       </main>
-      <Footer />
-    </div>
+      <Footer {...download} />
+    </>
   );
 }

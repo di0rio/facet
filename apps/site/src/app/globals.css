@@ -1,40 +1,103 @@
 @import "tailwindcss";
 
-/* The app's Claude theme. Each row of the agents table sets its own --primary, for its pet's sparks.
-   The palette values come from obsidian-prism (GPL-3.0); the rules are Facet's own. */
-:root {
+/* Agent themes, copied from the app. The page wears Claude's and stays there; a pane, row or section
+   takes its own agent's. The palette values come
+   from obsidian-prism (GPL-3.0); the rules are Facet's own. Plain [data-agent] selectors, so a pane
+   or a table row can carry its own agent's colours. */
+@property --bg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #141413;
+}
+@property --card {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #1b1a18;
+}
+@property --fg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f2efe9;
+}
+@property --primary {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #d97757;
+}
+
+:root,
+[data-agent="claude"] {
   color-scheme: dark;
   --bg: #141413;
+  --card: #1b1a18;
   --fg: #f2efe9;
   --primary: #d97757;
 }
-[data-agent="codex"] {
-  --primary: #d4d4d8;
-}
 [data-agent="gemini"] {
+  --bg: #0a0d16;
+  --card: #111522;
+  --fg: #eef1fa;
   --primary: #4285f4;
 }
+[data-agent="codex"] {
+  --bg: #0c0c0d;
+  --card: #151516;
+  --fg: #f1f1f2;
+  --primary: #d4d4d8;
+}
 [data-agent="grok"] {
+  --bg: #000000;
+  --card: #0d0d0e;
+  --fg: #ffffff;
   --primary: #ffffff;
 }
 [data-agent="cursor"] {
+  --bg: #0b0a10;
+  --card: #13111b;
+  --fg: #f1eff8;
   --primary: #a78bfa;
 }
 [data-agent="opencode"] {
+  --bg: #0d0c09;
+  --card: #16140f;
+  --fg: #f4f1e8;
   --primary: #f5c451;
+}
+
+/* Where the hero's window dissolves; registered so the mask can open while the window swings. */
+@property --stage-end {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+:root {
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+/* A pane clicked over to another agent cross-fades; one switched from the keyboard just changes. */
+.stage:not([data-instant]) [data-agent] {
+  transition:
+    --bg 200ms ease,
+    --card 200ms ease,
+    --fg 200ms ease,
+    --primary 200ms ease;
 }
 
 @theme inline {
   --color-bg: var(--bg);
+  --color-card: var(--card);
   --color-fg: var(--fg);
   --color-muted: color-mix(in srgb, var(--fg) 62%, transparent);
   --color-line: color-mix(in srgb, var(--fg) 12%, transparent);
+  --color-fill: color-mix(in srgb, var(--fg) 8%, transparent);
   --color-primary: var(--primary);
+  --color-danger: #e5736b;
   --font-sans: var(--font-geist), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
 }
 
 html {
+  scroll-behavior: smooth;
   background: var(--bg);
   color: var(--fg);
 }
@@ -47,7 +110,7 @@ body {
   outline-offset: 3px;
 }
 /* Tailwind 4 gives buttons the default cursor; everything clickable here shows the hand. */
-button,
+button:not(:disabled),
 summary {
   cursor: pointer;
 }
@@ -70,4 +133,223 @@ summary {
   height: 3px;
   background: var(--primary);
   pointer-events: none;
+}
+
+/* The top of the page settles in once, one line after another. No script, so it never waits for one. */
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.enter {
+  animation: enter 500ms var(--ease) backwards;
+  animation-delay: calc(var(--i) * 50ms);
+}
+
+/* A pet called up by pointing at its row. Leaving is instant, so sweeping the list stays calm. */
+.pop {
+  transition:
+    opacity 150ms ease,
+    transform 150ms var(--ease);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* The header's edge shows only once something passes under it; always on where scroll timelines are missing. */
+.nav {
+  border-bottom: 1px solid var(--color-line);
+}
+@supports (animation-timeline: scroll()) {
+  .nav {
+    animation: nav-edge linear both;
+    animation-timeline: scroll();
+    animation-range: 0 64px;
+  }
+}
+@keyframes nav-edge {
+  from {
+    border-color: transparent;
+  }
+}
+
+/* Buttons give under the pointer. */
+.press {
+  transition:
+    transform 160ms var(--ease),
+    opacity 160ms ease;
+}
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* The hero's window, laid back and dissolving into the page. One click (data-live) swings it flat.
+   Phones get it flat from the start: tilted, its text would be too small to read. */
+.stage {
+  position: relative;
+  margin-top: 56px;
+  padding-inline: 20px;
+}
+.stage-plane {
+  max-width: 1176px;
+  margin-inline: auto;
+}
+.stage {
+  mask-image: linear-gradient(to bottom, #000 60%, var(--stage-end));
+  transition: --stage-end 600ms var(--ease);
+}
+.stage[data-live] {
+  --stage-end: #000;
+}
+.stage-try {
+  transition:
+    opacity 150ms ease,
+    transform 150ms var(--ease);
+}
+.stage-try:active {
+  transform: scale(0.97);
+}
+.stage[data-live] .stage-try {
+  opacity: 0;
+  transform: scale(0.97);
+}
+.stage-actions {
+  transition: opacity 200ms ease 300ms;
+}
+.stage:not([data-live]) .stage-actions {
+  opacity: 0;
+}
+/* Nothing spins for a window nobody is looking at. */
+.stage:not([data-seen]) .animate-spin {
+  animation-play-state: paused;
+}
+@media (min-width: 768px) {
+  .stage {
+    /* Headroom inside the box: the tilt lifts the far corner, and the mask would cut it straight. */
+    height: 1000px;
+    margin-top: -128px;
+    padding-top: 200px;
+    padding-inline: 32px;
+    perspective: 2400px;
+    perspective-origin: 50% 0;
+  }
+  .stage-plane {
+    transform-origin: 50% 0;
+    transition: transform 600ms var(--ease);
+    animation: stage-in 900ms var(--ease) 200ms backwards;
+  }
+  .stage:not([data-live]) .stage-plane {
+    transform: translateX(7%) rotateX(38deg) rotateY(-4deg) rotateZ(-13deg) scale(1.12);
+  }
+}
+@keyframes stage-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A diff line that loses folds away; the rest closes up over it. */
+.fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 200ms var(--ease),
+    opacity 200ms ease;
+}
+.fold-gone {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+/* Answers open to their own height and close a little faster; browsers without ::details-content just show them. */
+details {
+  interpolate-size: allow-keywords;
+}
+details::details-content {
+  height: 0;
+  opacity: 0;
+  overflow: clip;
+  transition:
+    height 140ms var(--ease),
+    opacity 140ms ease,
+    content-visibility 140ms allow-discrete;
+}
+details[open]::details-content {
+  transition-duration: 200ms;
+  height: auto;
+  opacity: 1;
+}
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary svg {
+  transition: transform 140ms var(--ease);
+}
+details[open] summary svg {
+  transition-duration: 200ms;
+  transform: rotate(45deg);
+}
+
+/* Jetpack flames flicker while the footer's pets fly in. */
+@keyframes flicker {
+  50% {
+    transform: scaleY(0.7);
+  }
+}
+.flame {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: flicker 90ms steps(2) infinite;
+}
+
+/* The footer's giant wordmark: solid, fading into the page at the bottom. */
+.bigmark {
+  color: color-mix(in srgb, var(--fg) 14%, transparent);
+  mask-image: linear-gradient(to bottom, #000 35%, transparent 92%);
+}
+
+/* Reduced motion drops movement and keeps the fades that explain a change. */
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .enter {
+    animation-name: fade;
+  }
+  .flame {
+    animation: none;
+  }
+  .stage-plane,
+  summary svg {
+    transition: none;
+  }
+  .press,
+  .pop,
+  .stage-try,
+  .fold {
+    transition: opacity 150ms ease;
+  }
+  .press:active:not(:disabled),
+  .stage-try:active,
+  .stage[data-live] .stage-try {
+    transform: none;
+  }
+  .pop {
+    @starting-style {
+      transform: none;
+    }
+  }
+  details::details-content {
+    transition-property: opacity, content-visibility;
+  }
 }

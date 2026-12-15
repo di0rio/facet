@@ -1,5 +1,6 @@
 import { getLocale, t } from "@/i18n/generated";
 import { COMPARATIVO_URL } from "@/lib/links";
+import { Head, Section } from "./Section";
 
 /** Measured numbers from the README ("How much it saves"); never round them up for effect. */
 export function Savings() {
@@ -8,41 +9,42 @@ export function Savings() {
   const usd = (n: number) => n.toLocaleString(tag, { style: "currency", currency: "USD" });
   const num = (n: number) => `~${n.toLocaleString(tag)}`;
   const rows = [
-    { label: s.editLabel, how: s.editHow, term: 0.2, facet: 0.08, fmt: usd },
-    { label: s.refactorLabel, how: s.refactorHow, term: 1.28, facet: 0.74, fmt: usd },
-    { label: s.contextLabel, how: s.contextHow, term: 61_500, facet: 1_900, fmt: num },
+    { label: s.contextLabel, how: s.contextHow, term: num(61_500), facet: num(1_900) },
+    { label: s.editLabel, how: s.editHow, term: usd(0.2), facet: usd(0.08) },
+    { label: s.refactorLabel, how: s.refactorHow, term: usd(1.28), facet: usd(0.74) },
   ];
+  const big = "block text-2xl font-semibold tracking-[-0.04em] tabular-nums sm:text-6xl";
   return (
-    <section>
-      <h2 className="text-2xl font-semibold tracking-tight">{s.title}</h2>
-      <p className="mt-3 max-w-[65ch] text-pretty text-muted">{s.sub}</p>
-      <table className="mt-8 w-full border-collapse text-left">
+    <Section agent="claude">
+      <Head title={s.title} rest={s.rest}>
+        {s.sub}
+      </Head>
+      <table className="mt-12 w-full border-collapse text-left sm:mt-16">
         <thead className="text-sm text-muted">
           <tr>
-            <th scope="col" className="pb-2 font-normal">
+            <th scope="col" className="pb-3 font-normal">
               {s.task}
             </th>
-            <th scope="col" className="pb-2 pl-4 text-right font-normal">
+            <th scope="col" className="pb-3 pl-4 text-right font-normal">
               Terminal
             </th>
-            <th scope="col" className="pb-2 pl-4 text-right font-normal">
+            <th scope="col" className="pb-3 pl-4 text-right font-normal">
               Facet
             </th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.label} className="border-t border-line align-top">
-              <th scope="row" className="py-4 font-normal">
-                {r.label}
-                <span className="mt-0.5 block text-sm text-muted">{r.how}</span>
+            <tr key={r.label} className="border-t border-line">
+              <th scope="row" className="py-6 font-normal sm:py-8">
+                <span className="block max-w-[30ch] text-balance">{r.label}</span>
+                <span className="mt-1 block text-sm text-muted">{r.how}</span>
               </th>
-              <td className="py-4 pl-4 text-right tabular-nums text-muted">{r.fmt(r.term)}</td>
-              <td className="py-4 pl-4 text-right font-medium tabular-nums">
-                {r.fmt(r.facet)}
-                <span className="block text-sm font-normal text-muted">
-                  {r.fmt === num ? "~" : ""}−{Math.round((1 - r.facet / r.term) * 100)}%
-                </span>
+              <td className="py-6 pl-4 text-right text-muted sm:py-8">
+                <span className={big}>{r.term}</span>
+              </td>
+              <td className="py-6 pl-4 text-right text-primary sm:py-8">
+                <span className={big}>{r.facet}</span>
               </td>
             </tr>
           ))}
@@ -54,6 +56,6 @@ export function Savings() {
       >
         {s.method}
       </a>
-    </section>
+    </Section>
   );
 }
