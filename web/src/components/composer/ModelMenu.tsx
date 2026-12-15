@@ -119,7 +119,7 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
         aria-expanded={open}
         aria-disabled={empty}
         // The text folds away in a narrow pane.
-        aria-label={tip}
+        aria-label={tip.replace("\n", ", ")}
         data-tip={empty ? t.app.modelsAfterFirst({ agent: AGENT_NAMES[agent] }) : tip}
         onClick={() => !empty && setOpen(!open)}
       >

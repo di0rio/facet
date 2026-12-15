@@ -260,7 +260,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
     >
       <button
         type="button"
-        className="icon-btn round to-end"
+        className="icon-btn to-end"
         hidden={!away}
         aria-label={t.app.toEnd}
         data-tip={t.app.toEnd}
@@ -355,7 +355,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
       />
       <div className="composer-bar">
         <button
-          className="icon-btn round"
+          className="icon-btn"
           type="button"
           id="attach"
           aria-label={m("Attach files")}

@@ -24,7 +24,7 @@ export function AlsoAsk({ paneKey }: { paneKey: number }) {
   return (
     <Menu.Root>
       <Menu.Trigger
-        className="icon-btn round also-ask"
+        className="icon-btn also-ask"
         data-on={picked.length ? "" : undefined}
         aria-label={label}
         data-tip={room > 0 ? label : t.split.full}
