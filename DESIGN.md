@@ -82,6 +82,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-15 — Decoration cut from the app: greeting, home cards (heatmap and quota), page glow, entrance animations, Ultracode's purple effects, the joke spinner verbs, badges and capsules, and copy that repeats its title — the owner asked for the generated-looking parts to go. Plan usage stays in the composer ring and in Settings; pets and per-agent colour stay.
 - 2026-12-15 — Effort lives at the top of the model menu and plan usage is a bare ring (numbers on click) — both were one more thing to read in a bar that is on screen all the time; the context ring keeps its percentage, or the two rings would look the same.
 - 2026-12-15 — The empty chat lists up to four chats to pick up, the ones waiting for the user first, and the folder's uncommitted files in Code mode — the screen was too empty, and this is the user's own data, not a greeting, prompt ideas or a chart.
+- 2026-12-15 — Landing cut to what informs: headline, download, one real screenshot, the agents table, four features, the measured savings and the FAQ. Gone: the window mock, agent cycling, tilted screens, live feed, wires diagram, scroll-lit statement, interactive demos, count-ups, entrances, smooth scroll, floating nav and giant wordmark, with Motion, Lenis and Lucide — the owner asked for the generated-looking parts to go. Pets stay, one per row of the agents table. Replaces the landing entries above.
 
 ## Open questions
 

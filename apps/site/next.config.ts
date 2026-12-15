@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
-  // Next 16 only serves quality 75 unless told otherwise; the app screens need more for their small text.
+  // Next 16 only serves quality 75 unless told otherwise; the app screenshot needs more for its small text.
   images: { qualities: [75, 95] },
   // PostHog proxy (see instrumentation-client.ts); its API paths end in a slash.
   skipTrailingSlashRedirect: true,
