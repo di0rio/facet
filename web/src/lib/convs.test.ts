@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Conv } from "../state/ui";
-import { moveProject, orderProjects, splitConvs } from "./convs";
+import { moveProject, orderProjects, resumable, splitConvs } from "./convs";
 
 const conv = (id: string, flags: Partial<Conv> = {}): Conv => ({
   id,
@@ -45,4 +45,22 @@ test("moving a project lands it before or after the target", () => {
   expect(moveProject(["a", "b", "c"], "c", "a", false)).toEqual(["c", "a", "b"]);
   expect(moveProject(["a", "b", "c"], "b", "b", true)).toEqual(["a", "b", "c"]);
   expect(moveProject(["a", "b"], "a", "missing", true)).toEqual(["a", "b"]);
+});
+
+test("the home lists what waits for the user first, then the latest", () => {
+  const list = [
+    conv("old", { updatedAt: 1 }),
+    conv("new", { updatedAt: 9 }),
+    conv("run", { updatedAt: 2 }),
+    conv("ask", { updatedAt: 3, project: "/p" }),
+    conv("ready", { updatedAt: 4 }),
+    conv("gone", { updatedAt: 99, archived: true }),
+  ];
+  const states = new Map([
+    ["run", "running"],
+    ["ask", "needs"],
+    ["ready", "unread"],
+  ]);
+  expect(ids(resumable(list, states, null, 4))).toEqual(["ask", "ready", "run", "new"]);
+  expect(ids(resumable(list, states, "/p", 4))).toEqual(["ask"]);
 });

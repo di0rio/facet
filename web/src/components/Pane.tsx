@@ -13,6 +13,7 @@ import { ui } from "../state/ui";
 import { Composer } from "./composer/Composer";
 import { Dock } from "./dock/Dock";
 import { Queue } from "./home/Queue";
+import { Resume } from "./home/Resume";
 import { SetupCard } from "./home/Setup";
 import { Settings } from "./settings/Settings";
 import { PaneBar } from "./TitleBar";
@@ -102,6 +103,7 @@ function Main({ paneKey }: { paneKey: number }) {
         <Queue paneKey={paneKey} />
         <AgentsPill paneKey={paneKey} />
         <Composer paneKey={paneKey} drop={drop} />
+        {!chatting && <Resume paneKey={paneKey} />}
       </section>
     </main>
   );

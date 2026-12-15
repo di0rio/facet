@@ -152,6 +152,17 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   padding: var(--s-5);
 }
 
+/* Chats to pick up, under the box: plain rows on the composer's column. */
+.resume { width: min(780px, 100%); padding-top: var(--s-4); flex: 1 1 0; }
+/* As much room above as the rows take below: the box stays centred, and does not jump when a row
+   shows up late (the changed files are read from git). */
+.home:has(> .resume)::before { content: ""; flex: 1 1 0; }
+.resume .nav-row { text-align: left; }
+.resume-meta { flex: none; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
+.resume-meta[data-state="needs"] { color: var(--accent); }
+/* A short pane (2x2 split) has room for the box only. */
+@container main (max-height: 380px) { .resume { display: none; } }
+
 /* ---------- Composer */
 .composer {
   position: relative;
@@ -858,6 +869,9 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
   section.settings { padding: var(--s-4); }
   /* A narrow pane keeps the box at the bottom, where the thumb and the chat have it. */
   .home { justify-content: flex-end; }
+  /* So the rows take the empty top instead of pushing the box up. */
+  .resume { order: -1; padding-top: 0; }
+  .home:has(> .resume)::before { display: none; }
   .main.chatting .thread { padding-left: var(--s-2); padding-right: var(--s-2); }
   .main.chatting .home, .home { padding-left: var(--s-4); padding-right: var(--s-4); padding-bottom: var(--s-4); }
 }

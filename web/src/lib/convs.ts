@@ -1,4 +1,5 @@
-// How the sidebar splits the conversation list: pinned on top, archived in their own group.
+// How the sidebar splits the conversation list (pinned on top, archived in their own group), and
+// which chats the home offers to pick up again.
 import type { Conv } from "../state/ui";
 
 export function splitConvs(convs: Conv[], query: string) {
@@ -25,4 +26,17 @@ export function moveProject(order: string[], dir: string, target: string, after:
   if (at === -1) return order;
   rest.splice(after ? at + 1 : at, 0, dir);
   return rest;
+}
+
+const RANK = ["needs", "unread", "running"];
+/** What to pick up from an empty chat: the ones waiting for the user first, then the latest. */
+export function resumable(convs: Conv[], states: Map<string, string>, project: string | null, max: number) {
+  const rank = (c: Conv) => {
+    const i = RANK.indexOf(states.get(c.id) ?? "");
+    return i === -1 ? RANK.length : i;
+  };
+  return convs
+    .filter((c) => !c.archived && (!project || c.project === project))
+    .sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
+    .slice(0, max);
 }

@@ -6,11 +6,9 @@ import {
   type KeyboardEvent as RKeyboardEvent,
   type PointerEvent as RPointerEvent,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
-import { useStore } from "zustand";
 import { isAgent } from "../lib/agents";
 import { invoke } from "../lib/api";
 import { moveProject, orderProjects, splitConvs } from "../lib/convs";
@@ -19,6 +17,7 @@ import { m, t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
 import { deleteConv, exportConv, newChat, openConv, removeWorktree, syncTitle } from "../state/actions";
 import { chats, updateEntry } from "../state/chats";
+import { STATE_LABEL, useConvStates } from "../state/convStates";
 import { useLayout, useUi } from "../state/hooks";
 import { layout, paneOf } from "../state/panes";
 import { type Conv, closeSearch, loadConvs, setUnread, toast, ui } from "../state/ui";
@@ -36,55 +35,6 @@ function groupOf(ms: number) {
   if (ms >= dayStart(1)) return t.app.yesterday;
   if (ms >= dayStart(7)) return t.app.last7;
   return t.app.older;
-}
-
-const STATE_TIP: Record<string, string> = {
-  running: t.app.replying,
-  unread: t.app.replyReady,
-  needs: t.app.needsPermission,
-};
-
-/** What every conversation is doing, for the dots: a running turn, a question, an unread reply.
- * Read as strings, not as the stores' objects: every keystroke rewrites the panes and every
- * streamed frame the chats, and the whole list re-rendered on each (4 ms a key with 20 chats). Now
- * it renders only when a dot actually changes. */
-function useConvStates() {
-  const shown = useLayout((s) =>
-    Object.values(s.panes)
-      .map((p) => p.conv)
-      .join(","),
-  );
-  const openIds = useLayout((s) =>
-    Object.values(s.panes)
-      .map((p) => p.openId)
-      .join(","),
-  );
-  const marked = useUi((s) => s.markedUnread);
-  const states = useStore(chats, (s) => {
-    const open = new Set(shown.split(",").map(Number));
-    let out = "";
-    for (const e of Object.values(s.entries)) {
-      if (!e.id) continue;
-      const needs = e.items.some((it) => it.k === "perm" && !it.settled);
-      // Background subagents keep working after the turn ends.
-      const running = e.busy || e.items.some((it) => it.k === "agent" && it.status === "running");
-      const state = needs ? "needs" : running ? "running" : !open.has(e.conv) && e.unread ? "unread" : "";
-      if (state) out += `${e.id}=${state};`;
-    }
-    return out;
-  });
-  return useMemo(() => {
-    const map = new Map(
-      states
-        .split(";")
-        .filter(Boolean)
-        .map((kv) => kv.split("=") as [string, string]),
-    );
-    // A hand-made mark only shows while the chat is not on screen, like a real unread reply.
-    const onScreen = new Set(openIds.split(","));
-    for (const id of marked) if (!map.has(id) && !onScreen.has(id)) map.set(id, "unread");
-    return map;
-  }, [states, marked, openIds]);
 }
 
 type RowProps = {
@@ -228,8 +178,8 @@ const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }:
         <span className="conv-title">{c.title}</span>
         {c.pinned && <Icon id="i-pin" className="conv-pin" />}
         {/* No state, no image: an unnamed role="img" would be read as an empty image. */}
-        {STATE_TIP[state] ? (
-          <i className="conv-dot" role="img" data-tip={STATE_TIP[state]} aria-label={STATE_TIP[state]} />
+        {STATE_LABEL[state] ? (
+          <i className="conv-dot" role="img" data-tip={STATE_LABEL[state]} aria-label={STATE_LABEL[state]} />
         ) : (
           <i className="conv-dot" aria-hidden="true" />
         )}

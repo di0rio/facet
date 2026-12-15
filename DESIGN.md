@@ -81,6 +81,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-15 — New chat centres the composer (bottom in panes under 720px) and puts agent and mode above the text, the rest below: who, what, how. Diffs mark an addition with a fill and a removal in red, since green is not a token.
 - 2026-12-15 — Decoration cut from the app: greeting, home cards (heatmap and quota), page glow, entrance animations, Ultracode's purple effects, the joke spinner verbs, badges and capsules, and copy that repeats its title — the owner asked for the generated-looking parts to go. Plan usage stays in the composer ring and in Settings; pets and per-agent colour stay.
 - 2026-12-15 — Effort lives at the top of the model menu and plan usage is a bare ring (numbers on click) — both were one more thing to read in a bar that is on screen all the time; the context ring keeps its percentage, or the two rings would look the same.
+- 2026-12-15 — The empty chat lists up to four chats to pick up, the ones waiting for the user first, and the folder's uncommitted files in Code mode — the screen was too empty, and this is the user's own data, not a greeting, prompt ideas or a chart.
 
 ## Open questions
 
