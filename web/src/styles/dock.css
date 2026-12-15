@@ -16,11 +16,10 @@
 .dock-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--accent); opacity: 0; transition: opacity 160ms var(--ease); }
 .dock-resize:hover::after, .app.resizing .dock-resize::after { opacity: .55; }
 
-.dock-tabs { display: flex; gap: var(--s-1); flex: none; padding: var(--s-2) var(--s-2) 0; border-bottom: 1px solid var(--line); }
+.dock-tabs { display: flex; gap: var(--s-1); flex: none; padding: var(--s-2) calc(2 * var(--s-5)) 0 var(--s-2); border-bottom: 1px solid var(--line); }
 .dock-tabs button {
   position: relative; display: inline-flex; align-items: center; gap: var(--s-2); height: 32px; padding: 0 var(--s-2);
   font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); border-radius: var(--s-2) var(--s-2) 0 0;
-  transition: color var(--t-fast) var(--hover-ease), background-color var(--t-fast) var(--hover-ease);
 }
 .dock-tabs button[hidden] { display: none; }
 .dock-tabs button[aria-selected="true"] { color: var(--text); }
@@ -45,7 +44,6 @@
 .ws-row {
   display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 24px; padding: var(--s-1) var(--s-2); border-radius: var(--s-1);
   color: var(--text); text-align: left;
-  transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease);
 }
 @media (hover: hover) { .ws-row:hover { background: var(--fill); color: var(--text); } }
 .ws-row > svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
@@ -84,7 +82,7 @@
 
 /* Terminal tabs: one shell per tab, all in the conversation's folder. */
 .term-bar { display: flex; align-items: center; gap: var(--s-1); flex: none; margin: 0 0 var(--s-2) calc(-1 * var(--s-1)); overflow-x: auto; scrollbar-width: none; }
-.term-tab { display: flex; align-items: center; flex: none; height: 24px; border-radius: var(--s-2); color: var(--muted); transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease); }
+.term-tab { display: flex; align-items: center; flex: none; height: 24px; border-radius: var(--s-2); color: var(--muted); }
 .term-tab:hover { background: var(--fill); color: var(--text); }
 .term-tab[aria-selected="true"] { background: var(--fill); color: var(--text); }
 .term-pick { height: 100%; padding: 0 var(--s-1) 0 var(--s-2); font-size: var(--t-sm); line-height: var(--l-sm); white-space: nowrap; }
@@ -97,7 +95,6 @@
 
 /* Open the folder in an editor: in the tab row's corner, but not one of the tabs. */
 .dock-editor { position: absolute; top: 8px; right: 10px; width: 32px; height: 32px; }
-.dock-tabs { padding-right: var(--s-7); }
 
 /* Commit everything with the user's own message, above the changed files. */
 .commit-bar { display: flex; gap: var(--s-2); padding: var(--s-2) var(--s-2); border-bottom: 1px solid var(--line); }

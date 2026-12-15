@@ -23,9 +23,9 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - Look: a quiet, modern dev tool. Solid surfaces, one border for elevation, no glass, no glowing rims, no gradient text. Left obsidian-prism in Dec 2026; the per-agent palette values still come from it (GPL-3.0, values only).
 - Logo: "CD" mark (`icons/`).
 - Colour: dark only, five tokens (`tokens.css`): `--bg`, `--surface`, `--text`, `--accent`, `--danger`. `data-agent` only sets their values (registered with `@property`, 400 ms fade). `--muted`, `--line` and `--fill` are `--text` at 62, 12 and 8%. No other colour, no gradient. Exempt: the pets' artwork and what programs print in the terminal. Logos are one colour; the active agent's takes the accent.
-- Spacing: 4, 8, 12, 16, 24, 32, 48, 64 (`--s-1` to `--s-8`), also the radii (4 small, 8 controls, 12 containers). Controls are 24 or 32 px tall. Surfaces are solid with a 1 px `--line`; no shadows.
-- Type: Geist, four sizes: 12/16 metadata, 14/20 everything (14/24 in replies), 16/24 headings, 20/28 page titles. Geist Mono for code and numbers. Self-hosted in `web/public/fonts/`; the site loads the same faces.
-- Motion: exponential ease-out only (`--ease`, `--spring` = `cubic-bezier(.16,1,.3,1)`), no overshoot. Motion only answers the user (menus, tooltips, toggles) or marks work in progress (spinner glyph, sidebar dot): no entrances, no press shrink.
+- Spacing: 4, 8, 12, 16, 24 (`--s-1` to `--s-5`), also the radii (4 small, 8 controls, 12 containers). Controls are 24 or 32 px tall. Surfaces are solid with a 1 px `--line`; no shadows.
+- Type: Geist, three sizes: 12/16 metadata, 14/20 everything (14/24 in replies), 16/24 headings and page titles. Geist Mono for code and numbers. Self-hosted in `web/public/fonts/`; the site loads the same faces.
+- Motion: one exponential ease-out (`--ease`), no overshoot. Motion only answers the user (menus, tooltips, toggles) or marks work in progress (spinner glyph, sidebar dot): no entrances, no press shrink.
 - Character: one pixel-art mascot per agent (`web/src/lib/mascot.ts`). The glyph field background is gone.
 
 ## References

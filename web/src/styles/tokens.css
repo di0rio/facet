@@ -29,16 +29,14 @@
   color-scheme: dark;
   --danger: #F0626A;
   /* Spacing (also radii: 4 small, 8 controls, 12 containers). */
-  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px;
-  /* Type: size and line height. sm: metadata; md: everything; lg: headings; xl: page titles. */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px;
+  /* Type: size and line height. sm: metadata; md: everything; lg: headings. */
   --t-sm: 12px; --l-sm: 16px;
   --t-md: 14px; --l-md: 20px;
   --t-lg: 16px; --l-lg: 24px;
-  --t-xl: 20px; --l-xl: 28px;
   --sans: "Geist", system-ui, sans-serif;
   --mono: "Geist Mono", ui-monospace, monospace;
   --ease: cubic-bezier(.22, 1, .36, 1);
-  --hover-ease: cubic-bezier(.2, 0, 0, 1);
   --t-fast: 160ms; --t-menu-in: 220ms; --t-menu-out: 120ms; --t-theme: 400ms;
   transition:
     --bg var(--t-theme) var(--ease), --surface var(--t-theme) var(--ease),

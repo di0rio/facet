@@ -3,7 +3,7 @@
 /* ---------- The area the panes share */
 .split { position: relative; min-width: 0; min-height: 0; display: flex; }
 .split > .pane { flex: 1; }
-.split.on > .pane { position: absolute; }
+.split.on > .pane { position: absolute; container: pane / inline-size; }
 /* A pane is its chat and its own side panel. */
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); color: var(--text); }
 /* A container: the dock sizes itself by the pane, not the window (4 panes are narrow). */
@@ -18,7 +18,7 @@
 .split-div[data-dir="col"] { height: 9px; margin-top: calc(-1 * var(--s-1)); cursor: row-resize; }
 .split-div::before {
   content: ""; position: absolute; background: var(--line);
-  transition: background-color var(--t-fast) var(--hover-ease);
+  transition: background-color var(--t-fast) var(--ease);
 }
 .split-div[data-dir="row"]::before { inset: 0 4px; }
 .split-div[data-dir="col"]::before { inset: 4px 0; }
@@ -77,6 +77,5 @@
 
 /* A narrow pane drops the extras of its header, least useful first, instead of letting them run
    into the pane beside it (they do not shrink: the title gives way first). */
-.split.on > .pane { container: pane / inline-size; }
 @container pane (max-width: 440px) { .pane-bar .tb-usage { display: none; } }
 @container pane (max-width: 320px) { .pane-bar .tb-project, .ph-project { display: none; } }

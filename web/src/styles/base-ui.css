@@ -15,12 +15,9 @@
 /* The terminal's xterm hosts sit in their own box, so React never touches them. */
 .term-hosts { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
-/* Select items (settings): Base UI marks the chosen one with data-selected. */
-.fsel-menu .tick-wrap { margin-left: auto; display: flex; }
-.fsel-menu .menu-item .tick { margin-left: 0; }
-.fsel-menu .menu-item[data-selected] { color: var(--text); }
-.fsel-menu .menu-item[data-selected] .tick { opacity: 1; }
-.fsel-menu.menu { position: relative; inset: auto; }
+/* Base UI marks the chosen item with data-selected (selects) or data-checked (checkbox menus). */
+.tick-wrap { margin-left: auto; display: flex; }
+.menu-item:is([data-selected], [data-checked]) .tick { opacity: 1; }
 .switch[data-disabled] { opacity: .4; cursor: default; }
 
 /* React mounts in #root; the window layout (title bar over the app grid) is body's own flex. */
