@@ -148,16 +148,10 @@ const SHORTCUTS: [string, string[]][] = [
   ["Copy the last reply", ["Ctrl", "Shift", "C"]],
 ];
 
-function LeanMcps() {
-  // null until the list arrives, so the empty text does not flash in before it.
-  const [names, setNames] = useState<string[] | null>(null);
-  useEffect(() => {
-    invoke<string[]>("lean_mcps")
-      .then(setNames)
-      .catch(() => {});
-  }, []);
+// `names` is null until the list arrives. The row and one line of servers are there from the start, or
+// the options under it moved down when they came.
+function LeanMcps({ names }: { names: string[] | null }) {
   const [picked, setPicked] = useState(() => new Set(prefs.json<string[]>("facet.leanCode.mcps", [])));
-  if (!names) return null;
   return (
     <div className="s-row" id="lean-mcps-row">
       <div>
@@ -165,11 +159,14 @@ function LeanMcps() {
         <div className="s-sub">
           {/* Shown even when empty: an extra account has its own servers, and a missing row
               read as if Facet had no MCP option at all. */}
-          {names.length ? m("The ones checked stay on in lean code.") : m("This Claude account has no MCP servers.")}
+          {names?.length === 0
+            ? m("This Claude account has no MCP servers.")
+            : m("The ones checked stay on in lean code.")}
         </div>
-        {names.length > 0 && (
+        {names?.length !== 0 && (
           <div className="s-checks">
-            {names.map((n) => (
+            {!names && "—"}
+            {names?.map((n) => (
               <label key={n}>
                 <input
                   type="checkbox"
@@ -197,6 +194,7 @@ export function Settings() {
   const [rtk, setRtk] = useState(true);
   const [pet, setPet] = useState(prefs.get("facet.pet") ?? "");
   const [tray, setTray] = useState<TrayState | null>(null);
+  const [mcps, setMcps] = useState<string[] | null>(null);
   const [section, setSection] = useState<Section>(() => {
     const at = ui.getState().settingsAt;
     return SECTIONS.some(([k]) => k === at) ? (at as Section) : "general";
@@ -213,6 +211,10 @@ export function Settings() {
     // Without the bundled binary there is nothing to switch on: say so instead of pretending.
     invoke<boolean>("rtk_available")
       .then(setRtk)
+      .catch(() => {});
+    // Read when the view opens, so Behavior usually has it by the time it is picked.
+    invoke<string[]>("lean_mcps")
+      .then(setMcps)
       .catch(() => {});
   }, []);
   const close = () => ui.setState({ settings: false });
@@ -379,7 +381,7 @@ export function Settings() {
                     <Fragment key={o.pref}>
                       <OptRow o={o} />
                       {/* Its servers right under it: they only matter while it is on. */}
-                      {o.pref === "leanCode" && <LeanMcps />}
+                      {o.pref === "leanCode" && <LeanMcps names={mcps} />}
                     </Fragment>
                   ))}
                   <Row

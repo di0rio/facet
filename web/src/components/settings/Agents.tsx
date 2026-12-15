@@ -256,7 +256,8 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
                   ))}
               </div>
             </div>
-            {acct.hint[k] && <p className="acct-sub">{acct.hint[k]}</p>}
+            {/* Only Claude says who is logged in; the line is there before the answer. */}
+            {agent === "claude" && <p className="acct-sub">{acct.hint[k] || "—"}</p>}
             {twin && (
               <p className="acct-sub acct-warn">
                 {t.accounts.sameLogin({ other: twin.principal ? t.accounts.main : twin.label })}{" "}
@@ -355,7 +356,13 @@ export function AgentRows() {
       }
     }
     await Promise.all(jobs);
-    setAcct((cur) => ({ ...cur, status: next.status, hint: next.hint }));
+    // Merged, not replaced: `next` started from the hints of when this run began, and a run that
+    // skipped an account still being asked erased the hint another one had just brought.
+    setAcct((cur) => ({
+      ...cur,
+      status: { ...cur.status, ...next.status },
+      hint: { ...cur.hint, ...next.hint },
+    }));
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refresh when the lists change
