@@ -1,7 +1,8 @@
 // Settings > Import chats: conversations the user had in Claude Code or Codex come into the history
 // (src/import.rs). They continue in their original folder, where they left off.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { invoke } from "../../lib/api";
+import { focusIfLost } from "../../lib/focus";
 import { LOCALE_TAG, t } from "../../lib/i18n";
 import { toast } from "../../state/ui";
 
@@ -18,6 +19,7 @@ export function Import() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
   const [running, setRunning] = useState(false);
+  const find = useRef<HTMLButtonElement>(null);
 
   const load = async (which = agent) => {
     setLoading(true);
@@ -38,6 +40,7 @@ export function Import() {
     try {
       const n = await invoke<number>("import_run", { agent, sessions: [...picked] });
       toast(t.importer.done({ n }));
+      focusIfLost(() => find.current); // the list, and the button in it, reload
       await load();
     } catch (e) {
       toast(String(e));
@@ -72,7 +75,7 @@ export function Import() {
             </button>
           ))}
         </div>
-        <button className="btn sm" type="button" aria-disabled={loading} onClick={() => !loading && load()}>
+        <button ref={find} className="btn sm" type="button" aria-disabled={loading} onClick={() => !loading && load()}>
           {list ? t.importer.refresh : t.importer.find}
         </button>
       </div>
