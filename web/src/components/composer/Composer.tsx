@@ -107,14 +107,15 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
     fetchOfferFor(paneKey, agent);
   }, [paneKey, agent]);
 
-  // ---------- Autosize, up to 200px.
+  // ---------- Autosize, up to 200px. Also when a chat opens: the box is shorter there, and left at the
+  // home's height it shrank on the first letter typed.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the height follows the text
   useLayoutEffect(() => {
     const el = ta.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-  }, [draft]);
+  }, [draft, chatting]);
 
   // ---------- Suggestions: "/" lists skills, "@" lists project files (Código mode).
   const suggestSeq = useRef(0);
@@ -165,7 +166,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const menuRef = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the picked row scrolls into view
   useLayoutEffect(() => {
-    if (suggest && menuRef.current && box.current) placeMenu(menuRef.current, box.current, null, 280);
+    if (suggest && menuRef.current && box.current) placeMenu(menuRef.current, box.current, 280);
     menuRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [suggest, active]);
 

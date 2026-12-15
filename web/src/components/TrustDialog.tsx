@@ -2,8 +2,9 @@
 // <dialog>, so the browser handles focus and Esc (which answers no).
 import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
+import { wrapTab } from "../lib/focus";
 import { t } from "../lib/i18n";
-import { answerTrust, trustAsk } from "../state/trust";
+import { answerTrust, type Review, trustAsk } from "../state/trust";
 
 function List({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
@@ -17,27 +18,10 @@ function List({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-export function TrustDialog() {
-  const ask = useStore(trustAsk, (s) => s.ask);
-  const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = box.current;
-    if (ask && d && !d.open) d.showModal();
-    if (!ask && d?.open) d.close();
-  }, [ask]);
-  if (!ask) return null;
-  const { project, review: r } = ask;
+function Question({ project, review: r }: { project: string; review: Review }) {
   const none = !r.hooks.length && !r.allow.length && !r.script && !r.files.length;
   return (
-    <dialog
-      ref={box}
-      className="tw:m-auto tw:w-[min(520px,92vw)] tw:rounded-lg tw:border tw:border-line tw:bg-surface tw:p-6 tw:text-text"
-      aria-label={t.code.trustTitle}
-      onCancel={(e) => {
-        e.preventDefault();
-        answerTrust(false);
-      }}
-    >
+    <>
       <div className="tw:text-lg tw:font-semibold">{t.code.trustTitle}</div>
       <div className="tw:mt-1 tw:break-all tw:text-sm tw:text-muted">{project}</div>
       <p className="tw:mb-0 tw:mt-3 tw:text-md tw:text-text">{t.code.trustBody}</p>
@@ -56,6 +40,31 @@ export function TrustDialog() {
           {t.code.trustYes}
         </button>
       </div>
+    </>
+  );
+}
+
+export function TrustDialog() {
+  const ask = useStore(trustAsk, (s) => s.ask);
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = box.current;
+    if (ask && d && !d.open) d.showModal();
+    if (!ask && d?.open) d.close();
+  }, [ask]);
+  // The element stays when there is no question: close() is what gives the focus back.
+  return (
+    <dialog
+      ref={box}
+      className="tw:m-auto tw:w-[min(520px,92vw)] tw:rounded-lg tw:border tw:border-line tw:bg-surface tw:p-6 tw:text-text"
+      aria-label={t.code.trustTitle}
+      onKeyDown={wrapTab}
+      onCancel={(e) => {
+        e.preventDefault();
+        answerTrust(false);
+      }}
+    >
+      {ask && <Question project={ask.project} review={ask.review} />}
     </dialog>
   );
 }

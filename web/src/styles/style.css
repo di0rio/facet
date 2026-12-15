@@ -71,16 +71,18 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 /* Drag handle on the sidebar's right edge; the line lights up on hover and while dragging. */
 .sb-resize { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 1; }
 .sb-resize::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 2px; background: var(--accent); opacity: 0; transition: opacity 160ms var(--ease); }
+.sb-resize:focus-visible { outline: none; }
+.sb-resize:focus-visible::after { opacity: 1; }
 .sb-resize:hover::after, .app.resizing .sb-resize::after { opacity: .55; }
 .app.collapsed .sidebar { visibility: hidden; }
 
 .icon-btn {
-  display: grid; place-items: center;
+  display: grid; place-items: center; flex: none;
   width: 32px; height: 32px; border-radius: var(--s-2);
   color: var(--muted);
 }
 /* The sidebar clips overflow, so an outer focus ring would be cut off. */
-.icon-btn:focus-visible, .nav-row:focus-visible { outline-offset: -2px; }
+.icon-btn:focus-visible, .nav-row:focus-visible, .project-head:focus-visible { outline-offset: -2px; }
 .icon-btn:disabled, .icon-btn[aria-disabled="true"] { opacity: .4; }
 
 .nav-row {
@@ -133,7 +135,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   color: var(--text); white-space: nowrap;
 }
 .menu-item .tick { margin-left: auto; opacity: 0; color: var(--accent); transition: opacity var(--t-fast) var(--ease); }
-.menu-item[aria-pressed="true"] .tick { opacity: 1; }
+.menu-item:is([aria-pressed="true"], [data-checked]) .tick { opacity: 1; }
 
 /* ---------- Main */
 .main {
@@ -268,7 +270,8 @@ textarea:focus-visible { outline: none; }
    is stepped by JS and is the only thing that moves. */
 .spinner {
   display: flex; align-items: baseline; gap: var(--s-2);
-  width: min(780px, 100%); margin: 0 auto var(--s-4);
+  /* As tall as the buttons row that replaces it when the turn ends, or the chat jumped by the difference. */
+  width: min(780px, 100%); min-height: 24px; margin: var(--s-1) auto var(--s-2);
   font-size: var(--t-md); line-height: var(--l-md); color: var(--muted); user-select: none;
 }
 .spin-glyph { width: 1em; text-align: center; color: var(--accent); font-size: var(--t-lg); line-height: var(--l-lg); }
@@ -379,7 +382,8 @@ textarea:focus-visible { outline: none; }
    whole width the rest of the time. */
 .conv-actions {
   display: flex; gap: var(--s-1); max-width: 0; padding-right: var(--s-1); overflow: hidden; opacity: 0;
-  transition: max-width var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+  /* Only the fade: with the width animated too, the buttons slid while the pointer went for them. */
+  transition: opacity var(--t-fast) var(--ease);
 }
 .conv-actions .icon-btn { width: 24px; height: 24px; border-radius: var(--s-2); }
 .conv-actions svg { width: 16px; height: 16px; }
@@ -423,7 +427,7 @@ textarea:focus-visible { outline: none; }
 
 /* ---------- Tooltip */
 .tip {
-  position: fixed; z-index: 10; max-width: 260px;
+  position: fixed; z-index: 50; max-width: 260px;
   padding: var(--s-2) var(--s-2); border-radius: var(--s-2);
   font-size: var(--t-sm); line-height: var(--l-sm); color: var(--text);
   background: var(--surface);
@@ -502,7 +506,6 @@ textarea:focus-visible { outline: none; }
 .glyph { width: 16px; height: 16px; stroke-width: 1.8; }
 .seg button[aria-checked="true"] .glyph, #model-chip .glyph { color: var(--accent); }
 
-.model-wrap { position: relative; }
 .model-chip {
   display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0;
   height: 32px; padding: 0 var(--s-2) 0 var(--s-2); border-radius: var(--s-2);
@@ -512,14 +515,18 @@ textarea:focus-visible { outline: none; }
 .model-chip[aria-disabled="true"] { color: var(--muted); }
 .model-chip .chev { width: 12px; height: 12px; color: var(--muted); }
 .model-menu {
-  left: auto; right: 0; bottom: calc(100% + 10px);
-  width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 24px)); z-index: 3;
+  width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 24px));
 }
 /* Left-aligned, one line each; the full name is the tooltip. */
 .model-menu .menu-item { justify-content: flex-start; text-align: left; }
 .mi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 #effort-name { color: var(--muted); font-weight: 400; }
-#model-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Fit.tsx: the widest label sets the width, the shown one sits on top of it. */
+.fit { display: inline-grid; min-width: 0; text-align: start; }
+.fit > * { grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fit-ghost { visibility: hidden; height: 0; }
+/* At least "Opus 5.5": on the first launch the bare names come before Claude's catalog. */
+#model-name { min-width: 64px; max-width: 240px; }
 
 .usage {
   display: inline-flex; align-items: center; gap: var(--s-2);
@@ -527,6 +534,8 @@ textarea:focus-visible { outline: none; }
   font: 500 var(--t-sm)/var(--l-sm) var(--mono); color: var(--muted);
   cursor: default; font-variant-numeric: tabular-nums;
 }
+/* The ring must not move when the number changes. */
+.usage.ctx .usage-text { min-width: 4ch; }
 .ring { width: 16px; height: 16px; rotate: -90deg; }
 .ring circle { fill: none; stroke-width: 2.4; }
 .ring-track { stroke: var(--line); }
@@ -587,7 +596,7 @@ textarea:focus-visible { outline: none; }
 /* ---------- Settings view: replaces the home and the thread inside .main */
 .main.settings > .home, .main.settings > .thread { display: none; }
 /* `section`: the pane's own element carries the class too, and got the padding twice. */
-section.settings { position: relative; z-index: 1; flex: 1; overflow-y: auto; padding: var(--s-5); container: settings / inline-size; }
+section.settings { position: relative; z-index: 1; flex: 1; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: var(--s-5); container: settings / inline-size; }
 .settings[hidden] { display: none; }
 /* Sections on the left, one page at a time on the right. */
 .settings-inner {
@@ -692,6 +701,7 @@ html[data-mascot="off"] .mascot { display: none; }
   font: inherit; color: var(--text); background: var(--fill);
   border: 1px solid var(--line);
 }
+.msg-edit textarea:focus-visible { border-color: var(--accent); }
 .msg-edit-bar { display: flex; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-2); }
 .msg.user.editing { display: block; }
 
@@ -775,15 +785,21 @@ kbd {
 .attach-error { padding: 0 var(--s-2) var(--s-2); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--danger); }
 .attach-error[hidden] { display: none; }
 
-/* The update strip under the title bar. */
+/* It floats under the title bar, where toasts show: it arrives on its own a moment after launch and a
+   strip in the layout pushed every button down. */
 .update-banner {
-  position: relative; flex: none; display: flex; align-items: center; justify-content: center; gap: var(--s-3);
-  height: 40px; padding: 0 calc(2 * var(--s-5)); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--text);
-  background: var(--surface); border-bottom: 1px solid var(--line);
+  position: fixed; left: 50%; top: 48px; translate: -50% 0; z-index: 29;
+  display: flex; align-items: center; gap: var(--s-3); white-space: nowrap; height: 40px; max-width: calc(100vw - 24px);
+  padding: 0 calc(2 * var(--s-5)) 0 var(--s-3); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--text);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--s-3);
 }
+.update-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.update-go { flex: none; }
+/* Toasts use the same spot: one line lower while the update waits. */
+.update-banner:not([hidden]) ~ .toast { top: 96px; }
 .update-banner[hidden] { display: none; }
-.update-go:disabled { opacity: .5; cursor: default; }
-.update-x { position: absolute; right: 12px; }
+.update-go[aria-disabled="true"] { opacity: .5; cursor: default; }
+.update-x { position: absolute; right: 4px; }
 .update-x svg { width: 9px; height: 9px; }
 
 /* Settings: default model per agent, notes under a card, the Sobre update row */
@@ -820,15 +836,18 @@ input[type="checkbox"]:hover:not(:disabled) { border-color: var(--muted); }
 input[type="checkbox"]:checked { background: var(--accent); border-color: transparent; }
 input[type="checkbox"]:checked::before { scale: 1; opacity: 1; }
 input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
-#about-update { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
-#about-update:empty { display: none; }
+/* Narrow: the status has its own line from the start instead of squeezing the button into two. */
+#about-update { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
+#about-update button { flex: none; white-space: nowrap; }
+#about-update > span { flex: 1 1 180px; min-height: 1lh; }
 
 /* ---------- Accounts under each agent in Settings */
 .agent-accounts { margin: var(--s-2) 0 0; display: flex; flex-direction: column; gap: var(--s-2); }
 .acct-row { padding: var(--s-2) 0; border-top: 1px solid var(--line); }
-.acct-head { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+/* As tall as its buttons, which come and go. */
+.acct-head { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; min-height: 24px; }
 .acct-name { font-size: var(--t-sm); line-height: var(--l-sm); color: var(--text); }
-.acct-name[tabindex] { cursor: text; }
+button.acct-name { cursor: text; }
 .acct-sub { margin: var(--s-1) 0 0; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); overflow-wrap: anywhere; }
 .acct-warn { color: var(--accent); }
 .acct-ask { font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
@@ -837,7 +856,8 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
   border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: var(--t-sm); line-height: var(--l-sm);
 }
 .acct-add { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
-.acct-usage { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
+/* The same line as "Checking…", which it replaces. */
+.acct-usage { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-1); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
 .acct-bar { width: 90px; height: 4px; border-radius: var(--s-1); background: var(--line); overflow: hidden; }
 .acct-bar i { display: block; height: 100%; background: var(--accent); }
 
@@ -905,11 +925,13 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 }
 
 /* Settings > Import chats (import.js) */
+.imp-list > .imp-empty { padding: var(--s-2); }
+.imp-actions .btn.primary { min-width: 84px; font-variant-numeric: tabular-nums; }
 .imp-empty { margin: 0; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
 .imp-q { display: block; width: 100%; margin: var(--s-2) 0; height: 32px; padding: 0 var(--s-2); border-radius: var(--s-2); border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: var(--t-sm); line-height: var(--l-sm); }
 .imp-q:focus { outline: none; border-color: var(--accent); }
 .s-card > .imp-q { border-top: 1px solid var(--line); }
-.imp-list { max-height: 320px; overflow-y: auto; padding: var(--s-1) 0; }
+.imp-list { height: 320px; overflow-y: auto; padding: var(--s-1) 0; }
 .imp-row { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-2); border-radius: var(--s-2); cursor: pointer; }
 .imp-row:hover { background: var(--fill); }
 /* Already in Facet: there, but not one of the picks. */
@@ -917,7 +939,7 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 .imp-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .imp-title { font-size: var(--t-md); line-height: var(--l-md); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .imp-meta { font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.imp-actions { display: flex; gap: var(--s-2); }
+.imp-actions { display: flex; flex: none; gap: var(--s-2); }
 
 /* Attached image, full window (openImage in app.js). Enters a little slower than it leaves. */
 .chip-view {
@@ -953,7 +975,7 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 }
 
 /* Usage popover: anchored to the ring, right side of the composer. */
-.usage-pop { left: auto; right: 0; width: min(380px, 100%); padding: var(--s-2) var(--s-2) var(--s-2); z-index: 10; }
+.usage-pop { width: min(380px, var(--available-width)); }
 .upop-row { display: grid; grid-template-columns: 1fr auto; gap: var(--s-1) var(--s-2); align-items: baseline; padding: var(--s-2) var(--s-1); }
 .upop-name { font-size: var(--t-sm); line-height: var(--l-sm); font-weight: 500; color: var(--text); }
 .upop-pct { font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -974,6 +996,7 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
   border-radius: var(--s-3); background: var(--surface); border: 1px solid var(--line);
   /* No entrance: it opens from Ctrl+F, and a keyboard action shows up at once. */
 }
+.find-bar:has(input:focus-visible) { border-color: var(--accent); }
 .find-bar input {
   width: 180px; height: 32px; font: inherit; font-size: var(--t-md); line-height: var(--l-md); color: var(--text);
   background: none; border: 0; outline: none;
@@ -1006,6 +1029,7 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
   flex: none; height: 48px; padding: 0 var(--s-4); font: inherit; font-size: var(--t-md); line-height: var(--l-md); color: var(--text);
   background: none; border: 0; border-bottom: 1px solid var(--line); outline: none;
 }
+.palette-input:focus-visible { border-bottom-color: var(--accent); }
 .palette-input::placeholder { color: var(--muted); }
 .palette-list { overflow-y: auto; overscroll-behavior: contain; padding: var(--s-2); }
 .palette-item {

@@ -1,6 +1,7 @@
 // The settings view, over the first pane's chat.
 import { type ReactNode, useEffect, useState } from "react";
 import { appVersion, invoke } from "../../lib/api";
+import { focusIfLost } from "../../lib/focus";
 import { LANG, m, t } from "../../lib/i18n";
 import { prefs } from "../../lib/storage";
 import { syncTray, type TrayState } from "../../lib/tray";
@@ -78,25 +79,20 @@ const SHORTCUTS: [string, string[]][] = [
   ["Open settings", ["Ctrl", ","]],
   ["Stop the reply", ["Esc"]],
   ["Open and close the terminal", ["Ctrl", "`"]],
+  ["Leave the terminal", ["Ctrl", "Tab"]],
   ["Copy the last reply", ["Ctrl", "Shift", "C"]],
 ];
 
-function LeanMcps() {
-  // null until the list arrives, so the empty text does not flash in before it.
-  const [names, setNames] = useState<string[] | null>(null);
-  useEffect(() => {
-    invoke<string[]>("lean_mcps")
-      .then(setNames)
-      .catch(() => {});
-  }, []);
+// `names` is null until the list arrives. The row and one line of servers are there from the start, or
+// the options under it moved down when they came.
+function LeanMcps({ names }: { names: string[] | null }) {
   const [picked, setPicked] = useState(() => new Set(prefs.json<string[]>("facet.leanCode.mcps", [])));
-  if (!names) return null;
   return (
     <div className="s-row" id="lean-mcps-row">
       {/* Shown even when empty: an extra account has its own servers, and a missing row read as if
           Facet had no MCP option at all. */}
       <span className="s-name">{m("MCP servers kept in the lean setup")}</span>
-      {names.length > 0 ? (
+      {names?.length ? (
         <div className="s-checks">
           {names.map((n) => (
             <label key={n}>
@@ -116,7 +112,7 @@ function LeanMcps() {
           ))}
         </div>
       ) : (
-        <span className="s-value">{m("None")}</span>
+        <span className="s-value">{names ? m("None") : "—"}</span>
       )}
     </div>
   );
@@ -127,6 +123,7 @@ export function Settings() {
   const [rtk, setRtk] = useState(false);
   const [pet, setPet] = useState(prefs.get("facet.pet") ?? "");
   const [tray, setTray] = useState<TrayState | null>(null);
+  const [mcps, setMcps] = useState<string[] | null>(null);
   const [section, setSection] = useState<Section>(() => {
     const at = ui.getState().settingsAt;
     return SECTIONS.some(([k]) => k === at) ? (at as Section) : "general";
@@ -144,7 +141,14 @@ export function Settings() {
     invoke<boolean>("rtk_available")
       .then(setRtk)
       .catch(() => {});
+    // Read when the view opens, so Behavior usually has it by the time it is picked.
+    invoke<string[]>("lean_mcps")
+      .then(setMcps)
+      .catch(() => {});
   }, []);
+  // Read while drawing: by the time an effect runs, the close button below already has the focus.
+  const [opener] = useState(() => document.activeElement);
+  useEffect(() => () => focusIfLost(() => opener), [opener]);
   const close = () => ui.setState({ settings: false });
   // Esc closes the view; the selects and menus inside take their own Esc first. Settings lives in
   // pane 0: an Esc meant for another pane (stop its reply) or for an open dialog is not ours.
@@ -289,7 +293,7 @@ export function Settings() {
                     <OptRow key={o.pref} o={o} />
                   ))}
                   {/* Right under the lean setup: they only matter while it is on. */}
-                  <LeanMcps />
+                  <LeanMcps names={mcps} />
                 </div>
                 {rtk && (
                   <>

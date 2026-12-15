@@ -6,8 +6,10 @@ import { setLocale, t } from "@/i18n/generated";
 import "./globals.css";
 
 // The same faces as the app (web/public/fonts), so the page reads like Facet itself.
-const geist = Geist({ variable: "--font-geist", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+// "optional": a font that misses the first paint waits for the next page instead of swapping in and
+// moving the text; until then next/font's fallback, cut to Geist's metrics, stands in.
+const geist = Geist({ variable: "--font-geist", subsets: ["latin"], display: "optional" });
+const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"], display: "optional" });
 
 // Also marks software rendering ("lite": no blur passes, no smooth scroll). ?lite=0/1 forces it for testing.
 const LITE_SCRIPT = `(function(d){d.classList.add("js");var q=/[?&]lite=([01])/.exec(location.search),l;if(q)l=q[1]=="1";else try{var g=document.createElement("canvas").getContext("webgl"),e=g&&g.getExtension("WEBGL_debug_renderer_info"),x=g&&g.getExtension("WEBGL_lose_context");l=!g||/swiftshader|llvmpipe|softpipe|software|basic render/i.test(e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):"");x&&x.loseContext()}catch(_){l=1}if(l)d.classList.add("lite")})(document.documentElement)`;

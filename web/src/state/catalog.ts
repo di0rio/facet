@@ -54,8 +54,16 @@ const CLAUDE_EFFORTS: Option[] = [
   ...Object.entries(EFFORT_NAMES).map(([value, name]) => ({ value, name })),
 ];
 
+// Per account: each has its own models.
+const catalogKey = (account: string) => `facet.claudeCatalog.${account}`;
 export const catalog = createStore<State>(() => ({
-  models: per((a) => (a === "claude" ? CLAUDE_ALIASES : prefs.json<Option[]>(`facet.modelopts.${a}`, []))),
+  // Claude's catalog as last read, like the other agents' lists: from the bare aliases the model chip
+  // changed width on every launch.
+  models: per((a) =>
+    a === "claude"
+      ? claudeOptions(prefs.json<ClaudeCatalog | null>(catalogKey(prefs.get("facet.account.claude") ?? "main"), null))
+      : prefs.json<Option[]>(`facet.modelopts.${a}`, []),
+  ),
   efforts: per((a) => (a === "claude" ? CLAUDE_EFFORTS : prefs.json<Option[]>(`facet.effortopts.${a}`, []))),
   offerEffort: {},
   accounts: per(() => []),
@@ -91,7 +99,7 @@ type ClaudeCatalog = {
   aliases: [string, string][];
 };
 function claudeOptions(c: ClaudeCatalog | null): Option[] {
-  if (!c) return CLAUDE_ALIASES;
+  if (!c?.models || !c.aliases) return CLAUDE_ALIASES; // none, or one saved by another version
   const byId = new Map(c.models.map((m) => [m.id, m]));
   const aliasOf = new Map(c.aliases.map(([alias, id]) => [id, alias]));
   const def = byId.get(c.default);
@@ -110,6 +118,7 @@ export async function loadClaudeCatalog(account: string) {
   let c: ClaudeCatalog | null = null;
   try {
     c = await invoke<ClaudeCatalog>("claude_catalog", { account });
+    if (c) prefs.set(catalogKey(account), JSON.stringify(c));
   } catch {
     /* bare aliases */
   }
@@ -175,8 +184,9 @@ export async function loadAccounts() {
     } catch {
       /* none yet */
     }
+    // After Claude's accounts, since the catalog is per account, but not after everyone else's.
+    if (agent === "claude") loadClaudeCatalog(activeAccount("claude"));
   }
-  loadClaudeCatalog(activeAccount("claude")); // after the accounts: the catalog is per account
 }
 
 // ---------- Plan usage

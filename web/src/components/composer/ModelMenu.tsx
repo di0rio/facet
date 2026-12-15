@@ -1,17 +1,17 @@
 // The model chip and its menu: the reasoning effort, the agent's models and, when there are
 // several, its accounts.
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { AGENT_NAMES } from "../../lib/agents";
 import { t } from "../../lib/i18n";
-import { placeMenu } from "../../lib/place";
-import { useDismiss } from "../../lib/useDismiss";
 import { addNotice, pickAccount, pickAccountEverywhere, pickedAccount } from "../../state/actions";
-import { type Option, pickedModel, setPick } from "../../state/catalog";
+import { effortName, type Option, pickedModel, setPick } from "../../state/catalog";
 import { ctxById, getEntry, updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { getPane, paneAgent } from "../../state/panes";
+import { Fit } from "../Fit";
 import { Icon } from "../Icon";
 import { EffortSlider, useEffort } from "./Effort";
+import { Pop } from "./Pop";
 
 /** The chip's label: what the agent says it runs, else the pick. */
 export function useModelLabel(paneKey: number) {
@@ -50,22 +50,7 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
   // On "Default" the agent's own level is what really runs, so the chip says that.
   const level = effort.opts.length ? (effort.realName ?? effort.label) : "";
   const tip = level ? `${label}\n${t.effort.label({ level })}` : label;
-  const chip = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const wrap = useRef<HTMLDivElement>(null);
-  const refs = useRef([wrap]).current;
-  useDismiss(
-    open,
-    (byKey) => {
-      setOpen(false);
-      if (byKey) chip.current?.focus();
-    },
-    refs,
-  );
-
-  useLayoutEffect(() => {
-    if (open && menu.current && wrap.current) placeMenu(menu.current, wrap.current, chip.current, 440);
-  }, [open]);
 
   const empty = options.length === 0 && accounts.length <= 1 && !level;
   const picked = { model: pickedModel(agent), account: accountPick ?? pickedAccount(getPane(paneKey), agent) };
@@ -108,64 +93,75 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
       </div>
     ) : null;
 
+  const current = options.filter((o) => !o.older);
+  // The widest level next to each model, so picking another never moves the rings beside the chip.
+  const widest = effort.opts.map(effortName).reduce((a, b) => (b.length > a.length ? b : a), level);
+
   return (
-    <div className="model-wrap" ref={wrap}>
-      <button
-        className="model-chip"
-        type="button"
-        id="model-chip"
-        ref={chip}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-disabled={empty}
-        // The text folds away in a narrow pane.
-        aria-label={tip.replace("\n", ", ")}
-        data-tip={empty ? t.app.modelsAfterFirst({ agent: AGENT_NAMES[agent] }) : tip}
-        onClick={() => !empty && setOpen(!open)}
-      >
-        <Icon id={`g-${agent}`} className="glyph" />
-        <span id="model-name">{label}</span>
-        {level && <span id="effort-name">{level}</span>}
-        <Icon id="i-chevron" className="chev" />
-      </button>
-      <div
-        className="menu glass model-menu"
-        ref={menu}
-        role="dialog"
-        aria-label={t.app.model}
-        data-open={open ? "" : undefined}
-      >
-        {level && <EffortSlider {...effort} />}
-        {section(
-          "model",
-          t.app.model,
-          options.filter((o) => !o.older),
-          !level,
-        )}
-        {section(
-          "model",
-          t.app.olderVersions,
-          options.filter((o) => o.older),
-        )}
-        {/* Only worth a section when there is a choice. */}
-        {section(
-          "account",
-          t.app.account,
-          accounts.length > 1 ? accounts.map((a) => ({ value: a.id, name: a.label })) : [],
-        )}
-        {accounts.length > 1 && (
-          <button
-            className="menu-item all-panes"
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              pickAccountEverywhere(agent, picked.account);
-            }}
-          >
-            {t.app.accountEverywhere}
-          </button>
-        )}
-      </div>
-    </div>
+    <Pop
+      paneKey={paneKey}
+      open={open}
+      setOpen={(o) => setOpen(o && !empty)}
+      label={t.app.model}
+      className="model-menu"
+      align="end"
+      // Opens on the model in use, like the folder menu.
+      popup={{
+        ref: menu,
+        initialFocus: () =>
+          menu.current?.querySelector<HTMLElement>('[data-kind="model"][aria-pressed="true"]') ?? true,
+      }}
+      trigger={
+        <button
+          className="model-chip"
+          type="button"
+          id="model-chip"
+          // Not `disabled`: the tooltip says why there is nothing to pick yet.
+          aria-disabled={empty}
+          // The text folds away in a narrow pane.
+          aria-label={tip.replace("\n", ", ")}
+          data-tip={empty ? t.app.modelsAfterFirst({ agent: AGENT_NAMES[agent] }) : tip}
+        >
+          <Icon id={`g-${agent}`} className="glyph" />
+          <Fit
+            id="model-name"
+            text={
+              <>
+                {label}
+                {level && <span id="effort-name"> {level}</span>}
+              </>
+            }
+            all={current.map((o) => `${o.chip ?? o.name} ${widest}`)}
+          />
+          <Icon id="i-chevron" className="chev" />
+        </button>
+      }
+    >
+      {level && <EffortSlider {...effort} />}
+      {section("model", t.app.model, current, !level)}
+      {section(
+        "model",
+        t.app.olderVersions,
+        options.filter((o) => o.older),
+      )}
+      {/* Only worth a section when there is a choice. */}
+      {section(
+        "account",
+        t.app.account,
+        accounts.length > 1 ? accounts.map((a) => ({ value: a.id, name: a.label })) : [],
+      )}
+      {accounts.length > 1 && (
+        <button
+          className="menu-item all-panes"
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            pickAccountEverywhere(agent, picked.account);
+          }}
+        >
+          {t.app.accountEverywhere}
+        </button>
+      )}
+    </Pop>
   );
 }

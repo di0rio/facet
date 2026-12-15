@@ -3,6 +3,7 @@
 import { m, t } from "../../lib/i18n";
 import { editQueue, sendNow } from "../../state/actions";
 import { useEntry, usePane } from "../../state/hooks";
+import { signal } from "../../state/signals";
 
 export function Queue({ paneKey }: { paneKey: number }) {
   const conv = usePane(paneKey, (p) => p.conv);
@@ -21,7 +22,15 @@ export function Queue({ paneKey }: { paneKey: number }) {
         <button className="btn sm link" type="button" data-tip={t.app.queueEditTip} onClick={() => editQueue(paneKey)}>
           {t.common.edit}
         </button>
-        <button className="btn sm queue-now" type="button" data-tip={t.app.sendNowTip} onClick={() => sendNow(paneKey)}>
+        <button
+          className="btn sm queue-now"
+          type="button"
+          data-tip={t.app.sendNowTip}
+          onClick={() => {
+            sendNow(paneKey);
+            signal(paneKey, "focusDraft"); // the row leaves with the queue
+          }}
+        >
           {t.app.sendNow}
         </button>
       </div>

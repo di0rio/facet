@@ -1,7 +1,8 @@
 // Settings > Import chats: conversations the user had in Claude Code or Codex come into the history
 // (src/import.rs). They continue in their original folder, where they left off.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { invoke } from "../../lib/api";
+import { focusIfLost } from "../../lib/focus";
 import { LOCALE_TAG, m, t } from "../../lib/i18n";
 import { toast } from "../../state/ui";
 
@@ -18,10 +19,11 @@ export function Import() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
   const [running, setRunning] = useState(false);
+  const find = useRef<HTMLButtonElement>(null);
 
   const load = async (which = agent) => {
     setLoading(true);
-    setList(null);
+    if (which !== agent) setList([]); // the other agent's chats must not stay under this tab
     setPicked(new Set());
     try {
       setList(await invoke<Found[]>("import_list", { agent: which }));
@@ -38,6 +40,7 @@ export function Import() {
     try {
       const n = await invoke<number>("import_run", { agent, sessions: [...picked] });
       toast(t.importer.done({ n }));
+      focusIfLost(() => find.current); // the list, and the button in it, reload
       await load();
     } catch (e) {
       toast(String(e));
@@ -72,13 +75,13 @@ export function Import() {
             </button>
           ))}
         </div>
-        <button className="btn sm" type="button" aria-disabled={loading} onClick={() => !loading && load()}>
+        <button ref={find} className="btn sm" type="button" aria-disabled={loading} onClick={() => !loading && load()}>
           {list ? t.importer.refresh : t.importer.find}
         </button>
       </div>
-      {loading && <p className="s-row imp-empty">{t.importer.searching}</p>}
       {!loading && list && !list.length && <p className="s-row imp-empty">{t.importer.none}</p>}
-      {!loading && list && list.length > 0 && (
+      {/* The same frame while searching and with the results: they fill it instead of pushing it open. */}
+      {(loading || (list && list.length > 0)) && (
         <>
           <input
             className="imp-q"
@@ -88,7 +91,8 @@ export function Import() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-          <div className="imp-list">
+          <div className="imp-list" aria-busy={loading}>
+            {loading && !list?.length && <p className="imp-empty">{t.importer.searching}</p>}
             {shown.map((c) => (
               <label className="imp-row" key={c.session} data-tip={c.imported ? t.importer.inFacet : undefined}>
                 <input

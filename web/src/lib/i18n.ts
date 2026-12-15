@@ -550,6 +550,7 @@ const MARKUP_PT = new Map<string, string>([
   ["Open settings", "Abrir configurações"],
   ["Stop the reply", "Parar a resposta"],
   ["Open and close the terminal", "Abrir e fechar o terminal"],
+  ["Leave the terminal", "Sair do terminal"],
   ["Copy the last reply", "Copiar a última resposta"],
   ["About", "Sobre"],
   ["Chat", "Conversa"],

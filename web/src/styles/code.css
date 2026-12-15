@@ -21,7 +21,7 @@
 }
 .branch[hidden] { display: none; }
 .branch svg { width: 12px; height: 12px; }
-.project-menu { left: 0; right: auto; bottom: calc(100% + 10px); min-width: 260px; max-width: 360px; z-index: 3; }
+.project-menu { min-width: 260px; max-width: 360px; }
 .menu-sep { height: 1px; margin: var(--s-1) var(--s-2); background: var(--line); }
 .menu-item[hidden] { display: none; }
 .project-item .pi-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -31,8 +31,8 @@
   transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
 .wt-row .box svg { width: 12px; height: 12px; opacity: 0; stroke: var(--bg); stroke-width: 2.6; }
-.wt-row[aria-checked="true"] .box { background: var(--accent); border-color: transparent; }
-.wt-row[aria-checked="true"] .box svg { opacity: 1; }
+.wt-row[aria-pressed="true"] .box { background: var(--accent); border-color: transparent; }
+.wt-row[aria-pressed="true"] .box svg { opacity: 1; }
 .wt-row[aria-disabled="true"] { color: var(--muted); cursor: default; }
 
 .tb-project {
@@ -46,7 +46,8 @@
 @media (max-width: 640px) { .tb-project, .tb-usage { display: none; } }
 
 /* Setup script editor inside the project menu */
-.wt-box[hidden] { display: none; }
+.wt-box { transition: opacity var(--t-fast) var(--ease); }
+.wt-box[data-off] { opacity: .45; }
 .setup-edit { padding: var(--s-1) var(--s-1) var(--s-2) var(--s-5); }
 .setup-edit textarea {
   display: block; width: 100%; resize: vertical; padding: var(--s-2) var(--s-2); border-radius: var(--s-2);
@@ -142,6 +143,7 @@
   font: 500 var(--t-sm)/var(--l-sm) var(--mono); color: var(--text);
   background: var(--fill);
 }
+.diff-head:focus-visible { outline-offset: -2px; }
 .diff-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diff-counts { display: inline-flex; gap: var(--s-2); flex: none; }
 .diff-counts .add, .d-row.add .d-sign { color: var(--text); }
@@ -172,17 +174,19 @@
 .agent-role { flex: none; color: var(--accent); font-size: var(--t-sm); line-height: var(--l-sm); font-weight: 600; }
 .agent-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .agent-time { flex: none; font-variant-numeric: tabular-nums; opacity: .65; }
-.agent-meta { margin: var(--s-1) 0 0 var(--s-5); opacity: .6; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.agent-meta:empty { display: none; }
+/* The line is there before the first progress report, or the card grew under the reader. */
+.agent-meta { min-height: 1lh; margin: var(--s-1) 0 0 var(--s-5); opacity: .6; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .agent[data-status="stopped"] { color: var(--muted); }
+/* Over the end of the thread, not between it and the composer: it comes and goes during a turn and
+   each time it resized the thread. On the left, clear of "jump to latest" and the pet. */
 .agents-pill {
-  display: inline-flex; align-items: center; gap: var(--s-2); align-self: flex-start;
-  /* Starts where the 780px column does, not at the pane's edge. */
-  margin: 0 0 var(--s-2) calc((100% - min(780px, 100%)) / 2); padding: var(--s-1) var(--s-2);
-  border: 1px solid var(--line); border-radius: var(--s-2); color: var(--muted);
-  font-size: var(--t-sm); line-height: var(--l-sm);
+  position: absolute; left: max(var(--s-5), calc(50% - 390px)); bottom: calc(100% + var(--s-1));
+  display: inline-flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-2);
+  border: 1px solid var(--line); border-radius: var(--s-2); background: var(--surface); color: var(--muted);
+  font-size: var(--t-sm); line-height: var(--l-sm); font-variant-numeric: tabular-nums;
 }
 .agents-pill[hidden] { display: none; }
+@container main (max-width: 720px) { .agents-pill { left: var(--s-4); } }
 .agents-pill:hover { color: var(--text); }
 .agents-pill > svg { width: 16px; height: 16px; color: var(--accent); }
 

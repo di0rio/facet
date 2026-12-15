@@ -6,12 +6,14 @@ import {
   type KeyboardEvent as RKeyboardEvent,
   type PointerEvent as RPointerEvent,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { isAgent } from "../lib/agents";
 import { invoke } from "../lib/api";
 import { moveProject, orderProjects, splitConvs } from "../lib/convs";
+import { focusIfLost } from "../lib/focus";
 import { composing, cx } from "../lib/format";
 import { m, t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
@@ -35,6 +37,13 @@ function groupOf(ms: number) {
   if (ms >= dayStart(1)) return t.app.yesterday;
   if (ms >= dayStart(7)) return t.app.last7;
   return t.app.older;
+}
+
+/** The row that takes the place of `id` once it leaves the list, for the focus to go to. */
+function nextRow(id: string) {
+  const rows = [...document.querySelectorAll<HTMLElement>("#conv-list .conv")].filter((r) => r.checkVisibility());
+  const i = rows.findIndex((r) => r.dataset.id === id);
+  return (rows[i + 1] ?? rows[i - 1])?.querySelector<HTMLElement>(".conv-main") ?? document.getElementById("new-chat");
 }
 
 type RowProps = {
@@ -149,11 +158,15 @@ const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }:
       data-worktree={c.worktree ? "1" : undefined}
       data-state={state}
       onContextMenu={() => onMenu(c)}
+      // Tabbing away withdraws the delete question, like a click elsewhere.
+      onBlur={(e) => {
+        if (editing === "confirm" && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setEditing(null);
+      }}
       onKeyDown={(e) => {
         if (e.key === "Escape" && editing === "confirm") {
           e.stopPropagation();
           setEditing(null);
-          main.current?.focus({ preventScroll: true });
+          focusIfLost(() => main.current);
         }
       }}
     >
@@ -204,31 +217,36 @@ const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }:
           <Icon id="i-trash" />
         </button>
       </div>
-      <div className="conv-confirm">
-        <span>{t.app.deleteAsk}</span>
-        <button
-          className="btn sm danger"
-          type="button"
-          onClick={() => {
-            setEditing(null);
-            deleteConv(c.id);
-          }}
-        >
-          {t.app.yes}
-        </button>
-        <button
-          className="btn sm"
-          type="button"
-          // biome-ignore lint/a11y/noAutofocus: the question takes the focus, as before
-          autoFocus={editing === "confirm"}
-          onClick={() => {
-            setEditing(null);
-            main.current?.focus({ preventScroll: true });
-          }}
-        >
-          {t.app.no}
-        </button>
-      </div>
+      {editing === "confirm" && (
+        <div className="conv-confirm">
+          <span>{t.app.deleteAsk}</span>
+          <button
+            className="btn sm danger"
+            type="button"
+            onClick={() => {
+              // This row is about to go: the focus moves to the one that takes its place.
+              const next = nextRow(c.id);
+              setEditing(null);
+              deleteConv(c.id);
+              focusIfLost(() => next);
+            }}
+          >
+            {t.app.yes}
+          </button>
+          <button
+            className="btn sm"
+            type="button"
+            // biome-ignore lint/a11y/noAutofocus: the question takes the focus, as before
+            autoFocus
+            onClick={() => {
+              setEditing(null);
+              focusIfLost(() => main.current);
+            }}
+          >
+            {t.app.no}
+          </button>
+        </div>
+      )}
       {editing === "rename" && (
         <input
           className="conv-edit"
@@ -399,6 +417,7 @@ function ProjectGroup({
 
 function ConvList() {
   const convs = useUi((s) => s.convs);
+  const loaded = useUi((s) => s.convsLoaded);
   const query = useUi((s) => s.query);
   // Which chat each pane shows (for the active row), as a string: the draft and the rest of a pane
   // change on every keystroke and must not re-render the list.
@@ -435,6 +454,8 @@ function ConvList() {
     />
   );
 
+  // Nothing said before the list is read: "No chats yet" flashed and then became the list.
+  if (!loaded) return <div id="conv-list" />;
   if (!convs.length) {
     return (
       // biome-ignore lint/a11y/useSemanticElements: a labelled list of chat rows, not a form
@@ -537,9 +558,16 @@ function ConvList() {
                 <ContextMenu.Item
                   className="menu-item"
                   onClick={() => {
-                    const on = !menuFor.archived;
-                    invoke("conv_archive", { id: menuFor.id, on })
-                      .then(() => on && toast(t.app.archivedToast))
+                    const { id, archived } = menuFor;
+                    const on = !archived;
+                    const next = nextRow(id);
+                    invoke("conv_archive", { id, on })
+                      .then(() => {
+                        if (on) toast(t.app.archivedToast);
+                        // The row moves to another group and is drawn anew there, dropping the focus.
+                        const at = document.activeElement;
+                        if (!at || at === document.body || at.closest(`.conv[data-id="${id}"]`)) next?.focus();
+                      })
                       .catch(loadConvs);
                   }}
                 >
@@ -576,8 +604,10 @@ function Search() {
   const [value, setValue] = useState("");
   useEffect(() => {
     if (!open) return setValue("");
+    const from = document.activeElement;
     input.current?.focus();
     input.current?.select();
+    return () => focusIfLost(() => from);
   }, [open]);
   if (!open) return <div className="sb-search" id="sb-search" hidden />;
   return (
@@ -619,6 +649,11 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
   const collapsed = useUi((s) => s.collapsed);
   const settings = useUi((s) => s.settings);
   const aside = useRef<HTMLElement>(null);
+  // Hiding the sidebar with the focus inside would lose it: the button that brings it back takes it.
+  useLayoutEffect(() => {
+    if (collapsed && aside.current?.contains(document.activeElement))
+      document.getElementById("sidebar-toggle")?.focus();
+  }, [collapsed]);
 
   // Drag the right edge (or arrow keys on the handle), remembered. Mid-drag the width goes straight
   // to the CSS variable, one write per frame: it lives in App's state, and a state update per frame

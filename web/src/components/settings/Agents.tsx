@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
+import { focusIfLost } from "../../lib/focus";
 import { composing, cx } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { prefs } from "../../lib/storage";
@@ -34,18 +35,28 @@ const PILLS: Record<string, [string, string]> = {
 
 function Actions({ agent, st }: { agent: Agent; st: Status | undefined }) {
   const s = useAgents((x) => x);
-  if (!st) return null;
-  if (s.login?.agent === agent && s.login.running) {
+  const box = useRef<HTMLDivElement>(null);
+  const running = s.login?.agent === agent && s.login.running;
+  // A login starting or ending swaps these buttons under the focus.
+  const was = useRef(running);
+  useEffect(() => {
+    if (was.current !== running) focusIfLost(() => box.current?.querySelector("button"));
+    was.current = running;
+  }, [running]);
+  if (!st) return <div className="agent-actions" ref={box} />;
+  if (running) {
     return (
-      <button className="btn" type="button" onClick={cancelLogin}>
-        {t.common.cancel}
-      </button>
+      <div className="agent-actions" ref={box}>
+        <button className="btn" type="button" onClick={cancelLogin}>
+          {t.common.cancel}
+        </button>
+      </div>
     );
   }
   const busy = loggingIn();
   const state = stateOf(s, agent);
   return (
-    <>
+    <div className="agent-actions" ref={box}>
       {/* The command itself, next to its copy button, instead of a sentence about it. */}
       {state === "missing" && <code className="agent-cmd">{st.install_cmd}</code>}
       {state === "login" && TERMINAL_LOGIN.includes(agent) && (
@@ -82,7 +93,7 @@ function Actions({ agent, st }: { agent: Agent; st: Status | undefined }) {
       <button className="btn link" type="button" onClick={() => refreshStatus(true)}>
         {t.agents.checkAgain}
       </button>
-    </>
+    </div>
   );
 }
 
@@ -125,6 +136,10 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
   const [editing, setEditing] = useState<string | null>(null);
   const busy = useAgents((s) => s.login?.running === true);
   const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const toAdd = () => focusIfLost(() => box.current?.querySelector('[data-act="add"]'));
+  const toRow = (id: string, act: "name" | "remove") =>
+    focusIfLost(() => box.current?.querySelector(`[data-account="${id}"] [data-act="${act}"]`));
 
   const create = async () => {
     const label = input.current?.value.trim();
@@ -132,6 +147,7 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
     try {
       const id = await invoke<string>("account_add", { agent, label });
       setAdding(false);
+      toAdd();
       await loadAccounts();
       startLogin(agent, false, id); // the login runs inside the new account's folder
     } catch (e) {
@@ -141,7 +157,7 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
   };
 
   return (
-    <div className="agent-accounts">
+    <div className="agent-accounts" ref={box}>
       {list.map((a) => {
         const k = acctKey(agent, a.id);
         const s = acct.status[k];
@@ -157,7 +173,7 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
             );
         const u = acct.usage[k];
         return (
-          <div className="acct-row" key={a.id}>
+          <div className="acct-row" key={a.id} data-account={a.id}>
             <div className="acct-head">
               {editing === k ? (
                 <input
@@ -178,20 +194,22 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
                   onBlur={(e) => {
                     const v = e.currentTarget.value.trim();
                     setEditing(null);
+                    toRow(a.id, "name");
                     if (v && v !== a.label) invoke("account_rename", { id: a.id, label: v }).catch(() => {});
                   }}
                 />
+              ) : a.principal ? (
+                <span className="acct-name">{a.label}</span>
               ) : (
-                // biome-ignore lint/a11y/noStaticElementInteractions: a label that turns into an input
-                <span
+                <button
                   className="acct-name"
-                  tabIndex={a.principal ? undefined : 0}
-                  data-tip={a.principal ? undefined : t.accounts.clickRename}
-                  onClick={() => !a.principal && setEditing(k)}
-                  onKeyDown={(e) => e.key === "Enter" && !a.principal && setEditing(k)}
+                  type="button"
+                  data-act="name"
+                  data-tip={t.accounts.clickRename}
+                  onClick={() => setEditing(k)}
                 >
                   {a.label}
-                </span>
+                </button>
               )}
               {acct.hint[k] && <span className="acct-id">{acct.hint[k]}</span>}
               {a.active && list.length > 1 && (
@@ -236,16 +254,26 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
                         onClick={() => {
                           setConfirm(null);
                           invoke("account_remove", { id: a.id });
+                          toAdd();
                         }}
                       >
                         {t.common.remove}
                       </button>
-                      <button className="btn sm link" type="button" onClick={() => setConfirm(null)}>
+                      <button
+                        className="btn sm link"
+                        type="button"
+                        // biome-ignore lint/a11y/noAutofocus: the question takes the focus
+                        autoFocus
+                        onClick={() => {
+                          setConfirm(null);
+                          toRow(a.id, "remove");
+                        }}
+                      >
                         {t.common.cancel}
                       </button>
                     </>
                   ) : (
-                    <button className="btn sm link" type="button" onClick={() => setConfirm(k)}>
+                    <button className="btn sm link" type="button" data-act="remove" onClick={() => setConfirm(k)}>
                       {t.common.remove}
                     </button>
                   ))}
@@ -287,18 +315,26 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
               else if (e.key === "Escape") {
                 e.stopPropagation();
                 setAdding(false);
+                toAdd();
               }
             }}
           />
           <button className="btn sm primary" type="button" onClick={create}>
             {t.accounts.create}
           </button>
-          <button className="btn sm link" type="button" onClick={() => setAdding(false)}>
+          <button
+            className="btn sm link"
+            type="button"
+            onClick={() => {
+              setAdding(false);
+              toAdd();
+            }}
+          >
             {t.common.cancel}
           </button>
         </div>
       ) : (
-        <button className="btn sm link" type="button" onClick={() => setAdding(true)}>
+        <button className="btn sm link" type="button" data-act="add" onClick={() => setAdding(true)}>
           {t.accounts.add}
         </button>
       )}
@@ -348,7 +384,13 @@ export function AgentRows() {
       }
     }
     await Promise.all(jobs);
-    setAcct((cur) => ({ ...cur, status: next.status, hint: next.hint }));
+    // Merged, not replaced: `next` started from the hints of when this run began, and a run that
+    // skipped an account still being asked erased the hint another one had just brought.
+    setAcct((cur) => ({
+      ...cur,
+      status: { ...cur.status, ...next.status },
+      hint: { ...cur.hint, ...next.hint },
+    }));
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refresh when the lists change
@@ -402,9 +444,7 @@ export function AgentRows() {
               <DefaultModel agent={a} />
             </div>
             <div className="agent-body" id={body} hidden={!isOpen}>
-              <div className="agent-actions">
-                <Actions agent={a} st={status[a]} />
-              </div>
+              <Actions agent={a} st={status[a]} />
               <LoginBox agent={a} />
               <Accounts agent={a} acct={acct} read={(id) => read(a, id)} />
             </div>
