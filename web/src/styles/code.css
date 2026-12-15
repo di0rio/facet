@@ -51,7 +51,8 @@
 .tb-project[hidden] { display: none; }
 
 /* Setup script editor inside the project menu */
-.wt-box[hidden] { display: none; }
+.wt-box { transition: opacity var(--t-fast) var(--ease); }
+.wt-box[data-off] { opacity: .45; }
 .setup-edit { padding: 2px 4px 6px 28px; }
 .setup-edit textarea {
   display: block; width: 100%; resize: vertical; padding: 6px 8px; border-radius: 8px;
@@ -183,12 +184,14 @@
 .agent-role { flex: none; padding: 1px 6px; border-radius: 6px; background: color-mix(in oklab, var(--primary) 16%, transparent); color: var(--primary); font-size: 11px; font-weight: 600; }
 .agent-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .agent-time { flex: none; font-variant-numeric: tabular-nums; opacity: .65; }
-.agent-meta { margin: 2px 0 0 21px; opacity: .6; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.agent-meta:empty { display: none; }
+/* The line is there before the first progress report, or the card grew under the reader. */
+.agent-meta { min-height: 1lh; margin: 2px 0 0 21px; opacity: .6; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .agent[data-status="stopped"] { color: var(--fg-4); }
-.agents-pill { display: inline-flex; align-items: center; gap: 6px; align-self: center; margin: 0 auto 6px; padding: 3px 10px 3px 8px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: inherit; font: 500 11.5px/1.4 inherit; opacity: .8; cursor: pointer; transition: opacity var(--t-fast) var(--ease), transform 160ms var(--ease); }
+/* Over the end of the thread, not between it and the composer: it comes and goes during a turn and
+   each time it resized the thread. On the left, clear of "jump to latest" and the pet. */
+.agents-pill { position: absolute; left: max(32px, calc(50% - 390px)); bottom: calc(100% + 4px); display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--fg-2); font: 500 11.5px/1.4 inherit; font-variant-numeric: tabular-nums; cursor: pointer; transition: color var(--t-fast) var(--ease), transform 160ms var(--ease); }
 .agents-pill[hidden] { display: none; }
-.agents-pill:hover { opacity: 1; }
+.agents-pill:hover { color: var(--fg); }
 .agents-pill:active { transform: scale(.97); }
 .agents-pill > svg { width: 13px; height: 13px; color: var(--primary); }
 @media (prefers-reduced-motion: reduce) { .agent, .tool .ico, .agent-head > svg { animation: none; } }

@@ -113,16 +113,26 @@ function Actions({
       <Icon id={icon} />
     </button>
   );
+  const copy = btn("copy", t.common.copy, "i-copy", !text, async () =>
+    toast((await copyText(text)) ? t.common.copied : t.common.copyFailed),
+  );
+  // From the anchored edge (right for the user, left for the agent) outwards: the ones that come and
+  // go with the turn sit last, so they never move the others.
   return (
     <div className={cx("msg-actions", kind, asking && "asking")} role="toolbar" aria-label={t.app.messageActions}>
-      {btn("copy", t.common.copy, "i-copy", !text, async () =>
-        toast((await copyText(text)) ? t.common.copied : t.common.copyFailed),
+      {kind === "user" ? (
+        <>
+          {btn("edit", t.common.edit, "i-edit", bar.busy || !bar.last, () => onEdit?.())}
+          {btn("rewind", t.app.rewindHere, "i-undo", bar.busy || !bar.openId, () => onRewind?.())}
+          {copy}
+        </>
+      ) : (
+        <>
+          {copy}
+          {btn("branch", t.app.branchHere, "i-branch", bar.busy || !bar.openId, () => onBranch?.())}
+          {btn("regen", t.app.regenerate, "i-refresh", bar.busy || !bar.last, () => redo(bar.paneKey))}
+        </>
       )}
-      {kind === "user"
-        ? btn("edit", t.common.edit, "i-edit", bar.busy || !bar.last, () => onEdit?.())
-        : btn("regen", t.app.regenerate, "i-refresh", bar.busy || !bar.last, () => redo(bar.paneKey))}
-      {kind === "user" && btn("rewind", t.app.rewindHere, "i-undo", bar.busy || !bar.openId, () => onRewind?.())}
-      {kind === "assistant" && btn("branch", t.app.branchHere, "i-branch", bar.busy || !bar.openId, () => onBranch?.())}
     </div>
   );
 }
@@ -337,7 +347,9 @@ function Spinner({ from, verb, thinking }: { from: number; verb: string; thinkin
       <span className="spin-glyph">{reduced ? "✻" : SPIN_GLYPHS[k < n ? k : 2 * n - 2 - k]}</span>
       <span className="spin-verb">{verb || SPIN_VERBS[0]}…</span>
       <span className="spin-meta">
-        ({[time, thinking && t.think.thinking, t.think.escHint].filter(Boolean).join(" · ")})
+        {/* The clock has a fixed width, and what comes and goes sits after it. */}({t.think.escHint} ·{" "}
+        <span className="spin-time">{time}</span>
+        {thinking && ` · ${t.think.thinking}`})
       </span>
     </div>
   );

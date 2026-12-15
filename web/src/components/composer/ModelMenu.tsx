@@ -9,6 +9,7 @@ import { type Option, pickedModel, setPick } from "../../state/catalog";
 import { ctxById, getEntry, updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { getPane, paneAgent } from "../../state/panes";
+import { Fit } from "../Fit";
 import { Icon } from "../Icon";
 import { usePaneLook } from "../Pane";
 
@@ -106,7 +107,7 @@ export function ModelMenu({
         data-tip={empty ? t.app.modelsAfterFirst({ agent: AGENT_NAMES[agent] }) : label}
       >
         <Icon id={`g-${agent}`} className="glyph" />
-        <span id="model-name">{label}</span>
+        <Fit id="model-name" text={label} all={options.filter((o) => !o.older).map((o) => o.chip ?? o.name)} />
         <Icon id="i-chevron" className="chev" />
       </Menu.Trigger>
       <Menu.Portal keepMounted>

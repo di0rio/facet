@@ -215,7 +215,14 @@ function DiffBox({ dir, c, paneKey }: { dir: string | null; c: Change; paneKey: 
     };
   }, [dir, c.path, c.kind]);
   const lines = useMemo(() => (text ? diffLines(text) : []), [text]);
-  if (text === null) return <div className="ws-note">{t.dock.loading}</div>;
+  // No height of its own: a line of "Loading…" moved the files below twice, when it came and when
+  // the diff replaced it. The row breathes meanwhile (dock.css).
+  if (text === null)
+    return (
+      <div className="ws-wait sr-only" role="status">
+        {t.dock.loading}
+      </div>
+    );
   if (!text.trim())
     return (
       <pre className="ws-diff">

@@ -111,14 +111,15 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
     fetchOfferFor(paneKey, agent);
   }, [paneKey, agent]);
 
-  // ---------- Autosize, up to 200px.
+  // ---------- Autosize, up to 200px. Also when a chat opens: the box is shorter there, and left at the
+  // home's height it shrank on the first letter typed.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the height follows the text
   useLayoutEffect(() => {
     const el = ta.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-  }, [draft]);
+  }, [draft, chatting]);
 
   // ---------- Suggestions: "/" lists skills, "@" lists project files (Código mode).
   const suggestSeq = useRef(0);
@@ -356,7 +357,6 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           tip={chatting ? t.app.agentFixed : undefined}
           onPick={(a) => setAgent(paneKey, a as Agent)}
         />
-        {!chatting && mode === "chat" && <AlsoAsk paneKey={paneKey} />}
         <Seg
           id="mode"
           className="mode"
@@ -371,6 +371,9 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
             setPane(paneKey, { mode: v as Mode });
           }}
         />
+        {/* After the mode switch: it shows up when the agents' status arrives and leaves in Código, and
+            before it, it pushed the switch away from the pointer. */}
+        {!chatting && mode === "chat" && <AlsoAsk paneKey={paneKey} />}
         <div className="bar-right">
           <CtxRing paneKey={paneKey} />
           <UsageRing paneKey={paneKey} composer={box as RefObject<HTMLDivElement>} />

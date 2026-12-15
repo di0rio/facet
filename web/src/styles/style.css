@@ -186,7 +186,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .app.collapsed .sidebar { visibility: hidden; }
 
 .icon-btn {
-  display: grid; place-items: center;
+  display: grid; place-items: center; flex: none;
   width: 32px; height: 32px; border-radius: 8px;
   color: var(--fg-3);
   transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease), transform var(--t-press) var(--press);
@@ -385,7 +385,10 @@ textarea:focus-visible { outline: none; }
 .main.chatting .thread {
   display: block; position: relative; z-index: 1;
   flex: 1; overflow-y: auto;
-  padding: 8px 32px 24px;
+  /* Room for the bar on both sides from the start: when the chat got long enough to scroll, the text
+     narrowed and rewrapped. Both sides, so it stays in line with the composer. */
+  scrollbar-gutter: stable both-edges;
+  padding: 8px 24px 24px;
   animation: rise var(--t-enter) 120ms var(--ease) both;
 }
 .main.chatting .greet,
@@ -412,13 +415,16 @@ textarea:focus-visible { outline: none; }
    like the CLI's; the glyph is stepped by JS, so reduced motion only has to stop the shimmer. */
 .spinner {
   display: flex; align-items: baseline; gap: 8px;
-  width: min(780px, 100%); margin: -10px auto 22px;
+  /* As tall as the token line and the buttons that replace it when the turn ends, or the whole chat
+     jumped up by the difference. */
+  width: min(780px, 100%); margin: -10px auto 46px;
   font-size: 13.5px; color: var(--fg-3); user-select: none;
 }
 .spin-glyph { width: 1em; text-align: center; color: var(--primary); font-size: 15px; }
 /* Live state is a slow breath of the word itself, not a gradient sweeping across it. */
 .spin-verb { color: var(--fg-2); animation: breathe-text 1.6s ease-in-out infinite; }
 @keyframes breathe-text { 50% { opacity: .45; } }
+.spin-time { display: inline-block; min-width: 3ch; }
 .spin-meta { font-size: 12px; color: var(--fg-4); font-variant-numeric: tabular-nums; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .spin-verb { animation: none; color: var(--fg-3); background: none; } }
@@ -540,7 +546,8 @@ textarea:focus-visible { outline: none; }
    whole width the rest of the time. */
 .conv-actions {
   display: flex; gap: 2px; max-width: 0; padding-right: 4px; overflow: hidden; opacity: 0;
-  transition: max-width var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+  /* Only the fade: with the width animated too, the buttons slid while the pointer went for them. */
+  transition: opacity var(--t-fast) var(--ease);
 }
 .conv-actions .icon-btn { width: 26px; height: 26px; border-radius: 7px; }
 .conv-actions svg { width: 14px; height: 14px; }
@@ -706,6 +713,12 @@ textarea:focus-visible { outline: none; }
 .mi-sub { font-size: 11px; line-height: 1.3; color: var(--fg-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #model-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-chip { min-width: 0; }
+/* Fit.tsx: the widest label sets the width, the shown one sits on top of it. */
+.fit { display: inline-grid; min-width: 0; text-align: start; }
+.fit > * { grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fit-ghost { visibility: hidden; height: 0; }
+/* "Opus 5.5" in full: on the first launch the bare names come before Claude's catalog. */
+#model-name { min-width: 64px; }
 
 .usage {
   display: inline-flex; align-items: center; gap: 6px;
@@ -713,6 +726,9 @@ textarea:focus-visible { outline: none; }
   font: 500 11.5px/1 ui-monospace, "JetBrains Mono", "Cascadia Mono", Consolas, monospace; color: var(--fg-3);
   cursor: default; font-variant-numeric: tabular-nums;
 }
+/* Room for two windows at 100%: the ring must not move when the numbers arrive or change. */
+.usage-text { min-width: 17ch; }
+.usage.ctx .usage-text { min-width: 4ch; }
 .ring { width: 16px; height: 16px; rotate: -90deg; }
 .ring circle { fill: none; stroke-width: 2.4; }
 .ring-track { stroke: color-mix(in srgb, var(--fg) 12%, transparent); }
@@ -783,7 +799,7 @@ textarea:focus-visible { outline: none; }
 /* ---------- Settings view: replaces the home and the thread inside .main */
 .main.settings > .home, .main.settings > .thread { display: none; }
 .settings {
-  position: relative; z-index: 1; flex: 1; overflow-y: auto; padding: 28px 32px 40px;
+  position: relative; z-index: 1; flex: 1; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 28px 24px 40px;
   animation: rise var(--t-enter) var(--ease) both; container: settings / inline-size;
 }
 .settings[hidden] { display: none; }
@@ -1056,16 +1072,22 @@ kbd {
 .attach-error[hidden] { display: none; }
 
 /* Update banner (ui/updater.js) */
-/* The update banner: a strip across the window under the title bar, in the current theme's color
+/* The update banner: it floats under the title bar, where toasts show, because it arrives on its own a
+   moment after launch and a strip in the layout pushed every button down. In the current theme's color
    (it follows the agent, like the rest of the window). Every theme's --primary is mid or light,
    so dark text and a dark button read on all of them. */
 .update-banner {
-  position: relative; flex: none; display: flex; align-items: center; justify-content: center; gap: 14px;
-  height: 38px; padding: 0 48px; font-size: 13px; font-weight: 600; color: #141416;
-  background: var(--primary);
+  position: fixed; left: 50%; top: 48px; translate: -50% 0; z-index: 29;
+  display: flex; align-items: center; justify-content: center; gap: 14px; white-space: nowrap;
+  height: 36px; max-width: calc(100vw - 24px); padding: 0 44px 0 16px; font-size: 13px; font-weight: 600; color: #141416;
+  background: var(--primary); border-radius: 10px; box-shadow: var(--menu-shadow);
   animation: update-in var(--t-enter) var(--ease) both;
 }
-@keyframes update-in { from { margin-top: -38px; opacity: 0; } }
+@keyframes update-in { from { translate: -50% -8px; opacity: 0; } }
+.update-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.update-banner .update-go { flex: none; }
+/* Toasts use the same spot: one line lower while the update waits. */
+.update-banner:not([hidden]) ~ .toast { top: 92px; }
 .update-banner[hidden] { display: none; }
 /* A link in the strip, not a second loud shape on top of it. On hover its underline sweeps out to
    the right and draws back in from the left, and an arrow slides in after the word. */
@@ -1146,14 +1168,17 @@ input[type="checkbox"]:checked::before { scale: 1; opacity: 1; }
 input[type="checkbox"]:active:not(:disabled) { transform: scale(.9); }
 input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 .s-note { margin: 8px 4px 0; font-size: 12px; color: var(--fg-3); }
-#about-update { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--fg-3); }
-#about-update:empty { display: none; }
+/* Narrow: the status has its own line from the start instead of squeezing the button into two. */
+#about-update { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 4px 10px; font-size: 12px; color: var(--fg-3); }
+#about-update button { flex: none; white-space: nowrap; }
+#about-update > span { flex: 1 1 180px; min-height: 1lh; }
 
 /* ---------- Accounts under each agent in Settings */
 .agent-accounts { margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
 .acct-title { font-size: 11.5px; font-weight: 500; letter-spacing: .02em; color: var(--fg-4); }
 .acct-row { padding: 6px 0; border-top: 1px solid var(--border); }
-.acct-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* As tall as its buttons, which come and go. */
+.acct-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 24px; }
 .acct-name { font-size: 12.5px; color: var(--fg); }
 button.acct-name { cursor: text; }
 .acct-sub { margin: 4px 0 0; font-size: 11.5px; color: var(--fg-3); overflow-wrap: anywhere; }
@@ -1164,7 +1189,8 @@ button.acct-name { cursor: text; }
   border: 1px solid var(--border); background: transparent; color: var(--fg); font: inherit; font-size: 12px;
 }
 .acct-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.acct-usage { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11.5px; color: var(--fg-3); }
+/* The same line as "Checking…", which it replaces. */
+.acct-usage { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 11.5px; color: var(--fg-3); }
 .acct-bar { width: 90px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 12%, transparent); overflow: hidden; }
 .acct-bar i { display: block; height: 100%; background: var(--primary); }
 
@@ -1196,11 +1222,12 @@ button.acct-name { cursor: text; }
   .app:not(.collapsed) .sidebar { box-shadow: 12px 0 32px rgba(0, 0, 0, .35); }
 }
 @container main (max-width: 720px) {
-  .main.chatting .thread { padding-left: 16px; padding-right: 16px; }
+  .main.chatting .thread { padding-left: 8px; padding-right: 8px; }
   .main.chatting .home, .home { padding-left: 16px; padding-right: 16px; }
 }
 @media (max-width: 640px) {
-  .tb-project, .tb-usage { display: none; }
+  /* `.titlebar`: code.css comes later and would show the folder again, over the buttons. */
+  .titlebar .tb-project, .titlebar .tb-usage { display: none; }
 }
 
 /* ---------- Effort pill and its slider (effort.js) */
@@ -1260,7 +1287,6 @@ button.acct-name { cursor: text; }
 .effort-menu.ultra-enter .effort-head b, .effort-chip.ultra-enter #effort-name { animation: ultra-in 420ms cubic-bezier(.23, 1, .32, 1); }
 @keyframes ultra-ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(2.1); } }
 @keyframes ultra-in { from { opacity: .35; filter: blur(4px); transform: scale(.94); } }
-#effort-name { display: inline-block; }
 @media (prefers-reduced-motion: reduce) {
   .effort-fill, .effort-knob { transition: none; }
   .effort-menu.ultra[data-open] .effort-fill::after, .effort-menu.ultra-enter .effort-knob::after,
@@ -1268,17 +1294,20 @@ button.acct-name { cursor: text; }
 }
 
 /* Settings > Import chats (import.js) */
+.imp-list > .imp-empty { padding: 7px 8px; }
+.imp-foot .s-sub { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.imp-actions .btn.primary { min-width: 84px; font-variant-numeric: tabular-nums; }
 .imp-empty { margin: 0; font-size: 12.5px; color: var(--fg-3); }
 .imp-q { display: block; width: calc(100% - 28px); margin: 10px 14px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--fg); font: inherit; font-size: 12.5px; }
 .imp-q:focus { outline: none; border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
 .s-card > .imp-q { border-top: 1px solid var(--border); }
-.imp-list { max-height: 320px; overflow-y: auto; padding: 4px 6px; }
+.imp-list { height: 320px; overflow-y: auto; padding: 4px 6px; }
 .imp-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
 .imp-row:hover { background: var(--hover); }
 .imp-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .imp-title { font-size: 13px; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .imp-meta { font-size: 11.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.imp-actions { display: flex; gap: 6px; }
+.imp-actions { display: flex; flex: none; gap: 6px; }
 
 /* Attached image, full window (openImage in app.js). Enters a little slower than it leaves. */
 .chip-view {

@@ -96,22 +96,28 @@ export function Agents() {
               </span>
               <span className="font-mono text-[11px] font-normal text-fg-3">{AGENTS.length} CLIs</span>
             </header>
-            <ol>
+            {/* Rows are placed by transform: a new line glides the others down without moving the layout. */}
+            <ol className="relative h-60 overflow-hidden">
               {rows.map(({ x, at }, k) => (
                 <li
                   key={at}
                   data-agent={x}
-                  className={`feed-in grid h-12 grid-cols-[auto_1fr_auto] items-center gap-3 border-t border-line text-[13px] transition-colors duration-500 ${k === 0 ? "text-fg" : "text-fg-3"}`}
+                  style={{ transform: `translateY(${k * 48}px)` }}
+                  className="absolute inset-x-0 top-0 transition-transform duration-[350ms] ease-[var(--ease)]"
                 >
-                  <span className="size-2 rounded-full bg-primary" />
-                  <span className="min-w-0 truncate">
-                    <b className="font-medium">{AGENT_NAMES[x]}</b>{" "}
-                    <code className="font-mono text-[12px] text-fg-3">{COMMANDS[x]}</code>
-                    {BETA.has(x) && (
-                      <span className="ml-1.5 text-[10px] uppercase tracking-[0.12em] text-primary">{a.beta}</span>
-                    )}
-                  </span>
-                  <span className="font-mono text-[11px] text-fg-3">{PROTOCOL[x]}</span>
+                  <div
+                    className={`feed-in grid h-12 grid-cols-[auto_1fr_auto] items-center gap-3 border-t border-line text-[13px] transition-colors duration-500 ${k === 0 ? "text-fg" : "text-fg-3"}`}
+                  >
+                    <span className="size-2 rounded-full bg-primary" />
+                    <span className="min-w-0 truncate">
+                      <b className="font-medium">{AGENT_NAMES[x]}</b>{" "}
+                      <code className="font-mono text-[12px] text-fg-3">{COMMANDS[x]}</code>
+                      {BETA.has(x) && (
+                        <span className="ml-1.5 text-[10px] uppercase tracking-[0.12em] text-primary">{a.beta}</span>
+                      )}
+                    </span>
+                    <span className="font-mono text-[11px] text-fg-3">{PROTOCOL[x]}</span>
+                  </div>
                 </li>
               ))}
             </ol>

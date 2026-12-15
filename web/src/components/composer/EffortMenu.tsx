@@ -7,6 +7,7 @@ import { effortName, pickedEffort, setPick } from "../../state/catalog";
 import { updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { paneAgent } from "../../state/panes";
+import { Fit } from "../Fit";
 import { Icon } from "../Icon";
 import { Pop } from "./Pop";
 
@@ -132,7 +133,7 @@ export function EffortMenu({
           data-tip={t.effort.label({ level: shown })}
         >
           <Icon id="i-effort" className="glyph" />
-          <span id="effort-name">{shown}</span>
+          <Fit id="effort-name" text={shown} all={opts.map(effortName)} />
         </button>
       }
     >

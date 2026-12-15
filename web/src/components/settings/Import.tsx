@@ -23,7 +23,7 @@ export function Import() {
 
   const load = async (which = agent) => {
     setLoading(true);
-    setList(null);
+    if (which !== agent) setList([]); // the other agent's chats must not stay under this tab
     setPicked(new Set());
     try {
       setList(await invoke<Found[]>("import_list", { agent: which }));
@@ -79,9 +79,9 @@ export function Import() {
           {list ? t.importer.refresh : t.importer.find}
         </button>
       </div>
-      {loading && <p className="s-row imp-empty">{t.importer.searching}</p>}
       {!loading && list && !list.length && <p className="s-row imp-empty">{t.importer.none}</p>}
-      {!loading && list && list.length > 0 && (
+      {/* The same frame while searching and with the results: they fill it instead of pushing it open. */}
+      {(loading || (list && list.length > 0)) && (
         <>
           <input
             className="imp-q"
@@ -91,7 +91,8 @@ export function Import() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-          <div className="imp-list">
+          <div className="imp-list" aria-busy={loading}>
+            {loading && !list?.length && <p className="imp-empty">{t.importer.searching}</p>}
             {shown.map((c) => (
               <label className="imp-row" key={c.session}>
                 <input
