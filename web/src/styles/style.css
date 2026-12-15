@@ -162,8 +162,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .win-btn .ic-restore, .win-btn.maximized .ic-max { display: none; }
 .win-btn.maximized .ic-restore { display: block; }
 .win-btn:focus-visible { outline-offset: -2px; }
-/* The grid switches at once (animating columns reflows the window every frame); the sidebar
-   overflows its 0-width column and slides, so only a transform animates. */
+/* No slide: the column switches at once, and a sidebar sliding in left its column empty (a dark
+   strip) until it arrived. Toggled many times a day by Ctrl+B, so instant reads better anyway. */
 .app.collapsed { grid-template-columns: 0 minmax(0, 1fr) auto; }
 
 /* ---------- Sidebar */
@@ -175,15 +175,13 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   background: var(--sidebar);
   border-right: 1px solid var(--border);
   padding: 10px;
-  /* Above .main, which it overlaps while sliding in or out of the 0-width column. */
   position: relative; z-index: 2;
-  transition: translate 320ms var(--ease), opacity 320ms var(--ease), visibility 0s;
 }
 /* Drag handle on the sidebar's right edge; the line lights up on hover and while dragging. */
 .sb-resize { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 1; }
 .sb-resize::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 2px; background: var(--primary); opacity: 0; transition: opacity 160ms var(--ease); }
 .sb-resize:hover::after, .app.resizing .sb-resize::after { opacity: .55; }
-.app.collapsed .sidebar { translate: -100% 0; opacity: 0; visibility: hidden; transition: translate 320ms var(--ease), opacity 320ms var(--ease), visibility 0s 320ms; }
+.app.collapsed .sidebar { visibility: hidden; }
 
 .icon-btn {
   display: grid; place-items: center;
@@ -396,6 +394,9 @@ textarea:focus-visible { outline: none; }
   width: min(780px, 100%); margin: 0 auto 22px;
   font-size: 14.5px; line-height: 1.65;
   user-select: text; cursor: text;
+  /* A long path or URL in inline code has no break point; without this it widens the thread
+     and a horizontal scrollbar shows in a narrow pane. Code blocks keep their own scroll. */
+  overflow-wrap: break-word;
   animation: rise 360ms var(--ease) both;
 }
 .msg.user { display: flex; justify-content: flex-end; }
@@ -616,7 +617,9 @@ textarea:focus-visible { outline: none; }
   .greet, .hero, .composer, .thread, .msg, .msg-notice, .conv.enter, .conv-group.unfolding .conv, .sb-search, .queued-item, .settings, .s-body { animation: rise-fade 200ms linear both !important; }
   .agent-toggle .chev { transition: none; }
   .tip { animation: none !important; }
-  .sidebar, .seg.ready .seg-thumb { transition: none !important; }
+  .code-copy svg { scale: 1 !important; }
+  .code-copy .tick path { transition: none !important; }
+  .seg.ready .seg-thumb { transition: none !important; }
   .icon-btn, .nav-row, .menu-item, .send, .model-chip { transition-property: background-color, color, opacity, box-shadow !important; }
   .menu, .menu[data-open] { scale: 1; }
   .menu { transition: opacity var(--t-menu-out) linear, visibility 0s var(--t-menu-out); }
@@ -644,18 +647,13 @@ textarea:focus-visible { outline: none; }
   cursor: grab; touch-action: none;
   image-rendering: pixelated;
   transform-origin: 50% 100%; /* landing squash and swap pop flatten against the composer */
-  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .35));
+  /* No `filter` here: see the rim in mascot.ts. */
 }
 .mascot.held { cursor: grabbing; }
 /* Swap sparks: moved and faded by mascot.js (Web Animations); only the look lives here. */
 .mascot-spark {
   position: absolute; z-index: 2; width: 3px; height: 3px;
   background: var(--primary); pointer-events: none;
-}
-/* Grok is dark on a black theme: a 1px white rim keeps it readable. */
-.mascot[data-pet="grok"] {
-  filter: drop-shadow(1px 0 0 #f2f2f2) drop-shadow(-1px 0 0 #f2f2f2)
-          drop-shadow(0 1px 0 #f2f2f2) drop-shadow(0 -1px 0 #f2f2f2);
 }
 
 /* ---------- Queue: messages typed while the agent answers. */
@@ -982,13 +980,20 @@ html[data-mascot="off"] .mascot { display: none; }
   border-radius: 7px; color: var(--fg-3); background: var(--card); border: 1px solid var(--border);
   opacity: 0; transition: opacity var(--t-fast) var(--ease), color var(--t-fast) var(--hover-ease);
 }
-.code-copy svg { width: 14px; height: 14px; }
+.code-copy svg {
+  grid-area: 1 / 1; width: 14px; height: 14px;
+  transition: opacity 140ms var(--ease), scale 200ms var(--ease);
+}
+.code-copy .tick { opacity: 0; scale: .7; stroke-width: 2; }
+.code-copy .tick path { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 0s 200ms; }
 .code:hover .code-copy, .code-copy:focus-visible { opacity: 1; }
 .code-copy[data-done] { color: var(--primary); opacity: 1; }
-/* The tick lands with a small pop, so a copy reads as done without looking for the colour. */
-@keyframes copied { from { scale: .7; opacity: .4; } }
-.code-copy[data-done] svg { animation: copied 180ms var(--ease) both; }
-@media (hover: hover) { .code-copy:hover { color: var(--fg); } }
+/* The copy icon gives way to a tick that draws itself, then both swap back. The stroke only
+   animates on the way in: on the way out the tick just fades. */
+.code-copy[data-done] svg { opacity: 0; scale: .7; }
+.code-copy[data-done] .tick { opacity: 1; scale: 1; }
+.code-copy[data-done] .tick path { stroke-dashoffset: 0; transition: stroke-dashoffset 240ms 60ms var(--ease); }
+@media (hover: hover) { .code-copy:hover:not([data-done]) { color: var(--fg); } }
 
 /* Read by screen readers, not shown. */
 .sr-only {
@@ -1177,7 +1182,9 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
   .composer-bar { gap: 4px; }
 }
 @container composer (max-width: 500px) {
-  #model-name, #effort-name { display: none; }
+  /* `.composer` outranks `#effort-name { display: inline-block }` further down, which set the
+     label back and pushed the send button past the edge of a narrow pane. */
+  .composer #model-name, .composer #effort-name { display: none; }
   .model-chip { padding: 0 8px; }
   .seg.mode button { padding: 0 8px; }
 }

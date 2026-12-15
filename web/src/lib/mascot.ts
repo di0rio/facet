@@ -35,7 +35,7 @@ type Outfit = { pal: Record<string, string>; sink: number; rows: Rows };
 type Fx = { work?: string; burst?: string | null; idle?: { kind: string; start: number } | null };
 
 // `px` is CSS pixels per sprite cell (3 like prism). The landing asks for bigger integers so large pets
-// are drawn at real size instead of CSS-scaled, which blurs under the canvas's drop-shadow filter.
+// are drawn at real size instead of CSS-scaled, which blurs them.
 export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
   // 16 columns of pet plus room around it for props (tail, cursor, sparks, "z"s); feet on the
   // canvas's bottom edge, which sits on the composer's.
@@ -828,12 +828,14 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
   let bounds = [0, 0];
   const G = 0.005; // px/ms²
 
-  // One bitmap pixel per sprite cell, scaled up by CSS with `image-rendering: pixelated`. Sizing the
-  // bitmap by devicePixelRatio broke at the app zoom (Ctrl +/-): a fractional dpr*PX left seams
-  // between cells, and a dpr read at creation went stale when the zoom changed later.
+  // PX bitmap pixels per sprite cell (the rim is thinner than a cell), scaled by CSS with
+  // `image-rendering: pixelated`. Always an integer: sizing the bitmap by devicePixelRatio broke
+  // at the app zoom (Ctrl +/-), where a fractional dpr*PX left seams between cells, and a dpr read
+  // at creation went stale when the zoom changed later.
   function size() {
-    canvas.width = COLS;
-    canvas.height = ROWS;
+    canvas.width = COLS * PX;
+    canvas.height = ROWS * PX;
+    ctx.scale(PX, PX); // draw() works in cells
     canvas.style.width = `${COLS * PX}px`;
     canvas.style.height = `${ROWS * PX}px`;
   }
@@ -850,6 +852,18 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
     const top = ROWS - f.h;
     // A jump never lifts the pet's highest pixel (a tall pet's hat) off the canvas: it jumps lower.
     if (f.oy < 0) f.oy = Math.min(0, Math.max(f.oy, -(top + f.high))); // never pushed down
+    // Grok is dark on a black theme: a 1px white rim keeps it readable. Drawn here, not with a CSS
+    // `filter`: WebKitGTK paints a filtered canvas's empty buffer as a dark block in the window's
+    // top-left corner whenever it repaints that corner (a hover there is enough).
+    if (agent === "grok") {
+      const rim = 1 / PX;
+      ctx.fillStyle = "#f2f2f2";
+      for (const [x, y, col, a] of f.cells) {
+        if (!col) continue;
+        ctx.globalAlpha = a ?? 1;
+        ctx.fillRect(OX + x + f.ox - rim, top + y + f.oy - rim, 1 + 2 * rim, 1 + 2 * rim);
+      }
+    }
     for (const [x, y, col, a] of f.cells) {
       if (!col) continue;
       ctx.globalAlpha = a ?? 1;

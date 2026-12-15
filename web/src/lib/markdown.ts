@@ -48,7 +48,8 @@ function decorate(html: string, open: boolean) {
     btn.className = "code-copy";
     btn.type = "button";
     btn.setAttribute("aria-label", t.app.copyCode);
-    btn.innerHTML = '<svg><use href="#i-copy"/></svg>';
+    btn.innerHTML =
+      '<svg><use href="#i-copy"/></svg><svg class="tick" viewBox="0 0 24 24"><path pathLength="1" d="m4 12 5 5L20 6"/></svg>';
     pre.replaceWith(box);
     box.append(pre, btn);
   }
