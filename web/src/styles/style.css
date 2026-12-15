@@ -443,10 +443,8 @@ textarea:focus-visible { outline: none; }
 }
 @keyframes breathe-dot { 50% { opacity: .3; scale: .7; } }
 .msg-error {
-  margin-top: 8px; padding: 9px 13px; border-radius: 12px;
-  color: var(--fg-2); white-space: pre-wrap;
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  margin-top: 8px; font-size: 13px; line-height: 1.5; white-space: pre-wrap;
+  color: color-mix(in srgb, var(--danger) 70%, var(--fg));
 }
 
 /* Markdown from the agent. */
