@@ -2,9 +2,13 @@
    places them, so the glass menu drops its own anchoring; open and closed are its data-open and
    data-closed, which .menu already animates on. */
 .bu-pos { z-index: 40; outline: none; }
-.bu-pos > .menu { position: relative; inset: auto; max-height: min(320px, 60vh); transform-origin: var(--transform-origin); }
+.bu-pos > .menu { position: relative; inset: auto; max-height: min(360px, var(--available-height)); transform-origin: var(--transform-origin); }
 .menu-item[data-highlighted] { background: var(--hover); color: var(--fg); outline: none; }
-.menu .menu-item:focus-visible { outline: none; }
+/* Inside the row: the menu scrolls, so an outer ring would be cut off. */
+.menu .menu-item:focus-visible {
+  background: var(--hover); color: var(--fg);
+  outline: 2px solid color-mix(in srgb, var(--primary) 70%, transparent); outline-offset: -2px;
+}
 
 /* A reply is drawn per markdown block (lib/markdown.ts); the wrapper must not change the layout,
    and the first and last blocks keep the message's own edge margins. */
