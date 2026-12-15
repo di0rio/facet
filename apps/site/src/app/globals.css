@@ -191,10 +191,6 @@ select {
   background: var(--primary);
   pointer-events: none;
 }
-.mascot[data-pet="grok"] {
-  filter: drop-shadow(1px 0 0 #f2f2f2) drop-shadow(-1px 0 0 #f2f2f2) drop-shadow(0 1px 0 #f2f2f2)
-    drop-shadow(0 -1px 0 #f2f2f2);
-}
 
 /* Jetpack flames flicker while the footer's pets fly in. */
 @keyframes flicker {
