@@ -1,15 +1,14 @@
 // The effort pill next to the model chip, and its slider: discrete stops (Claude's levels, or the
 // thought levels an ACP agent lists), a track that fills as the level goes up.
-import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useRef } from "react";
+import { type CSSProperties, type PointerEvent, useEffect, useRef } from "react";
 import { cx, reduceMotion } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
-import { placeMenu } from "../../lib/place";
-import { useDismiss } from "../../lib/useDismiss";
 import { effortName, pickedEffort, setPick } from "../../state/catalog";
 import { updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { paneAgent } from "../../state/panes";
 import { Icon } from "../Icon";
+import { Pop } from "./Pop";
 
 const KNOB = 24; // px, keep in sync with .effort-knob: stops run between the knob's centers
 
@@ -35,19 +34,11 @@ export function EffortMenu({
   const real = running ?? offer ?? null;
   const picked = pickedEffort(agent);
 
-  const wrap = useRef<HTMLDivElement>(null);
   const chip = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
-  const refs = useRef([wrap]).current;
-  useDismiss(
-    open,
-    (byKey) => {
-      setOpen(false);
-      if (byKey) chip.current?.focus();
-    },
-    refs,
-  );
+  // Leaving for the model menu: the focus goes there, not back to this pill.
+  const toModels = useRef(false);
 
   // Where the slider sits: the pick, else what the agent says it runs (ACP agents list no
   // "default" stop), else the first stop (Claude's "Default").
@@ -73,12 +64,6 @@ export function EffortMenu({
   useEffect(() => {
     if (!opts.length) setOpen(false);
   }, [opts.length, setOpen]);
-
-  useLayoutEffect(() => {
-    if (!open || !menu.current || !wrap.current) return;
-    placeMenu(menu.current, wrap.current, chip.current, 200);
-    track.current?.focus({ preventScroll: true });
-  }, [open]);
 
   // Only on the user's own pick, never when a saved Ultracode is restored at launch.
   const ultraEnter = () => {
@@ -123,93 +108,101 @@ export function EffortMenu({
   if (!opts.length) return null;
   const last = opts.length - 1;
   return (
-    <div className="model-wrap" id="effort-wrap" ref={wrap}>
-      <button
-        className={cx("model-chip effort-chip", ultra && "ultra")}
-        type="button"
-        ref={chip}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        data-tip={t.effort.label({ level: shown })}
-        onClick={() => setOpen(!open)}
-      >
-        <Icon id="i-effort" className="glyph" />
-        <span id="effort-name">{shown}</span>
-      </button>
-      <div
-        className={cx("menu glass effort-menu", ultra && "ultra")}
-        ref={menu}
-        role="dialog"
-        aria-label={m("Reasoning effort")}
-        data-open={open ? "" : undefined}
-      >
+    <Pop
+      paneKey={paneKey}
+      open={open}
+      setOpen={setOpen}
+      label={m("Reasoning effort")}
+      className={cx("effort-menu", ultra && "ultra")}
+      align="end"
+      popup={{
+        ref: menu,
+        initialFocus: track,
+        finalFocus: () => {
+          const back = !toModels.current;
+          toModels.current = false;
+          return back;
+        },
+      }}
+      trigger={
         <button
-          className="icon-btn effort-reset"
+          className={cx("model-chip effort-chip", ultra && "ultra")}
           type="button"
-          hidden={!resettable}
-          aria-label={m("Back to default")}
-          data-tip={m("Back to default")}
-          onClick={() => {
-            setIndex(opts.findIndex((o) => o.value === ""));
-            track.current?.focus({ preventScroll: true });
-          }}
+          ref={chip}
+          data-tip={t.effort.label({ level: shown })}
         >
-          <Icon id="i-undo" />
+          <Icon id="i-effort" className="glyph" />
+          <span id="effort-name">{shown}</span>
         </button>
-        <div className="effort-head">
-          <b id="effort-value">{realName ? `${label} (${realName})` : label}</b>
-          {/* The model line under the level opens the model menu, like the reference picker. */}
-          <button
-            className="effort-model"
-            type="button"
-            aria-label={m("Switch model")}
-            onClick={() => {
-              setOpen(false);
-              openModels();
-            }}
-          >
-            <span>{modelLabel}</span>
-            <Icon id="i-chevron" className="chev" />
-          </button>
-        </div>
-        <div
-          className="effort-track"
-          ref={track}
-          role="slider"
-          tabIndex={0}
-          aria-label={m("Reasoning effort")}
-          aria-valuemin={0}
-          aria-valuemax={last}
-          aria-valuenow={i}
-          aria-valuetext={label}
-          onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={end}
-          onPointerCancel={end}
-          onKeyDown={(e) => {
-            const next = (
-              { ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: last } as Record<
-                string,
-                number
-              >
-            )[e.key];
-            if (next === undefined) return;
-            e.preventDefault();
-            setIndex(Math.min(last, Math.max(0, next)));
+      }
+    >
+      <button
+        className="icon-btn effort-reset"
+        type="button"
+        hidden={!resettable}
+        aria-label={m("Back to default")}
+        data-tip={m("Back to default")}
+        onClick={() => {
+          setIndex(opts.findIndex((o) => o.value === ""));
+          track.current?.focus({ preventScroll: true });
+        }}
+      >
+        <Icon id="i-undo" />
+      </button>
+      <div className="effort-head">
+        <b id="effort-value">{realName ? `${label} (${realName})` : label}</b>
+        {/* The model line under the level opens the model menu, like the reference picker. */}
+        <button
+          className="effort-model"
+          type="button"
+          aria-label={m("Switch model")}
+          onClick={() => {
+            toModels.current = true;
+            setOpen(false);
+            openModels();
           }}
-          style={{ "--t": String(i / Math.max(1, last)) } as CSSProperties}
         >
-          <div className="effort-rail">
-            <div className="effort-fill" />
-          </div>
-          <div className="effort-stops" aria-hidden="true">
-            {opts.map((o, k) => (
-              <i key={o.value} style={{ "--k": String(k / Math.max(1, last)) } as CSSProperties} />
-            ))}
-          </div>
-          <i className="effort-knob" aria-hidden="true" />
-        </div>
+          <span>{modelLabel}</span>
+          <Icon id="i-chevron" className="chev" />
+        </button>
       </div>
-    </div>
+      <div
+        className="effort-track"
+        ref={track}
+        role="slider"
+        tabIndex={0}
+        aria-label={m("Reasoning effort")}
+        aria-valuemin={0}
+        aria-valuemax={last}
+        aria-valuenow={i}
+        aria-valuetext={label}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={end}
+        onPointerCancel={end}
+        onKeyDown={(e) => {
+          const next = (
+            { ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: last } as Record<
+              string,
+              number
+            >
+          )[e.key];
+          if (next === undefined) return;
+          e.preventDefault();
+          setIndex(Math.min(last, Math.max(0, next)));
+        }}
+        style={{ "--t": String(i / Math.max(1, last)) } as CSSProperties}
+      >
+        <div className="effort-rail">
+          <div className="effort-fill" />
+        </div>
+        <div className="effort-stops" aria-hidden="true">
+          {opts.map((o, k) => (
+            <i key={o.value} style={{ "--k": String(k / Math.max(1, last)) } as CSSProperties} />
+          ))}
+        </div>
+        <i className="effort-knob" aria-hidden="true" />
+      </div>
+    </Pop>
   );
 }

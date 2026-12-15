@@ -2,6 +2,7 @@
 // changes, so a streaming reply costs one block per frame.
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Step } from "../../lib/activity";
+import { focusIfLost } from "../../lib/focus";
 import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { type ListBlock, renderBlocks } from "../../lib/markdown";
@@ -133,6 +134,18 @@ const UserMsg = memo(function UserMsg(props: { it: Item & { k: "user" }; code: b
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [value, setValue] = useState(it.text);
+  const row = useRef<HTMLDivElement>(null);
+  // Closing the editor or the question gives the focus back to the button that opened it.
+  const backTo = (act: string) =>
+    focusIfLost(() => row.current?.nextElementSibling?.querySelector(`[data-act="${act}"]`));
+  const closeEdit = () => {
+    setEditing(false);
+    backTo("edit");
+  };
+  const closeAsk = () => {
+    setAsking(false);
+    backTo("rewind");
+  };
   const commit = () => {
     const v = value.trim();
     if (!v) return;
@@ -141,7 +154,7 @@ const UserMsg = memo(function UserMsg(props: { it: Item & { k: "user" }; code: b
   };
   return (
     <>
-      <div className={cx("msg user", it.restored && "restored", editing && "editing")}>
+      <div ref={row} className={cx("msg user", it.restored && "restored", editing && "editing")}>
         <div className="bubble" hidden={editing}>
           {(it.skills.length > 0 || it.files.length > 0) && (
             <div className="chips">
@@ -154,7 +167,16 @@ const UserMsg = memo(function UserMsg(props: { it: Item & { k: "user" }; code: b
           {it.text}
         </div>
         {editing && (
-          <div className="msg-edit">
+          // biome-ignore lint/a11y/noStaticElementInteractions: Esc from the box or its buttons
+          <div
+            className="msg-edit"
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.preventDefault();
+              e.stopPropagation();
+              closeEdit();
+            }}
+          >
             <textarea
               // biome-ignore lint/a11y/noAutofocus: the edit box opens on the user's click
               autoFocus
@@ -166,15 +188,11 @@ const UserMsg = memo(function UserMsg(props: { it: Item & { k: "user" }; code: b
                 if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
                   e.preventDefault();
                   commit();
-                } else if (e.key === "Escape") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setEditing(false);
                 }
               }}
             />
             <div className="msg-edit-bar">
-              <button className="btn" type="button" onClick={() => setEditing(false)}>
+              <button className="btn" type="button" onClick={closeEdit}>
                 {t.common.cancel}
               </button>
               <button className="btn primary" type="button" onClick={commit}>
@@ -198,7 +216,15 @@ const UserMsg = memo(function UserMsg(props: { it: Item & { k: "user" }; code: b
       />
       {/* "Rewind here", asked inline under the message. */}
       {asking && (
-        <div className="msg-ask">
+        // biome-ignore lint/a11y/noStaticElementInteractions: Esc from either answer
+        <div
+          className="msg-ask"
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
+            closeAsk();
+          }}
+        >
           <span>{code ? t.app.rewindAskCode : t.app.rewindAsk}</span>
           <button className="btn sm danger" type="button" onClick={() => rewind(bar.paneKey, it.key)}>
             {t.app.rewind}
@@ -208,7 +234,7 @@ const UserMsg = memo(function UserMsg(props: { it: Item & { k: "user" }; code: b
             type="button"
             // biome-ignore lint/a11y/noAutofocus: the question takes the focus, as before
             autoFocus
-            onClick={() => setAsking(false)}
+            onClick={closeAsk}
           >
             {t.common.cancel}
           </button>
@@ -238,6 +264,7 @@ function ErrorNote({ message, bar }: { message: string; bar: Bar }) {
             type="button"
             onClick={() => {
               pickAccount(bar.paneKey, agent, a.id);
+              signal(bar.paneKey, "focusDraft");
               setGone(new Set([...gone, a.id]));
               addNotice(bar.paneKey, t.app.nowUsing({ name: a.label }));
             }}
@@ -253,6 +280,7 @@ function ErrorNote({ message, bar }: { message: string; bar: Bar }) {
                 type="button"
                 onClick={() => {
                   pickAccountEverywhere(agent, a.id);
+                  signal(bar.paneKey, "focusDraft");
                   setGone(new Set([...gone, a.id]));
                   addNotice(bar.paneKey, t.app.nowUsing({ name: a.label }));
                 }}

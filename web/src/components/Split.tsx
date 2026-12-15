@@ -75,7 +75,9 @@ export function splitPane(key: number, dir: "row" | "col", side: "before" | "aft
   delete (node as { leaf?: number }).leaf;
   layout.setState({ tree, nextKey: k + 1, panes: { ...s.panes, [k]: freshPane(k) }, focused: k });
   if (id) openConv(k, id);
-  else signal(k, "focusDraft");
+  // A frame later: the new pane's message box is not on screen yet, and until it has the focus,
+  // typing would still go to the old pane.
+  else if (!restoring) requestAnimationFrame(() => signal(k, "focusDraft"));
   saveLayout();
   return k;
 }

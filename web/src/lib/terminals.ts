@@ -84,6 +84,7 @@ function make(key: string, container: HTMLElement): Shell {
   term.onResize(({ cols, rows }) => invoke("term_resize", { key: shell.key, cols, rows }));
   term.attachCustomKeyEventHandler((e) => {
     if (e.ctrlKey && e.key === "`") return false; // the panel's shortcut, not a NUL for the shell
+    if (e.ctrlKey && e.key === "Tab") return false; // the way out: the shell keeps the plain Tab
     // Ctrl+C copies when there is a selection and is the interrupt otherwise.
     if (e.type === "keydown" && e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "c" && term.hasSelection()) {
       copyText(term.getSelection());

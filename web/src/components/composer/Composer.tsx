@@ -169,7 +169,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const menuRef = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the picked row scrolls into view
   useLayoutEffect(() => {
-    if (suggest && menuRef.current && box.current) placeMenu(menuRef.current, box.current, null, 280);
+    if (suggest && menuRef.current && box.current) placeMenu(menuRef.current, box.current, 280);
     menuRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [suggest, active]);
 
