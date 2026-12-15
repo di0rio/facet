@@ -28,10 +28,11 @@
 .dock-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--primary); }
 @media (hover: hover) { .dock-tabs button:hover { background: var(--hover); color: var(--fg-2); } }
 .dock-count {
-  font: 600 10.5px/16px var(--sans); font-style: normal; min-width: 16px; padding: 0 5px;
+  font: 600 10.5px/16px var(--sans); font-style: normal; min-width: 24px; padding: 0 5px; font-variant-numeric: tabular-nums;
   border-radius: 999px; text-align: center; color: var(--send-fg); background: var(--primary);
 }
-.dock-count[hidden] { display: none; }
+/* Keeps its place until the count is read: appearing, it pushed the Terminal tab. */
+.dock-count[hidden] { display: inline-block; visibility: hidden; }
 
 .dock-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .dock-pane[hidden] { display: none; }
@@ -72,7 +73,8 @@
 .ws-diff .hljs-addition { background: color-mix(in srgb, var(--ok) 13%, transparent); }
 .ws-diff .hljs-deletion { background: color-mix(in srgb, var(--danger) 13%, transparent); }
 .ws-diff .hljs-meta, .ws-diff .hljs-comment { padding: 0 10px; }
-.ws-note { padding: 8px 10px; color: var(--fg-3); font-size: 12px; }
+.ws-change:has(.ws-wait) .ws-name { animation: breathe-text 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .ws-change:has(.ws-wait) .ws-name { animation: none; opacity: .6; } }
 
 /* Terminal tab: xterm fills the pane, on the dock's own background. */
 .term-pane { position: relative; padding: 6px 4px 4px 10px; }
@@ -102,7 +104,6 @@
 .term-add svg { width: 14px; height: 14px; }
 
 /* Open the folder in an editor: in the tab row's corner, but not one of the tabs. */
-.dock { position: relative; }
 .dock-editor { position: absolute; top: 8px; right: 10px; width: 30px; height: 30px; }
 .dock-tabs { padding-right: 48px; }
 
