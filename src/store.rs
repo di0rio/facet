@@ -880,53 +880,6 @@ impl Store {
         }))
     }
 
-    /// User messages per local day. `days` limits the range to today and the `days - 1`
-    /// before it; `None` means everything.
-    pub fn activity(&self, days: Option<u32>) -> rusqlite::Result<Activity> {
-        let since = days.map(|d| format!("-{} days", d.saturating_sub(1)));
-        let db = self.db();
-        // `?1 IS NULL` keeps one statement for both cases.
-        let mut stmt = db.prepare(
-            "SELECT date(created_at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*)
-             FROM messages
-             WHERE role = 'user'
-               AND (?1 IS NULL OR day >= date('now', 'localtime', ?1))
-             GROUP BY day ORDER BY day",
-        )?;
-        let days: Vec<DayCount> = stmt
-            .query_map([since.as_deref()], |r| {
-                Ok(DayCount {
-                    date: r.get(0)?,
-                    count: r.get(1)?,
-                })
-            })?
-            .collect::<Result<_, _>>()?;
-        let conversations = db.query_row(
-            "SELECT COUNT(DISTINCT conv_id) FROM messages
-             WHERE role = 'user'
-               AND (?1 IS NULL
-                    OR date(created_at / 1000, 'unixepoch', 'localtime') >= date('now', 'localtime', ?1))",
-            [since.as_deref()],
-            |r| r.get(0),
-        )?;
-        let tokens = db.query_row(
-            "SELECT COALESCE(SUM(COALESCE(tokens_in, 0) + COALESCE(cache_write, 0)
-                                 + COALESCE(cache_read, 0) + COALESCE(tokens_out, 0)), 0)
-             FROM messages
-             WHERE role = 'agent'
-               AND (?1 IS NULL
-                    OR date(created_at / 1000, 'unixepoch', 'localtime') >= date('now', 'localtime', ?1))",
-            [since.as_deref()],
-            |r| r.get(0),
-        )?;
-        Ok(Activity {
-            tokens,
-            messages: days.iter().map(|d| d.count).sum(),
-            days,
-            conversations,
-        })
-    }
-
     /// Drops the message `from_id` and everything after it (regenerate, edit, "Voltar até
     /// aqui"). The agent's own session still holds the dropped turns. When the message right
     /// before the cut is a Claude reply with a known id and the cut message is recent (see
@@ -1043,23 +996,6 @@ fn orphaned(tx: &rusqlite::Transaction<'_>, snaps: Vec<String>) -> rusqlite::Res
     Ok(gone)
 }
 
-#[derive(Serialize, Debug, PartialEq)]
-pub struct DayCount {
-    /// Local calendar date, `YYYY-MM-DD`.
-    pub date: String,
-    pub count: i64,
-}
-
-#[derive(Serialize, Debug, PartialEq)]
-pub struct Activity {
-    /// Only days with at least one message; the UI fills the gaps.
-    pub days: Vec<DayCount>,
-    pub messages: i64,
-    pub conversations: i64,
-    /// Every token the agents reported in the range (input, cache and output).
-    pub tokens: i64,
-}
-
 /// Tells the sidebar to reload its list.
 pub fn changed(app: &AppHandle) {
     // Only fails if the window is gone, and then there is no sidebar to refresh.
@@ -1072,16 +1008,6 @@ pub fn conv_list(
     query: Option<String>,
 ) -> Result<Vec<ConvSummary>, String> {
     store.list(query.as_deref()).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub fn activity(store: State<'_, Store>, range: String) -> Result<Activity, String> {
-    let days = match range.as_str() {
-        "7" => Some(7),
-        "30" => Some(30),
-        _ => None,
-    };
-    store.activity(days).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1621,51 +1547,10 @@ mod tests {
         let got = s.get(&a).unwrap().unwrap();
         assert_eq!(got.messages[0].attachments, [meta]);
         assert!(got.messages[1].attachments.is_empty());
-        assert_eq!(s.activity(None).unwrap().tokens, 10);
     }
 
     #[test]
     fn ids_are_unique() {
         assert_ne!(new_id(), new_id());
-    }
-
-    #[test]
-    fn activity_counts_user_messages_per_local_day() {
-        let s = mem();
-        let a = s.create_conv("claude", None, "a").unwrap();
-        let b = s.create_conv("codex", None, "b").unwrap();
-        s.add_message(&a, "user", "um", None).unwrap();
-        s.add_message(&a, "agent", "resposta", None).unwrap();
-        s.add_message(&a, "user", "dois", None).unwrap();
-        s.add_message(&b, "user", "tres", None).unwrap();
-        // 40 days old, so only the "all" range sees it.
-        let old = s.create_conv("grok", None, "old").unwrap();
-        s.add_message(&old, "user", "antiga", None).unwrap();
-        s.db()
-            .execute(
-                "UPDATE messages SET created_at = created_at - 40 * 86400000 WHERE content = 'antiga'",
-                [],
-            )
-            .unwrap();
-
-        let today: String = s
-            .db()
-            .query_row("SELECT date('now', 'localtime')", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(
-            s.activity(Some(7)).unwrap(),
-            Activity {
-                days: vec![DayCount {
-                    date: today,
-                    count: 3
-                }],
-                messages: 3,
-                conversations: 2,
-                tokens: 0,
-            }
-        );
-        assert_eq!(s.activity(Some(30)).unwrap().messages, 3);
-        let all = s.activity(None).unwrap();
-        assert_eq!((all.messages, all.conversations, all.days.len()), (4, 3, 2));
     }
 }

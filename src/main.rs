@@ -121,7 +121,6 @@ fn main() {
             store::conv_pin,
             store::conv_archive,
             store::conv_delete,
-            store::activity,
             skills::skills_list,
             accounts::accounts_list,
             accounts::account_add,
