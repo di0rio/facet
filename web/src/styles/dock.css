@@ -3,7 +3,6 @@
   position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
   /* Never more than 45% of its pane: beside a split pane the chat kept a sliver. */
   width: min(var(--dock-w, 400px), 45cqi); background: var(--sidebar); border-left: 1px solid var(--border);
-  animation: rise var(--t-enter) var(--ease) both;
 }
 /* In a narrow pane the dock floats over the chat instead of squeezing it. */
 @container (max-width: 620px) {
@@ -87,7 +86,6 @@
 @media (max-width: 860px) {
   .dock { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(var(--dock-w, 400px), 100%); box-shadow: -12px 0 32px rgba(0, 0, 0, .3); }
 }
-@media (prefers-reduced-motion: reduce) { .dock { animation: none; } }
 /* Terminal tabs: one shell per tab, all in the conversation's folder. */
 .term-bar { display: flex; align-items: center; gap: 2px; flex: none; margin: 0 0 6px -4px; overflow-x: auto; scrollbar-width: none; }
 .term-tab { display: flex; align-items: center; flex: none; height: 26px; border-radius: 7px; color: var(--fg-3); transition: background-color var(--t-fast) var(--hover-ease), color var(--t-fast) var(--hover-ease); }

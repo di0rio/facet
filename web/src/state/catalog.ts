@@ -279,5 +279,12 @@ export const lastUsageFetch = (agent: Agent, account: string) => lastFetch[key(a
 
 export function startCatalog() {
   loadAccounts();
-  return listen("accounts", () => loadAccounts());
+  // Every agent once, so the limit warning also covers the ones not on screen. Each read can start
+  // a CLI process, so they are spread out after launch.
+  const reads = AGENTS.map((agent, i) => setTimeout(() => refreshUsage(agent, activeAccount(agent)), 4000 + i * 4000));
+  const off = listen("accounts", () => loadAccounts());
+  return () => {
+    reads.forEach(clearTimeout);
+    off();
+  };
 }

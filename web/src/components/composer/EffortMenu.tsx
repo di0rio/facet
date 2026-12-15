@@ -1,7 +1,6 @@
 // The effort pill next to the model chip, and its slider: discrete stops (Claude's levels, or the
 // thought levels an ACP agent lists), a track that fills as the level goes up.
 import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useRef } from "react";
-import { cx, reduceMotion } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { placeMenu } from "../../lib/place";
 import { useDismiss } from "../../lib/useDismiss";
@@ -65,8 +64,6 @@ export function EffortMenu({
   const realName =
     picked === "" && real ? effortName(opts.find((o) => o.value === real) ?? { value: real, name: real }) : null;
   const shown = realName ?? label;
-  // Ultracode (Claude's `max`) turns purple: pill, slider and the composer rim.
-  const ultra = opts.length > 0 && (realName ? real : opts[i]?.value) === "max";
   // A saved level the agent no longer lists already shows as the default: nothing to reset.
   const resettable = opts.some((o) => o.value === "") && opts.some((o) => o.value !== "" && o.value === picked);
 
@@ -80,25 +77,12 @@ export function EffortMenu({
     track.current?.focus({ preventScroll: true });
   }, [open]);
 
-  // Only on the user's own pick, never when a saved Ultracode is restored at launch.
-  const ultraEnter = () => {
-    if (reduceMotion()) return;
-    for (const el of [menu.current, chip.current]) {
-      if (!el) continue;
-      el.classList.remove("ultra-enter");
-      void el.offsetWidth; // restart if the previous one is still playing
-      el.classList.add("ultra-enter");
-      setTimeout(() => el.classList.remove("ultra-enter"), 700);
-    }
-  };
-
   const setIndex = (n: number) => {
     const o = opts[n];
     if (!o || n === i) return;
     setPick("effort", agent, o.value);
     // Until the agent confirms on the next message, show the pick, not the old one.
     updateEntry(conv, (e) => ({ ...e, effortReal: null }));
-    if (o.value === "max") ultraEnter();
   };
 
   const stopAt = (clientX: number) => {
@@ -125,7 +109,7 @@ export function EffortMenu({
   return (
     <div className="model-wrap" id="effort-wrap" ref={wrap}>
       <button
-        className={cx("model-chip effort-chip", ultra && "ultra")}
+        className="model-chip effort-chip"
         type="button"
         ref={chip}
         aria-haspopup="dialog"
@@ -137,7 +121,7 @@ export function EffortMenu({
         <span id="effort-name">{shown}</span>
       </button>
       <div
-        className={cx("menu glass effort-menu", ultra && "ultra")}
+        className="menu glass effort-menu"
         ref={menu}
         role="dialog"
         aria-label={m("Reasoning effort")}

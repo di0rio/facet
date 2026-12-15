@@ -57,7 +57,7 @@
 }
 .split-zone[hidden] { display: none; }
 .split-zone-label {
-  padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  padding: 4px 12px; border-radius: 7px; font-size: 12px; font-weight: 500;
   background: var(--primary); color: var(--bg);
 }
 .split-ghost {
@@ -80,9 +80,6 @@
 .pane[data-pane] { font-size: .8125rem; }
 .pane[data-pane] .main.chatting .thread { padding: 6px 18px 16px; }
 .pane[data-pane] .main.chatting .home, .pane[data-pane] .home { padding-left: 18px; padding-right: 18px; }
-.pane[data-pane] .cards { display: none; }
-.pane[data-pane] .hero { font-size: 30px; }
-.pane[data-pane] .greet { font-size: 18px; }
 
 /* A narrow pane drops the extras of its header, least useful first, instead of letting them run
    into the pane beside it (they do not shrink: the title gives way first). */

@@ -52,7 +52,7 @@ function Row({
 }
 
 const OptRow = ({ o }: { o: Opt }) => (
-  <Row name={m(o.name)} sub={m(o.sub)} tags={o.tags}>
+  <Row name={m(o.name)} sub={o.sub && m(o.sub)} tags={o.tags}>
     <PrefSwitch pref={o.pref} label={m(o.name)} def={o.def} />
   </Row>
 );
@@ -71,12 +71,11 @@ type Section = (typeof SECTIONS)[number][0];
 
 // Read at send time (state/actions.ts `picks`); these switches only persist the choice. Short
 // copy on purpose: the scope tags say where each applies, and one note says when.
-type Opt = { pref: string; name: string; sub: string; tags: string[]; def?: "on" | "off" };
+type Opt = { pref: string; name: string; sub?: string; tags: string[]; def?: "on" | "off" };
 const CONTEXT: Opt[] = [
   {
     pref: "autocompact",
     name: "Summarize long chats automatically",
-    sub: "Summarizes long chats so they don't stop.",
     tags: ["Claude"],
   },
   {
@@ -95,7 +94,7 @@ const CONTEXT: Opt[] = [
   },
 ];
 const REPLIES: Opt[] = [
-  { pref: "terse", name: "Short replies", sub: "Direct answers, no fluff.", tags: [] },
+  { pref: "terse", name: "Short replies", tags: [] },
   // Off unless asked for: it makes every Chat prompt bigger.
   {
     pref: "chatWeb",
@@ -266,7 +265,7 @@ export function Settings() {
           </div>
           <div className="s-body" key={section}>
             {section === "general" && (
-              <div className="s-card glass">
+              <div className="s-card">
                 <Row name={m("Language")} sub={m("The window reloads.")}>
                   <Select
                     value={LANG}
@@ -311,7 +310,7 @@ export function Settings() {
 
             {section === "agents" && (
               <>
-                <div className="s-card glass" id="agent-rows">
+                <div className="s-card" id="agent-rows">
                   <AgentRows />
                 </div>
                 <p className="s-note">
@@ -321,8 +320,8 @@ export function Settings() {
             )}
 
             {section === "look" && (
-              <div className="s-card glass">
-                <Row name={m("Pet and theme")} sub={m("Follows the agent by default.")}>
+              <div className="s-card">
+                <Row name={m("Pet and theme")}>
                   <Select
                     value={pet}
                     label={m("Pet and theme")}
@@ -334,25 +333,18 @@ export function Settings() {
                     }}
                   />
                 </Row>
-                <Row name={m("Mascot")} sub={m("The pet above the message box.")}>
+                <Row name={m("Mascot")}>
                   <PrefSwitch
                     pref="mascot"
                     label={m("Mascot")}
                     onChange={(on) => (root.dataset.mascot = on ? "on" : "off")}
                   />
                 </Row>
-                <Row name={m("Seasonal outfits")} sub={m("Costumes on holidays.")}>
+                <Row name={m("Seasonal outfits")}>
                   <PrefSwitch
                     pref="outfits"
                     label={m("Seasonal outfits")}
                     onChange={(on) => (root.dataset.outfits = on ? "on" : "off")}
-                  />
-                </Row>
-                <Row name={m("Show cards on the home screen")} sub={m("Activity and plan usage.")}>
-                  <PrefSwitch
-                    pref="homeCards"
-                    label={m("Show cards on the home screen")}
-                    onChange={(on) => (root.dataset.homeCards = on ? "on" : "off")}
                   />
                 </Row>
               </div>
@@ -362,19 +354,19 @@ export function Settings() {
               <>
                 <p className="s-lede">{m("Ways to spend less of your plan. They apply from the next message.")}</p>
                 <h4 className="s-label">{m("Long chats")}</h4>
-                <div className="s-card glass">
+                <div className="s-card">
                   {CONTEXT.map((o) => (
                     <OptRow key={o.pref} o={o} />
                   ))}
                 </div>
                 <h4 className="s-label">{m("Replies")}</h4>
-                <div className="s-card glass">
+                <div className="s-card">
                   {REPLIES.map((o) => (
                     <OptRow key={o.pref} o={o} />
                   ))}
                 </div>
                 <h4 className="s-label">{m("Code mode")}</h4>
-                <div className="s-card glass">
+                <div className="s-card">
                   {CODE.map((o) => (
                     <Fragment key={o.pref}>
                       <OptRow o={o} />
@@ -404,14 +396,14 @@ export function Settings() {
                 <p className="s-lede">
                   {m("Brings your Claude Code and Codex chats into Facet, right where they stopped.")}
                 </p>
-                <div className="s-card glass" id="import-card">
+                <div className="s-card" id="import-card">
                   <Import />
                 </div>
               </>
             )}
 
             {section === "keys" && (
-              <div className="s-card glass">
+              <div className="s-card">
                 {SHORTCUTS.map(([name, keys]) => (
                   <div className="s-row" key={name}>
                     <span className="s-name">{m(name)}</span>
@@ -426,7 +418,7 @@ export function Settings() {
             )}
 
             {section === "about" && (
-              <div className="s-card glass">
+              <div className="s-card">
                 <div className="s-row">
                   <div className="s-text">
                     <div className="s-name">

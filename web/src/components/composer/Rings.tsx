@@ -29,7 +29,7 @@ function Ring({ fill }: { fill: number }) {
   );
 }
 
-export const fmtSpend = (s: Spend) =>
+const fmtSpend = (s: Spend) =>
   t.app.spend({
     tokens: new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: 1 }).format(s.tokens),
     cost: new Intl.NumberFormat(LOCALE_TAG, { style: "currency", currency: "USD" }).format(s.costUsd),
@@ -173,7 +173,6 @@ export function UsageRing({ paneKey, composer }: { paneKey: number; composer: Re
             <pre>{notes}</pre>
           </details>
         )}
-        {agent === "claude" && <p className="upop-foot">{t.app.usagePasses}</p>}
       </div>
     </>
   );

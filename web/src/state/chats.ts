@@ -7,7 +7,6 @@ import { createStore } from "zustand/vanilla";
 import type { Agent } from "../lib/agents";
 import { listen } from "../lib/api";
 import { t } from "../lib/i18n";
-import { SPIN_VERBS } from "../lib/verbs";
 
 export type Usage = { tokensIn: number; cacheWrite: number; cacheRead: number; tokensOut: number };
 export type FileChip = { name: string; size: number; kind: string; mime?: string; data?: string };
@@ -89,7 +88,7 @@ export type Entry = {
   /** What the agent says it is really running, until a pick replaces it. */
   model: { name: string; value: string } | null;
   effortReal: string | null;
-  spin: { from: number; verb: string } | null;
+  spin: { from: number } | null;
   /** The turn ended while no pane showed it. */
   unread: boolean;
 };
@@ -185,7 +184,6 @@ export function withNotice(e: Entry, text: string): Entry {
 /** The reply bubble a turn streams into, whoever sent the message. */
 export function beginReply(e: Entry, text = ""): Entry {
   const r = assistantItem(text, true);
-  const verb = SPIN_VERBS[Math.floor(Math.random() * SPIN_VERBS.length)];
   return {
     ...e,
     items: [...e.items, r],
@@ -194,7 +192,7 @@ export function beginReply(e: Entry, text = ""): Entry {
     think: null,
     busy: true,
     unread: false,
-    spin: { from: Date.now(), verb },
+    spin: { from: Date.now() },
   };
 }
 

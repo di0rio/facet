@@ -5,7 +5,6 @@ import type { Step } from "../../lib/activity";
 import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { type ListBlock, renderBlocks } from "../../lib/markdown";
-import { SPIN_VERBS } from "../../lib/verbs";
 import {
   addNotice,
   branch,
@@ -290,9 +289,9 @@ const AssistantMsg = memo(function AssistantMsg(props: { it: Item & { k: "assist
 });
 
 const SPIN_GLYPHS = ["·", "✢", "✳", "✶", "✻", "✽"];
-// While an agent works: Claude Code's spinner (a glyph that blooms back and forth, one word per
-// turn, the seconds so far).
-function Spinner({ from, verb, thinking }: { from: number; verb: string; thinking: boolean }) {
+// While an agent works: Claude Code's spinner (a glyph that blooms back and forth, and the
+// seconds so far).
+function Spinner({ from, thinking }: { from: number; thinking: boolean }) {
   const [frame, setFrame] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setFrame((f) => f + 1), 120);
@@ -307,10 +306,8 @@ function Spinner({ from, verb, thinking }: { from: number; verb: string; thinkin
     // the thread's aria-busy already says it
     <div className="spinner" aria-hidden="true">
       <span className="spin-glyph">{reduced ? "✻" : SPIN_GLYPHS[k < n ? k : 2 * n - 2 - k]}</span>
-      <span className="spin-verb">{verb || SPIN_VERBS[0]}…</span>
-      <span className="spin-meta">
-        ({[time, thinking && t.think.thinking, t.think.escHint].filter(Boolean).join(" · ")})
-      </span>
+      <span className="spin-verb">{thinking ? t.activity.thinkingV : t.app.working}…</span>
+      <span className="spin-meta">({[time, t.think.escHint].join(" · ")})</span>
     </div>
   );
 }
@@ -476,11 +473,7 @@ export function Thread({ paneKey }: { paneKey: number }) {
               <Fragment key={it.key}>
                 <AssistantMsg it={it} {...bar(it.key === lastAgent)} agent={agent} />
                 {it.key === entry?.reply && entry.spin && (
-                  <Spinner
-                    from={entry.spin.from}
-                    verb={entry.spin.verb}
-                    thinking={!!think && think.k === "think" && !think.done}
-                  />
+                  <Spinner from={entry.spin.from} thinking={!!think && think.k === "think" && !think.done} />
                 )}
               </Fragment>
             );

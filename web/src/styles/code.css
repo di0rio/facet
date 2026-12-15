@@ -6,7 +6,6 @@
 .composer-ctx { display: flex; margin: 0 0 4px 2px; }
 .composer-bar > .composer-ctx { margin: 0; min-width: 0; }
 .composer-ctx[hidden] { display: none; }
-.seg.mode .seg-thumb { top: 3px; }
 .seg.mode button { padding: 0 9px; }
 .seg.mode button svg { width: 15px; height: 15px; }
 .seg.mode[aria-disabled="true"] button { cursor: default; }
@@ -21,9 +20,7 @@
 #project-chip .glyph { width: 14px; height: 14px; flex: none; }
 .branch {
   display: inline-flex; align-items: center; gap: 4px; flex: none;
-  padding: 1px 7px 1px 5px; border-radius: 999px;
   font: 500 10.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--fg-3);
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
 }
 .branch[hidden] { display: none; }
 .branch svg { width: 11px; height: 11px; }
@@ -43,10 +40,9 @@
 .wt-row[aria-disabled="true"] { color: var(--fg-4); cursor: default; }
 
 .tb-project {
-  flex: none; display: inline-flex; align-items: center; margin-right: 6px; padding: 2px 9px;
-  border-radius: 999px; font-size: 11.5px; color: var(--fg-3); white-space: nowrap;
+  flex: none; display: inline-flex; align-items: center; margin-right: 10px;
+  font-size: 11.5px; color: var(--fg-3); white-space: nowrap;
   max-width: 280px; overflow: hidden; text-overflow: ellipsis;
-  background: color-mix(in srgb, var(--fg) 6%, transparent);
 }
 .tb-project[hidden] { display: none; }
 
@@ -63,7 +59,7 @@
 
 /* ---------- Tool rows: one line of plain text, the verb bright and the rest muted ("Read
    README.md", "Ran git status"). No pill, no icon: the agent's own words stay what stands out. */
-.tool { width: min(780px, 100%); margin: 0 auto 2px; font-size: 13px; line-height: 1.5; animation: rise 240ms var(--ease) both; }
+.tool { width: min(780px, 100%); margin: 0 auto 2px; font-size: 13px; line-height: 1.5; }
 .tool-head, .act-sum {
   display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; max-width: 100%;
   padding: 2px 0; color: var(--fg-4); text-align: left;
@@ -89,9 +85,7 @@
   .tool-head:not(:disabled):hover .chev { opacity: .7; }
   .tool-head:not(:disabled):hover .t-verb, .act-sum:hover .t-verb { color: var(--fg); }
 }
-/* Live: the row breathes, like the spinner's verb. */
-.shimmer > .t-verb, .shimmer > .t-rest { color: var(--fg-2); animation: breathe-text 1.6s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .shimmer > .t-verb, .shimmer > .t-rest { animation: none; } }
+.shimmer > .t-verb, .shimmer > .t-rest { color: var(--fg-2); }
 .tool-out {
   max-height: 220px; overflow: auto; margin: 4px 0 6px 20px; padding: 8px 10px; border-radius: 10px;
   font: 11.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--fg-2);
@@ -116,7 +110,7 @@
   width: min(780px, 100%); min-width: 0; margin: 10px auto 16px; padding: 12px 14px; border-radius: 14px;
   background: color-mix(in srgb, var(--fg) 5%, transparent);
   border: 1px solid color-mix(in srgb, var(--warn) 38%, var(--border));
-  animation: rise 300ms var(--ease) both; outline: none;
+  outline: none;
 }
 .perm:focus-visible { border-color: var(--warn); }
 .perm-head { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 13.5px; color: var(--fg-2); }
@@ -169,31 +163,25 @@
 .d-row.add .d-text, .d-row.del .d-text { color: var(--fg); }
 .d-more { padding: 4px 12px; color: var(--fg-4); background: none; border: 0; font: inherit; cursor: pointer; text-align: left; }
 
-@media (prefers-reduced-motion: reduce) {
-  .tool, .perm { animation: none; }
-}
-
 /* Subagents: a card where Claude started each one, and a pill counting the running ones. */
-.agent { width: min(780px, 100%); margin: 0 auto 6px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 12.5px; line-height: 1.45; animation: rise 240ms var(--ease) both; }
+.agent { width: min(780px, 100%); margin: 0 auto 6px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 12.5px; line-height: 1.45; }
 .agent-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .agent-head > svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; color: var(--fg-3); transition: color 240ms var(--ease); }
-.agent[data-status="running"] .agent-head > svg { color: var(--primary); animation: breathe-ico 1.6s ease-in-out infinite; }
+.agent[data-status="running"] .agent-head > svg { color: var(--primary); }
 .agent[data-status="failed"] .agent-head > svg { color: var(--danger); }
-.agent-role { flex: none; padding: 1px 6px; border-radius: 6px; background: color-mix(in oklab, var(--primary) 16%, transparent); color: var(--primary); font-size: 11px; font-weight: 600; }
+.agent-role { flex: none; color: var(--primary); font-size: 11.5px; font-weight: 600; }
 .agent-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .agent-time { flex: none; font-variant-numeric: tabular-nums; opacity: .65; }
 .agent-meta { margin: 2px 0 0 21px; opacity: .6; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .agent-meta:empty { display: none; }
 .agent[data-status="stopped"] { color: var(--fg-4); }
-.agents-pill { display: inline-flex; align-items: center; gap: 6px; align-self: center; margin: 0 auto 6px; padding: 3px 10px 3px 8px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: inherit; font: 500 11.5px/1.4 inherit; opacity: .8; cursor: pointer; transition: opacity var(--t-fast) var(--ease), transform 160ms var(--ease); }
+.agents-pill { display: inline-flex; align-items: center; gap: 6px; align-self: center; margin: 0 auto 6px; padding: 3px 10px 3px 8px; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: inherit; font: 500 11.5px/1.4 inherit; opacity: .8; cursor: pointer; transition: opacity var(--t-fast) var(--ease); }
 .agents-pill[hidden] { display: none; }
 .agents-pill:hover { opacity: 1; }
-.agents-pill:active { transform: scale(.97); }
 .agents-pill > svg { width: 13px; height: 13px; color: var(--primary); }
-@media (prefers-reduced-motion: reduce) { .agent, .tool .ico, .agent-head > svg { animation: none; } }
 
 /* ---------- Activity: a run of tools and reasoning folded into one line (Activity.tsx). */
-.activity { width: min(780px, 100%); margin: 0 auto 6px; font-size: 13px; line-height: 1.5; animation: rise 240ms var(--ease) both; }
+.activity { width: min(780px, 100%); margin: 0 auto 6px; font-size: 13px; line-height: 1.5; }
 .act-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .activity.failed .act-sum .t-rest { color: var(--fg-4); }
 .act-thumb {
@@ -205,4 +193,4 @@
 @media (hover: hover) { .act-thumb:hover { border-color: color-mix(in srgb, var(--fg) 30%, var(--border)); } }
 .act-more { flex: none; font-size: 11px; color: var(--fg-4); }
 .act-body { margin: 2px 0 4px; }
-.act-body > .tool, .act-body > .think { width: 100%; margin-bottom: 2px; animation: none; }
+.act-body > .tool, .act-body > .think { width: 100%; margin-bottom: 2px; }

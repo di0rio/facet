@@ -126,15 +126,14 @@ export function UpdateBanner() {
       </div>
       <div className="update-banner" hidden={!s.banner}>
         <span className="update-text">{s.banner}</span>
-        <button type="button" className="update-go" disabled={s.busy} onClick={install}>
-          <span className="update-label">{t.updater.restart}</span>
-          <Icon id="i-arrow-up" className="update-arrow" />
+        <button type="button" className="btn sm update-go" disabled={s.busy} onClick={install}>
+          {t.updater.restart}
         </button>
         {/* Closing would only hide it while downloading: the app would restart out of nowhere. */}
         {!s.busy && (
           <button
             type="button"
-            className="update-x"
+            className="icon-btn update-x"
             aria-label={t.updater.later}
             data-tip={t.updater.later}
             onClick={() => updater.setState({ dismissed: s.pending?.version ?? null, banner: null })}
@@ -152,7 +151,7 @@ export function UpdateCheck() {
   const notice = useStore(updater, (s) => s.notice);
   return (
     <div className="s-row" id="about-update">
-      <button type="button" onClick={() => check()}>
+      <button type="button" className="btn" onClick={() => check()}>
         {t.updater.check}
       </button>
       <span role="status">{notice}</span>

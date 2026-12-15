@@ -164,7 +164,6 @@ export async function send(key: number, queued?: string) {
   setPane(key, {
     convAgent: agent,
     chatting: true,
-    back: false,
     ...(queued === undefined ? { draft: "", attached: [], skills: [], mentions: [] } : {}),
   });
   const shown: FileChip[] = [
@@ -390,7 +389,6 @@ export function newChat(key: number) {
     convAgent: null,
     chatting: false,
     title: null,
-    back: true,
     mode: lastMode(),
     worktree: false,
     locked: null,
@@ -402,7 +400,6 @@ export function newChat(key: number) {
     mentions: [],
   });
   signal(key, "focusDraft");
-  signal(-1, "home"); // the activity card reads the history again
 }
 
 type ConvRow = {
@@ -474,7 +471,6 @@ export async function openConv(key: number, id: string) {
   }
   if (key === 0) ui.setState({ settings: false });
   leave(key);
-  signal(key, "instant"); // the thread is already there: the composer has nothing to fly from
   const c = data.conv;
   // The agent is fixed per conversation, and so is the model it was last using.
   prefs.set(`facet.model.${c.agent}`, c.model ?? "");
@@ -486,7 +482,6 @@ export async function openConv(key: number, id: string) {
     convAgent: c.agent,
     agent: c.agent,
     chatting: true,
-    back: false,
     title: c.title,
     accountPick: { [c.agent]: c.account ?? "main" },
     draft: savedDraft(id),

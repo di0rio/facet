@@ -89,7 +89,6 @@ function useConvStates() {
 
 type RowProps = {
   c: Conv;
-  enter: boolean;
   active: boolean;
   state: string;
   editing: "rename" | "confirm" | null;
@@ -98,7 +97,7 @@ type RowProps = {
 };
 
 // Memoized: a list re-render (a dot changes) redraws only the rows whose props changed.
-const Row = memo(function Row({ c, enter, active, state, editing, setEditing, onMenu }: RowProps) {
+const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }: RowProps) {
   const agent = isAgent(c.agent) ? c.agent : "claude";
   const main = useRef<HTMLButtonElement>(null);
   const [value, setValue] = useState(c.title);
@@ -192,7 +191,6 @@ const Row = memo(function Row({ c, enter, active, state, editing, setEditing, on
     <div
       className={cx(
         "conv",
-        enter && "enter",
         active && "active",
         editing === "rename" && "renaming",
         editing === "confirm" && "confirming",
@@ -315,14 +313,9 @@ function ArchivedGroup({ children, count, holdsActive }: { children: ReactNode; 
   const [picked, setOpen] = useState(() => prefs.get("facet.archivedOpen") === "1");
   // The chat on screen is never hidden in a folded group, or it looks like it vanished.
   const open = picked || holdsActive;
-  const [unfolding, setUnfolding] = useState(false);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
-    <div
-      className={cx("conv-group project", !open && "folded", unfolding && "unfolding")}
-      role="group"
-      aria-label={t.app.archived}
-    >
+    <div className={cx("conv-group project", !open && "folded")} role="group" aria-label={t.app.archived}>
       <button
         className="project-head"
         type="button"
@@ -331,7 +324,6 @@ function ArchivedGroup({ children, count, holdsActive }: { children: ReactNode; 
         onClick={() => {
           prefs.set("facet.archivedOpen", picked ? "0" : "1");
           setOpen(!picked);
-          setUnfolding(!picked);
         }}
       >
         <Icon id="i-archive" className="glyph" />
@@ -362,8 +354,6 @@ function ProjectGroup({
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const dragged = useRef(false); // the click that ends a drag must not also fold the group
   const [folded, setFolded] = useState(() => prefs.json<string[]>("facet.projectsFolded", []).includes(dir));
-  // Only an unfold the user asked for animates: the list at startup appears at once.
-  const [unfolding, setUnfolding] = useState(false);
   const name =
     dir
       .replace(/[\\/]+$/, "")
@@ -371,12 +361,7 @@ function ProjectGroup({
       .pop() || dir;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
-    <div
-      className={cx("conv-group project", folded && "folded", unfolding && "unfolding")}
-      role="group"
-      aria-label={name}
-      data-dir={dir}
-    >
+    <div className={cx("conv-group project", folded && "folded")} role="group" aria-label={name} data-dir={dir}>
       <button
         className="project-head"
         type="button"
@@ -452,7 +437,6 @@ function ProjectGroup({
           else set.add(dir);
           prefs.set("facet.projectsFolded", JSON.stringify([...set]));
           setFolded(!folded);
-          setUnfolding(folded);
         }}
       >
         <Icon id="i-folder" className="glyph" />
@@ -465,10 +449,6 @@ function ProjectGroup({
     </div>
   );
 }
-
-// A row is new to its place when it was just created or just pinned, unpinned, archived or brought
-// back: it then rises in where it landed instead of jumping there.
-const placeOf = (c: Conv) => `${c.id}:${c.pinned ? 1 : 0}:${c.archived ? 1 : 0}`;
 
 function ConvList() {
   const convs = useUi((s) => s.convs);
@@ -486,14 +466,6 @@ function ConvList() {
   const [menuFor, setMenuFor] = useState<Conv | null>(null);
   const menuState = menuFor ? (states.get(menuFor.id) ?? "") : "";
   const [order, setOrder] = useState(() => prefs.json<string[]>(ORDER_KEY, []));
-  // Ids already shown, so only new rows animate in (null: first load, no motion).
-  const known = useRef<Set<string> | null>(null);
-  const seen = known.current;
-  useEffect(() => {
-    known.current ??= new Set();
-    for (const c of convs) known.current.add(placeOf(c));
-  }, [convs]);
-
   // Tapping elsewhere withdraws the delete question.
   useEffect(() => {
     if (editing?.kind !== "confirm") return;
@@ -508,7 +480,6 @@ function ConvList() {
     <Row
       key={c.id}
       c={c}
-      enter={seen !== null && !seen.has(placeOf(c))}
       active={paneOf(c.id) === focused}
       state={states.get(c.id) ?? ""}
       editing={editing?.id === c.id ? editing.kind : null}
@@ -522,7 +493,6 @@ function ConvList() {
       // biome-ignore lint/a11y/useSemanticElements: a labelled list of chat rows, not a form
       <div id="conv-list" role="group" aria-label={m("Chats")}>
         <div className="empty-row">
-          <Icon id="i-chat" />
           <span>{query ? t.app.nothingFound : t.app.noChats}</span>
         </div>
       </div>
