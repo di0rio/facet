@@ -83,3 +83,9 @@
 .pane[data-pane] .cards { display: none; }
 .pane[data-pane] .hero { font-size: 30px; }
 .pane[data-pane] .greet { font-size: 18px; }
+
+/* A narrow pane drops the extras of its header, least useful first, instead of letting them run
+   into the pane beside it (they do not shrink: the title gives way first). */
+.split.on > .pane { container: pane / inline-size; }
+@container pane (max-width: 440px) { .pane-bar .tb-usage { display: none; } }
+@container pane (max-width: 320px) { .pane-bar .tb-project, .ph-project { display: none; } }
