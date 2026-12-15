@@ -2,6 +2,7 @@
 // thread's DOM (owned by React and by the markdown blocks) is never touched.
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { focusIfLost } from "../../lib/focus";
 import { composing, reduceMotion } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { useUi } from "../../state/hooks";
@@ -79,6 +80,7 @@ export function FindBar({ paneKey }: { paneKey: number }) {
   // Ctrl+F again while open selects the text, like a browser.
   useEffect(() => {
     if (!open) return;
+    const from = document.activeElement;
     input.current?.focus();
     input.current?.select();
     const reselect = () => {
@@ -86,7 +88,10 @@ export function FindBar({ paneKey }: { paneKey: number }) {
       input.current?.select();
     };
     addEventListener("facet-find", reselect);
-    return () => removeEventListener("facet-find", reselect);
+    return () => {
+      removeEventListener("facet-find", reselect);
+      focusIfLost(() => from);
+    };
   }, [open]);
 
   // Searched again whenever the thread changes, so a streaming reply gains its matches.
@@ -146,7 +151,17 @@ export function FindBar({ paneKey }: { paneKey: number }) {
   if (!open) return null;
   const count = query ? (ranges.length ? t.app.findCount({ n: at + 1, total: ranges.length }) : t.app.findNone) : "";
   return (
-    <search className="find-bar" aria-label={t.app.findLabel}>
+    <search
+      className="find-bar"
+      aria-label={t.app.findLabel}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        // Stops here so the pane's own Esc (stop the reply) does not fire too.
+        e.stopPropagation();
+        e.nativeEvent.stopImmediatePropagation();
+        closeFind();
+      }}
+    >
       <input
         ref={input}
         type="search"
@@ -161,12 +176,7 @@ export function FindBar({ paneKey }: { paneKey: number }) {
           reveal.current = true;
         }}
         onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            // Stops here so the pane's own Esc (stop the reply) does not fire too.
-            e.stopPropagation();
-            e.nativeEvent.stopImmediatePropagation();
-            closeFind();
-          } else if (e.key === "Enter" && !composing(e)) {
+          if (e.key === "Enter" && !composing(e)) {
             e.preventDefault();
             jump(e.shiftKey ? at - 1 : at + 1);
           }

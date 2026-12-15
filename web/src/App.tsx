@@ -13,6 +13,7 @@ import { TrustDialog } from "./components/TrustDialog";
 import { UpdateBanner } from "./components/Updater";
 import { AGENT_NAMES, AGENTS } from "./lib/agents";
 import { appWindow, webview } from "./lib/api";
+import { focusIfLost } from "./lib/focus";
 import { copyText } from "./lib/format";
 import { t } from "./lib/i18n";
 import { startLinks } from "./lib/links";
@@ -212,6 +213,7 @@ export function App() {
     }, 1000);
     document.fonts.ready.then(() => {
       restoreLayout();
+      focusIfLost(); // ready to type at launch
       requestAnimationFrame(() => document.body.classList.add("ready"));
     });
     return () => {

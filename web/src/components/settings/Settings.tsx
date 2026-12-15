@@ -1,6 +1,7 @@
 // The settings view, over the first pane's chat.
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { appVersion, invoke } from "../../lib/api";
+import { focusIfLost } from "../../lib/focus";
 import { LANG, m, t } from "../../lib/i18n";
 import { prefs } from "../../lib/storage";
 import { syncTray, type TrayState } from "../../lib/tray";
@@ -145,6 +146,7 @@ const SHORTCUTS: [string, string[]][] = [
   ["Open settings", ["Ctrl", ","]],
   ["Stop the reply", ["Esc"]],
   ["Open and close the terminal", ["Ctrl", "`"]],
+  ["Leave the terminal", ["Ctrl", "Tab"]],
   ["Copy the last reply", ["Ctrl", "Shift", "C"]],
 ];
 
@@ -217,6 +219,9 @@ export function Settings() {
       .then(setMcps)
       .catch(() => {});
   }, []);
+  // Read while drawing: by the time an effect runs, the close button below already has the focus.
+  const [opener] = useState(() => document.activeElement);
+  useEffect(() => () => focusIfLost(() => opener), [opener]);
   const close = () => ui.setState({ settings: false });
   // Esc closes the view; the selects and menus inside take their own Esc first. Settings lives in
   // pane 0: an Esc meant for another pane (stop its reply) or for an open dialog is not ours.

@@ -1,12 +1,11 @@
 // Código mode: the folder chip and its menu (recent folders, open another, worktree option and
 // the worktree's setup script). src/code.rs does the work: folder picker, git, permissions.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "../../lib/api";
+import { focusIfLost } from "../../lib/focus";
 import { copyText, cx } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
-import { placeMenu } from "../../lib/place";
 import { prefs } from "../../lib/storage";
-import { useDismiss } from "../../lib/useDismiss";
 import { addNotice } from "../../state/actions";
 import { usePane } from "../../state/hooks";
 import { type Project, recents, setPane } from "../../state/panes";
@@ -14,6 +13,7 @@ import { useSignal } from "../../state/signals";
 import { ensureTrust } from "../../state/trust";
 import { toast } from "../../state/ui";
 import { Icon } from "../Icon";
+import { Pop } from "./Pop";
 
 const MAX_PROJECTS = 8;
 function remember(p: Project) {
@@ -35,23 +35,9 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
   const chatting = usePane(paneKey, (p) => p.chatting);
   const [open, setOpen] = useState(false);
   const [setup, setSetup] = useState<Setup | null>(null);
-  const wrap = useRef<HTMLDivElement>(null);
-  const chip = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const refs = useRef([wrap]).current;
-  useDismiss(
-    open,
-    (byKey) => {
-      setOpen(false);
-      if (byKey) chip.current?.focus();
-    },
-    refs,
-  );
+  const chip = useRef<HTMLButtonElement>(null);
   useSignal(paneKey, "pickProject", () => setOpen(true));
-
-  useLayoutEffect(() => {
-    if (open && menu.current && wrap.current) placeMenu(menu.current, wrap.current, chip.current);
-  }, [open]);
 
   // The setup script of a new worktree (src/setup.rs), run right after it is created.
   useEffect(() => {
@@ -69,11 +55,17 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
     );
   };
 
+  // The question can open before the menu gives the focus back, and then has nowhere to return it.
+  const trusted = async (path: string) => {
+    const ok = await ensureTrust(path);
+    focusIfLost(() => chip.current);
+    return ok;
+  };
   const use = async (path: string) => {
     setOpen(false);
     try {
       const info = await invoke<Project>("project_info", { path });
-      if (!(await ensureTrust(info.path))) return;
+      if (!(await trusted(info.path))) return;
       remember(info);
       setPane(paneKey, (p) => ({ project: info, dir: info.path, worktree: info.git ? p.worktree : false }));
     } catch (e) {
@@ -91,7 +83,7 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
     }
     if (!info) return;
     try {
-      if (!(await ensureTrust(info.path))) return;
+      if (!(await trusted(info.path))) return;
     } catch (e) {
       return addNotice(paneKey, String(e));
     }
@@ -107,34 +99,39 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
   const script = setup?.project === project?.path ? setup : null;
   const setupOn = worktree && !!script;
   return (
-    <div className="model-wrap composer-ctx" id="project-wrap" ref={wrap}>
-      <button
-        className={cx("model-chip", !project && "empty")}
-        type="button"
-        id="project-chip"
-        ref={chip}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-disabled={chatting}
-        data-tip={chatting ? (project?.path ?? "") : (project?.path ?? t.code.pickFolderTip)}
-        onClick={() => !chatting && setOpen(!open)}
-      >
-        <Icon id="i-folder" className="glyph" />
-        <span id="project-name">{project ? project.name : t.code.pickFolder}</span>
-        {branch && (
-          <span className="branch">
-            <Icon id="i-branch" />
-            <span>{branch}</span>
-          </span>
-        )}
-        <Icon id="i-chevron" className="chev" />
-      </button>
-      <div
-        className="menu glass project-menu"
-        ref={menu}
-        role="menu"
-        aria-label={m("Project")}
-        data-open={open ? "" : undefined}
+    <div className="composer-ctx" id="project-wrap">
+      <Pop
+        paneKey={paneKey}
+        open={open}
+        setOpen={(o) => setOpen(o && !chatting)}
+        label={m("Project")}
+        className="project-menu"
+        align="start"
+        // Opens on the folder in use.
+        popup={{
+          ref: menu,
+          initialFocus: () => menu.current?.querySelector<HTMLElement>('.project-item[aria-pressed="true"]') ?? true,
+        }}
+        trigger={
+          <button
+            className={cx("model-chip", !project && "empty")}
+            type="button"
+            id="project-chip"
+            ref={chip}
+            aria-disabled={chatting}
+            data-tip={chatting ? (project?.path ?? "") : (project?.path ?? t.code.pickFolderTip)}
+          >
+            <Icon id="i-folder" className="glyph" />
+            <span id="project-name">{project ? project.name : t.code.pickFolder}</span>
+            {branch && (
+              <span className="branch">
+                <Icon id="i-branch" />
+                <span>{branch}</span>
+              </span>
+            )}
+            <Icon id="i-chevron" className="chev" />
+          </button>
+        }
       >
         <div className="menu-label">{t.code.recent}</div>
         {recents().length === 0 && <div className="menu-empty">{t.code.noneYet}</div>}
@@ -176,8 +173,7 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
         <button
           className="menu-item wt-row"
           type="button"
-          role="menuitemcheckbox"
-          aria-checked={worktree && git}
+          aria-pressed={worktree && git}
           aria-disabled={!git}
           data-tip={git ? t.code.worktreeTip : t.code.gitOnly}
           onClick={() => git && setPane(paneKey, (p) => ({ worktree: !p.worktree }))}
@@ -192,8 +188,7 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
             <button
               className="menu-item wt-row"
               type="button"
-              role="menuitemcheckbox"
-              aria-checked={script?.enabled ?? false}
+              aria-pressed={script?.enabled ?? false}
               onClick={() => script && saveSetup({ ...script, enabled: !script.enabled })}
             >
               <span className="box" aria-hidden="true">
@@ -218,7 +213,7 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
             </div>
           </div>
         )}
-      </div>
+      </Pop>
     </div>
   );
 }

@@ -15,6 +15,8 @@
 .dock[hidden] { display: none; }
 .dock-resize { position: absolute; top: 0; bottom: 0; left: 0; width: 6px; cursor: col-resize; z-index: 2; }
 .dock-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--primary); opacity: 0; transition: opacity 160ms var(--ease); }
+.dock-resize:focus-visible { outline: none; }
+.dock-resize:focus-visible::after { opacity: 1; }
 .dock-resize:hover::after, .app.resizing .dock-resize::after { opacity: .55; }
 
 .dock-tabs { display: flex; gap: 2px; flex: none; padding: 8px 10px 0; border-bottom: 1px solid var(--border); }
@@ -79,6 +81,8 @@
 /* Terminal tab: xterm fills the pane, on the dock's own background. */
 .term-pane { position: relative; padding: 6px 4px 4px 10px; }
 .term-host { flex: 1; min-height: 0; }
+/* The cursor alone is easy to miss, and an unfocused shell shows one too. */
+.term-host:focus-within { outline: 1px solid color-mix(in srgb, var(--primary) 55%, var(--border)); outline-offset: 2px; border-radius: 4px; }
 .term-host[hidden] { display: none; }
 .term-host .xterm { height: 100%; }
 .term-host .xterm-viewport { background: transparent !important; }
@@ -99,6 +103,7 @@
 .term-x, .term-add { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--fg-3); }
 .term-x { margin-right: 2px; opacity: 0; }
 .term-tab:hover .term-x, .term-tab[aria-selected="true"] .term-x, .term-x:focus-visible { opacity: 1; }
+.term-pick:focus-visible, .term-x:focus-visible, .term-add:focus-visible { outline-offset: -2px; border-radius: 6px; }
 .term-x:hover, .term-add:hover { background: var(--hover); color: var(--fg); }
 .term-x svg { width: 8px; height: 8px; stroke-width: 1.4; }
 .term-add svg { width: 14px; height: 14px; }
@@ -126,6 +131,7 @@
   cursor: pointer; white-space: pre;
 }
 @media (hover: hover) { .ws-diff .dl-btn:hover { background: var(--hover); } }
+.ws-diff .dl-btn:focus-visible, .ws-row:focus-visible { outline-offset: -2px; }
 .ws-diff .dl-btn.on { box-shadow: inset 2px 0 0 var(--primary); }
 .ws-diff .dl-note {
   display: flex; flex-direction: column; gap: 6px; margin: 4px 10px 8px; padding: 8px; white-space: normal;

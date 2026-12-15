@@ -133,6 +133,7 @@ export function TitleBar() {
         <button
           className="icon-btn"
           type="button"
+          id="sidebar-toggle"
           aria-label={label}
           data-tip={label}
           onClick={() => setCollapsed(!collapsed)}

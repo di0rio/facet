@@ -5,6 +5,8 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { checkUpdate, relaunchApp } from "../lib/api";
 import { t } from "../lib/i18n";
+import { layout } from "../state/panes";
+import { signal } from "../state/signals";
 import { Icon } from "./Icon";
 
 // There is no push from GitHub, so "as soon as it is out" means asking often: right after launch,
@@ -126,7 +128,7 @@ export function UpdateBanner() {
       </div>
       <div className="update-banner" hidden={!s.banner}>
         <span className="update-text">{s.banner}</span>
-        <button type="button" className="update-go" disabled={s.busy} onClick={install}>
+        <button type="button" className="update-go" aria-disabled={s.busy} onClick={install}>
           <span className="update-label">{t.updater.restart}</span>
           <Icon id="i-arrow-up" className="update-arrow" />
         </button>
@@ -137,7 +139,10 @@ export function UpdateBanner() {
             className="update-x"
             aria-label={t.updater.later}
             data-tip={t.updater.later}
-            onClick={() => updater.setState({ dismissed: s.pending?.version ?? null, banner: null })}
+            onClick={() => {
+              updater.setState({ dismissed: s.pending?.version ?? null, banner: null });
+              signal(layout.getState().focused, "focusDraft");
+            }}
           >
             <Icon id="w-close" />
           </button>

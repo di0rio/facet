@@ -1,17 +1,17 @@
 // The two rings in the composer bar: plan usage (with its popover) and how full the context is.
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useState } from "react";
 import { AGENT_NAMES, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
 import { cx, fmtReset, tokenFmt } from "../../lib/format";
 import { LOCALE_TAG, t } from "../../lib/i18n";
-import { placeMenu } from "../../lib/place";
-import { useDismiss } from "../../lib/useDismiss";
 import { pickedAccount } from "../../state/actions";
 import { forgetUsageFetch, lastUsageFetch, refreshUsage, type Spend } from "../../state/catalog";
 import { ctxById, updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { getPane, paneAgent } from "../../state/panes";
+import { signal } from "../../state/signals";
 import { toast } from "../../state/ui";
+import { Pop } from "./Pop";
 
 function Ring({ fill }: { fill: number }) {
   return (
@@ -60,33 +60,20 @@ function usePaneUsage(paneKey: number) {
 
 export function UsageRing({ paneKey, composer }: { paneKey: number; composer: RefObject<HTMLDivElement | null> }) {
   const { agent, account, windows, spend, notes } = usePaneUsage(paneKey);
-  const ring = useRef<HTMLDivElement>(null);
-  const pop = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const refs = useRef([ring, pop]).current;
-  useDismiss(
-    open,
-    (byKey) => {
-      setOpen(false);
-      if (byKey) ring.current?.focus();
-    },
-    refs,
-  );
 
   // Fresh numbers when the agent changes, at most once per 2 minutes.
   useEffect(() => {
     refreshUsage(agent, account);
   }, [agent, account]);
 
-  useLayoutEffect(() => {
-    if (!open || !pop.current || !composer.current) return;
-    placeMenu(pop.current, composer.current, ring.current, 420);
-    // Fresh numbers when the popover opens, still within the ring's 2-minute throttle.
-    if (Date.now() - lastUsageFetch(agent, account) > 3e4) {
+  // Fresh numbers when the popover opens, at most once every 30 seconds.
+  useEffect(() => {
+    if (open && Date.now() - lastUsageFetch(agent, account) > 3e4) {
       forgetUsageFetch(agent, account);
       refreshUsage(agent, account);
     }
-  }, [open, agent, account, composer]);
+  }, [open, agent, account]);
 
   const pct = (w: { used: number }) => `${Math.round(w.used * 100)}%`;
   let text = "—";
@@ -118,64 +105,48 @@ export function UsageRing({ paneKey, composer }: { paneKey: number; composer: Re
   }
 
   return (
-    <>
-      {/* biome-ignore lint/a11y/useSemanticElements: the ring is a styled toggle, as before */}
-      <div
-        className={cx("usage", level)}
-        id="usage"
-        ref={ring}
-        tabIndex={0}
-        role="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={aria}
-        data-tip={tip}
-        onClick={() => setOpen(!open)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setOpen(!open);
-          }
-        }}
-      >
-        <Ring fill={fill} />
-        <span className="usage-text">{text}</span>
-      </div>
-      <div
-        className="menu glass usage-pop"
-        ref={pop}
-        role="dialog"
-        aria-label={t.app.usageTitle}
-        data-open={open ? "" : undefined}
-      >
-        <div className="menu-label">{t.app.usageOf({ agent: AGENT_NAMES[agent] })}</div>
-        {(windows ?? []).map((w) => {
-          const p = Math.round(w.used * 100);
-          return (
-            <div key={w.name} className={cx("upop-row", w.used >= 0.9 && "high")}>
-              <span className="upop-name">{WINDOW_LABEL[w.name]?.() ?? w.name}</span>
-              <span className="upop-pct">{t.app.pctUsed({ pct: p })}</span>
-              <div className="upop-bar">
-                <i style={{ width: `${Math.min(100, p)}%` }} />
-              </div>
-              <span className="upop-reset">
-                {t.app.resetsWhen({ when: w.resetsAt ? fmtReset(w.resetsAt) : (w.resetsText ?? "—") })}
-              </span>
+    <Pop
+      paneKey={paneKey}
+      open={open}
+      setOpen={setOpen}
+      label={t.app.usageTitle}
+      className="usage-pop"
+      align="end"
+      anchor={composer}
+      trigger={
+        <button className={cx("usage", level)} id="usage" type="button" aria-label={aria} data-tip={tip}>
+          <Ring fill={fill} />
+          <span className="usage-text">{text}</span>
+        </button>
+      }
+    >
+      <div className="menu-label">{t.app.usageOf({ agent: AGENT_NAMES[agent] })}</div>
+      {(windows ?? []).map((w) => {
+        const p = Math.round(w.used * 100);
+        return (
+          <div key={w.name} className={cx("upop-row", w.used >= 0.9 && "high")}>
+            <span className="upop-name">{WINDOW_LABEL[w.name]?.() ?? w.name}</span>
+            <span className="upop-pct">{t.app.pctUsed({ pct: p })}</span>
+            <div className="upop-bar">
+              <i style={{ width: `${Math.min(100, p)}%` }} />
             </div>
-          );
-        })}
-        {!windows?.length && (
-          <p className="upop-empty">{spend ? fmtSpend(spend) : (NO_USAGE[agent] ?? t.app.planNoData)}</p>
-        )}
-        {notes && (
-          <details className="upop-notes">
-            <summary>{t.app.usageWhy}</summary>
-            <pre>{notes}</pre>
-          </details>
-        )}
-        {agent === "claude" && <p className="upop-foot">{t.app.usagePasses}</p>}
-      </div>
-    </>
+            <span className="upop-reset">
+              {t.app.resetsWhen({ when: w.resetsAt ? fmtReset(w.resetsAt) : (w.resetsText ?? "—") })}
+            </span>
+          </div>
+        );
+      })}
+      {!windows?.length && (
+        <p className="upop-empty">{spend ? fmtSpend(spend) : (NO_USAGE[agent] ?? t.app.planNoData)}</p>
+      )}
+      {notes && (
+        <details className="upop-notes">
+          <summary>{t.app.usageWhy}</summary>
+          <pre>{notes}</pre>
+        </details>
+      )}
+      {agent === "claude" && <p className="upop-foot">{t.app.usagePasses}</p>}
+    </Pop>
   );
 }
 
@@ -198,30 +169,27 @@ export function CtxRing({ paneKey }: { paneKey: number }) {
       const summarized = await invoke<boolean>("conv_lighten", { id });
       ctxById.delete(id);
       updateEntry(conv, (e) => ({ ...e, context: null }));
+      signal(paneKey, "focusDraft"); // the ring goes away with the context
       toast(summarized ? t.think.summarized : t.think.lightened);
     } catch (e) {
       toast(String(e));
     }
   };
-  const ring = (
-    <>
+  const cls = cx("usage ctx", pct >= 90 ? "high" : (pct >= 70 || heavy) && "warn", heavy && "act");
+  return (
+    // Not heavy yet, nothing to do: still a button, so the keyboard reaches its tooltip.
+    <button
+      className={cls}
+      id="ctx"
+      type="button"
+      data-tip={tip}
+      aria-label={tip}
+      aria-disabled={!heavy}
+      onClick={lighten}
+    >
       <Ring fill={pct} />
       {/* A 1M window rounds a whole short chat to 0%, which reads as "nothing". */}
       <span className="usage-text">{pct === 0 && c.used > 0 ? "<1%" : `${pct}%`}</span>
-    </>
-  );
-  const cls = cx("usage ctx", pct >= 90 ? "high" : (pct >= 70 || heavy) && "warn", heavy && "act");
-  if (!heavy) {
-    return (
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: reachable by keyboard for its tooltip
-      <div className={cls} id="ctx" tabIndex={0} role="img" data-tip={tip} aria-label={tip}>
-        {ring}
-      </div>
-    );
-  }
-  return (
-    <button className={cls} id="ctx" type="button" data-tip={tip} aria-label={tip} onClick={lighten}>
-      {ring}
     </button>
   );
 }

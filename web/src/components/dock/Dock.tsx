@@ -15,6 +15,7 @@ import {
 import { useStore } from "zustand";
 import { invoke } from "../../lib/api";
 import { diffLines, lineComment } from "../../lib/diff";
+import { focusIfLost, paneHome } from "../../lib/focus";
 import { cx } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { highlightDiff } from "../../lib/markdown";
@@ -203,6 +204,7 @@ function DiffBox({ dir, c, paneKey }: { dir: string | null; c: Change; paneKey: 
   const [text, setText] = useState<string | null>(null);
   const [at, setAt] = useState<number | null>(null);
   const [note, setNote] = useState("");
+  const box = useRef<HTMLPreElement>(null);
   useEffect(() => {
     let live = true;
     invoke<string>("ws_diff", { dir, path: c.path, untracked: c.kind === "?" })
@@ -237,8 +239,13 @@ function DiffBox({ dir, c, paneKey }: { dir: string | null; c: Change; paneKey: 
     setAt(null);
     setNote("");
   };
+  const closeNote = () => {
+    const i = at;
+    setAt(null);
+    focusIfLost(() => box.current?.querySelector(`[data-i="${i}"]`));
+  };
   return (
-    <pre className="ws-diff">
+    <pre className="ws-diff" ref={box}>
       <code className="hljs">
         {lines.map((l, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: a diff's lines never reorder
@@ -251,6 +258,7 @@ function DiffBox({ dir, c, paneKey }: { dir: string | null; c: Change; paneKey: 
                 type="button"
                 className={cx("dl dl-btn", at === i && "on")}
                 data-kind={l.kind}
+                data-i={i}
                 data-tip={l.line === null ? undefined : t.dock.commentTip({ n: l.line })}
                 aria-label={t.dock.commentTip({ n: l.line ?? 0 })}
                 onClick={() => setAt(at === i ? null : i)}
@@ -260,7 +268,15 @@ function DiffBox({ dir, c, paneKey }: { dir: string | null; c: Change; paneKey: 
               </button>
             )}
             {at === i && (
-              <span className="dl-note">
+              // biome-ignore lint/a11y/noStaticElementInteractions: Esc from the box or its buttons
+              <span
+                className="dl-note"
+                onKeyDown={(e) => {
+                  if (e.key !== "Escape") return;
+                  e.stopPropagation();
+                  closeNote();
+                }}
+              >
                 <textarea
                   // biome-ignore lint/a11y/noAutofocus: opened by the click on this line
                   autoFocus
@@ -273,14 +289,11 @@ function DiffBox({ dir, c, paneKey }: { dir: string | null; c: Change; paneKey: 
                     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                       e.preventDefault();
                       send();
-                    } else if (e.key === "Escape") {
-                      e.stopPropagation();
-                      setAt(null);
                     }
                   }}
                 />
                 <span className="dl-note-actions">
-                  <button type="button" className="btn sm" onClick={() => setAt(null)}>
+                  <button type="button" className="btn sm" onClick={closeNote}>
                     {t.common.cancel}
                   </button>
                   <button type="button" className="btn sm primary" disabled={!note.trim()} onClick={send}>
@@ -395,7 +408,17 @@ function Changes({
 }
 
 // ---------- Terminal
-function Term({ conv, cwd, visible }: { conv: string; cwd: string | null; visible: boolean }) {
+function Term({
+  paneKey,
+  conv,
+  cwd,
+  visible,
+}: {
+  paneKey: number;
+  conv: string;
+  cwd: string | null;
+  visible: boolean;
+}) {
   const hosts = useRef<HTMLDivElement>(null);
   const set = useStore(termSets, (s) => s[conv]) ?? tabSet(conv);
   const dead = useStore(deadShells, (s) => !!s[shellKey(conv, set.active)]);
@@ -429,6 +452,11 @@ function Term({ conv, cwd, visible }: { conv: string; cwd: string | null; visibl
       onKeyDown={(e) => {
         if (e.ctrlKey && e.key === "`") return;
         e.stopPropagation();
+        // The shell takes Tab for itself, so leaving it has its own keys (Ctrl+Tab, as in GTK).
+        if (e.ctrlKey && e.key === "Tab") {
+          e.preventDefault();
+          paneHome(paneKey)?.focus();
+        }
       }}
     >
       <div className="term-bar" role="tablist" aria-label={t.term.tabs}>
@@ -443,7 +471,10 @@ function Term({ conv, cwd, visible }: { conv: string; cwd: string | null; visibl
               type="button"
               aria-label={t.term.close({ n: i + 1 })}
               data-tip={t.term.closeTip}
-              onClick={() => closeTab(conv, n)}
+              onClick={() => {
+                focusNext.current = true;
+                closeTab(conv, n);
+              }}
             >
               <Icon id="w-close" />
             </button>
@@ -508,6 +539,11 @@ export function Dock({ paneKey }: { paneKey: number }) {
 
   const available = (x: DockTab) => (x === "term" ? true : !!dir);
   const shown: DockTab = available(tab) ? tab : "term";
+
+  // Ctrl+` from inside the terminal hides the panel with the focus in it.
+  useLayoutEffect(() => {
+    if (!wanted && aside.current?.contains(document.activeElement)) paneHome(paneKey)?.focus();
+  }, [wanted, paneKey]);
 
   // Agent turns end and tools finish in bursts: one refresh after the burst.
   const timer = useRef(0);
@@ -654,7 +690,7 @@ export function Dock({ paneKey }: { paneKey: number }) {
           <Changes dir={dir} list={changes.list} error={changes.error} paneKey={paneKey} onCommitted={refresh} />
         </div>
       )}
-      <Term conv={termConv} cwd={dir} visible={wanted && shown === "term"} />
+      <Term paneKey={paneKey} conv={termConv} cwd={dir} visible={wanted && shown === "term"} />
     </aside>
   );
 }
