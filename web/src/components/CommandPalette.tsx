@@ -2,6 +2,7 @@
 // it comes from the keyboard, many times a day.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Command, filterCommands } from "../lib/commands";
+import { wrapTab } from "../lib/focus";
 import { composing } from "../lib/format";
 import { t } from "../lib/i18n";
 import { useUi } from "../state/hooks";
@@ -40,11 +41,12 @@ export function CommandPalette({ commands }: { commands: () => Command[] }) {
   };
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: a click on the backdrop closes it; Esc already does from the keyboard
+    // A click on the backdrop closes it; Esc already does from the keyboard
     <dialog
       ref={dialog}
       className="palette"
       aria-label={t.palette.label}
+      onKeyDown={wrapTab}
       onClose={() => ui.setState({ paletteOpen: false })}
       onClick={(e) => e.target === dialog.current && ui.setState({ paletteOpen: false })}
     >

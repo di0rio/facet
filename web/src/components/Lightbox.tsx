@@ -3,6 +3,7 @@
 // Only a click outside the image closes it, not one on the image.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { wrapTab } from "../lib/focus";
 import { cx, reduceMotion } from "../lib/format";
 import { t } from "../lib/i18n";
 import { Icon } from "./Icon";
@@ -29,11 +30,12 @@ export function Lightbox({ src, name, onClose }: { src: string; name: string; on
   };
 
   return createPortal(
-    // biome-ignore lint/a11y/useKeyWithClickEvents: Esc is the dialog's own `cancel`
+    // Esc is the dialog's own `cancel`
     <dialog
       className={cx("lightbox", state)}
       ref={box}
       aria-label={name}
+      onKeyDown={wrapTab}
       // Esc fires `cancel`: held back for the fade, then closed like the button does.
       onCancel={(e) => {
         e.preventDefault();
