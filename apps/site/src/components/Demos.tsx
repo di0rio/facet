@@ -142,7 +142,8 @@ export function CodeDemo() {
             <FileDiff aria-hidden="true" className="size-3.5 text-primary" /> {TITLE}
           </p>
         </div>
-        <div className="border-y border-line py-2.5 font-mono text-[12px] leading-7 sm:text-[12.5px]">
+        {/* Five lines tall even when one folds away: the card is centered, so it moved its own buttons. */}
+        <div className="h-[162px] border-y border-line py-2.5 font-mono text-[12px] leading-7 sm:text-[12.5px]">
           {DIFF.map((l) => {
             const changed = l.sign !== " ";
             const live = changed && answer === "ask";
@@ -331,11 +332,11 @@ export function ModelDemo() {
           {peek !== null && (
             <motion.div
               key="peek"
-              initial={{ opacity: 0, x: -6, scale: 0.97 }}
-              animate={{ opacity: 1, x: 0, scale: 1, top: 82 + peek * 38 }}
+              initial={{ opacity: 0, x: -6, y: 82 + peek * 38, scale: 0.97 }}
+              animate={{ opacity: 1, x: 0, y: 82 + peek * 38, scale: 1 }}
               exit={{ opacity: 0, x: -6, scale: 0.97, transition: { duration: 0.12 } }}
               transition={{ type: "spring", stiffness: 500, damping: 36 }}
-              className="pointer-events-none absolute left-[calc(100%+12px)] hidden w-60 origin-left rounded-xl border border-line bg-[color-mix(in_srgb,var(--bg)_88%,var(--fg))] p-3.5 shadow-[0_18px_40px_-12px_rgba(0,0,0,.7)] sm:block"
+              className="pointer-events-none absolute top-0 left-[calc(100%+12px)] hidden w-60 origin-left rounded-xl border border-line bg-[color-mix(in_srgb,var(--bg)_88%,var(--fg))] p-3.5 shadow-[0_18px_40px_-12px_rgba(0,0,0,.7)] sm:block"
             >
               <p className="flex items-center gap-2 text-[14px] font-medium text-fg">
                 {mark(peek, "size-4")}
@@ -408,11 +409,17 @@ export function ModelDemo() {
               className={`h-full rounded-full ${ultra ? "ultra-fill" : "bg-primary"}`}
             />
           </div>
+          {/* The knob rides a rail as long as its travel, so it moves by transform, not by `left`. */}
           <motion.span
-            animate={{ left: `calc(11px + (100% - 22px) * ${frac})` }}
+            initial={false}
+            animate={{ x: `${frac * 100}%` }}
             transition={SPRING}
-            className={`pointer-events-none absolute top-1/2 size-[22px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,.45)] ${ultra ? "ultra-knob" : ""}`}
-          />
+            className="pointer-events-none absolute inset-x-[11px] inset-y-0"
+          >
+            <span
+              className={`absolute top-1/2 left-0 size-[22px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,.45)] ${ultra ? "ultra-knob" : ""}`}
+            />
+          </motion.span>
           <input
             type="range"
             min={0}
