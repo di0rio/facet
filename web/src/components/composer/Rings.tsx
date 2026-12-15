@@ -1,6 +1,5 @@
 // The two rings in the composer bar: plan usage (with its popover) and how full the context is.
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AGENT_NAMES, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
 import { cx, fmtReset, tokenFmt } from "../../lib/format";
 import { LOCALE_TAG, t } from "../../lib/i18n";
@@ -36,14 +35,6 @@ const fmtSpend = (s: Spend) =>
     days: s.days,
   });
 
-export const NO_USAGE: Record<Agent, string> = {
-  claude: t.app.usageClaude,
-  codex: t.app.usageCodex,
-  gemini: t.app.usageGemini,
-  grok: t.app.usageGrok,
-  cursor: t.app.usageCursor,
-  opencode: t.app.usageOpencode,
-};
 const WINDOW_LABEL: Record<string, () => string> = { "5h": () => t.app.windowSession, "7d": () => t.app.windowWeek };
 
 /** The picked account's windows for the pane's agent. */
@@ -93,7 +84,7 @@ export function UsageRing({ paneKey, composer }: { paneKey: number; composer: Re
   let fill = 0;
   let level = "";
   let aria = t.app.planUsageNone;
-  let tip = NO_USAGE[agent] ?? t.app.planNoData;
+  let tip = t.app.planNoData;
   if (!windows?.length && spend) {
     // No limit to fill, so the ring stays empty and the text is the week's spend.
     text = t.app.spendShort({
@@ -101,7 +92,7 @@ export function UsageRing({ paneKey, composer }: { paneKey: number; composer: Re
       tokens: new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: 1 }).format(spend.tokens),
     });
     aria = fmtSpend(spend);
-    tip = `${fmtSpend(spend)}\n${t.app.usageOpencode}`;
+    tip = fmtSpend(spend);
   } else if (windows?.length) {
     const top = windows.reduce((a, b) => (b.used > a.used ? b : a));
     text = windows.map((w) => `${w.name} ${pct(w)}`).join(" · ");
@@ -148,7 +139,6 @@ export function UsageRing({ paneKey, composer }: { paneKey: number; composer: Re
         aria-label={t.app.usageTitle}
         data-open={open ? "" : undefined}
       >
-        <div className="menu-label">{t.app.usageOf({ agent: AGENT_NAMES[agent] })}</div>
         {(windows ?? []).map((w) => {
           const p = Math.round(w.used * 100);
           return (
@@ -164,9 +154,7 @@ export function UsageRing({ paneKey, composer }: { paneKey: number; composer: Re
             </div>
           );
         })}
-        {!windows?.length && (
-          <p className="upop-empty">{spend ? fmtSpend(spend) : (NO_USAGE[agent] ?? t.app.planNoData)}</p>
-        )}
+        {!windows?.length && <p className="upop-empty">{spend ? fmtSpend(spend) : t.app.planNoData}</p>}
         {notes && (
           <details className="upop-notes">
             <summary>{t.app.usageWhy}</summary>

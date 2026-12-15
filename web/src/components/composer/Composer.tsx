@@ -37,7 +37,7 @@ import { usePaneLook } from "../Pane";
 import { AlsoAsk } from "./AlsoAsk";
 import { Tray } from "./Chips";
 import { EffortMenu } from "./EffortMenu";
-import { ModelMenu, useModelLabel } from "./ModelMenu";
+import { ModelMenu } from "./ModelMenu";
 import { ProjectMenu } from "./ProjectMenu";
 import { CtxRing, UsageRing } from "./Rings";
 import { Seg } from "./Seg";
@@ -63,7 +63,6 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const [suggest, setSuggest] = useState<Suggest | null>(null);
   const [active, setActive] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const modelLabel = useModelLabel(paneKey);
 
   // ---------- Signals from the chat logic
   useSignal(paneKey, "focusDraft", () => ta.current?.focus({ preventScroll: true }));
@@ -285,10 +284,8 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
       >
         {suggest?.kind === "skill" &&
           suggest.items.map((sk, i) => (
-            <SuggestItem key={sk.name} on={i === active} onPick={() => pick(i)} head={i === 0 ? "Skills" : undefined}>
+            <SuggestItem key={sk.name} on={i === active} onPick={() => pick(i)} tip={sk.description}>
               <span className="skill-name">/{sk.name}</span>
-              <span className="skill-desc">{sk.description}</span>
-              {sk.usesFiles && <span className="skill-hint">{t.app.usesFiles}</span>}
             </SuggestItem>
           ))}
         {suggest?.kind === "mention" &&
@@ -374,13 +371,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
         <div className="bar-right">
           <CtxRing paneKey={paneKey} />
           <UsageRing paneKey={paneKey} composer={box as RefObject<HTMLDivElement>} />
-          <EffortMenu
-            paneKey={paneKey}
-            open={effortOpen}
-            setOpen={setEffortOpen}
-            modelLabel={modelLabel}
-            openModels={() => setModelOpen(true)}
-          />
+          <EffortMenu paneKey={paneKey} open={effortOpen} setOpen={setEffortOpen} />
           <ModelMenu
             paneKey={paneKey}
             open={modelOpen}
@@ -406,19 +397,18 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   );
 }
 
-function SuggestItem(props: { on: boolean; onPick: () => void; head?: string; children: ReactNode }) {
+function SuggestItem(props: { on: boolean; onPick: () => void; tip?: string; children: ReactNode }) {
   return (
-    <>
-      {props.head && <div className="menu-label">{props.head}</div>}
-      <button
-        type="button"
-        className="menu-item skill-item"
-        role="option"
-        aria-selected={props.on}
-        onClick={props.onPick}
-      >
-        {props.children}
-      </button>
-    </>
+    <button
+      type="button"
+      data-tip={props.tip || undefined}
+      aria-description={props.tip || undefined}
+      className="menu-item skill-item"
+      role="option"
+      aria-selected={props.on}
+      onClick={props.onPick}
+    >
+      {props.children}
+    </button>
   );
 }

@@ -307,7 +307,7 @@ function Spinner({ from, thinking }: { from: number; thinking: boolean }) {
     <div className="spinner" aria-hidden="true">
       <span className="spin-glyph">{reduced ? "✻" : SPIN_GLYPHS[k < n ? k : 2 * n - 2 - k]}</span>
       <span className="spin-verb">{thinking ? t.activity.thinkingV : t.app.working}…</span>
-      <span className="spin-meta">({[time, t.think.escHint].join(" · ")})</span>
+      <span className="spin-meta">{time}</span>
     </div>
   );
 }

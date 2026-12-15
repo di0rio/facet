@@ -226,6 +226,7 @@ const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }:
       >
         <Icon id={`g-${agent}`} className="glyph" />
         <span className="conv-title">{c.title}</span>
+        {c.pinned && <Icon id="i-pin" className="conv-pin" />}
         {/* No state, no image: an unnamed role="img" would be read as an empty image. */}
         {STATE_TIP[state] ? (
           <i className="conv-dot" role="img" data-tip={STATE_TIP[state]} aria-label={STATE_TIP[state]} />
@@ -309,7 +310,7 @@ const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }:
 });
 
 // Archived chats, folded until opened; the fold is a view preference only.
-function ArchivedGroup({ children, count, holdsActive }: { children: ReactNode; count: number; holdsActive: boolean }) {
+function ArchivedGroup({ children, holdsActive }: { children: ReactNode; holdsActive: boolean }) {
   const [picked, setOpen] = useState(() => prefs.get("facet.archivedOpen") === "1");
   // The chat on screen is never hidden in a folded group, or it looks like it vanished.
   const open = picked || holdsActive;
@@ -328,7 +329,6 @@ function ArchivedGroup({ children, count, holdsActive }: { children: ReactNode; 
       >
         <Icon id="i-archive" className="glyph" />
         <span className="project-name">{t.app.archived}</span>
-        <span className="project-count">{count}</span>
         <Icon id="i-chevron" className="chev" />
       </button>
       {children}
@@ -343,12 +343,10 @@ const ORDER_KEY = "facet.projectOrder";
 function ProjectGroup({
   dir,
   children,
-  count,
   onMove,
 }: {
   dir: string;
   children: ReactNode;
-  count: number;
   onMove: (target: string, after: boolean) => void;
 }) {
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
@@ -441,7 +439,6 @@ function ProjectGroup({
       >
         <Icon id="i-folder" className="glyph" />
         <span className="project-name">{name}</span>
-        <span className="project-count">{count}</span>
         <Icon id="i-chevron" className="chev" />
       </button>
       {children}
@@ -534,13 +531,11 @@ function ConvList() {
         {pinned.length > 0 && (
           // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
           <div className="conv-group" role="group" aria-label={t.app.pinned}>
-            <div className="section-label">{t.app.pinned}</div>
             {pinned.map(row)}
           </div>
         )}
-        {projects.length > 0 && <div className="section-label">{t.app.projects}</div>}
         {[...projects].map(([dir, list]) => (
-          <ProjectGroup key={dir} dir={dir} count={list.length} onMove={moveTo(dir)}>
+          <ProjectGroup key={dir} dir={dir} onMove={moveTo(dir)}>
             {list.map(row)}
           </ProjectGroup>
         ))}
@@ -552,7 +547,7 @@ function ConvList() {
           </div>
         ))}
         {archived.length > 0 && (
-          <ArchivedGroup count={archived.length} holdsActive={archived.some((c) => paneOf(c.id) === focused)}>
+          <ArchivedGroup holdsActive={archived.some((c) => paneOf(c.id) === focused)}>
             {archived.map(row)}
           </ArchivedGroup>
         )}

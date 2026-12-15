@@ -36,7 +36,6 @@ export function AlsoAsk({ paneKey }: { paneKey: number }) {
       <Menu.Portal keepMounted>
         <Menu.Positioner className="bu-pos" side="top" align="start" sideOffset={8}>
           <Menu.Popup className="menu glass also-menu" aria-label={t.app.alsoAsk}>
-            <div className="menu-label">{t.app.alsoAskHead}</div>
             {others.map((a) => {
               const on = picked.includes(a);
               return (

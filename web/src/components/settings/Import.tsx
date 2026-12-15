@@ -90,7 +90,7 @@ export function Import() {
           />
           <div className="imp-list">
             {shown.map((c) => (
-              <label className="imp-row" key={c.session}>
+              <label className="imp-row" key={c.session} data-tip={c.imported ? t.importer.inFacet : undefined}>
                 <input
                   type="checkbox"
                   disabled={c.imported}
@@ -109,12 +109,10 @@ export function Import() {
                     data-tip={c.cwd ?? undefined}
                   >{`${folder(c.cwd)} · ${day(c.updated)}`}</span>
                 </span>
-                {c.imported && <span className="pill">{t.importer.inFacet}</span>}
               </label>
             ))}
           </div>
           <div className="s-row imp-foot">
-            <span className="s-sub">{t.importer.selected({ n })}</span>
             <span className="imp-actions">
               <button
                 className="btn sm link"

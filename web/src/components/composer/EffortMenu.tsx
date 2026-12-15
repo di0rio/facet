@@ -16,14 +16,10 @@ export function EffortMenu({
   paneKey,
   open,
   setOpen,
-  modelLabel,
-  openModels,
 }: {
   paneKey: number;
   open: boolean;
   setOpen: (open: boolean) => void;
-  modelLabel: string;
-  openModels: () => void;
 }) {
   const agent = usePane(paneKey, paneAgent);
   const conv = usePane(paneKey, (p) => p.conv);
@@ -142,19 +138,6 @@ export function EffortMenu({
         </button>
         <div className="effort-head">
           <b id="effort-value">{realName ? `${label} (${realName})` : label}</b>
-          {/* The model line under the level opens the model menu, like the reference picker. */}
-          <button
-            className="effort-model"
-            type="button"
-            aria-label={m("Switch model")}
-            onClick={() => {
-              setOpen(false);
-              openModels();
-            }}
-          >
-            <span>{modelLabel}</span>
-            <Icon id="i-chevron" className="chev" />
-          </button>
         </div>
         <div
           className="effort-track"

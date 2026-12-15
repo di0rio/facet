@@ -8,7 +8,7 @@ import { limitAlerts, type Warned } from "../lib/limits";
 import { prefs } from "../lib/storage";
 import { toast } from "./ui";
 
-export type Option = { value: string; name: string; chip?: string; sub?: string; tip?: string; older?: boolean };
+export type Option = { value: string; name: string; chip?: string; tip?: string; older?: boolean };
 export type Account = { id: string; label: string; principal: boolean; active: boolean };
 export type Window = { name: string; used: number; resetsAt?: number; resetsText?: string };
 export type Spend = { tokens: number; costUsd: number; days: number };
@@ -94,17 +94,14 @@ function claudeOptions(c: ClaudeCatalog | null): Option[] {
   if (!c) return CLAUDE_ALIASES;
   const byId = new Map(c.models.map((m) => [m.id, m]));
   const aliasOf = new Map(c.aliases.map(([alias, id]) => [id, alias]));
-  const fmt = new Intl.NumberFormat(LOCALE_TAG, { notation: "compact" });
-  const sub = (m: ClaudeCatalog["models"][number]) =>
-    [m.description, m.context && t.app.context({ n: fmt.format(m.context) })].filter(Boolean).join(" · ");
   const def = byId.get(c.default);
   return [
     def
-      ? { value: "", name: t.app.defaultIs({ name: def.name }), chip: def.name, sub: t.app.defaultSub, tip: def.id }
+      ? { value: "", name: t.app.defaultIs({ name: def.name }), chip: def.name, tip: def.id }
       : { value: "", name: t.common.default },
     ...c.models
       .filter((m) => m.main)
-      .map((m) => ({ value: aliasOf.get(m.id) ?? m.id, name: m.name, sub: sub(m), tip: m.id })),
+      .map((m) => ({ value: aliasOf.get(m.id) ?? m.id, name: m.name, tip: m.description || m.id })),
     ...c.models.filter((m) => !m.main).map((m) => ({ value: m.id, name: m.name, older: true, tip: m.id })),
   ];
 }

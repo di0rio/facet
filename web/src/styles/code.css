@@ -25,7 +25,6 @@
 .branch[hidden] { display: none; }
 .branch svg { width: 11px; height: 11px; }
 .project-menu { left: 0; right: auto; bottom: calc(100% + 10px); min-width: 260px; max-width: 360px; z-index: 3; }
-.menu-empty { padding: 6px 8px; font-size: 12px; color: var(--fg-4); }
 .menu-sep { height: 1px; margin: 4px 6px; background: var(--border); }
 .menu-item[hidden] { display: none; }
 .project-item .pi-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -55,7 +54,6 @@
   background: var(--hover); border: 1px solid var(--border);
 }
 .setup-edit textarea:focus-visible { outline: none; border-color: color-mix(in srgb, var(--primary) 60%, var(--border)); }
-.setup-hint { margin-top: 4px; font-size: 11px; color: var(--fg-4); }
 
 /* ---------- Tool rows: one line of plain text, the verb bright and the rest muted ("Read
    README.md", "Ran git status"). No pill, no icon: the agent's own words stay what stands out. */

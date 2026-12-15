@@ -12,7 +12,7 @@ Next feature: **split view**, several conversations visible on the same screen, 
 
 ## Audience and voice
 
-Developers who already use agent CLIs (the owner and friends). Comfortable with branches, worktrees, tokens and plan limits. UI is English by default, Brazilian Portuguese in Settings; short, plain labels, no marketing tone. Dates and numbers follow `LOCALE_TAG` (`web/src/lib/i18n.ts`).
+Developers who already use agent CLIs (the owner and friends). Comfortable with branches, worktrees, tokens and plan limits. UI is English by default, Brazilian Portuguese in Settings; short, plain labels, no marketing tone. No taglines, helper text or secondary labels: when a control needs explaining, rename it, regroup it or hide it while it can't work. Data, errors, confirmations and the folder trust question are not helper text. Dates and numbers follow `LOCALE_TAG` (`web/src/lib/i18n.ts`).
 
 ## Mood
 

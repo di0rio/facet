@@ -226,7 +226,6 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 /* A tall list scrolls inside the menu (app.js caps its height to the room on screen). */
 .menu { overflow-y: auto; overscroll-behavior: contain; max-width: calc(100vw - 24px); }
 .menu.down { top: calc(100% + 10px); bottom: auto; }
-.menu-label { font-size: 11.5px; font-weight: 500; letter-spacing: .02em; color: var(--fg-4); padding: 6px 8px 4px; }
 .menu-item {
   display: flex; align-items: center; gap: 10px;
   width: 100%; height: 32px; padding: 0 8px; border-radius: 8px;
@@ -443,7 +442,6 @@ textarea:focus-visible { outline: none; }
 }
 .project-head:hover { background: var(--hover); color: var(--fg-2); }
 .project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-count { font-size: 11px; color: var(--fg-4); font-variant-numeric: tabular-nums; }
 .project-head .chev { width: 12px; height: 12px; transition: rotate 200ms var(--ease); }
 .conv-group.project.folded .project-head .chev { rotate: -90deg; }
 .conv-group.project .conv { padding-left: 12px; }
@@ -460,6 +458,7 @@ textarea:focus-visible { outline: none; }
   text-align: left; white-space: nowrap;
 }
 .conv-main:focus-visible { outline-offset: -2px; }
+.conv-pin { width: 12px; height: 12px; color: var(--fg-4); }
 .conv-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* What a conversation is doing while it is not the one on screen. */
 .conv-dot { display: none; flex: none; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--primary); }
@@ -600,7 +599,8 @@ textarea:focus-visible { outline: none; }
   font-size: 13.5px; color: var(--fg-3); white-space: pre-wrap;
   border: 1px dashed color-mix(in srgb, var(--fg) 18%, transparent);
 }
-.queue-hint { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--fg-4); }
+/* On the left: the pet sits over the composer's right end and covered these buttons. */
+.queue-hint { align-self: flex-start; display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--fg-4); }
 .queue[hidden] { display: none; }
 
 /* ---------- Agent glyphs, model chip and plan usage */
@@ -624,10 +624,6 @@ textarea:focus-visible { outline: none; }
 /* Left-aligned, one line each; the full name is the tooltip. */
 .model-menu .menu-item { justify-content: flex-start; text-align: left; }
 .mi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-/* Claude's catalog adds what each model is for under its name. */
-.model-menu .menu-item.two-line { height: auto; min-height: 32px; padding-top: 6px; padding-bottom: 6px; }
-.mi-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.mi-sub { font-size: 11px; line-height: 1.3; color: var(--fg-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #model-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-chip { min-width: 0; }
 
@@ -677,7 +673,6 @@ textarea:focus-visible { outline: none; }
   .btn.primary:hover:not([aria-disabled="true"]) { filter: brightness(.94); }
 }
 .pill { font-size: 12px; color: var(--pill); }
-.pill.ok { --pill: var(--fg-3); }
 .pill.warn { --pill: var(--warn); }
 .pill.off { --pill: var(--danger); }
 .pill.wait { --pill: var(--fg-3); }
@@ -721,12 +716,7 @@ textarea:focus-visible { outline: none; }
 .s-page { min-width: 0; }
 .settings-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin: 2px 0 16px; }
 .settings-head h3 { margin: 0; font-size: 17px; font-weight: 500; color: var(--fg); }
-.s-lede { margin: 0 0 16px; max-width: 62ch; font-size: 12.5px; color: var(--fg-3); }
 .s-label { margin: 24px 0 8px; font-size: 11.5px; font-weight: 500; letter-spacing: .02em; color: var(--fg-4); }
-.s-lede + .s-label { margin-top: 0; }
-.s-text { min-width: 0; }
-/* Where an option applies (Claude, Code mode...): a quiet tag, so the description can stay short. */
-.s-tag { margin-left: 8px; font-size: 12px; color: var(--fg-4); }
 .s-keys { display: flex; gap: 4px; flex: none; }
 /* Narrow pane: the sections become a row of chips above the page. */
 @container settings (max-width: 620px) {
@@ -738,8 +728,21 @@ textarea:focus-visible { outline: none; }
 .s-row, .agent-row { padding: 12px 0; }
 .s-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .s-card > * + * { border-top: 1px solid var(--border); }
-.s-name { font-size: 13.5px; color: var(--fg); }
-.s-sub { margin-top: 2px; font-size: 12px; color: var(--fg-3); }
+.s-name { font-size: 13.5px; color: var(--fg); min-width: 0; }
+.s-value { font-size: 12.5px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.s-body > .s-label:first-child { margin-top: 0; }
+.s-row .s-checks { margin-top: 0; justify-content: flex-end; }
+.imp-foot { justify-content: flex-end; }
+.agent-cmd { font: 12px var(--mono); color: var(--fg-2); user-select: text; overflow-wrap: anywhere; }
+.acct-id { font-size: 12px; color: var(--fg-3); }
+.agent-accounts > .btn { align-self: flex-start; padding-left: 0; }
+.acct-on { display: inline-flex; color: var(--primary); }
+.acct-on svg { width: 14px; height: 14px; }
+/* A switch between two views of one page (Import). */
+.mini-tabs { display: inline-flex; flex: none; gap: 2px; white-space: nowrap; padding: 2px; border-radius: 8px; background: var(--hover); }
+.mini-tabs button { padding: 4px 10px; border-radius: 6px; font-size: 12px; color: var(--fg-3); }
+.mini-tabs button:hover { color: var(--fg-2); }
+.mini-tabs button[aria-selected="true"] { background: var(--active); color: var(--fg); }
 .agent-head { display: flex; align-items: center; gap: 10px; }
 /* The whole left side of an agent's line opens its details (actions, accounts). */
 .agent-toggle {
@@ -753,8 +756,6 @@ textarea:focus-visible { outline: none; }
 .agent-head .logo { width: 18px; height: 18px; }
 .agent-name { font-size: 13.5px; font-weight: 500; color: var(--fg); }
 .agent-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.agent-hint { margin: 8px 0 0; font-size: 12px; color: var(--fg-3); }
-.agent-hint code { font: 11.5px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--fg-2); user-select: text; overflow-wrap: anywhere; }
 .agent-row .login-box { margin-left: 0; }
 .switch {
   position: relative; flex: none; width: 36px; height: 20px; border-radius: 999px;
@@ -873,7 +874,6 @@ kbd {
 .skill-item[aria-selected="true"] { background: var(--hover); color: var(--fg); }
 .skill-name { color: var(--fg); font-weight: 500; }
 .skill-desc { color: var(--fg-3); font-size: 11.5px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.skill-hint { flex-basis: 100%; color: var(--warn); font-size: 11px; }
 
 .composer.drop { border-color: var(--primary); }
 .bubble .chips { padding: 0 0 6px; }
@@ -928,13 +928,11 @@ input[type="checkbox"]:hover:not(:disabled) { border-color: color-mix(in srgb, v
 input[type="checkbox"]:checked { background: var(--primary); border-color: transparent; }
 input[type="checkbox"]:checked::before { scale: 1; opacity: 1; }
 input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
-.s-note { margin: 8px 0 0; font-size: 12px; color: var(--fg-3); }
 #about-update { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--fg-3); }
 #about-update:empty { display: none; }
 
 /* ---------- Accounts under each agent in Settings */
 .agent-accounts { margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
-.acct-title { font-size: 11.5px; font-weight: 500; letter-spacing: .02em; color: var(--fg-4); }
 .acct-row { padding: 6px 0; border-top: 1px solid var(--border); }
 .acct-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .acct-name { font-size: 12.5px; color: var(--fg); }
@@ -993,13 +991,6 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 .effort-reset svg { width: 14px; height: 14px; }
 .effort-head { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-bottom: 14px; }
 .effort-head b { font-size: 16px; font-weight: 600; color: var(--primary); }
-.effort-model {
-  display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border: 0; border-radius: 6px; background: none; cursor: pointer;
-  font: 400 12px/1.3 inherit; color: var(--fg-3);
-  transition: color var(--t-fast) var(--hover-ease), background-color var(--t-fast) var(--hover-ease);
-}
-.effort-model:hover { color: var(--fg); background: var(--hover); }
-.effort-model .chev { width: 11px; height: 11px; rotate: -90deg; }
 /* --t is the level from 0 to 1; the knob (24px) stays inside the rail, so stops and fill run
    between its two end centers. Keep 24px in sync with KNOB in effort.js. */
 .effort-track { --pos: calc(12px + (100% - 24px) * var(--t, 0)); position: relative; height: 28px; cursor: pointer; touch-action: none; border-radius: 14px; }
@@ -1031,6 +1022,8 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 .imp-list { max-height: 320px; overflow-y: auto; padding: 4px 6px; }
 .imp-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
 .imp-row:hover { background: var(--hover); }
+/* Already in Facet: there, but not one of the picks. */
+.imp-row:has(input:disabled) { opacity: .45; cursor: default; }
 .imp-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .imp-title { font-size: 13px; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .imp-meta { font-size: 11.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

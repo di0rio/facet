@@ -1,7 +1,6 @@
 // The model chip and its menu: the agent's models and, when there are several, its accounts.
 import { useLayoutEffect, useRef } from "react";
 import { AGENT_NAMES } from "../../lib/agents";
-import { cx } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { placeMenu } from "../../lib/place";
 import { useDismiss } from "../../lib/useDismiss";
@@ -80,15 +79,16 @@ export function ModelMenu({
     setOpen(false);
   };
 
-  const section = (kind: "model" | "account", title: string, list: Option[]) =>
+  const section = (kind: "model" | "account", name: string, list: Option[], first = false) =>
     list.length ? (
-      <>
-        <div className="menu-label">{title}</div>
+      // biome-ignore lint/a11y/useSemanticElements: a named group of menu rows, not a form
+      <div role="group" aria-label={name}>
+        {!first && <div className="menu-sep" />}
         {list.map((o) => (
           <button
             key={`${kind}:${o.value}`}
             type="button"
-            className={cx("menu-item", o.sub && "two-line")}
+            className="menu-item"
             data-kind={kind}
             aria-pressed={o.value === picked[kind]}
             data-tip={o.tip}
@@ -98,21 +98,15 @@ export function ModelMenu({
               setOpen(false);
             }}
           >
-            {o.sub ? (
-              <span className="mi-text">
-                <span className="mi-label">{o.name}</span>
-                <span className="mi-sub">{o.sub}</span>
-              </span>
-            ) : (
-              // One line, cut with an ellipsis: ACP model names can be long.
-              <span className="mi-label" title={o.tip ? undefined : o.name}>
-                {o.name}
-              </span>
-            )}
+            {kind === "account" && <Icon id="i-user" />}
+            {/* One line, cut with an ellipsis: ACP model names can be long. */}
+            <span className="mi-label" title={o.tip ? undefined : o.name}>
+              {o.name}
+            </span>
             <Icon id="i-check" className="tick" />
           </button>
         ))}
-      </>
+      </div>
     ) : null;
 
   return (
@@ -138,6 +132,7 @@ export function ModelMenu({
           "model",
           t.app.model,
           options.filter((o) => !o.older),
+          true,
         )}
         {section(
           "model",
@@ -154,7 +149,6 @@ export function ModelMenu({
           <button
             className="menu-item all-panes"
             type="button"
-            data-tip={t.app.accountEverywhereTip}
             onClick={() => {
               setOpen(false);
               pickAccountEverywhere(agent, picked.account);

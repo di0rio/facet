@@ -133,8 +133,6 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
         aria-label={m("Project")}
         data-open={open ? "" : undefined}
       >
-        <div className="menu-label">{t.code.recent}</div>
-        {recents().length === 0 && <div className="menu-empty">{t.code.noneYet}</div>}
         {recents().map((r) => (
           <button
             key={r.path}
@@ -149,7 +147,7 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
             <Icon id="i-check" className="tick" />
           </button>
         ))}
-        <div className="menu-sep" />
+        {recents().length > 0 && <div className="menu-sep" />}
         <button className="menu-item" type="button" onClick={pick}>
           <Icon id="i-folder" />
           {t.code.openFolder}
@@ -209,9 +207,6 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
                   onChange={(e) => setSetup({ ...setup, script: e.target.value })}
                   onBlur={(e) => saveSetup({ ...setup, script: e.target.value })}
                 />
-                <div className="setup-hint">
-                  {setup.detected && setup.script ? t.code.setupDetected : t.code.setupHint}
-                </div>
               </div>
             </>
           )}

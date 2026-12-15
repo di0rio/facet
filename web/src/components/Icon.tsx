@@ -37,6 +37,7 @@ import {
   SquareTerminal,
   Trash,
   Undo2,
+  UserRound,
   Wrench,
 } from "lucide-react";
 
@@ -67,6 +68,7 @@ const LUCIDE: Record<string, LucideIcon> = {
   "i-file": File,
   "i-folder": Folder,
   "i-globe": Globe,
+  "i-user": UserRound,
   "i-more": Ellipsis,
   "i-move": ArrowRightLeft,
   "i-panel": PanelRight,
