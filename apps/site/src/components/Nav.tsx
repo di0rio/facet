@@ -1,26 +1,26 @@
 import Image from "next/image";
 import { t } from "@/i18n/generated";
-import { REPO_URL } from "@/lib/links";
-import { LangSwitch } from "./LangSwitch";
+import { Wrap } from "./Section";
 
-export function Nav() {
+export function Nav({ downloadUrl }: { downloadUrl: string }) {
   const n = t.components.nav;
   return (
-    <header className="flex h-16 items-center gap-6 text-sm">
-      <a
-        href="#main"
-        className="fixed top-3 left-3 z-10 -translate-y-20 rounded-lg bg-fg px-3 py-2 text-bg focus:translate-y-0"
-      >
-        {n.skip}
-      </a>
-      <span className="mr-auto flex items-center gap-2 text-base font-semibold">
-        <Image src="/mark.svg" alt="" width={24} height={24} priority />
-        Facet
-      </span>
-      <a href={REPO_URL} className="py-2 text-muted hover:text-fg">
-        GitHub
-      </a>
-      <LangSwitch />
+    <header className="nav sticky top-0 z-20 bg-bg text-sm">
+      <Wrap className="flex h-14 items-center justify-between">
+        <a
+          href="#main"
+          className="fixed top-2 left-3 z-10 -translate-y-20 rounded-lg bg-fg px-3 py-2 text-bg focus:translate-y-0"
+        >
+          {n.skip}
+        </a>
+        <span className="flex items-center gap-2 text-base font-semibold tracking-tight">
+          <Image src="/mark.svg" alt="" width={22} height={22} priority />
+          Facet
+        </span>
+        <a href={downloadUrl} className="press rounded-lg bg-fg px-3 py-1.5 font-medium text-bg hover:opacity-90">
+          {n.download}
+        </a>
+      </Wrap>
     </header>
   );
 }

@@ -14,7 +14,7 @@ export function LangSwitch() {
         await updateLocale(other);
         location.reload();
       }}
-      className="py-2 text-muted hover:text-fg"
+      className="py-1.5 text-muted lg:py-0 hover:text-fg"
     >
       {other === "pt" ? "Português" : "English"}
     </button>
