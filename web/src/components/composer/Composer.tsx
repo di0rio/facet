@@ -1,4 +1,4 @@
-// The message box: text, attachments, agent and mode switches, model, effort and usage. One per pane.
+// The message box: text, attachments, agent and mode switches, model and usage. One per pane.
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -36,7 +36,6 @@ import { Icon } from "../Icon";
 import { usePaneLook } from "../Pane";
 import { AlsoAsk } from "./AlsoAsk";
 import { Tray } from "./Chips";
-import { EffortMenu } from "./EffortMenu";
 import { ModelMenu } from "./ModelMenu";
 import { ProjectMenu } from "./ProjectMenu";
 import { CtxRing, UsageRing } from "./Rings";
@@ -58,8 +57,6 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const box = useRef<HTMLDivElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
-  const [modelOpen, setModelOpen] = useState(false);
-  const [effortOpen, setEffortOpen] = useState(false);
   const [suggest, setSuggest] = useState<Suggest | null>(null);
   const [active, setActive] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -371,15 +368,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
         <div className="bar-right">
           <CtxRing paneKey={paneKey} />
           <UsageRing paneKey={paneKey} composer={box as RefObject<HTMLDivElement>} />
-          <EffortMenu paneKey={paneKey} open={effortOpen} setOpen={setEffortOpen} />
-          <ModelMenu
-            paneKey={paneKey}
-            open={modelOpen}
-            setOpen={(o) => {
-              setModelOpen(o);
-              if (o) setEffortOpen(false);
-            }}
-          />
+          <ModelMenu paneKey={paneKey} />
           {/* While busy the button stops the reply, unless there is text: then it queues it. */}
           <button
             className="send"

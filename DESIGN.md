@@ -80,6 +80,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-14 — Redesign away from obsidian-prism, app and site together: Geist instead of Inter and Instrument Serif, solid surfaces instead of glass, border instead of the prism rim, no glyph field, no aura or grain on the site, no gradient text, no overshoot easing, no section kickers. Pets and per-agent colour stay — the owner found the prism look dated and wanted something more modern; those two are what only Facet has.
 - 2026-12-15 — New chat centres the composer (bottom in panes under 720px) and puts agent and mode above the text, the rest below: who, what, how. Diffs mark an addition with a fill and a removal in red, since green is not a token.
 - 2026-12-15 — Decoration cut from the app: greeting, home cards (heatmap and quota), page glow, entrance animations, Ultracode's purple effects, the joke spinner verbs, badges and capsules, and copy that repeats its title — the owner asked for the generated-looking parts to go. Plan usage stays in the composer ring and in Settings; pets and per-agent colour stay.
+- 2026-12-15 — Effort lives at the top of the model menu and plan usage is a bare ring (numbers on click) — both were one more thing to read in a bar that is on screen all the time; the context ring keeps its percentage, or the two rings would look the same.
 
 ## Open questions
 

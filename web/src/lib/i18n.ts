@@ -68,7 +68,6 @@ const MESSAGES = {
       en: "{tokens} tokens · {cost} in the last {days} days",
       pt: "{tokens} tokens · {cost} nos últimos {days} dias",
     },
-    spendShort: { en: "{days}d {tokens}", pt: "{days}d {tokens}" },
     resetNow: { en: "now", pt: "agora" },
     resetAt: { en: "at {time}", pt: "às {time}" },
     resetInDay: { en: "in {n} day", pt: "em {n} dia" },

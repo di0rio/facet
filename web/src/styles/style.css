@@ -507,6 +507,7 @@ textarea:focus-visible { outline: none; }
 /* Left-aligned, one line each; the full name is the tooltip. */
 .model-menu .menu-item { justify-content: flex-start; text-align: left; }
 .mi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+#effort-name { color: var(--muted); font-weight: 400; }
 #model-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .usage {
@@ -583,7 +584,8 @@ section.settings { position: relative; z-index: 1; flex: 1; overflow-y: auto; pa
   display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: var(--s-5); align-items: start;
 }
 .s-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--s-1); }
-.s-nav h2 { margin: 0 0 var(--s-2); padding: 0 var(--s-3); font: 600 var(--t-md)/var(--l-lg) var(--sans); }
+/* As tall as .settings-head, so both titles share a line. */
+.s-nav h2 { margin: 0 0 var(--s-2); padding: 0 var(--s-3); font: 600 var(--t-md)/32px var(--sans); }
 .s-nav-item {
   height: 32px; padding: 0 var(--s-3); border-radius: var(--s-2); text-align: start;
   font-size: var(--t-md); line-height: var(--l-md); color: var(--muted);
@@ -834,7 +836,7 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 
 /* ---------- Narrow windows: labels fold into icons, nothing overflows the composer. */
 @container composer (max-width: 660px) {
-  #agents .lbl, .usage-text { display: none; }
+  #agents .lbl { display: none; }
   #agents button { padding: 0 var(--s-2); }
   .usage { padding: 0 var(--s-1); }
 }
@@ -844,9 +846,7 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
   .composer-bar { gap: var(--s-1); }
 }
 @container composer (max-width: 500px) {
-  /* `.composer` outranks `#effort-name { display: inline-block }` further down, which set the
-     label back and pushed the send button past the edge of a narrow pane. */
-  .composer #model-name, .composer #effort-name { display: none; }
+  #model-name, #effort-name { display: none; }
   .model-chip { padding: 0 var(--s-2); }
   .seg.mode button { padding: 0 var(--s-2); }
 }
@@ -862,15 +862,13 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
   .main.chatting .home, .home { padding-left: var(--s-4); padding-right: var(--s-4); padding-bottom: var(--s-4); }
 }
 
-/* ---------- Effort pill and its slider (effort.js) */
-.effort-chip .glyph { width: 16px; height: 16px; }
-.effort-menu { left: auto; right: 0; bottom: calc(100% + 10px); width: 280px; z-index: 3; padding: var(--s-3) var(--s-4) var(--s-4); }
-.effort-reset { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; }
-.effort-reset svg { width: 16px; height: 16px; }
-.effort-head { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); margin-bottom: var(--s-3); }
-.effort-head b { font-size: var(--t-lg); line-height: var(--l-lg); font-weight: 600; color: var(--accent); }
+/* ---------- Effort slider, at the top of the model menu (composer/Effort.tsx) */
+.effort { padding: 0 var(--s-2) var(--s-2); }
+.effort-head { display: flex; align-items: center; gap: var(--s-2); height: 32px; }
+.effort-head > svg { color: var(--muted); }
+.effort-head .icon-btn { width: 24px; height: 24px; margin-left: auto; }
 /* --t is the level from 0 to 1; the knob (24px) stays inside the rail, so stops and fill run
-   between its two end centers. Keep 24px in sync with KNOB in effort.js. */
+   between its two end centers. Keep 24px in sync with KNOB in Effort.tsx. */
 .effort-track { --pos: calc(12px + (100% - 24px) * var(--t, 0)); position: relative; height: 28px; cursor: pointer; touch-action: none; border-radius: var(--s-3); }
 .effort-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .effort-rail { position: absolute; inset: 0; border-radius: inherit; background: var(--line); overflow: hidden; }
@@ -888,7 +886,6 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 }
 .effort-track.dragging .effort-fill, .effort-track.dragging .effort-knob { transition: none; }
 
-#effort-name { display: inline-block; }
 @media (prefers-reduced-motion: reduce) {
   .effort-fill, .effort-knob { transition: none; }
 }

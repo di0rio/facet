@@ -80,22 +80,16 @@ export function UsageRing({ paneKey, composer }: { paneKey: number; composer: Re
   }, [open, agent, account, composer]);
 
   const pct = (w: { used: number }) => `${Math.round(w.used * 100)}%`;
-  let text = "—";
   let fill = 0;
   let level = "";
   let aria = t.app.planUsageNone;
   let tip = t.app.planNoData;
   if (!windows?.length && spend) {
-    // No limit to fill, so the ring stays empty and the text is the week's spend.
-    text = t.app.spendShort({
-      days: spend.days,
-      tokens: new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: 1 }).format(spend.tokens),
-    });
+    // No limit to fill, so the ring stays empty; the week's spend is in the tooltip and popover.
     aria = fmtSpend(spend);
     tip = fmtSpend(spend);
   } else if (windows?.length) {
     const top = windows.reduce((a, b) => (b.used > a.used ? b : a));
-    text = windows.map((w) => `${w.name} ${pct(w)}`).join(" · ");
     fill = Math.min(100, top.used * 100);
     aria = t.app.planUsage({ list: windows.map((w) => `${w.name} ${pct(w)}`).join(", ") });
     level = top.used >= 0.9 ? "high" : top.used >= 0.7 ? "warn" : "";
@@ -130,7 +124,6 @@ export function UsageRing({ paneKey, composer }: { paneKey: number; composer: Re
         }}
       >
         <Ring fill={fill} />
-        <span className="usage-text">{text}</span>
       </div>
       <div
         className="menu glass usage-pop"
@@ -194,7 +187,7 @@ export function CtxRing({ paneKey }: { paneKey: number }) {
     <>
       <Ring fill={pct} />
       {/* A 1M window rounds a whole short chat to 0%, which reads as "nothing". */}
-      <span className="usage-text">{pct === 0 && c.used > 0 ? "<1%" : `${pct}%`}</span>
+      <span>{pct === 0 && c.used > 0 ? "<1%" : `${pct}%`}</span>
     </>
   );
   const cls = cx("usage ctx", pct >= 90 ? "high" : (pct >= 70 || heavy) && "warn", heavy && "act");
