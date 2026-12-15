@@ -552,6 +552,7 @@ export async function redo(key: number, newText?: string) {
       const at = e.items.findLastIndex((it) => it.k === "user");
       return at < 0 ? e : { ...e, items: e.items.slice(0, at) };
     });
+    signal(key, "focusDraft"); // the button that asked went away with its message
     send(key, newText ?? last.content);
   } catch (e) {
     toast(t.app.redoFailed({ error: e }));
