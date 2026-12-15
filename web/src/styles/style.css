@@ -617,6 +617,8 @@ textarea:focus-visible { outline: none; }
   .greet, .hero, .composer, .thread, .msg, .msg-notice, .conv.enter, .conv-group.unfolding .conv, .sb-search, .queued-item, .settings, .s-body { animation: rise-fade 200ms linear both !important; }
   .agent-toggle .chev { transition: none; }
   .tip { animation: none !important; }
+  .code-copy svg { scale: 1 !important; }
+  .code-copy .tick path { transition: none !important; }
   .seg.ready .seg-thumb { transition: none !important; }
   .icon-btn, .nav-row, .menu-item, .send, .model-chip { transition-property: background-color, color, opacity, box-shadow !important; }
   .menu, .menu[data-open] { scale: 1; }
@@ -978,13 +980,20 @@ html[data-mascot="off"] .mascot { display: none; }
   border-radius: 7px; color: var(--fg-3); background: var(--card); border: 1px solid var(--border);
   opacity: 0; transition: opacity var(--t-fast) var(--ease), color var(--t-fast) var(--hover-ease);
 }
-.code-copy svg { width: 14px; height: 14px; }
+.code-copy svg {
+  grid-area: 1 / 1; width: 14px; height: 14px;
+  transition: opacity 140ms var(--ease), scale 200ms var(--ease);
+}
+.code-copy .tick { opacity: 0; scale: .7; stroke-width: 2; }
+.code-copy .tick path { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 0s 200ms; }
 .code:hover .code-copy, .code-copy:focus-visible { opacity: 1; }
 .code-copy[data-done] { color: var(--primary); opacity: 1; }
-/* The tick lands with a small pop, so a copy reads as done without looking for the colour. */
-@keyframes copied { from { scale: .7; opacity: .4; } }
-.code-copy[data-done] svg { animation: copied 180ms var(--ease) both; }
-@media (hover: hover) { .code-copy:hover { color: var(--fg); } }
+/* The copy icon gives way to a tick that draws itself, then both swap back. The stroke only
+   animates on the way in: on the way out the tick just fades. */
+.code-copy[data-done] svg { opacity: 0; scale: .7; }
+.code-copy[data-done] .tick { opacity: 1; scale: 1; }
+.code-copy[data-done] .tick path { stroke-dashoffset: 0; transition: stroke-dashoffset 240ms 60ms var(--ease); }
+@media (hover: hover) { .code-copy:hover:not([data-done]) { color: var(--fg); } }
 
 /* Read by screen readers, not shown. */
 .sr-only {
