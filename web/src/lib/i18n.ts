@@ -102,10 +102,6 @@ const MESSAGES = {
     stop: { en: "Stop", pt: "Parar" },
     queue: { en: "Queue", pt: "Pôr na fila" },
     send: { en: "Send", pt: "Enviar" },
-    agentFixed: {
-      en: "The agent is fixed for the chat. Start a new chat to switch.",
-      pt: "O agente fica fixo na conversa. Abra uma nova conversa para trocar.",
-    },
     messageActions: { en: "Message actions", pt: "Ações da mensagem" },
     regenerate: { en: "Regenerate", pt: "Regenerar" },
     rewindHere: { en: "Rewind to here", pt: "Voltar até aqui" },
@@ -325,10 +321,6 @@ const MESSAGES = {
       en: "Image the agent read: click to enlarge or shrink",
       pt: "Imagem que o agente leu: clique para ampliar ou reduzir",
     },
-    modeFixed: {
-      en: "The mode is fixed for the chat. Start a new chat to switch.",
-      pt: "O modo fica fixo na conversa. Abra uma nova conversa para trocar.",
-    },
     pickFolder: { en: "Choose folder", pt: "Escolher pasta" },
     newWorktree: { en: "new worktree", pt: "nova worktree" },
     pickFolderTip: {
@@ -363,8 +355,8 @@ const MESSAGES = {
     },
     tool: { en: "Tool", pt: "Ferramenta" },
     agentsRunning: {
-      en: "{n} subagents running · {total} in this chat",
-      pt: "{n} subagentes rodando · {total} na conversa",
+      en: "Subagents {n}/{total}",
+      pt: "Subagentes {n}/{total}",
     },
     agentTools: { en: "{n} tools", pt: "{n} ferramentas" },
     agentTokens: { en: "{n} tokens", pt: "{n} tokens" },

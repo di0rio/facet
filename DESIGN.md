@@ -22,9 +22,9 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 
 - Look: a quiet, modern dev tool. Solid surfaces, one border for elevation, no glass, no glowing rims, no gradient text. Left obsidian-prism in Dec 2026; the per-agent palette values still come from it (GPL-3.0, values only).
 - Logo: "CD" mark (`icons/`).
-- Colour: dark only, tinted per agent through `data-agent` (`--bg`, `--primary`, registered with `@property`, 400 ms fade). Focus shows as the agent's colour on the composer border. Tokens derived with `color-mix` (`--fg-2/3/4`, `--hover`).
-- Material: solid `--card` surfaces, 1 px borders, 6–8 px radii on controls and 10–14 px on containers, no capsules; only what floats adds a drop shadow (`--menu-shadow`). Settings are rows on the page, not cards.
-- Type: Geist (UI, 14px/1.45 body; headings semibold, tracking −0.025 to −0.04em), Geist Mono for code and numbers. Self-hosted in `web/public/fonts/`; the site loads the same faces.
+- Colour: dark only, five tokens (`tokens.css`): `--bg`, `--surface`, `--text`, `--accent`, `--danger`. `data-agent` only sets their values (registered with `@property`, 400 ms fade). `--muted`, `--line` and `--fill` are `--text` at 62, 12 and 8%. No other colour, no gradient. Exempt: the pets' artwork and what programs print in the terminal. Logos are one colour; the active agent's takes the accent.
+- Spacing: 4, 8, 12, 16, 24, 32, 48, 64 (`--s-1` to `--s-8`), also the radii (4 small, 8 controls, 12 containers). Controls are 24 or 32 px tall. Surfaces are solid with a 1 px `--line`; no shadows.
+- Type: Geist, four sizes: 12/16 metadata, 14/20 everything (14/24 in replies), 16/24 headings, 20/28 page titles. Geist Mono for code and numbers. Self-hosted in `web/public/fonts/`; the site loads the same faces.
 - Motion: exponential ease-out only (`--ease`, `--spring` = `cubic-bezier(.16,1,.3,1)`), no overshoot. Motion only answers the user (menus, tooltips, toggles) or marks work in progress (spinner glyph, sidebar dot): no entrances, no press shrink.
 - Character: one pixel-art mascot per agent (`web/src/lib/mascot.ts`). The glyph field background is gone.
 
@@ -78,6 +78,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-10 — The hero has no release chip: the owner didn't want it; the version still shows on the download card.
 
 - 2026-12-14 — Redesign away from obsidian-prism, app and site together: Geist instead of Inter and Instrument Serif, solid surfaces instead of glass, border instead of the prism rim, no glyph field, no aura or grain on the site, no gradient text, no overshoot easing, no section kickers. Pets and per-agent colour stay — the owner found the prism look dated and wanted something more modern; those two are what only Facet has.
+- 2026-12-15 — New chat centres the composer (bottom in panes under 720px) and puts agent and mode above the text, the rest below: who, what, how. Diffs mark an addition with a fill and a removal in red, since green is not a token.
 - 2026-12-15 — Decoration cut from the app: greeting, home cards (heatmap and quota), page glow, entrance animations, Ultracode's purple effects, the joke spinner verbs, badges and capsules, and copy that repeats its title — the owner asked for the generated-looking parts to go. Plan usage stays in the composer ring and in Settings; pets and per-agent colour stay.
 
 ## Open questions

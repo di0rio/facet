@@ -1,0 +1,46 @@
+/* The design tokens. Everything else in styles/ uses only these: no other size, gap or colour. */
+
+/* Five colours. Registered so a switch of agent cross-fades; each agent only sets their values. */
+@property --bg { syntax: "<color>"; inherits: true; initial-value: #141413; }
+@property --surface { syntax: "<color>"; inherits: true; initial-value: #1F1E1B; }
+@property --text { syntax: "<color>"; inherits: true; initial-value: #F2EFE9; }
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #D97757; }
+@property --danger { syntax: "<color>"; inherits: true; initial-value: #F0626A; }
+
+:root, [data-agent="claude"] { --bg: #141413; --surface: #1F1E1B; --text: #F2EFE9; --accent: #D97757; }
+[data-agent="gemini"] { --bg: #0A0D16; --surface: #141926; --text: #EEF1FA; --accent: #4285F4; }
+[data-agent="codex"] { --bg: #0C0C0D; --surface: #18181A; --text: #F1F1F2; --accent: #D4D4D8; }
+[data-agent="grok"] { --bg: #000000; --surface: #111112; --text: #FFFFFF; --accent: #FFFFFF; }
+[data-agent="cursor"] { --bg: #0B0A10; --surface: #16141F; --text: #F1EFF8; --accent: #A78BFA; }
+[data-agent="opencode"] { --bg: #0D0C09; --surface: #191712; --text: #F4F1E8; --accent: #F5C451; }
+
+/* Not more colours: `--text` at three strengths. Set on every [data-agent] so a split pane mixes
+   from its own agent's text. */
+:root, [data-agent] {
+  --muted: color-mix(in srgb, var(--text) 62%, transparent);
+  --line: color-mix(in srgb, var(--text) 12%, transparent);
+  --fill: color-mix(in srgb, var(--text) 8%, transparent);
+}
+@media (prefers-contrast: more) {
+  :root, [data-agent] { --muted: color-mix(in srgb, var(--text) 80%, transparent); --line: color-mix(in srgb, var(--text) 24%, transparent); }
+}
+
+:root {
+  color-scheme: dark;
+  --danger: #F0626A;
+  /* Spacing (also radii: 4 small, 8 controls, 12 containers). */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px;
+  /* Type: size and line height. sm: metadata; md: everything; lg: headings; xl: page titles. */
+  --t-sm: 12px; --l-sm: 16px;
+  --t-md: 14px; --l-md: 20px;
+  --t-lg: 16px; --l-lg: 24px;
+  --t-xl: 20px; --l-xl: 28px;
+  --sans: "Geist", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, monospace;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --hover-ease: cubic-bezier(.2, 0, 0, 1);
+  --t-fast: 160ms; --t-menu-in: 220ms; --t-menu-out: 120ms; --t-theme: 400ms;
+  transition:
+    --bg var(--t-theme) var(--ease), --surface var(--t-theme) var(--ease),
+    --text var(--t-theme) var(--ease), --accent var(--t-theme) var(--ease);
+}

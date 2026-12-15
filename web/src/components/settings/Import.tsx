@@ -2,7 +2,7 @@
 // (src/import.rs). They continue in their original folder, where they left off.
 import { useState } from "react";
 import { invoke } from "../../lib/api";
-import { LOCALE_TAG, t } from "../../lib/i18n";
+import { LOCALE_TAG, m, t } from "../../lib/i18n";
 import { toast } from "../../state/ui";
 
 type Found = { session: string; title: string; cwd?: string | null; updated: number; imported: boolean };
@@ -133,7 +133,7 @@ export function Import() {
                 aria-disabled={!n || running}
                 onClick={() => !running && run()}
               >
-                {running ? t.importer.importing : t.importer.import({ n })}
+                {running ? t.importer.importing : n ? t.importer.import({ n }) : m("Import")}
               </button>
             </span>
           </div>

@@ -6,6 +6,7 @@
 @import "tailwindcss/theme.css" layer(theme) prefix(tw);
 @import "tailwindcss/utilities.css" layer(utilities) prefix(tw);
 
+@import "./tokens.css";
 @import "./style.css";
 @import "./hljs-facet.css";
 @import "./code.css";
@@ -14,20 +15,26 @@
 @import "./split.css";
 @import "./base-ui.css";
 
-/* The prism palette as Tailwind tokens: utilities like `text-fg-3` or `bg-card` follow the agent
-   theme, because they point at the same registered properties the stylesheets use. */
+/* The tokens as Tailwind utilities (`tw:text-muted`, `tw:bg-surface`, `tw:text-sm`). */
 @theme inline {
+  --color-*: initial;
   --color-bg: var(--bg);
-  --color-sidebar: var(--sidebar);
-  --color-card: var(--card);
-  --color-border: var(--border);
-  --color-fg: var(--fg);
-  --color-fg-2: var(--fg-2);
-  --color-fg-3: var(--fg-3);
-  --color-fg-4: var(--fg-4);
-  --color-primary: var(--primary);
-  --color-hover: var(--hover);
-  --color-active: var(--active);
+  --color-surface: var(--surface);
+  --color-text: var(--text);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-fill: var(--fill);
+  --text-sm: var(--t-sm);
+  --text-sm--line-height: var(--l-sm);
+  --text-md: var(--t-md);
+  --text-md--line-height: var(--l-md);
+  --text-lg: var(--t-lg);
+  --text-lg--line-height: var(--l-lg);
+  --radius-sm: var(--s-1);
+  --radius-md: var(--s-2);
+  --radius-lg: var(--s-3);
   --font-sans: var(--sans);
   --font-mono: var(--mono);
 }

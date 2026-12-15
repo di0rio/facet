@@ -145,8 +145,8 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
       {list.map((a) => {
         const k = acctKey(agent, a.id);
         const s = acct.status[k];
-        // Not installed is the agent's state, already said on its own line.
-        const pill = !s ? PILLS.wait : !s.installed || s.logged_in ? null : PILLS.login;
+        // The main account's state, and its sign-in button, are the agent's own line above.
+        const pill = a.principal ? null : !s ? PILLS.wait : !s.installed || s.logged_in ? null : PILLS.login;
         const twin = a.principal
           ? null
           : list.find(
@@ -211,7 +211,7 @@ function Accounts({ agent, acct, read }: { agent: Agent; acct: AcctState; read: 
                     {t.accounts.useThis}
                   </button>
                 )}
-                {s?.installed && !s.logged_in && !(agent === "claude" && a.principal) && (
+                {s?.installed && !s.logged_in && !a.principal && (
                   <button
                     className="btn sm primary"
                     type="button"

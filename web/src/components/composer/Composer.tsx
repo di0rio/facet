@@ -314,8 +314,31 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           e.target.value = ""; // so picking the same file again still fires `change`
         }}
       />
-      {/* In a conversation the folder chip moves from above the text into the bar. */}
-      {!chatting && project}
+      {/* Fixed once the conversation starts, so there only the folder stays, in the bar. */}
+      {!chatting && (
+        <div className="composer-top">
+          <Seg
+            id="agents"
+            label={m("Agent")}
+            items={agentItems}
+            value={agent}
+            onPick={(a) => setAgent(paneKey, a as Agent)}
+          />
+          <Seg
+            id="mode"
+            className="mode"
+            label={m("Mode")}
+            items={modeItems}
+            value={mode}
+            onPick={(v) => {
+              // The user's own pick, kept for the next new conversation and the next launch.
+              prefs.set("facet.mode", v);
+              setPane(paneKey, { mode: v as Mode });
+            }}
+          />
+          {project}
+        </div>
+      )}
       <textarea
         id="draft"
         ref={ta}
@@ -344,30 +367,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           <Icon id="i-plus" />
         </button>
         {chatting && project}
-        <Seg
-          id="agents"
-          label={m("Agent")}
-          items={agentItems}
-          value={agent}
-          disabled={chatting}
-          tip={chatting ? t.app.agentFixed : undefined}
-          onPick={(a) => setAgent(paneKey, a as Agent)}
-        />
         {!chatting && mode === "chat" && <AlsoAsk paneKey={paneKey} />}
-        <Seg
-          id="mode"
-          className="mode"
-          label={m("Mode")}
-          items={modeItems}
-          value={mode}
-          disabled={chatting}
-          tip={chatting ? t.code.modeFixed : undefined}
-          onPick={(v) => {
-            // The user's own pick, kept for the next new conversation and the next launch.
-            prefs.set("facet.mode", v);
-            setPane(paneKey, { mode: v as Mode });
-          }}
-        />
         <div className="bar-right">
           <CtxRing paneKey={paneKey} />
           <UsageRing paneKey={paneKey} composer={box as RefObject<HTMLDivElement>} />

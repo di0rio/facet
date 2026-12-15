@@ -9,8 +9,8 @@ function List({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
   return (
     <div className="tw:mt-3">
-      <div className="tw:mb-1 tw:text-[12px] tw:font-medium tw:text-fg-2">{title}</div>
-      <pre className="tw:m-0 tw:max-h-32 tw:overflow-auto tw:whitespace-pre-wrap tw:break-all tw:rounded-lg tw:border tw:border-border tw:bg-hover tw:px-2.5 tw:py-2 tw:font-mono tw:text-[11.5px] tw:text-fg">
+      <div className="tw:mb-1 tw:text-sm tw:text-muted">{title}</div>
+      <pre className="tw:m-0 tw:max-h-32 tw:overflow-auto tw:whitespace-pre-wrap tw:break-all tw:rounded-md tw:border tw:border-line tw:bg-fill tw:px-3 tw:py-2 tw:font-mono tw:text-sm tw:text-text">
         {items.join("\n")}
       </pre>
     </div>
@@ -31,22 +31,22 @@ export function TrustDialog() {
   return (
     <dialog
       ref={box}
-      className="tw:m-auto tw:w-[min(520px,92vw)] tw:rounded-2xl tw:border tw:border-border tw:bg-card tw:p-5 tw:text-fg"
+      className="tw:m-auto tw:w-[min(520px,92vw)] tw:rounded-lg tw:border tw:border-line tw:bg-surface tw:p-6 tw:text-text"
       aria-label={t.code.trustTitle}
       onCancel={(e) => {
         e.preventDefault();
         answerTrust(false);
       }}
     >
-      <div className="tw:text-[15px] tw:font-medium">{t.code.trustTitle}</div>
-      <div className="tw:mt-1 tw:break-all tw:text-[12px] tw:text-fg-3">{project}</div>
-      <p className="tw:mb-0 tw:mt-3 tw:text-[12.5px] tw:leading-relaxed tw:text-fg-2">{t.code.trustBody}</p>
+      <div className="tw:text-lg tw:font-semibold">{t.code.trustTitle}</div>
+      <div className="tw:mt-1 tw:break-all tw:text-sm tw:text-muted">{project}</div>
+      <p className="tw:mb-0 tw:mt-3 tw:text-md tw:text-text">{t.code.trustBody}</p>
       <div className="tw:max-h-[50vh] tw:overflow-auto">
         <List title={t.code.trustHooks} items={r.hooks.map((h) => `${h.event}: ${h.command}`)} />
         <List title={t.code.trustAllow} items={r.allow} />
         <List title={t.code.trustScript} items={r.script ? r.script.split("\n") : []} />
         <List title={t.code.trustFiles} items={r.files} />
-        {none && <p className="tw:text-[12px] tw:text-fg-3">{t.code.trustNone}</p>}
+        {none && <p className="tw:text-sm tw:text-muted">{t.code.trustNone}</p>}
       </div>
       <div className="tw:mt-4 tw:flex tw:justify-end tw:gap-2">
         <button className="btn" type="button" onClick={() => answerTrust(false)}>

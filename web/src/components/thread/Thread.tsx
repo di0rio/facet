@@ -1,6 +1,6 @@
 // The conversation on screen. Items come from state/chats.ts; each one only redraws when it
 // changes, so a streaming reply costs one block per frame.
-import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Step } from "../../lib/activity";
 import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
@@ -89,6 +89,7 @@ function Actions({
   onBranch,
   bar,
   asking,
+  usage,
 }: {
   kind: "user" | "assistant";
   text: string;
@@ -97,6 +98,7 @@ function Actions({
   onBranch?: () => void;
   bar: Bar;
   asking?: boolean;
+  usage?: ReactNode;
 }) {
   const btn = (act: string, label: string, icon: string, hidden: boolean, onClick: () => void) => (
     <button
@@ -121,6 +123,7 @@ function Actions({
         : btn("regen", t.app.regenerate, "i-refresh", bar.busy || !bar.last, () => redo(bar.paneKey))}
       {kind === "user" && btn("rewind", t.app.rewindHere, "i-undo", bar.busy || !bar.openId, () => onRewind?.())}
       {kind === "assistant" && btn("branch", t.app.branchHere, "i-branch", bar.busy || !bar.openId, () => onBranch?.())}
+      {usage}
     </div>
   );
 }
@@ -274,15 +277,22 @@ const AssistantMsg = memo(function AssistantMsg(props: { it: Item & { k: "assist
     <>
       <div className={cx("msg assistant", it.restored && "restored", it.streaming && "streaming")}>
         <Blocks text={it.text} streaming={it.streaming} />
-        {it.usage && (
-          <div className="msg-usage" title={usageTip(it.usage)}>
-            {t.app.tokens({ n: tokenFmt.format(usageTotal(it.usage, agent)) })}
-          </div>
-        )}
         {it.error && <ErrorNote message={it.error} bar={bar} />}
       </div>
       {done && (it.text || it.error) && (
-        <Actions kind="assistant" text={it.text} bar={bar} onBranch={() => branch(bar.paneKey, it.key)} />
+        <Actions
+          kind="assistant"
+          text={it.text}
+          bar={bar}
+          onBranch={() => branch(bar.paneKey, it.key)}
+          usage={
+            it.usage && (
+              <span className="msg-usage" title={usageTip(it.usage)}>
+                {t.app.tokens({ n: tokenFmt.format(usageTotal(it.usage, agent)) })}
+              </span>
+            )
+          }
+        />
       )}
     </>
   );
