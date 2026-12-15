@@ -1,187 +1,67 @@
 @import "tailwindcss";
 
-/* Agent themes, copied from the app (web/src/styles/style.css) so the page tints exactly like Facet.
-   The palette values come from obsidian-prism (GPL-3.0); the rules are Facet's own.
-   Plain [data-agent] selectors, so a tile or a mini pane can carry its own agent's colours. */
-@property --bg {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #141413;
-}
-@property --card {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #1b1a18;
-}
-@property --border {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-@property --fg {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #f2efe9;
-}
-@property --primary {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #d97757;
-}
-
-:root,
-[data-agent="claude"] {
+/* The app's Claude theme. Each row of the agents table sets its own --primary, for its pet's sparks.
+   The palette values come from obsidian-prism (GPL-3.0); the rules are Facet's own. */
+:root {
   color-scheme: dark;
   --bg: #141413;
-  --card: #1b1a18;
-  --border: rgba(245, 240, 230, 0.056);
   --fg: #f2efe9;
   --primary: #d97757;
 }
-[data-agent="gemini"] {
-  --bg: #0a0d16;
-  --card: #111522;
-  --border: rgba(190, 210, 255, 0.06);
-  --fg: #eef1fa;
-  --primary: #4285f4;
-}
 [data-agent="codex"] {
-  --bg: #0c0c0d;
-  --card: #151516;
-  --border: rgba(255, 255, 255, 0.06);
-  --fg: #f1f1f2;
   --primary: #d4d4d8;
 }
+[data-agent="gemini"] {
+  --primary: #4285f4;
+}
 [data-agent="grok"] {
-  --bg: #000000;
-  --card: #0d0d0e;
-  --border: rgba(255, 255, 255, 0.075);
-  --fg: #ffffff;
   --primary: #ffffff;
 }
 [data-agent="cursor"] {
-  --bg: #0b0a10;
-  --card: #13111b;
-  --border: rgba(220, 210, 255, 0.06);
-  --fg: #f1eff8;
   --primary: #a78bfa;
 }
 [data-agent="opencode"] {
-  --bg: #0d0c09;
-  --card: #16140f;
-  --border: rgba(255, 240, 200, 0.06);
-  --fg: #f4f1e8;
   --primary: #f5c451;
-}
-
-:root {
-  --fg-2: color-mix(in srgb, var(--fg) 78%, transparent);
-  --fg-3: color-mix(in srgb, var(--fg) 55%, transparent);
-  --hover: color-mix(in srgb, var(--fg) 5.5%, transparent);
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  /* Expo out, as in the app: settles without overshoot. */
-  --spring: cubic-bezier(0.16, 1, 0.3, 1);
-  --press: cubic-bezier(0.16, 1, 0.3, 1);
-  --t-theme: 400ms;
-}
-
-/* The same 400 ms cross-fade as the app when the hero switches agent. */
-[data-agent],
-:root {
-  transition:
-    --bg var(--t-theme) var(--ease),
-    --card var(--t-theme) var(--ease),
-    --border var(--t-theme) var(--ease),
-    --fg var(--t-theme) var(--ease),
-    --primary var(--t-theme) var(--ease);
 }
 
 @theme inline {
   --color-bg: var(--bg);
-  --color-card: var(--card);
-  --color-line: var(--border);
   --color-fg: var(--fg);
-  --color-fg-2: var(--fg-2);
-  --color-fg-3: var(--fg-3);
-  --color-hover: var(--hover);
+  --color-muted: color-mix(in srgb, var(--fg) 62%, transparent);
+  --color-line: color-mix(in srgb, var(--fg) 12%, transparent);
   --color-primary: var(--primary);
   --font-sans: var(--font-geist), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
-  --ease-facet: var(--ease);
-  --ease-spring: var(--spring);
 }
 
 html {
   background: var(--bg);
   color: var(--fg);
 }
-
-/* The page's scrollbar: a slim neutral pill floating on no track, a touch brighter under the pointer.
-   Chrome drops the ::-webkit-scrollbar rules wherever scrollbar-color is set, so the standard
-   properties are left to browsers without them (Firefox). */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-::-webkit-scrollbar-track,
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  /* The transparent border insets the pill from the window edge; padding-box keeps it out of the fill. */
-  border: 3px solid transparent;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--fg) 16%, transparent) padding-box;
-}
-::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--fg) 30%, transparent);
-}
-::-webkit-scrollbar-thumb:active {
-  background-color: color-mix(in srgb, var(--fg) 42%, transparent);
-}
-::-webkit-scrollbar-button {
-  display: none;
-}
-@supports not selector(::-webkit-scrollbar) {
-  html {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--fg) 18%, transparent) transparent;
-  }
-}
 body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 :focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--primary) 70%, transparent);
+  outline: 2px solid var(--primary);
   outline-offset: 3px;
 }
 /* Tailwind 4 gives buttons the default cursor; everything clickable here shows the hand. */
-button:not(:disabled),
-[role="button"],
-[role="radio"],
-summary,
-input[type="range"],
-select {
+button,
+summary {
   cursor: pointer;
-}
-::selection {
-  background: color-mix(in srgb, var(--primary) 35%, transparent);
-}
-
-/* Hero title: each word rises in turn. Visible by default, so the server HTML reads fine
-   before (or without) the script; the script starts it hidden. */
-.kw {
-  display: inline-block;
 }
 
 /* The pets come from the app's code (web/src/lib); only their look lives here. */
 .mascot {
   image-rendering: pixelated;
   transform-origin: 50% 100%;
-  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
-  touch-action: none;
+  /* Vertical swipes scroll the page: the pets sit in a table, in a thumb's way. */
+  touch-action: pan-y;
   cursor: grab;
+}
+.mascot.held {
+  cursor: grabbing;
 }
 .mascot-spark {
   position: absolute;
@@ -190,164 +70,4 @@ select {
   height: 3px;
   background: var(--primary);
   pointer-events: none;
-}
-
-/* Jetpack flames flicker while the footer's pets fly in. */
-@keyframes flicker {
-  50% {
-    transform: scaleY(0.7);
-  }
-}
-.flame {
-  transform-box: fill-box;
-  transform-origin: 50% 0;
-  animation: flicker 90ms steps(2) infinite;
-}
-
-/* A new line in the agents feed drops in from above. */
-@keyframes feed-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-.feed-in {
-  animation: feed-in 0.35s var(--ease) both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every component's own timing */
-    transition-duration: 0.01ms !important;
-    /* biome-ignore lint/complexity/noImportantStyles: same as above */
-    animation-duration: 0.01ms !important;
-    /* biome-ignore lint/complexity/noImportantStyles: an infinite loop at 0.01ms would flicker; run once */
-    animation-iteration-count: 1 !important;
-  }
-}
-
-/* Entrances. Only hidden once scripts run, so the page reads fine without them. */
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-    filter: blur(6px);
-  }
-}
-.js .reveal {
-  opacity: 0;
-  transform: translateY(22px);
-  filter: blur(6px);
-  transition:
-    opacity 900ms var(--ease),
-    transform 900ms var(--ease),
-    filter 900ms var(--ease);
-}
-.js .reveal.in {
-  opacity: 1;
-  transform: none;
-  filter: none;
-}
-.js .rise-in {
-  animation: rise 900ms var(--ease) both;
-  animation-delay: var(--d, 0ms);
-}
-
-@keyframes word-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.3em);
-  }
-}
-.js .kw {
-  animation: word-in 700ms var(--ease) both;
-  animation-delay: calc(300ms + var(--i, 0) * 70ms);
-}
-
-/* The hero window tilts back and straightens as the page scrolls (set by Motion); flat on phones. */
-@media (max-width: 700px) {
-  .device {
-    /* biome-ignore lint/complexity/noImportantStyles: Motion writes the tilt inline; only !important flattens it */
-    transform: none !important;
-  }
-}
-
-/* Ultracode (Claude's `max` effort) in the app's purple: solid fill and a ring on entry, no glow. */
-.ultra-text {
-  color: #a78bfa;
-}
-.ultra-fill {
-  background: #7c3aed;
-}
-.ultra-knob {
-  box-shadow:
-    0 2px 8px rgba(0, 0, 0, 0.45),
-    0 0 0 3px rgba(139, 92, 246, 0.35);
-}
-@keyframes ultra-ring {
-  from {
-    opacity: 0.9;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(2.4);
-  }
-}
-.ultra-ring {
-  box-shadow: 0 0 0 2px #a78bfa;
-  animation: ultra-ring 620ms var(--ease) forwards;
-}
-
-/* Titles rise word by word inside a revealed block (the block itself stays put). */
-.word {
-  display: inline-block;
-}
-.js .reveal:has(.word) {
-  opacity: 1;
-  transform: none;
-  filter: none;
-}
-.js .reveal .word {
-  opacity: 0;
-  transform: translateY(0.35em);
-  transition:
-    opacity 700ms var(--ease),
-    transform 800ms var(--ease);
-  transition-delay: calc(var(--i, 0) * 55ms);
-}
-.js .reveal.in .word {
-  opacity: 1;
-  transform: none;
-}
-/* The sub-line under a split title waits for the words. */
-.js .reveal:has(.word) .after-words {
-  opacity: 0;
-  transform: translateY(10px);
-  transition:
-    opacity 800ms var(--ease) 380ms,
-    transform 800ms var(--ease) 380ms;
-}
-.js .reveal.in .after-words {
-  opacity: 1;
-  transform: none;
-}
-
-/* The footer's giant wordmark: solid, fading into the page at the bottom. */
-.bigmark {
-  color: color-mix(in srgb, var(--fg) 14%, transparent);
-  -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent 92%);
-  mask-image: linear-gradient(to bottom, #000 35%, transparent 92%);
-}
-
-.lite .reveal {
-  filter: none;
-}
-
-/* Motion writes the tab-swap blur inline (Demos); only !important can drop it. */
-.lite [style*="blur("] {
-  /* biome-ignore lint/complexity/noImportantStyles: beats the inline filter Motion animates */
-  filter: none !important;
 }

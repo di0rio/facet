@@ -12,15 +12,7 @@ export const COMMANDS: Record<Agent, string> = {
   opencode: "opencode acp",
 };
 
-// How each CLI talks to Facet and how you sign in to it, from the README's table.
-export const PROTOCOL: Record<Agent, string> = {
-  claude: "stream-json",
-  codex: "ACP",
-  gemini: "ACP",
-  grok: "ACP",
-  cursor: "ACP",
-  opencode: "ACP",
-};
+// How you sign in to each CLI, from the README's table.
 export const SIGN_IN: Record<Agent, string> = {
   claude: "claude → /login",
   codex: "codex login",

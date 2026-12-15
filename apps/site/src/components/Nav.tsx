@@ -1,116 +1,26 @@
-"use client";
-
-import { motion, useMotionValueEvent, useScroll, useSpring } from "motion/react";
 import Image from "next/image";
-import { useEffect, useState } from "react";
 import { t } from "@/i18n/generated";
 import { REPO_URL } from "@/lib/links";
-import { GithubIcon } from "./icons";
 import { LangSwitch } from "./LangSwitch";
-import { Magnetic } from "./Magnetic";
 
-const SECTIONS = ["agents", "how", "savings"] as const;
-type SectionId = (typeof SECTIONS)[number];
-
-/**
- * A floating capsule: transparent over the hero, solid once the page scrolls. A pill slides
- * under the link of the section on screen, and a hairline along the bottom fills with progress.
- */
-export function Nav({ downloadUrl }: { downloadUrl: string }) {
+export function Nav() {
   const n = t.components.nav;
-  const { scrollY, scrollYProgress } = useScroll();
-  const progress = useSpring(scrollYProgress, { stiffness: 200, damping: 40, restDelta: 0.001 });
-  const [stuck, setStuck] = useState(false);
-  const [active, setActive] = useState<SectionId | null>(null);
-  useMotionValueEvent(scrollY, "change", (y) => setStuck(y > 24));
-
-  // The section whose top half covers the middle of the screen is the one being read.
-  useEffect(() => {
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting) setActive(e.target.id as SectionId);
-          else setActive((a) => (a === e.target.id ? null : a));
-        }
-      },
-      { rootMargin: "-45% 0px -50% 0px" },
-    );
-    for (const id of SECTIONS) {
-      const el = document.getElementById(id);
-      if (el) io.observe(el);
-    }
-    return () => io.disconnect();
-  }, []);
-
-  const label: Record<SectionId, string> = { agents: n.agents, how: n.how, savings: n.savings };
-
   return (
-    <>
+    <header className="flex h-16 items-center gap-6 text-sm">
       <a
         href="#main"
-        className="fixed top-3 left-3 z-50 -translate-y-20 rounded-lg bg-fg px-3 py-2 text-bg focus:translate-y-0"
+        className="fixed top-3 left-3 z-10 -translate-y-20 rounded-lg bg-fg px-3 py-2 text-bg focus:translate-y-0"
       >
         {n.skip}
       </a>
-      <header className="fixed inset-x-0 top-3 z-40 px-3">
-        <nav
-          className={`relative mx-auto flex h-14 max-w-5xl items-center gap-2 rounded-full border pr-2.5 pl-5 transition-[background-color,border-color,box-shadow] duration-500 ease-[var(--ease)] ${
-            stuck ? "border-line bg-card shadow-[0_16px_40px_-20px_rgba(0,0,0,.7)]" : "border-transparent"
-          }`}
-        >
-          <a href="#top" className="flex items-center gap-2.5 text-xl font-semibold tracking-[-0.03em]">
-            <Image src="/mark.svg" alt="" width={24} height={24} priority />
-            Facet
-          </a>
-
-          <ul className="mx-auto hidden items-center gap-1 text-sm md:flex">
-            {SECTIONS.map((id) => (
-              <li key={id}>
-                <a
-                  href={`#${id}`}
-                  className={`relative block rounded-full px-3.5 py-1.5 transition-colors duration-200 ${active === id ? "text-fg" : "text-fg-3 hover:text-fg-2"}`}
-                >
-                  {active === id && (
-                    <motion.span
-                      layoutId="nav-pill"
-                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                      className="absolute inset-0 -z-[1] rounded-full bg-[color-mix(in_srgb,var(--fg)_9%,transparent)]"
-                    />
-                  )}
-                  {label[id]}
-                </a>
-              </li>
-            ))}
-          </ul>
-
-          <div className="ml-auto flex items-center gap-1 md:ml-0">
-            <LangSwitch />
-            <a
-              href={REPO_URL}
-              aria-label={n.github}
-              className="grid size-9 place-items-center rounded-full text-fg-3 transition-colors hover:bg-hover hover:text-fg"
-            >
-              <GithubIcon className="size-[17px]" />
-            </a>
-            <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-line sm:block" />
-            <Magnetic>
-              <a
-                href={downloadUrl}
-                className="inline-flex h-9 items-center rounded-full bg-fg px-4 text-sm font-medium text-bg transition-transform duration-150 ease-out active:scale-[.97]"
-              >
-                {n.download}
-              </a>
-            </Magnetic>
-          </div>
-
-          {/* Reading progress, inside the capsule's bottom edge. */}
-          <motion.span
-            aria-hidden="true"
-            style={{ scaleX: progress, opacity: stuck ? 1 : 0 }}
-            className="absolute inset-x-6 bottom-0 h-px origin-left bg-primary transition-opacity duration-500"
-          />
-        </nav>
-      </header>
-    </>
+      <span className="mr-auto flex items-center gap-2 text-base font-semibold">
+        <Image src="/mark.svg" alt="" width={24} height={24} priority />
+        Facet
+      </span>
+      <a href={REPO_URL} className="py-2 text-muted hover:text-fg">
+        GitHub
+      </a>
+      <LangSwitch />
+    </header>
   );
 }
