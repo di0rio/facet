@@ -9,7 +9,7 @@ export function proxy(request: NextRequest) {
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev}`,
-    // React renders style="" attributes and Motion animates them; a nonce cannot cover attributes.
+    // React renders style="" attributes; a nonce cannot cover attributes.
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self'",
@@ -35,7 +35,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: "/((?!_next/static|_next/image|favicon.ico|icon.svg|models/|ingest/).*)",
+      source: "/((?!_next/static|_next/image|favicon.ico|icon.svg|ingest/).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },
