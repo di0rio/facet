@@ -73,6 +73,7 @@ export async function loadConvs() {
   try {
     list = await invoke<Conv[]>("conv_list", { query: ui.getState().query || null });
   } catch {
+    ui.setState({ convsLoaded: true }); // the sidebar must not wait forever for a list that failed
     return;
   }
   if (seq !== listSeq) return; // a newer request is on its way

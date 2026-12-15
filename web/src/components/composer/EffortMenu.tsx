@@ -9,6 +9,7 @@ import { effortName, pickedEffort, setPick } from "../../state/catalog";
 import { updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { paneAgent } from "../../state/panes";
+import { Fit } from "../Fit";
 import { Icon } from "../Icon";
 
 const KNOB = 24; // px, keep in sync with .effort-knob: stops run between the knob's centers
@@ -134,7 +135,7 @@ export function EffortMenu({
         onClick={() => setOpen(!open)}
       >
         <Icon id="i-effort" className="glyph" />
-        <span id="effort-name">{shown}</span>
+        <Fit id="effort-name" text={shown} all={opts.map(effortName)} />
       </button>
       <div
         className={cx("menu glass effort-menu", ultra && "ultra")}

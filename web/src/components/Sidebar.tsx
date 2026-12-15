@@ -472,6 +472,7 @@ const placeOf = (c: Conv) => `${c.id}:${c.pinned ? 1 : 0}:${c.archived ? 1 : 0}`
 
 function ConvList() {
   const convs = useUi((s) => s.convs);
+  const loaded = useUi((s) => s.convsLoaded);
   const query = useUi((s) => s.query);
   // Which chat each pane shows (for the active row), as a string: the draft and the rest of a pane
   // change on every keystroke and must not re-render the list.
@@ -490,9 +491,10 @@ function ConvList() {
   const known = useRef<Set<string> | null>(null);
   const seen = known.current;
   useEffect(() => {
+    if (!loaded) return;
     known.current ??= new Set();
     for (const c of convs) known.current.add(placeOf(c));
-  }, [convs]);
+  }, [convs, loaded]);
 
   // Tapping elsewhere withdraws the delete question.
   useEffect(() => {
@@ -517,6 +519,8 @@ function ConvList() {
     />
   );
 
+  // Nothing said before the list is read: "No chats yet" flashed and then became the list.
+  if (!loaded) return <div id="conv-list" />;
   if (!convs.length) {
     return (
       // biome-ignore lint/a11y/useSemanticElements: a labelled list of chat rows, not a form

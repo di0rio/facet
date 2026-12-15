@@ -227,7 +227,6 @@ export function App() {
   return (
     <CSPProvider disableStyleElements>
       <TitleBar />
-      {/* A strip across the window under the title bar: it pushes the app down instead of covering it. */}
       <UpdateBanner />
       <TrustDialog />
       <div

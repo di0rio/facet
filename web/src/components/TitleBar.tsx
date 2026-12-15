@@ -20,7 +20,9 @@ function MoreMenu({ paneKey }: { paneKey: number }) {
   const agent = usePane(paneKey, paneAgent);
   const conv = usePane(paneKey, (p) => p.conv);
   const remote = useEntry(conv, (e) => e?.remoteUrl ?? null);
-  if (!openId) return null;
+  // Its place is kept until the chat has an id (the first reply): coming in late, it pushed the
+  // buttons beside it.
+  if (!openId) return <span className="icon-btn" aria-hidden="true" />;
   return (
     <Menu.Root>
       <Menu.Trigger className="icon-btn" aria-label={m("More chat actions")} data-tip={m("More actions")}>

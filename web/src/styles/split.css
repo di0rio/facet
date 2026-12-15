@@ -78,7 +78,7 @@
 .pane-bar .icon-btn { width: 28px; height: 28px; }
 #pane-close svg, .pane-close svg { width: 10px; height: 10px; stroke-width: 1.2; }
 .pane[data-pane] { font-size: .8125rem; }
-.pane[data-pane] .main.chatting .thread { padding: 6px 18px 16px; }
+.pane[data-pane] .main.chatting .thread { padding: 6px 10px 16px; }
 .pane[data-pane] .main.chatting .home, .pane[data-pane] .home { padding-left: 18px; padding-right: 18px; }
 .pane[data-pane] .cards { display: none; }
 .pane[data-pane] .hero { font-size: 30px; }

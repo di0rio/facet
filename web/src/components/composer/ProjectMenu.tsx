@@ -102,7 +102,10 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
 
   const branch = locked ? locked.branch : worktree && project?.git ? t.code.newWorktree : null;
   const git = project?.git === true;
-  const showSetup = worktree && git && setup?.project === project?.path;
+  // In the menu for any git folder, dimmed until it applies: shown only with the box ticked, it grew the
+  // menu upwards and carried the box just clicked away from the pointer.
+  const script = setup?.project === project?.path ? setup : null;
+  const setupOn = worktree && !!script;
   return (
     <div className="model-wrap composer-ctx" id="project-wrap" ref={wrap}>
       <button
@@ -184,38 +187,37 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
           </span>
           {t.code.useWorktree}
         </button>
-        <div className="wt-box" hidden={!showSetup}>
-          {showSetup && setup && (
-            <>
-              <button
-                className="menu-item wt-row"
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={setup.enabled}
-                onClick={() => saveSetup({ ...setup, enabled: !setup.enabled })}
-              >
-                <span className="box" aria-hidden="true">
-                  <Icon id="i-check" />
-                </span>
-                {t.code.runSetup}
-              </button>
-              <div className="setup-edit">
-                <textarea
-                  rows={3}
-                  spellCheck={false}
-                  defaultValue={setup.script}
-                  placeholder="npm ci"
-                  aria-label={t.code.setupScript}
-                  onChange={(e) => setSetup({ ...setup, script: e.target.value })}
-                  onBlur={(e) => saveSetup({ ...setup, script: e.target.value })}
-                />
-                <div className="setup-hint">
-                  {setup.detected && setup.script ? t.code.setupDetected : t.code.setupHint}
-                </div>
+        {git && (
+          <div className="wt-box" data-off={setupOn ? undefined : ""} inert={!setupOn}>
+            <button
+              className="menu-item wt-row"
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={script?.enabled ?? false}
+              onClick={() => script && saveSetup({ ...script, enabled: !script.enabled })}
+            >
+              <span className="box" aria-hidden="true">
+                <Icon id="i-check" />
+              </span>
+              {t.code.runSetup}
+            </button>
+            <div className="setup-edit">
+              <textarea
+                key={script ? script.project : ""} // uncontrolled: starts over once the script is read
+                rows={3}
+                spellCheck={false}
+                defaultValue={script?.script}
+                placeholder="npm ci"
+                aria-label={t.code.setupScript}
+                onChange={(e) => script && setSetup({ ...script, script: e.target.value })}
+                onBlur={(e) => script && saveSetup({ ...script, script: e.target.value })}
+              />
+              <div className="setup-hint">
+                {script?.detected && script.script ? t.code.setupDetected : t.code.setupHint}
               </div>
-            </>
-          )}
-        </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

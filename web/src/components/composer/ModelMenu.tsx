@@ -10,6 +10,7 @@ import { type Option, pickedModel, setPick } from "../../state/catalog";
 import { ctxById, getEntry, updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { getPane, paneAgent } from "../../state/panes";
+import { Fit } from "../Fit";
 import { Icon } from "../Icon";
 
 /** The chip's label: what the agent says it runs, else the pick. */
@@ -130,7 +131,7 @@ export function ModelMenu({
         onClick={() => !empty && setOpen(!open)}
       >
         <Icon id={`g-${agent}`} className="glyph" />
-        <span id="model-name">{label}</span>
+        <Fit id="model-name" text={label} all={options.filter((o) => !o.older).map((o) => o.chip ?? o.name)} />
         <Icon id="i-chevron" className="chev" />
       </button>
       <div className="menu glass model-menu" ref={menu} data-open={open ? "" : undefined}>
