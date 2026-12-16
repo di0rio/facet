@@ -84,22 +84,21 @@ export default {
     pause: { en: "Pause the recording", pt: "Pausar a gravação" },
   },
   savings: {
-    title: { en: "Claude spends fewer tokens here.", pt: "Aqui o Claude gasta menos tokens." },
-    rest: { en: "Your plan lasts longer.", pt: "Seu plano dura mais." },
-    sub: {
-      en: "Your plan has 5-hour and weekly limits, and every token sent to the model counts. Facet only sends what the chat needs. Measured with Claude, against the claude CLI, at API prices, which is how plan limits are counted.",
-      pt: "Seu plano tem um limite de 5 horas e um semanal, e todo token enviado ao modelo conta. O Facet só manda o que a conversa precisa. Medido com o Claude, contra a CLI claude, a preço de API, que é como os limites do plano são contados.",
+    title: { en: "What Claude reads before your question", pt: "O que o Claude lê antes da sua pergunta" },
+    before: { en: "tokens in the terminal, on every turn", pt: "tokens no terminal, em todo turno" },
+    after: { en: "tokens in Facet's Chat mode", pt: "tokens no modo Conversa do Facet" },
+    square: {
+      en: "Each square is 100 tokens. Measured with Opus.",
+      pt: "Cada quadrado são 100 tokens. Medido com o Opus.",
     },
-    task: { en: "Task", pt: "Tarefa" },
-    editLabel: { en: "Edit a project and test it", pt: "Editar um projeto e testar" },
-    editHow: { en: "Code mode, 2 turns, Sonnet", pt: "Modo Código, 2 turnos, Sonnet" },
-    refactorLabel: {
-      en: "Refactor, add 4 commands with tests and review",
-      pt: "Refatorar, criar 4 comandos com testes e revisar",
+    code: {
+      en: "In Code mode, editing a project and testing it cost {a} instead of {b}. A bigger refactor with tests and review cost {c} instead of {d}.",
+      pt: "No modo Código, editar um projeto e testar custou {a} em vez de {b}. Uma refatoração maior, com testes e revisão, custou {c} em vez de {d}.",
     },
-    refactorHow: { en: "Code mode, 3 turns, Sonnet", pt: "Modo Código, 3 turnos, Sonnet" },
-    contextLabel: { en: "Fixed context on every Chat turn", pt: "Contexto fixo em cada turno de Conversa" },
-    contextHow: { en: "Chat mode, Opus, in tokens", pt: "Modo Conversa, Opus, em tokens" },
+    codeNote: {
+      en: "Both with Sonnet, against the claude CLI, at API prices, which is how plan limits are counted.",
+      pt: "As duas com o Sonnet, contra a CLI claude, a preço de API, que é como os limites do plano são contados.",
+    },
     method: { en: "How it was measured (Portuguese)", pt: "Como foi medido" },
   },
   faq: {
