@@ -81,10 +81,6 @@ export const translations = {
 					q: "Does it use my plan or an API key?",
 					a: "Your plan. Facet never calls the model APIs: it runs each vendor's official CLI as a child process, and each agent runs on your own paid plan with that vendor, as its terms allow. You sign in with each CLI's own command.",
 				},
-				agents: {
-					q: "Which agents work, and which are beta?",
-					a: "Claude, Codex, Gemini, Grok, Cursor and OpenCode. Claude and Codex are the tested ones. Gemini, Grok, Cursor and OpenCode run in Facet but are still being tested end to end, so they are marked beta.",
-				},
 				missing: {
 					q: "What's missing compared to the Claude desktop app?",
 					a: "Projects, Artifacts, connectors, cloud memory and claude.ai's voice mode. They depend on the claude.ai service, and Facet only talks to the official CLIs.",
@@ -97,10 +93,6 @@ export const translations = {
 					q: "Is it free? What's the license?",
 					a: "Free and open source under the MIT license. The agents themselves still run on whatever plan you pay each vendor.",
 				},
-				updates: {
-					q: "How do updates work?",
-					a: "After the first install, the app updates itself from GitHub Releases on Windows, Linux and macOS. You don't download the installer again.",
-				},
 				privacy: {
 					q: "What about my data and my logins?",
 					a: "Your chat history is kept in a local SQLite database on your machine. Facet never reads your auth tokens: each CLI keeps its own login. Your messages still go to each vendor through its CLI, as they would in the terminal.",
@@ -108,6 +100,14 @@ export const translations = {
 				import: {
 					q: "Can I bring my old chats?",
 					a: "Yes. Chats from Claude Code and Codex can be imported, and each one continues in its original folder. The CLIs' own files are only read, never changed.",
+				},
+				usage: {
+					q: "Can I see how much of my plan is left?",
+					a: "For Claude and Codex, yes: the 5-hour and weekly windows, as their CLIs report them. OpenCode shows the week's tokens and cost.",
+				},
+				phone: {
+					q: "Can I continue from my phone?",
+					a: "Claude chats, yes. Turn on Remote Control in the chat's menu and continue in the Claude app or at claude.ai/code. Your computer has to stay on, because the chat keeps running there.",
 				},
 			},
 			footer: {
@@ -202,10 +202,6 @@ export const translations = {
 					q: "Usa meu plano ou uma chave de API?",
 					a: "Seu plano. O Facet nunca chama as APIs dos modelos: ele roda a CLI oficial de cada fornecedor como processo filho, e cada agente roda no seu plano pago com o fornecedor, como os termos dele permitem. O login é feito pelo comando de cada CLI.",
 				},
-				agents: {
-					q: "Quais agentes funcionam e quais estão em beta?",
-					a: "Claude, Codex, Gemini, Grok, Cursor e OpenCode. Claude e Codex são os testados. Gemini, Grok, Cursor e OpenCode rodam no Facet, mas ainda estão em teste de ponta a ponta, por isso aparecem como beta.",
-				},
 				missing: {
 					q: "O que fica de fora em relação ao app desktop do Claude?",
 					a: "Projects, Artifacts, conectores, memória na nuvem e o modo de voz do claude.ai. Eles dependem do serviço claude.ai, e o Facet só conversa com as CLIs oficiais.",
@@ -218,10 +214,6 @@ export const translations = {
 					q: "É grátis? Qual a licença?",
 					a: "Grátis e open source, com licença MIT. Os agentes continuam rodando no plano que você paga a cada fornecedor.",
 				},
-				updates: {
-					q: "Como funcionam as atualizações?",
-					a: "Depois da primeira instalação, o app se atualiza sozinho pelas Releases do GitHub, no Windows, no Linux e no macOS. Você não baixa o instalador de novo.",
-				},
 				privacy: {
 					q: "E meus dados e meus logins?",
 					a: "O histórico das conversas fica num banco SQLite local, na sua máquina. O Facet nunca lê seus tokens de login: cada CLI guarda o próprio. Suas mensagens continuam indo a cada fornecedor pela CLI dele, como iriam no terminal.",
@@ -229,6 +221,14 @@ export const translations = {
 				import: {
 					q: "Dá para trazer minhas conversas antigas?",
 					a: "Dá. Conversas do Claude Code e do Codex podem ser importadas, e cada uma continua na pasta de origem. Os arquivos das próprias CLIs só são lidos, nunca alterados.",
+				},
+				usage: {
+					q: "Dá para ver quanto resta do meu plano?",
+					a: "Do Claude e do Codex, sim: as janelas de 5 horas e semanal, como as CLIs informam. O OpenCode mostra os tokens e o custo da semana.",
+				},
+				phone: {
+					q: "Dá para continuar pelo celular?",
+					a: "Conversas do Claude, sim. Ligue o Remote Control no menu da conversa e continue pelo app do Claude ou em claude.ai/code. O computador precisa ficar ligado, porque a conversa continua rodando nele.",
 				},
 			},
 			footer: {

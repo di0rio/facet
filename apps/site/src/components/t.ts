@@ -110,13 +110,6 @@ export default {
         pt: "Seu plano. O Facet nunca chama as APIs dos modelos: ele roda a CLI oficial de cada fornecedor como processo filho, e cada agente roda no seu plano pago com o fornecedor, como os termos dele permitem. O login é feito pelo comando de cada CLI.",
       },
     },
-    agents: {
-      q: { en: "Which agents work, and which are beta?", pt: "Quais agentes funcionam e quais estão em beta?" },
-      a: {
-        en: "Claude, Codex, Gemini, Grok, Cursor and OpenCode. Claude and Codex are the tested ones. Gemini, Grok, Cursor and OpenCode run in Facet but are still being tested end to end, so they are marked beta.",
-        pt: "Claude, Codex, Gemini, Grok, Cursor e OpenCode. Claude e Codex são os testados. Gemini, Grok, Cursor e OpenCode rodam no Facet, mas ainda estão em teste de ponta a ponta, por isso aparecem como beta.",
-      },
-    },
     missing: {
       q: {
         en: "What's missing compared to the Claude desktop app?",
@@ -141,13 +134,6 @@ export default {
         pt: "Grátis e open source, com licença MIT. Os agentes continuam rodando no plano que você paga a cada fornecedor.",
       },
     },
-    updates: {
-      q: { en: "How do updates work?", pt: "Como funcionam as atualizações?" },
-      a: {
-        en: "After the first install, the app updates itself from GitHub Releases on Windows, Linux and macOS. You don't download the installer again.",
-        pt: "Depois da primeira instalação, o app se atualiza sozinho pelas Releases do GitHub, no Windows, no Linux e no macOS. Você não baixa o instalador de novo.",
-      },
-    },
     privacy: {
       q: { en: "What about my data and my logins?", pt: "E meus dados e meus logins?" },
       a: {
@@ -160,6 +146,20 @@ export default {
       a: {
         en: "Yes. Chats from Claude Code and Codex can be imported, and each one continues in its original folder. The CLIs' own files are only read, never changed.",
         pt: "Dá. Conversas do Claude Code e do Codex podem ser importadas, e cada uma continua na pasta de origem. Os arquivos das próprias CLIs só são lidos, nunca alterados.",
+      },
+    },
+    usage: {
+      q: { en: "Can I see how much of my plan is left?", pt: "Dá para ver quanto resta do meu plano?" },
+      a: {
+        en: "For Claude and Codex, yes: the 5-hour and weekly windows, as their CLIs report them. OpenCode shows the week's tokens and cost.",
+        pt: "Do Claude e do Codex, sim: as janelas de 5 horas e semanal, como as CLIs informam. O OpenCode mostra os tokens e o custo da semana.",
+      },
+    },
+    phone: {
+      q: { en: "Can I continue from my phone?", pt: "Dá para continuar pelo celular?" },
+      a: {
+        en: "Claude chats, yes. Turn on Remote Control in the chat's menu and continue in the Claude app or at claude.ai/code. Your computer has to stay on, because the chat keeps running there.",
+        pt: "Conversas do Claude, sim. Ligue o Remote Control no menu da conversa e continue pelo app do Claude ou em claude.ai/code. O computador precisa ficar ligado, porque a conversa continua rodando nele.",
       },
     },
   },

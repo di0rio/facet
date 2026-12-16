@@ -1,16 +1,15 @@
 import { Plus } from "lucide-react";
 import { t } from "@/i18n/generated";
+import { TITLE } from "@/lib/layout";
 import { Section } from "./Section";
 
 export function Faq() {
   const f = t.components.faq;
-  const items = [f.plan, f.agents, f.missing, f.platforms, f.price, f.updates, f.privacy, f.import];
+  const items = [f.plan, f.missing, f.platforms, f.price, f.privacy, f.import, f.usage, f.phone];
   return (
     <Section agent="opencode">
-      <div className="grid gap-10 pt-12 sm:pt-16 lg:grid-cols-12">
-        <h2 className="text-3xl font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[2.75rem] lg:col-span-5">
-          {f.title}
-        </h2>
+      <div className="grid gap-x-8 gap-y-8 pt-10 sm:pt-16 lg:grid-cols-12">
+        <h2 className={`${TITLE} lg:col-span-5`}>{f.title}</h2>
         <div className="lg:col-span-7">
           {items.map((item) => (
             <details key={item.q} className="border-b border-line">
