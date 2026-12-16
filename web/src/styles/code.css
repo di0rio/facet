@@ -9,18 +9,20 @@
 .seg.mode button svg { width: 16px; height: 16px; }
 
 /* Project chip: the model chip's shape, with the folder and, when there is one, the branch. */
-#project-chip { max-width: 240px; }
-#project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#project-chip { max-width: min(340px, 100cqi - var(--s-5)); }
+/* Short of room, the branch gives way before the folder's name does. */
+#project-name { flex: none; max-width: min(200px, 50cqi); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #project-chip.empty { color: var(--muted); }
 #project-chip[aria-disabled="true"] { cursor: default; }
 #project-chip[aria-disabled="true"] .chev { display: none; }
 #project-chip .glyph { width: 16px; height: 16px; flex: none; }
 .branch {
-  display: inline-flex; align-items: center; gap: var(--s-1); flex: none;
+  display: inline-flex; align-items: center; gap: var(--s-1); min-width: 0;
   font: 500 var(--t-sm)/var(--l-sm) var(--mono); color: var(--muted);
 }
 .branch[hidden] { display: none; }
-.branch svg { width: 12px; height: 12px; }
+.branch svg { width: 12px; height: 12px; flex: none; }
+.branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-menu { min-width: 260px; max-width: 360px; }
 .menu-sep { height: 1px; margin: var(--s-1) var(--s-2); background: var(--line); }
 .menu-item[hidden] { display: none; }

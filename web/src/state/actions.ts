@@ -494,7 +494,7 @@ export async function openConv(key: number, id: string) {
     mentions: [],
     // An opened conversation: its mode and folder show, and nothing can be changed.
     mode: code ? "code" : "chat",
-    locked: code && c.project ? { project: c.project, branch: c.worktree ? (c.branch ?? null) : null } : null,
+    locked: code && c.project ? { project: c.project } : null,
     project: code && c.project ? { path: c.project, name: baseName(c.project), git: !!c.worktree } : cur.project,
     dir: code ? (c.worktree ?? c.project ?? null) : null,
     worktree: false,
@@ -714,10 +714,7 @@ export async function removeWorktree(id: string) {
   const shown = paneOf(id);
   try {
     await invoke("worktree_remove", { id });
-    if (shown !== null) {
-      setPane(shown, (p) => ({ locked: p.locked ? { ...p.locked, branch: null } : null }));
-      addNotice(shown, t.code.worktreeRemoved);
-    }
+    if (shown !== null) addNotice(shown, t.code.worktreeRemoved);
   } catch (e) {
     if (shown !== null) addNotice(shown, String(e));
     else toast(String(e));

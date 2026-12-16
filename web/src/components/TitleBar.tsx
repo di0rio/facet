@@ -65,9 +65,6 @@ function PaneTools({ paneKey, drag }: { paneKey: number; drag: boolean }) {
   const conv = usePane(paneKey, (p) => p.conv);
   const totals = useEntry(conv, (e) => e?.totals ?? null);
   const project = usePane(paneKey, (p) => (p.mode === "code" ? p.project : null));
-  const branch = usePane(paneKey, (p) =>
-    p.locked ? p.locked.branch : p.worktree && p.project?.git ? t.code.newWorktree : null,
-  );
   const dockOpen = usePane(paneKey, (p) => p.dockWanted);
   const region = drag ? { "data-tauri-drag-region": "" } : {};
   return (
@@ -78,7 +75,7 @@ function PaneTools({ paneKey, drag }: { paneKey: number; drag: boolean }) {
       </span>
       {project && (
         <span className="tb-project" id="tb-project" data-tip={project.path}>
-          {branch ? `${project.name} · ${branch}` : project.name}
+          {project.name}
         </span>
       )}
       {totals && (
