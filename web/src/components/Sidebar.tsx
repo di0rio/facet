@@ -24,6 +24,7 @@ import { useLayout, useUi } from "../state/hooks";
 import { layout, paneOf } from "../state/panes";
 import { type Conv, closeSearch, loadConvs, setUnread, toast, ui } from "../state/ui";
 import { Icon } from "./Icon";
+import { loadSettings } from "./Pane";
 import { autoSplit, dropConv, dropTarget, Ghost, type Hit, showDrop } from "./Split";
 
 const dayStart = (daysAgo: number) => {
@@ -729,6 +730,8 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
         type="button"
         id="open-settings"
         aria-expanded={settings}
+        onPointerEnter={() => loadSettings().catch(() => {})}
+        onFocus={() => loadSettings().catch(() => {})}
         onClick={() => ui.setState({ settings: !settings })}
       >
         <Icon id="i-settings" />

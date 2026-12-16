@@ -18,7 +18,7 @@ import { diffLines, lineComment } from "../../lib/diff";
 import { focusIfLost, paneHome } from "../../lib/focus";
 import { cx } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
-import { highlightDiff } from "../../lib/markdown";
+import { highlightDiff, loadHighlight } from "../../lib/markdown";
 import { prefs } from "../../lib/storage";
 import {
   addTab,
@@ -27,6 +27,7 @@ import {
   fitShell,
   focusShell,
   hideShells,
+  loadTerminals,
   pickTab,
   shellKey,
   showShell,
@@ -40,6 +41,10 @@ import { type DockTab, getPane, setPane } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
 import { toast } from "../../state/ui";
 import { Icon } from "../Icon";
+
+export const preloadTerm = () => {
+  loadTerminals().catch(() => {}); // opening the tab tries again
+};
 
 export function toggleDock(paneKey: number) {
   const p = getPane(paneKey);
@@ -207,9 +212,13 @@ function DiffBox({ dir, c, paneKey }: { dir: string | null; c: Change; paneKey: 
   const box = useRef<HTMLPreElement>(null);
   useEffect(() => {
     let live = true;
+    const colours = loadHighlight();
     invoke<string>("ws_diff", { dir, path: c.path, untracked: c.kind === "?" })
       .catch((e) => String(e))
-      .then((v) => live && setText(v));
+      .then(async (v) => {
+        await colours;
+        if (live) setText(v);
+      });
     return () => {
       live = false;
     };
@@ -657,6 +666,8 @@ export function Dock({ paneKey }: { paneKey: number }) {
             aria-selected={shown === x}
             hidden={!available(x)}
             data-tip={x === "term" ? m("Terminal (Ctrl+`)") : undefined}
+            onPointerEnter={x === "term" ? preloadTerm : undefined}
+            onFocus={x === "term" ? preloadTerm : undefined}
             onClick={() => setTab(x)}
           >
             {label}

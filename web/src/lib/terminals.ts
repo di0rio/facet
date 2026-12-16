@@ -2,9 +2,8 @@
 // Each conversation has its own terminals, as tabs, opened in its folder (home in Chat mode). They
 // are the user's own shells and no agent sees them. The xterm instances outlive the panel that
 // shows them, so switching chats or tabs keeps every shell's screen.
-import { CanvasAddon } from "@xterm/addon-canvas";
-import { FitAddon } from "@xterm/addon-fit";
-import { Terminal } from "@xterm/xterm";
+import type { FitAddon } from "@xterm/addon-fit";
+import type { Terminal } from "@xterm/xterm";
 import { createStore } from "zustand/vanilla";
 import { invoke, listen } from "./api";
 import { copyText } from "./format";
@@ -14,6 +13,29 @@ type Shell = { term: Terminal; fit: FitAddon; host: HTMLDivElement; dead: boolea
 type TabSet = { ids: number[]; active: number; next: number };
 
 const shells = new Map<string, Shell>(); // "<conversation>#<n>" -> shell
+
+let xterm: typeof import("./xterm") | null = null;
+let loading: Promise<void> | null = null;
+/** Brings xterm in; safe to call early (pointing at the panel's button) and more than once. */
+export function loadTerminals(): Promise<void> {
+  loading ??= Promise.all([
+    import("./xterm"),
+    // A canvas draws with what is loaded and keeps each glyph it drew, so both files of the font
+    // come first: the second one has the box lines every TUI starts with.
+    document.fonts.load('12px "Geist Mono"', "a─").catch(() => {}),
+  ]).then(
+    ([m]) => {
+      xterm = m;
+    },
+    (e) => {
+      loading = null; // the next try starts over
+      throw e;
+    },
+  );
+  return loading;
+}
+// What each panel asked to see while xterm was on its way: only the last request counts.
+const waiting = new Map<HTMLElement, { conv: string; cwd: string | null; focus: boolean }>();
 /** conversation key -> its tabs; a store so the tab bar redraws. */
 export const termSets = createStore<Record<string, TabSet>>(() => ({}));
 /** Shells that ended, so the panel can offer to open them again. */
@@ -45,7 +67,11 @@ function theme(from: Element) {
   };
 }
 
-function make(key: string, container: HTMLElement): Shell {
+function make(
+  key: string,
+  container: HTMLElement,
+  { Terminal, FitAddon, CanvasAddon }: NonNullable<typeof xterm>,
+): Shell {
   const host = document.createElement("div");
   host.className = "term-host";
   container.append(host);
@@ -100,12 +126,30 @@ function make(key: string, container: HTMLElement): Shell {
 
 /** Shows the active shell of `conv` inside `container`, starting it if needed. */
 export function showShell(conv: string, container: HTMLElement, cwd: string | null, focus: boolean) {
+  if (!xterm) {
+    waiting.set(container, { conv, cwd, focus: focus || !!waiting.get(container)?.focus });
+    loadTerminals().then(
+      () => {
+        const w = waiting.get(container);
+        waiting.delete(container);
+        if (w && container.isConnected) showShell(w.conv, container, w.cwd, w.focus);
+      },
+      (e) => {
+        console.error(e);
+        const w = waiting.get(container);
+        waiting.delete(container);
+        // Shown as ended, so the panel offers to open it again: that is the retry.
+        if (w) deadShells.setState({ [currentShell(w.conv)]: true });
+      },
+    );
+    return;
+  }
   const key = currentShell(conv);
   // Only this panel's own shells: another pane's panel shows its own.
   for (const [k, s] of shells) if (s.host.parentElement === container) s.host.hidden = k !== key;
   let shell = shells.get(key);
   const fresh = !shell;
-  shell ??= make(key, container);
+  shell ??= make(key, container, xterm);
   // The panel that shows it may be another pane's: the host moves with it.
   if (shell.host.parentElement !== container) container.append(shell.host);
   shell.host.hidden = false;
@@ -124,6 +168,7 @@ export function showShell(conv: string, container: HTMLElement, cwd: string | nu
 }
 
 export function hideShells(container: HTMLElement) {
+  waiting.delete(container);
   for (const s of shells.values()) if (s.host.parentElement === container) s.host.hidden = true;
 }
 
@@ -131,7 +176,11 @@ export function fitShell(conv: string) {
   const s = shells.get(currentShell(conv));
   if (s && !s.host.hidden && s.host.offsetWidth) s.fit.fit();
 }
-export const focusShell = (conv: string) => shells.get(currentShell(conv))?.term.focus();
+export function focusShell(conv: string) {
+  const shell = shells.get(currentShell(conv));
+  if (shell) return shell.term.focus();
+  for (const w of waiting.values()) if (w.conv === conv) w.focus = true;
+}
 
 export function pickTab(conv: string, n: number) {
   putSet(conv, { ...tabSet(conv), active: n });
@@ -168,6 +217,7 @@ export function closeTab(conv: string, n: number) {
 
 /** Closing a conversation, or a new chat that never started, ends its shells. */
 export function dropTerms(conv: string) {
+  for (const [el, w] of waiting) if (w.conv === conv) waiting.delete(el);
   const s = termSets.getState()[conv];
   if (!s) return;
   for (const n of s.ids) dropShell(shellKey(conv, n));
@@ -179,6 +229,7 @@ export function dropTerms(conv: string) {
 
 /** The first message gives a new conversation its id; its terminals follow. */
 export function rekeyTerms(from: string, to: string) {
+  for (const w of waiting.values()) if (w.conv === from) w.conv = to;
   const all = termSets.getState();
   const s = all[from];
   if (!s || all[to]) return;

@@ -7,6 +7,7 @@ import { invoke, notify } from "../lib/api";
 import { dropDraft, savedDraft } from "../lib/drafts";
 import { baseName, copyText } from "../lib/format";
 import { t } from "../lib/i18n";
+import { loadHighlight } from "../lib/markdown";
 import { prefs } from "../lib/storage";
 import { rekeyTerms } from "../lib/terminals";
 import {
@@ -137,6 +138,7 @@ export async function send(key: number, queued?: string) {
   if (!p) return;
   const text = queued ?? p.draft.trim();
   if (!text && !(queued === undefined && (p.attached.length || p.mentions.length))) return;
+  loadHighlight(); // here long before the reply closes its first block of code
   // The CLIs run with slash commands off (lean setup) and headless has no /clear anyway:
   // Claude Code's /clear is "start over, keep the old session in history", which is newChat.
   if (queued === undefined && /^\/clear$/i.test(text)) {
@@ -463,8 +465,10 @@ export async function openConv(key: number, id: string) {
   let data: { conv: ConvRow; messages: Message[]; totals: Usage | null };
   let state: Live;
   try {
+    const colours = loadHighlight(); // alongside the two calls, so it adds no wait of its own
     state = await invoke<Live>("conv_open", { id, conv: target });
     data = await invoke("conv_get", { id });
+    await colours;
   } catch {
     loadConvs(); // gone since the list was drawn
     return;
