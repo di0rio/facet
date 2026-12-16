@@ -6,7 +6,6 @@
 // DOM alone: a text selection in an earlier paragraph survives the stream, and a long reply no
 // longer costs a full parse on every frame.
 import DOMPurify from "dompurify";
-import hljs from "highlight.js/lib/common";
 import type { Links, Token, Tokens } from "marked";
 import { lexBlocks, md } from "./blocks";
 import { t } from "./i18n";
@@ -22,9 +21,28 @@ DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
   }
 });
 
+let hljs: typeof import("./highlight").default | null = null;
+let loading: Promise<void> | null = null;
+/** Brings the highlighter in. Whoever is about to show code waits for it, so code never repaints;
+ * if it fails to load, code shows without colours. */
+export function loadHighlight(): Promise<void> {
+  loading ??= import("./highlight").then(
+    (m) => {
+      hljs = m.default;
+      // Anything drawn before it came is drawn again, with colours, the next time it is asked for.
+      cache.clear();
+      itemCache.clear();
+    },
+    () => {
+      loading = null;
+    },
+  );
+  return loading;
+}
+
 function highlight(code: Element) {
   const lang = /(?:^|\s)language-([\w+#.-]+)/.exec(code.className)?.[1]?.toLowerCase();
-  if (!lang || !hljs.getLanguage(lang)) return;
+  if (!lang || !hljs?.getLanguage(lang)) return;
   try {
     // hljs escapes the source; the result only adds <span class="hljs-*">.
     code.innerHTML = hljs.highlight(code.textContent ?? "", { language: lang, ignoreIllegals: true }).value;
@@ -124,6 +142,7 @@ export function renderBlocks(text: string, streaming = false): Block[] {
   });
 }
 
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export function highlightDiff(text: string) {
-  return hljs.highlight(text, { language: "diff", ignoreIllegals: true }).value;
+  return hljs ? hljs.highlight(text, { language: "diff", ignoreIllegals: true }).value : escapeHtml(text);
 }

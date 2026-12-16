@@ -3,7 +3,7 @@ import { CSPProvider } from "@base-ui/react/csp-provider";
 import { type CSSProperties, useEffect, useState } from "react";
 import { type Command, CommandPalette } from "./components/CommandPalette";
 import { toggleTerminal } from "./components/dock/Dock";
-import { usePaneLook } from "./components/Pane";
+import { loadSettings, usePaneLook } from "./components/Pane";
 import { Sidebar } from "./components/Sidebar";
 import { autoSplit, closePane, restoreLayout, Split, splitPane } from "./components/Split";
 import { TitleBar } from "./components/TitleBar";
@@ -17,6 +17,7 @@ import { focusIfLost } from "./lib/focus";
 import { copyText } from "./lib/format";
 import { t } from "./lib/i18n";
 import { startLinks } from "./lib/links";
+import { loadHighlight } from "./lib/markdown";
 import { prefs } from "./lib/storage";
 import { dropTerms, startTerminals } from "./lib/terminals";
 import { syncTray } from "./lib/tray";
@@ -211,7 +212,13 @@ export function App() {
       focusIfLost(); // ready to type at launch
       requestAnimationFrame(() => document.body.classList.add("ready"));
     });
+    // Once the window has settled: shortcuts (Ctrl+,) and the first reply have no hover to warn them.
+    const later = setTimeout(() => {
+      loadHighlight();
+      loadSettings().catch(() => {}); // opening it tries again
+    }, 2000);
     return () => {
+      clearTimeout(later);
       for (const off of offs) off();
       document.removeEventListener("keydown", onShortcut);
       removeEventListener("dragover", stop);

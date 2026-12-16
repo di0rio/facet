@@ -1,6 +1,6 @@
 // One pane: its chat (thread, home, composer), its own side panel and, past the first pane, its
 // own header. Pane 0 also holds the settings view: one per window.
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type ComponentType, type CSSProperties, useEffect, useRef, useState } from "react";
 import { cx } from "../lib/format";
 import { t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
@@ -15,10 +15,31 @@ import { Dock } from "./dock/Dock";
 import { Queue } from "./home/Queue";
 import { Resume } from "./home/Resume";
 import { SetupCard } from "./home/Setup";
-import { Settings } from "./settings/Settings";
 import { PaneBar } from "./TitleBar";
 import { FindBar } from "./thread/FindBar";
 import { AgentsPill, Thread } from "./thread/Thread";
+
+// Settings come in a chunk of their own. Not React's lazy: Suspense holds back what it reveals for up
+// to 300 ms, also when the chunk was already here.
+let Settings: ComponentType | null = null;
+export const loadSettings = () =>
+  import("./settings/Settings").then((m) => {
+    Settings = m.Settings;
+  });
+function SettingsView() {
+  const [, loaded] = useState(false);
+  useEffect(() => {
+    if (Settings) return;
+    loadSettings().then(
+      () => loaded(true),
+      (e) => {
+        console.error(e);
+        ui.setState({ settings: false }); // back to the chat, not an empty page; opening it tries again
+      },
+    );
+  }, []);
+  return Settings && <Settings />;
+}
 
 // An image dragged from inside the app (a tool result, a chip) carries only its data: URL, not a
 // file, and dragover can't read the URL yet: remember it from dragstart.
@@ -95,7 +116,7 @@ function Main({ paneKey }: { paneKey: number }) {
         addFiles(paneKey, files);
       }}
     >
-      {paneKey === 0 && settings && <Settings />}
+      {paneKey === 0 && settings && <SettingsView />}
       <FindBar paneKey={paneKey} />
       <Thread paneKey={paneKey} />
       <section className="home">

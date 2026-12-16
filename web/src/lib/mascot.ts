@@ -804,6 +804,7 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
   let pet = PETS.claude;
   let swapAnims: Animation[] = []; // running swap animations, cancelled when the agent changes again
   let swapping = false;
+  let offscreen = false; // out of view: no clock, see setVisible
   let squash: Animation | null = null; // landing squash, one at a time
   let state = "idle"; // idle | reading | working | sleeping: what the agent is doing
   let burst: string | null = null; // happy | error | love | dizzy, for `burstLeft` ticks
@@ -877,7 +878,7 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
   function schedule() {
     clearTimeout(timer);
     // frame() holds still under reduced motion. Hidden (setting off): no clock at all.
-    if (swapping || document.hidden || document.documentElement.dataset.mascot === "off") return;
+    if (swapping || offscreen || document.hidden || document.documentElement.dataset.mascot === "off") return;
     timer = setTimeout(step, TICK);
   }
 
@@ -1134,6 +1135,13 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
     setWorking(on: boolean) {
       if (on && state === "reading") fx.work = pick(WORK); // a new prop for each tool run
       if (state === "reading" || state === "working") setState(on ? "working" : "reading");
+    },
+    // The landing has two dozen pets and shows a few at a time: the others stop their clock.
+    setVisible(on: boolean) {
+      if (offscreen === !on) return;
+      offscreen = !on;
+      if (on) lastActivity = performance.now(); // nobody saw it wait, so it doesn't turn up asleep
+      schedule();
     },
     happy: () => flash("happy"),
     error: () => flash("error"),

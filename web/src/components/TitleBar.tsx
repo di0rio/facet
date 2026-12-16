@@ -10,7 +10,7 @@ import { exportConv, handoff, toggleRemote } from "../state/actions";
 import { useEntry, usePane, useUi } from "../state/hooks";
 import { paneAgent } from "../state/panes";
 import { closeSearch, openSearch, setCollapsed, ui } from "../state/ui";
-import { toggleDock } from "./dock/Dock";
+import { preloadTerm, toggleDock } from "./dock/Dock";
 import { Icon } from "./Icon";
 import { autoSplit, closePane } from "./Split";
 import { usageTip, usageTotal } from "./thread/Thread";
@@ -93,6 +93,8 @@ function PaneTools({ paneKey, drag }: { paneKey: number; drag: boolean }) {
         aria-label={dockOpen ? t.dock.close : t.dock.open}
         aria-expanded={dockOpen}
         data-tip={m("Terminal, files and changes")}
+        onPointerEnter={preloadTerm}
+        onFocus={preloadTerm}
         onClick={() => toggleDock(paneKey)}
       >
         <Icon id="i-terminal" />

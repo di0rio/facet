@@ -2,7 +2,10 @@
 
 /* ---------- The area the panes share */
 .split { position: relative; min-width: 0; min-height: 0; display: flex; }
-.split > .pane { flex: 1; }
+/* Placed, not flexed, also when it is alone: as a flex item its size hung on its content, and Chromium
+   (WebView2 on Windows) redid the container query in .pane-body, whole chat included, on every key
+   typed: 15 ms of style per key in a 200-message chat, now 0.25. */
+.split:not(.on) > .pane { position: absolute; inset: 0; }
 .split.on > .pane { position: absolute; container: pane / inline-size; }
 /* A pane is its chat and its own side panel. */
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); color: var(--text); }
