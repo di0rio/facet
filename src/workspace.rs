@@ -275,6 +275,26 @@ pub async fn ws_files(
     blocking(move || Ok(list_files(Path::new(&dir)))).await
 }
 
+/// The branch checked out in `dir`, or the short commit when HEAD is detached. `None` outside git.
+fn branch_of(dir: &Path) -> Option<String> {
+    // symbolic-ref first: it also names the branch of a repository with no commits yet.
+    let head = git_bytes(dir, &["symbolic-ref", "--short", "-q", "HEAD"], &[])
+        .or_else(|_| git_bytes(dir, &["rev-parse", "--short", "HEAD"], &[]))
+        .ok()?;
+    let head = String::from_utf8_lossy(&head).trim().to_owned();
+    (!head.is_empty()).then_some(head)
+}
+
+#[tauri::command]
+pub async fn ws_branch(
+    store: State<'_, Store>,
+    setups: State<'_, Setups>,
+    dir: String,
+) -> Result<Option<String>, String> {
+    known_dir(&store, &setups, &dir)?;
+    blocking(move || Ok(branch_of(Path::new(&dir)))).await
+}
+
 #[tauri::command]
 pub async fn ws_status(
     store: State<'_, Store>,
@@ -474,6 +494,32 @@ mod tests {
         assert!(inside(&tmp, "../sub/a.txt").is_err());
         assert!(inside(&tmp, "sub/../../x").is_err());
         assert!(inside(&tmp, tmp.join("sub/a.txt").to_str().unwrap()).is_err());
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn branch_is_read_from_head() {
+        let tmp = std::env::temp_dir().join(format!("facet-branch-{}", crate::store::short_id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        assert_eq!(branch_of(&tmp), None);
+        let git = |args: &[&str]| git_bytes(&tmp, args, &[]).unwrap();
+        git(&["init", "-q"]);
+        git(&["symbolic-ref", "HEAD", "refs/heads/feat/one"]);
+        assert_eq!(branch_of(&tmp).as_deref(), Some("feat/one"), "no commits");
+        git(&[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ]);
+        git(&["checkout", "-q", "--detach"]);
+        let sha = String::from_utf8(git(&["rev-parse", "HEAD"])).unwrap();
+        assert!(sha.starts_with(&branch_of(&tmp).unwrap()), "detached");
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 

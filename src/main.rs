@@ -108,6 +108,7 @@ fn main() {
             term::term_rekey,
             workspace::ws_dir,
             workspace::ws_files,
+            workspace::ws_branch,
             workspace::ws_status,
             workspace::ws_diff,
             workspace::ws_stat,
