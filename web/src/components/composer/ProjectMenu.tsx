@@ -1,6 +1,6 @@
 // Código mode: the folder chip and its menu (recent folders, open another, worktree option and
 // the worktree's setup script). src/code.rs does the work: folder picker, git, permissions.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "../../lib/api";
 import { focusIfLost } from "../../lib/focus";
 import { copyText, cx } from "../../lib/format";
@@ -27,6 +27,38 @@ function forget(path: string) {
 }
 
 type Setup = { project: string; script: string; enabled: boolean; detected: boolean };
+
+/** The branch of the folder the agent works in, read from git: it changes under the app's feet. */
+function useBranch(paneKey: number) {
+  const dir = usePane(paneKey, (p) => (p.mode === "code" ? p.dir : null));
+  // The first message is when a new folder gets trusted, and only then can it be read.
+  const chatting = usePane(paneKey, (p) => p.chatting);
+  const [branch, setBranch] = useState<string | null>(null);
+  const timer = useRef(0);
+  const last = useRef(0); // only the newest read counts
+  const read = useCallback(() => {
+    const seq = ++last.current;
+    const show = (b: string | null) => seq === last.current && setBranch(b);
+    if (!dir) return show(null);
+    invoke<string | null>("ws_branch", { dir }).then(show, () => show(null));
+  }, [dir]);
+  // Tools finish in bursts: one read after the burst.
+  useSignal(paneKey, "dockRefresh", () => {
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(read, 400);
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again once the chat starts
+  useEffect(() => {
+    read();
+    addEventListener("focus", read); // checkouts made outside the app
+    return () => {
+      last.current++;
+      clearTimeout(timer.current);
+      removeEventListener("focus", read);
+    };
+  }, [read, chatting]);
+  return branch;
+}
 
 export function ProjectMenu({ paneKey }: { paneKey: number }) {
   const project = usePane(paneKey, (p) => p.project);
@@ -92,7 +124,9 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
     setPane(paneKey, (p) => ({ project: picked, dir: picked.path, worktree: picked.git ? p.worktree : false }));
   };
 
-  const branch = locked ? locked.branch : worktree && project?.git ? t.code.newWorktree : null;
+  const head = useBranch(paneKey);
+  const branch = !locked && worktree && project?.git ? t.code.newWorktree : head;
+  const tip = project && (branch ? `${project.path} · ${branch}` : project.path);
   const git = project?.git === true;
   // In the menu for any git folder, dimmed until it applies: shown only with the box ticked, it grew the
   // menu upwards and carried the box just clicked away from the pointer.
@@ -119,7 +153,7 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
             id="project-chip"
             ref={chip}
             aria-disabled={chatting}
-            data-tip={chatting ? (project?.path ?? "") : (project?.path ?? t.code.pickFolderTip)}
+            data-tip={tip ?? (chatting ? "" : t.code.pickFolderTip)}
           >
             <Icon id="i-folder" className="glyph" />
             <span id="project-name">{project ? project.name : t.code.pickFolder}</span>

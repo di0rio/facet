@@ -27,8 +27,8 @@ export type Pane = {
   project: Project | null;
   /** The box in the project menu, for a conversation not started yet. */
   worktree: boolean;
-  /** { project, branch } of the open conversation, once it has one. */
-  locked: { project: string; branch: string | null } | null;
+  /** The open conversation's folder, once it has one. */
+  locked: { project: string } | null;
   /** Where the agent works: the chosen folder, or the conversation's worktree. */
   dir: string | null;
   /** Account picked in the menu, per agent (absent = the active one). */

@@ -50,7 +50,7 @@ Settings shows which CLIs are installed and signed in, with the install command 
 ## What it does
 
 - **Chat** with lean defaults: in Chat mode the agents run without your MCP servers, plugins and project files, so each turn costs a fraction of the tokens.
-- **Code mode**: the agent works in a folder you pick, optionally in its own git worktree, and asks before running tools (with a diff for edits). Side panel with files, changes and a terminal.
+- **Code mode**: the agent works in a folder you pick, optionally in its own git worktree, and asks before running tools (with a diff for edits). The folder's current branch shows next to its name in the message box. Side panel with files, changes and a terminal.
 - **Lean code** (on by default, Claude only): keeps the tools, your `CLAUDE.md` files and your subagents, and leaves out what weighs on every turn:
   - plugins and hooks are left out;
   - MCP servers come in only if you tick them in Settings → MCP servers in lean mode;

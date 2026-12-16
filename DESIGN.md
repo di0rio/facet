@@ -93,6 +93,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-16 — The hero's window can be thrown by its title bar and springs back, the pets on its edge open panes, and presses give under the pointer. Springs overshoot only when something was thrown or carries weight. This is the site's rule; the app still has no overshoot and no press shrink.
 - 2026-12-16 — The landing's header is translucent and the content blurs under it, fading out with no line; solid under reduced transparency or more contrast. The only glass on the page.
 - 2026-12-16 — Every landing section shares one column, one distance from the one above and one opening (`apps/site/src/lib/layout.ts`, `Opening` in `Section.tsx`): title on the left, text on the right.
+- 2026-12-16 — In Code mode the composer's folder chip shows the branch checked out, read from git, and the title bar keeps only the folder — the owner is used to seeing it in Claude Code's terminal, next to where you type, and once is enough. Short of room, the branch is cut before the folder's name.
 
 ## Open questions
 
