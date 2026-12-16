@@ -15,18 +15,15 @@ export default {
     source: { en: "Source on GitHub", pt: "Código no GitHub" },
   },
   mock: {
-    try: { en: "Click to use it", pt: "Clique para usar" },
     newChat: { en: "New chat", pt: "Nova conversa" },
     ask: { en: "Ask {agent}…", pt: "Pergunte ao {agent}…" },
     add: { en: "Add a chat", pt: "Abrir conversa" },
-    close: { en: "Close", pt: "Fechar" },
-    change: { en: "Switch agent", pt: "Trocar agente" },
+    close: { en: "Close this chat", pt: "Fechar esta conversa" },
+    switchTo: { en: "Open {agent} here", pt: "Abrir o {agent} aqui" },
     allow: { en: "Allow", pt: "Permitir" },
     deny: { en: "Deny", pt: "Negar" },
-    asks: { en: "{agent} asks for permission", pt: "{agent} pede permissão" },
     allowed: { en: "Allowed: {title}", pt: "Permitido: {title}" },
     denied: { en: "Denied: {title}", pt: "Negado: {title}" },
-    again: { en: "Ask again", pt: "Perguntar de novo" },
     // Titles of the sample chats, one per agent.
     claude: { en: "Crash on blank lines", pt: "Erro em linha vazia" },
     codex: { en: "Tests for parse()", pt: "Testes do parse()" },
@@ -37,6 +34,11 @@ export default {
   },
   sample: {
     claudeAsk: { en: "parse() crashes on blank lines. Fix it.", pt: "O parse() quebra em linha vazia. Corrige." },
+    claudeDone: {
+      en: "Fixed. Blank lines now return null, and the tests pass.",
+      pt: "Corrigido. Linha vazia agora devolve null, e os testes passam.",
+    },
+    claudeDenied: { en: "Okay, I left the file as it was.", pt: "Certo, deixei o arquivo como estava." },
     codexAsk: { en: "Write tests for parse().", pt: "Escreve testes para o parse()." },
     geminiAsk: { en: "What does tokens() return?", pt: "O que o tokens() devolve?" },
     geminiReply: {
