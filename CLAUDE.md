@@ -30,7 +30,7 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 - `src/usage.rs`, `accounts.rs`, `import.rs`, `term.rs`, `setup.rs`, `tray.rs`: uso dos planos, contas extras, importação, terminal, script da worktree, bandeja (fechar sem sair; instância única).
 - `web/src/state/` (lógica: `actions.ts` envia/abre/refaz, `chats.ts` eventos → itens, `panes.ts` painéis e split, `catalog.ts` modelos/contas/uso), `web/src/components/` (telas), `web/src/lib/api.ts` (única porta para o Rust), `web/src/lib/i18n.ts` (inglês padrão, pt-BR em `MESSAGES`; texto fixo via `m("...")` e `MARKUP_PT`). `mascot.ts` é canvas portado do JS antigo (`@ts-nocheck`, fora do Biome).
 
-- `apps/site/`: landing page (Next.js 16, Tailwind, Motion, better-intl, Turborepo workspace). A página se comporta como a janela do app: cada `Section` tem um agente (pet na linha, cor só nos destaques; o fundo não muda); nada em card, sem reveal no scroll. Traduções em `src/components/t.ts`; reaproveita `mascot.ts` do app via alias `@app/*`. `bun run site` sobe o dev.
+- `apps/site/`: landing page (Next.js 16, Tailwind, Motion, better-intl, Turborepo workspace). Janela interativa, gravação real do app (`Handoff`), faixas dos agentes, torre de tokens e FAQ; o fundo não muda de cor, nada em card, e só a gravação e a torre seguem o scroll. Coluna, espaço e título das seções em `src/lib/layout.ts`. Traduções em `src/components/t.ts`; reaproveita `mascot.ts` do app via alias `@app/*`. `bun run site` sobe o dev.
 
 ## Próximo passo
 

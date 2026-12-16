@@ -15,18 +15,15 @@ export default {
     source: { en: "Source on GitHub", pt: "Código no GitHub" },
   },
   mock: {
-    try: { en: "Click to use it", pt: "Clique para usar" },
     newChat: { en: "New chat", pt: "Nova conversa" },
     ask: { en: "Ask {agent}…", pt: "Pergunte ao {agent}…" },
     add: { en: "Add a chat", pt: "Abrir conversa" },
-    close: { en: "Close", pt: "Fechar" },
-    change: { en: "Switch agent", pt: "Trocar agente" },
+    close: { en: "Close this chat", pt: "Fechar esta conversa" },
+    switchTo: { en: "Open {agent} here", pt: "Abrir o {agent} aqui" },
     allow: { en: "Allow", pt: "Permitir" },
     deny: { en: "Deny", pt: "Negar" },
-    asks: { en: "{agent} asks for permission", pt: "{agent} pede permissão" },
     allowed: { en: "Allowed: {title}", pt: "Permitido: {title}" },
     denied: { en: "Denied: {title}", pt: "Negado: {title}" },
-    again: { en: "Ask again", pt: "Perguntar de novo" },
     // Titles of the sample chats, one per agent.
     claude: { en: "Crash on blank lines", pt: "Erro em linha vazia" },
     codex: { en: "Tests for parse()", pt: "Testes do parse()" },
@@ -37,6 +34,11 @@ export default {
   },
   sample: {
     claudeAsk: { en: "parse() crashes on blank lines. Fix it.", pt: "O parse() quebra em linha vazia. Corrige." },
+    claudeDone: {
+      en: "Fixed. Blank lines now return null, and the tests pass.",
+      pt: "Corrigido. Linha vazia agora devolve null, e os testes passam.",
+    },
+    claudeDenied: { en: "Okay, I left the file as it was.", pt: "Certo, deixei o arquivo como estava." },
     codexAsk: { en: "Write tests for parse().", pt: "Escreve testes para o parse()." },
     geminiAsk: { en: "What does tokens() return?", pt: "O que o tokens() devolve?" },
     geminiReply: {
@@ -56,67 +58,47 @@ export default {
     },
   },
   agents: {
-    title: { en: "Every agent in its own colors.", pt: "Cada agente com suas cores." },
-    rest: { en: "The whole window follows.", pt: "A janela inteira acompanha." },
+    title: { en: "Pick your agents", pt: "Escolha seus agentes" },
     sub: {
-      en: "Facet starts each official CLI as a child process. It never calls the model APIs and never reads your auth tokens: you sign in with the CLI's own command.",
-      pt: "O Facet abre cada CLI oficial como processo filho. Ele nunca chama as APIs dos modelos e nunca lê seus tokens de login: você entra pelo comando da própria CLI.",
+      en: "Facet opens each official CLI for you. Sign in once with its own command and it runs on your plan.",
+      pt: "O Facet abre cada CLI oficial para você. Entre uma vez pelo comando dela e ela roda no seu plano.",
     },
     command: { en: "Runs", pt: "Roda" },
-    signIn: { en: "Sign in with", pt: "Login com" },
-    beta: { en: "beta", pt: "beta" },
-    betaNote: {
-      en: "Beta: runs in Facet, still being tested end to end.",
-      pt: "Beta: roda no Facet, ainda em teste de ponta a ponta.",
-    },
+    signIn: { en: "Sign in", pt: "Login" },
+    beta: { en: "Beta, still being tested", pt: "Beta, ainda em teste" },
   },
-  codeMode: {
-    title: { en: "It shows the change first.", pt: "Primeiro ele mostra a mudança." },
-    rest: { en: "You decide if it goes in.", pt: "Você decide se entra." },
+  handoff: {
+    title: { en: "Pass a chat to another agent", pt: "Passe a conversa para outro agente" },
     body: {
-      en: "In Code mode the agent works in a folder you pick, optionally in its own git worktree, and asks before running tools.",
-      pt: "No modo Código o agente trabalha numa pasta que você escolhe, se quiser numa worktree própria, e pede antes de rodar ferramentas.",
+      en: "Claude ran out, or Codex is better at this part? Pick who continues. The new chat opens in the same folder with the recent messages.",
+      pt: "O limite do Claude acabou, ou o Codex é melhor nessa parte? Escolha quem continua. A conversa nova abre na mesma pasta, com as mensagens recentes.",
     },
-  },
-  effort: {
-    title: { en: "You set how hard it thinks.", pt: "Você escolhe o quanto ele pensa." },
-    rest: { en: "And what it has to carry.", pt: "E o que ele carrega junto." },
-    label: { en: "Reasoning effort", pt: "Esforço de raciocínio" },
-    low: { en: "Low", pt: "Baixo" },
-    medium: { en: "Medium", pt: "Médio" },
-    high: { en: "High", pt: "Alto" },
-    modelsTitle: { en: "Model and effort per agent.", pt: "Modelo e esforço por agente." },
-    modelsBody: {
-      en: "Each one keeps its own, and Facet never changes your preferences.",
-      pt: "Cada um guarda o seu, e o Facet nunca muda suas preferências.",
+    one: { en: "Claude fixes the bug", pt: "Claude corrige o bug" },
+    two: { en: "You pick Codex", pt: "Você escolhe o Codex" },
+    three: { en: "Codex writes the test", pt: "Codex escreve o teste" },
+    note: {
+      en: "A real recording of the app. The waiting is cut and sped up.",
+      pt: "Gravação real do app, em inglês. A espera foi cortada e acelerada.",
     },
-    mcp: { en: "MCP servers", pt: "Servidores MCP" },
-    plugins: { en: "Plugins", pt: "Plugins" },
-    files: { en: "Project files", pt: "Arquivos do projeto" },
-    message: { en: "Your message", pt: "Sua mensagem" },
-    chatTitle: { en: "Lean chat.", pt: "Conversa enxuta." },
-    chatBody: {
-      en: "In Chat mode the agents run without the setup a plain question doesn't need.",
-      pt: "No modo Conversa os agentes rodam sem a bagagem que uma pergunta simples não precisa.",
-    },
+    play: { en: "Play the recording", pt: "Tocar a gravação" },
+    pause: { en: "Pause the recording", pt: "Pausar a gravação" },
   },
   savings: {
-    title: { en: "Claude spends fewer tokens here.", pt: "Aqui o Claude gasta menos tokens." },
-    rest: { en: "Your plan lasts longer.", pt: "Seu plano dura mais." },
-    sub: {
-      en: "Your plan has 5-hour and weekly limits, and every token sent to the model counts. Facet only sends what the chat needs. Measured with Claude, against the claude CLI, at API prices, which is how plan limits are counted.",
-      pt: "Seu plano tem um limite de 5 horas e um semanal, e todo token enviado ao modelo conta. O Facet só manda o que a conversa precisa. Medido com o Claude, contra a CLI claude, a preço de API, que é como os limites do plano são contados.",
+    title: { en: "What Claude reads before your question", pt: "O que o Claude lê antes da sua pergunta" },
+    before: { en: "tokens in the terminal, on every turn", pt: "tokens no terminal, em todo turno" },
+    after: { en: "tokens in Facet's Chat mode", pt: "tokens no modo Conversa do Facet" },
+    square: {
+      en: "Each square is 100 tokens. Measured with Opus.",
+      pt: "Cada quadrado são 100 tokens. Medido com o Opus.",
     },
-    task: { en: "Task", pt: "Tarefa" },
-    editLabel: { en: "Edit a project and test it", pt: "Editar um projeto e testar" },
-    editHow: { en: "Code mode, 2 turns, Sonnet", pt: "Modo Código, 2 turnos, Sonnet" },
-    refactorLabel: {
-      en: "Refactor, add 4 commands with tests and review",
-      pt: "Refatorar, criar 4 comandos com testes e revisar",
+    code: {
+      en: "In Code mode, editing a project and testing it cost {a} instead of {b}. A bigger refactor with tests and review cost {c} instead of {d}.",
+      pt: "No modo Código, editar um projeto e testar custou {a} em vez de {b}. Uma refatoração maior, com testes e revisão, custou {c} em vez de {d}.",
     },
-    refactorHow: { en: "Code mode, 3 turns, Sonnet", pt: "Modo Código, 3 turnos, Sonnet" },
-    contextLabel: { en: "Fixed context on every Chat turn", pt: "Contexto fixo em cada turno de Conversa" },
-    contextHow: { en: "Chat mode, Opus, in tokens", pt: "Modo Conversa, Opus, em tokens" },
+    codeNote: {
+      en: "Both with Sonnet, against the claude CLI, at API prices, which is how plan limits are counted.",
+      pt: "As duas com o Sonnet, contra a CLI claude, a preço de API, que é como os limites do plano são contados.",
+    },
     method: { en: "How it was measured (Portuguese)", pt: "Como foi medido" },
   },
   faq: {
@@ -126,13 +108,6 @@ export default {
       a: {
         en: "Your plan. Facet never calls the model APIs: it runs each vendor's official CLI as a child process, and each agent runs on your own paid plan with that vendor, as its terms allow. You sign in with each CLI's own command.",
         pt: "Seu plano. O Facet nunca chama as APIs dos modelos: ele roda a CLI oficial de cada fornecedor como processo filho, e cada agente roda no seu plano pago com o fornecedor, como os termos dele permitem. O login é feito pelo comando de cada CLI.",
-      },
-    },
-    agents: {
-      q: { en: "Which agents work, and which are beta?", pt: "Quais agentes funcionam e quais estão em beta?" },
-      a: {
-        en: "Claude, Codex, Gemini, Grok, Cursor and OpenCode. Claude and Codex are the tested ones. Gemini, Grok, Cursor and OpenCode run in Facet but are still being tested end to end, so they are marked beta.",
-        pt: "Claude, Codex, Gemini, Grok, Cursor e OpenCode. Claude e Codex são os testados. Gemini, Grok, Cursor e OpenCode rodam no Facet, mas ainda estão em teste de ponta a ponta, por isso aparecem como beta.",
       },
     },
     missing: {
@@ -159,13 +134,6 @@ export default {
         pt: "Grátis e open source, com licença MIT. Os agentes continuam rodando no plano que você paga a cada fornecedor.",
       },
     },
-    updates: {
-      q: { en: "How do updates work?", pt: "Como funcionam as atualizações?" },
-      a: {
-        en: "After the first install, the app updates itself from GitHub Releases on Windows, Linux and macOS. You don't download the installer again.",
-        pt: "Depois da primeira instalação, o app se atualiza sozinho pelas Releases do GitHub, no Windows, no Linux e no macOS. Você não baixa o instalador de novo.",
-      },
-    },
     privacy: {
       q: { en: "What about my data and my logins?", pt: "E meus dados e meus logins?" },
       a: {
@@ -178,6 +146,20 @@ export default {
       a: {
         en: "Yes. Chats from Claude Code and Codex can be imported, and each one continues in its original folder. The CLIs' own files are only read, never changed.",
         pt: "Dá. Conversas do Claude Code e do Codex podem ser importadas, e cada uma continua na pasta de origem. Os arquivos das próprias CLIs só são lidos, nunca alterados.",
+      },
+    },
+    usage: {
+      q: { en: "Can I see how much of my plan is left?", pt: "Dá para ver quanto resta do meu plano?" },
+      a: {
+        en: "For Claude and Codex, yes: the 5-hour and weekly windows, as their CLIs report them. OpenCode shows the week's tokens and cost.",
+        pt: "Do Claude e do Codex, sim: as janelas de 5 horas e semanal, como as CLIs informam. O OpenCode mostra os tokens e o custo da semana.",
+      },
+    },
+    phone: {
+      q: { en: "Can I continue from my phone?", pt: "Dá para continuar pelo celular?" },
+      a: {
+        en: "Claude chats, yes. Turn on Remote Control in the chat's menu and continue in the Claude app or at claude.ai/code. Your computer has to stay on, because the chat keeps running there.",
+        pt: "Conversas do Claude, sim. Ligue o Remote Control no menu da conversa e continue pelo app do Claude ou em claude.ai/code. O computador precisa ficar ligado, porque a conversa continua rodando nele.",
       },
     },
   },

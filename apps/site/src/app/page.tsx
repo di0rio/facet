@@ -1,10 +1,9 @@
 import { headers } from "next/headers";
 import { AgentSprite } from "@/components/AgentLogo";
 import { Agents } from "@/components/Agents";
-import { CodeMode } from "@/components/CodeMode";
-import { Effort } from "@/components/Effort";
 import { Faq } from "@/components/Faq";
 import { Footer } from "@/components/Footer";
+import { Handoff } from "@/components/Handoff";
 import { Hero } from "@/components/Hero";
 import { Nav } from "@/components/Nav";
 import { Savings } from "@/components/Savings";
@@ -26,9 +25,8 @@ export default async function Home() {
       <Nav downloadUrl={download.downloadUrl} />
       <main id="main">
         <Hero {...download} />
+        <Handoff />
         <Agents />
-        <CodeMode />
-        <Effort />
         <Savings />
         <Faq />
       </main>
