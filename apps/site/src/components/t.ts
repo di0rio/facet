@@ -70,35 +70,21 @@ export default {
       pt: "Beta: roda no Facet, ainda em teste de ponta a ponta.",
     },
   },
-  codeMode: {
-    title: { en: "It shows the change first.", pt: "Primeiro ele mostra a mudança." },
-    rest: { en: "You decide if it goes in.", pt: "Você decide se entra." },
+  handoff: {
+    title: { en: "Pass a chat to another agent", pt: "Passe a conversa para outro agente" },
     body: {
-      en: "In Code mode the agent works in a folder you pick, optionally in its own git worktree, and asks before running tools.",
-      pt: "No modo Código o agente trabalha numa pasta que você escolhe, se quiser numa worktree própria, e pede antes de rodar ferramentas.",
+      en: "Claude ran out, or Codex is better at this part? Pick who continues. The new chat opens in the same folder with the recent messages.",
+      pt: "O limite do Claude acabou, ou o Codex é melhor nessa parte? Escolha quem continua. A conversa nova abre na mesma pasta, com as mensagens recentes.",
     },
-  },
-  effort: {
-    title: { en: "You set how hard it thinks.", pt: "Você escolhe o quanto ele pensa." },
-    rest: { en: "And what it has to carry.", pt: "E o que ele carrega junto." },
-    label: { en: "Reasoning effort", pt: "Esforço de raciocínio" },
-    low: { en: "Low", pt: "Baixo" },
-    medium: { en: "Medium", pt: "Médio" },
-    high: { en: "High", pt: "Alto" },
-    modelsTitle: { en: "Model and effort per agent.", pt: "Modelo e esforço por agente." },
-    modelsBody: {
-      en: "Each one keeps its own, and Facet never changes your preferences.",
-      pt: "Cada um guarda o seu, e o Facet nunca muda suas preferências.",
+    one: { en: "Claude fixes the bug", pt: "Claude corrige o bug" },
+    two: { en: "You pick Codex", pt: "Você escolhe o Codex" },
+    three: { en: "Codex writes the test", pt: "Codex escreve o teste" },
+    note: {
+      en: "A real recording of the app. The waiting is cut and sped up.",
+      pt: "Gravação real do app, em inglês. A espera foi cortada e acelerada.",
     },
-    mcp: { en: "MCP servers", pt: "Servidores MCP" },
-    plugins: { en: "Plugins", pt: "Plugins" },
-    files: { en: "Project files", pt: "Arquivos do projeto" },
-    message: { en: "Your message", pt: "Sua mensagem" },
-    chatTitle: { en: "Lean chat.", pt: "Conversa enxuta." },
-    chatBody: {
-      en: "In Chat mode the agents run without the setup a plain question doesn't need.",
-      pt: "No modo Conversa os agentes rodam sem a bagagem que uma pergunta simples não precisa.",
-    },
+    play: { en: "Play the recording", pt: "Tocar a gravação" },
+    pause: { en: "Pause the recording", pt: "Pausar a gravação" },
   },
   savings: {
     title: { en: "Claude spends fewer tokens here.", pt: "Aqui o Claude gasta menos tokens." },
