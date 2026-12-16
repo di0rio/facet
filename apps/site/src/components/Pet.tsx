@@ -43,7 +43,10 @@ export function Pet({
     const m = createMascot({ px: pxRef.current });
     m.mount(host.current);
     pet.current = m;
+    const watch = new IntersectionObserver(([e]) => m.setVisible(e.isIntersecting), { rootMargin: "100px" });
+    watch.observe(host.current);
     return () => {
+      watch.disconnect();
       m.destroy();
       pet.current = null;
     };
