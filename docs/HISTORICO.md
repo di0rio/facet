@@ -135,4 +135,9 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - JS inicial do app: 377 KB para 221 KB (gzip), com xterm, highlight.js e Configurações em chunks próprios. Nada de `React.lazy`: o Suspense segurava a tela de Configurações por até 300 ms, mesmo com o chunk já carregado.
   - Fontes em núcleo + estendida (`scripts/subset-fonts.py`). Só trocar os arquivos quebrava as linhas de caixa do terminal, que é canvas e não redesenha: por isso ele espera as duas fontes mono.
   - Testado e descartado: `content-visibility` nas mensagens, que dobrava o custo por tecla no WebKitGTK.
+- **2026-12-16, branch da pasta (0.19.0):**
+  - O chip da pasta, no campo de mensagem, mostra a branch lida do git; antes só aparecia a da worktree criada pelo Facet, tirada do banco. `ws_branch` (`src/workspace.rs`) usa `symbolic-ref`, que também responde num repositório sem commits, e cai no hash curto com HEAD destacado.
+  - Lê de novo quando uma ferramenta ou o turno termina (sinal `dockRefresh`, com 400 ms de espera) e quando a janela ganha foco. Não vigia o `.git`: um checkout feito por fora, com o Facet em foco, só aparece na próxima dessas leituras.
+  - Pasta ainda não confiável fica sem branch até a primeira mensagem, porque `known_dir` recusa a leitura.
+  - Conferido no app real (Linux) com um repositório de teste: troca feita por fora, nome longo, "nova worktree" e campo estreito. Não testado no Windows nem no macOS.
 - **Próximo passo:** veja `CLAUDE.md`.

@@ -50,7 +50,7 @@ As Configurações mostram quais CLIs estão instaladas e com login, e o comando
 ## O que ele faz
 
 - **Chat** enxuto: no modo Chat os agentes rodam sem os seus servidores MCP, plugins e arquivos de projeto, então cada turno gasta uma fração dos tokens.
-- **Modo Código**: o agente trabalha numa pasta que você escolhe, opcionalmente numa worktree git própria, e pede permissão antes de usar ferramentas (com diff nas edições). Painel lateral com arquivos, mudanças e terminal.
+- **Modo Código**: o agente trabalha numa pasta que você escolhe, opcionalmente numa worktree git própria, e pede permissão antes de usar ferramentas (com diff nas edições). A branch atual da pasta aparece ao lado do nome dela, no campo de mensagem. Painel lateral com arquivos, mudanças e terminal.
 - **Código enxuto** (ligado por padrão, só no Claude): mantém as ferramentas, os seus `CLAUDE.md` e os seus subagentes, e deixa de fora o que pesa em todo turno:
   - plugins e hooks saem;
   - os servidores MCP só entram se você marcar em Configurações → Servidores MCP no modo enxuto;
