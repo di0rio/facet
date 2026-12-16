@@ -3,11 +3,22 @@
 import { useInView } from "motion/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Agent } from "@/lib/agents";
+import { GAP, TITLE } from "@/lib/layout";
 import { Pet } from "./Pet";
 
 /** The page's column. */
 export function Wrap({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <div className={`mx-auto w-full max-w-[1240px] px-5 sm:px-8 ${className}`}>{children}</div>;
+}
+
+/** A section's title on the left of the column, its text on the right, both standing on one line. */
+export function Opening({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-x-8 gap-y-4 lg:grid-cols-12 lg:items-end">
+      <h2 className={`${TITLE} lg:col-span-7`}>{title}</h2>
+      <p className="max-w-[46ch] text-pretty text-muted lg:col-span-5 lg:pb-1.5">{children}</p>
+    </div>
+  );
 }
 
 /**
@@ -34,7 +45,7 @@ export function Section({
     if (here) setCheer((c) => c + 1);
   }, [here]);
   return (
-    <section ref={ref} data-agent={agent} className="pt-28 sm:pt-44">
+    <section ref={ref} data-agent={agent} className={GAP}>
       <Wrap>
         <div className="relative border-t border-line">
           {pet && <Pet agent={agent} cheer={cheer} className="absolute right-0 bottom-full h-[66px] w-[78px]" />}

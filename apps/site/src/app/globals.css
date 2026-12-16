@@ -82,13 +82,6 @@
   --primary: #f5c451;
 }
 
-/* Where the hero's window dissolves; registered so the mask can open while the window swings. */
-@property --stage-end {
-  syntax: "<color>";
-  inherits: false;
-  initial-value: transparent;
-}
-
 :root {
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -105,11 +98,14 @@
   --color-bg: var(--bg);
   --color-card: var(--card);
   --color-fg: var(--fg);
-  --color-muted: color-mix(in srgb, var(--fg) 62%, transparent);
-  --color-line: color-mix(in srgb, var(--fg) 12%, transparent);
+  --color-muted: color-mix(in srgb, var(--fg) var(--muted-share, 62%), transparent);
+  --color-line: color-mix(in srgb, var(--fg) var(--line-share, 12%), transparent);
   --color-fill: color-mix(in srgb, var(--fg) 8%, transparent);
   --color-primary: var(--primary);
   --color-danger: #e5736b;
+  /* Small text opens up a little; the large titles close in where they are set. */
+  --text-xs--letter-spacing: 0.01em;
+  --text-sm--letter-spacing: 0.005em;
   --font-sans: var(--font-geist), var(--font-geist-extended), "Geist Fallback", system-ui, sans-serif;
   --font-mono:
     var(--font-geist-mono), var(--font-geist-mono-extended), "Geist Mono Fallback", ui-monospace, "SF Mono", Menlo,
@@ -163,8 +159,87 @@ summary {
   }
 }
 .enter {
-  animation: enter 500ms var(--ease) backwards;
+  animation: enter 400ms var(--ease) backwards;
   animation-delay: calc(var(--i) * 50ms);
+}
+/* The page's main text only rises: faded in, it counted as painted when the fade ended, and it was
+   readable that much later. */
+.enter.solid {
+  animation-name: rise;
+}
+@keyframes rise {
+  from {
+    transform: translateY(8px);
+  }
+}
+
+/* The title's lines come up from behind their own baseline. */
+.line {
+  display: block;
+  overflow: clip;
+  overflow-clip-margin: 0.02em;
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
+.line > span {
+  display: block;
+  animation: line-up 700ms var(--ease) backwards;
+  animation-delay: calc(var(--i) * 60ms);
+}
+@keyframes line-up {
+  from {
+    transform: translateY(115%);
+  }
+}
+
+/* Pets drop onto the window's edge one by one and squash as they land. */
+.percher {
+  transform-origin: 50% 100%;
+  animation: perch 560ms calc(250ms + var(--i) * 50ms) backwards;
+}
+@keyframes perch {
+  0% {
+    opacity: 0;
+    transform: translateY(-150px);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.5);
+  }
+  20% {
+    opacity: 1;
+  }
+  52% {
+    transform: none;
+  }
+  64% {
+    transform: scale(1.16, 0.8);
+  }
+  80% {
+    transform: translateY(-9px) scale(0.96, 1.05);
+  }
+}
+.percher-name {
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 120ms ease,
+    transform 120ms var(--ease);
+}
+.percher:focus-visible .percher-name {
+  opacity: 1;
+  transform: none;
+}
+.percher > span:last-child > div {
+  transition: scale 320ms var(--ease);
+  transform-origin: 50% 100%;
+}
+.percher:active > span:last-child > div {
+  transition-duration: 80ms;
+  scale: 1.06 0.9;
+}
+@media (hover: hover) and (pointer: fine) {
+  .percher:hover .percher-name {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* A pet called up by pointing at its row. Leaving is instant, so sweeping the list stays calm. */
@@ -178,68 +253,69 @@ summary {
   }
 }
 
-/* The header's edge shows only once something passes under it; always on where scroll timelines are missing. */
-.nav {
-  border-bottom: 1px solid var(--color-line);
+/* The header is a sheet of the page's own colour the content blurs under. It thins out at the bottom
+   instead of ending in a line. */
+.nav::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -20px;
+  z-index: -1;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(20px) saturate(160%);
+  mask-image: linear-gradient(to bottom, #000 58%, transparent);
 }
-@supports (animation-timeline: scroll()) {
-  .nav {
-    animation: nav-edge linear both;
-    animation-timeline: scroll();
-    animation-range: 0 64px;
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .nav::before {
+    inset: 0;
+    background: var(--bg);
+    backdrop-filter: none;
+    mask-image: none;
+    border-bottom: 1px solid var(--color-line);
   }
 }
-@keyframes nav-edge {
-  from {
-    border-color: transparent;
+@media (prefers-contrast: more) {
+  :root {
+    --muted-share: 82%;
+    --line-share: 45%;
   }
 }
 
-/* Buttons give under the pointer. */
+/* Buttons give the moment they are pressed and ease back when let go. */
 .press {
   transition:
-    transform 160ms var(--ease),
+    transform 320ms var(--ease),
+    color 150ms ease,
     opacity 160ms ease;
 }
 .press:active:not(:disabled) {
+  transition-duration: 80ms;
   transform: scale(0.97);
 }
 
-/* The hero's window, laid back and dissolving into the page. One click (data-live) swings it flat.
-   Phones get it flat from the start: tilted, its text would be too small to read. */
+/* The hero's window leans back until the page scrolls or the visitor touches it (--flat goes 0 to 1). Phones get it upright from
+   the start: leaning, its text would be too small to read. */
 .stage {
-  position: relative;
-  margin-top: 56px;
+  margin-top: 48px;
   padding-inline: 20px;
+}
+.stage-carry {
+  transform-style: preserve-3d;
+}
+.stage-bar {
+  user-select: none;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .stage-bar {
+    cursor: grab;
+  }
+  .stage-bar:active {
+    cursor: grabbing;
+  }
 }
 .stage-plane {
   max-width: 1176px;
   margin-inline: auto;
-}
-.stage {
-  mask-image: linear-gradient(to bottom, #000 60%, var(--stage-end));
-  transition: --stage-end 600ms var(--ease);
-}
-.stage[data-live] {
-  --stage-end: #000;
-}
-.stage-try {
-  transition:
-    opacity 150ms ease,
-    transform 150ms var(--ease);
-}
-.stage-try:active {
-  transform: scale(0.97);
-}
-.stage[data-live] .stage-try {
-  opacity: 0;
-  transform: scale(0.97);
-}
-.stage-actions {
-  transition: opacity 200ms ease 300ms;
-}
-.stage:not([data-live]) .stage-actions {
-  opacity: 0;
 }
 /* Nothing spins for a window nobody is looking at. */
 .stage:not([data-seen]) .animate-spin {
@@ -247,21 +323,15 @@ summary {
 }
 @media (min-width: 768px) {
   .stage {
-    /* Headroom inside the box: the tilt lifts the far corner, and the mask would cut it straight. */
-    height: 1000px;
-    margin-top: -128px;
-    padding-top: 200px;
     padding-inline: 32px;
-    perspective: 2400px;
-    perspective-origin: 50% 0;
+    perspective: 2000px;
+    perspective-origin: 50% 30%;
   }
   .stage-plane {
     transform-origin: 50% 0;
-    transition: transform 600ms var(--ease);
-    animation: stage-in 900ms var(--ease) 200ms backwards;
-  }
-  .stage:not([data-live]) .stage-plane {
-    transform: translateX(7%) rotateX(38deg) rotateY(-4deg) rotateZ(-13deg) scale(1.12);
+    transform: rotateX(calc((1 - var(--flat)) * 20deg)) rotateY(calc((1 - var(--flat)) * -8deg))
+      rotateZ(calc((1 - var(--flat)) * 2deg));
+    animation: stage-in 600ms var(--ease) 100ms backwards;
   }
 }
 @keyframes stage-in {
@@ -270,17 +340,122 @@ summary {
   }
 }
 
-/* A diff line that loses folds away; the rest closes up over it. */
-.fold {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition:
-    grid-template-rows 200ms var(--ease),
-    opacity 200ms ease;
+/* Six strips side by side, as wide as the column (stacked and edge to edge on phones). --open, a spring from 0 to 1, moves everything in one;
+   what is inside keeps its own width, so nothing rewraps on the way. */
+.strips {
+  display: flex;
+  flex-direction: column;
+  --gutter: 20px;
 }
-.fold-gone {
-  grid-template-rows: 0fr;
-  opacity: 0;
+@media (min-width: 640px) {
+  .strips {
+    --gutter: 32px;
+  }
+}
+.strip {
+  --open: 0;
+  position: relative;
+  overflow: hidden;
+  height: calc(84px + var(--open) * 180px);
+  text-align: left;
+}
+.strip:focus-visible {
+  outline-offset: -3px;
+}
+.strip-name {
+  position: absolute;
+  top: 26px;
+  left: var(--gutter);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.strip-word {
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+/* The words wait for half the room, and are gone by then on the way out. */
+.strip-facts {
+  position: absolute;
+  top: 84px;
+  left: var(--gutter);
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 20px;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  opacity: calc(var(--open) * 2 - 1);
+}
+.strip-pet {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 0;
+  transform: scale(calc(0.5 + var(--open) * 0.5));
+  transform-origin: 100% 100%;
+}
+@media (min-width: 1024px) {
+  .strips {
+    flex-direction: row;
+    width: min(1176px, 100% - 64px);
+    margin-inline: auto;
+    height: min(600px, 72vh);
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    border-radius: 12px;
+  }
+  .strip {
+    flex: calc(1 + var(--open) * 3.2) 1 0;
+    height: auto;
+  }
+  .strip-name {
+    top: 28px;
+    left: 32px;
+  }
+  .strip-word {
+    font-size: 4.5rem;
+    letter-spacing: -0.05em;
+    opacity: calc(var(--open) * 2 - 1);
+    transform: translateX(calc((1 - var(--open)) * -24px));
+  }
+  .strip-facts {
+    top: 136px;
+    left: 32px;
+    font-size: 1rem;
+  }
+  .strip-pet {
+    right: 50%;
+    margin-right: -65px;
+    transform: scale(calc(0.72 + var(--open) * 1.6));
+    transform-origin: 50% 100%;
+  }
+}
+
+/* The recording's track thickens under the pointer, and takes hold of it from a wider area than it shows. */
+.scrub {
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+}
+.scrub-bar {
+  height: 4px;
+  margin-block: 2px;
+  transition:
+    height 200ms var(--ease),
+    margin 200ms var(--ease);
+}
+.scrub:active .scrub-bar {
+  height: 8px;
+  margin-block: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .scrub:hover .scrub-bar {
+    height: 8px;
+    margin-block: 0;
+  }
 }
 
 /* Answers open to their own height and close a little faster; browsers without ::details-content just show them. */
@@ -343,25 +518,31 @@ details[open] summary svg {
   html {
     scroll-behavior: auto;
   }
-  .enter {
+  .enter:not(.solid) {
     animation-name: fade;
+  }
+  .enter.solid {
+    animation: none;
+  }
+  .line > span,
+  .percher {
+    animation: fade 300ms ease backwards;
+  }
+  .stage-plane {
+    transform: none;
   }
   .flame {
     animation: none;
   }
-  .stage-plane,
+  .scrub-bar,
   summary svg {
     transition: none;
   }
   .press,
-  .pop,
-  .stage-try,
-  .fold {
+  .pop {
     transition: opacity 150ms ease;
   }
-  .press:active:not(:disabled),
-  .stage-try:active,
-  .stage[data-live] .stage-try {
+  .press:active:not(:disabled) {
     transform: none;
   }
   .pop {
