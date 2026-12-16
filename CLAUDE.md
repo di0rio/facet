@@ -49,6 +49,8 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 - Teste ponta a ponta sem mouse (não há `xdotool`): acrescente temporariamente no fim do `web/src/main.tsx` um `document.fonts.ready.then(...)` que faça `setPane(0, { draft: "..." })` e chame `send(0)`, gere o build release, restaure o arquivo e capture a janela. Rode com `XDG_DATA_HOME` numa pasta temporária para começar com o `localStorage` limpo. Se o app fechar com código 0, alguém fechou a janela: não é crash.
 - Os agentes rodam na pasta `<app_data_dir>/chat`, e não onde o app foi aberto. Assim a conversa não pega arquivos nem instruções de projeto nenhum.
 - A saída do `claude -p` stream-json também traz `rate_limit_event`, com o uso de 5h e de 7 dias. Use isso na fase 6 (vial) antes de ir atrás do endpoint de OAuth.
+- As fontes são cortadas por `scripts/subset-fonts.py` (app e landing), em núcleo pré-carregado + estendida via `unicode-range`. Letra nova, peso ou recurso OpenType novo na interface: rode o script de novo.
+- xterm, highlight.js e Configurações vêm em chunks próprios (`loadTerminals`, `loadHighlight`, `loadSettings`). O terminal é canvas: as duas fontes mono têm que estar carregadas antes do primeiro desenho.
 - O primeiro `cargo build` do Tauri leva alguns minutos. O binário embute `dist/` (não há `devUrl`, então `cargo run` funciona sem a CLI do Tauri): mude `web/`, rode `bun run build` (ou `bunx vite build --watch`) e depois o `cargo build`, que só reembute.
 
 ## Convenções
