@@ -1,9 +1,5 @@
 /* Facet UI. The agent theme values started from obsidian-prism's style.css (GPL-3.0); the markup
    and rules here are Facet's own. Since the redesign the surfaces are solid: no glass, no rim. */
-
-@font-face { font-family: "Geist"; font-weight: 100 900; font-display: block; src: url("/fonts/Geist-Variable.woff2") format("woff2"); }
-@font-face { font-family: "Geist Mono"; font-weight: 100 900; font-display: block; src: url("/fonts/GeistMono-Variable.woff2") format("woff2"); }
-
 /* ---------- Base */
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
