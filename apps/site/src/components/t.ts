@@ -58,19 +58,14 @@ export default {
     },
   },
   agents: {
-    title: { en: "Every agent in its own colors.", pt: "Cada agente com suas cores." },
-    rest: { en: "The whole window follows.", pt: "A janela inteira acompanha." },
+    title: { en: "Pick your agents", pt: "Escolha seus agentes" },
     sub: {
-      en: "Facet starts each official CLI as a child process. It never calls the model APIs and never reads your auth tokens: you sign in with the CLI's own command.",
-      pt: "O Facet abre cada CLI oficial como processo filho. Ele nunca chama as APIs dos modelos e nunca lê seus tokens de login: você entra pelo comando da própria CLI.",
+      en: "Facet opens each official CLI for you. Sign in once with its own command and it runs on your plan.",
+      pt: "O Facet abre cada CLI oficial para você. Entre uma vez pelo comando dela e ela roda no seu plano.",
     },
     command: { en: "Runs", pt: "Roda" },
-    signIn: { en: "Sign in with", pt: "Login com" },
-    beta: { en: "beta", pt: "beta" },
-    betaNote: {
-      en: "Beta: runs in Facet, still being tested end to end.",
-      pt: "Beta: roda no Facet, ainda em teste de ponta a ponta.",
-    },
+    signIn: { en: "Sign in", pt: "Login" },
+    beta: { en: "Beta, still being tested", pt: "Beta, ainda em teste" },
   },
   handoff: {
     title: { en: "Pass a chat to another agent", pt: "Passe a conversa para outro agente" },
