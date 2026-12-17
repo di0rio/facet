@@ -14,6 +14,7 @@
 @import "@xterm/xterm/css/xterm.css";
 @import "./dock.css";
 @import "./split.css";
+@import "./team.css";
 @import "./base-ui.css";
 
 /* The tokens as Tailwind utilities (`tw:text-muted`, `tw:bg-surface`, `tw:text-sm`). */

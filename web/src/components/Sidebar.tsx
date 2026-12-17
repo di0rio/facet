@@ -22,10 +22,12 @@ import { chats, updateEntry } from "../state/chats";
 import { STATE_LABEL, useConvStates } from "../state/convStates";
 import { useLayout, useUi } from "../state/hooks";
 import { layout, paneOf } from "../state/panes";
+import { closeTeam } from "../state/team";
 import { type Conv, closeSearch, loadConvs, setUnread, toast, ui } from "../state/ui";
 import { Icon } from "./Icon";
 import { loadSettings } from "./Pane";
 import { autoSplit, dropConv, dropTarget, Ghost, type Hit, showDrop } from "./Split";
+import { TeamList } from "./team/TeamList";
 
 const dayStart = (daysAgo: number) => {
   const d = new Date();
@@ -185,6 +187,7 @@ const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }:
           }
           // Ctrl+click opens the chat in a new pane, like a link in a new tab.
           if ((e.ctrlKey || e.metaKey) && paneOf(c.id) === null) return autoSplit(c.id);
+          closeTeam(); // a chat picked in the list shows in the split, which the team view hides
           openConv(layout.getState().focused, c.id);
         }}
       >
@@ -717,12 +720,21 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
         }}
       />
       {/* "New chat" acts on the focused pane. */}
-      <button className="nav-row" type="button" id="new-chat" onClick={() => newChat(layout.getState().focused)}>
+      <button
+        className="nav-row"
+        type="button"
+        id="new-chat"
+        onClick={() => {
+          closeTeam();
+          newChat(layout.getState().focused);
+        }}
+      >
         <Icon id="i-compose" />
         <span>{t.common.newChat}</span>
       </button>
       <Search />
       <div className="sb-scroll">
+        <TeamList />
         <ConvList />
       </div>
       <button

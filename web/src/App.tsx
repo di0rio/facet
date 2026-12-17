@@ -10,6 +10,7 @@ import { TitleBar } from "./components/TitleBar";
 import { Toast } from "./components/Toast";
 import { Tooltip } from "./components/Tooltip";
 import { TrustDialog } from "./components/TrustDialog";
+import { TeamView } from "./components/team/TeamView";
 import { UpdateBanner } from "./components/Updater";
 import { AGENT_NAMES, AGENTS } from "./lib/agents";
 import { appWindow, webview } from "./lib/api";
@@ -28,6 +29,7 @@ import { getEntry, startChatEvents } from "./state/chats";
 import { useUi } from "./state/hooks";
 import { getPane, layout } from "./state/panes";
 import { onSignal } from "./state/signals";
+import { useTeamState } from "./state/team";
 import { openSearch, setCollapsed, startConvs, toast, ui } from "./state/ui";
 
 // Ctrl + / Ctrl - / Ctrl 0, like a browser, remembered across launches. The whole webview zooms.
@@ -173,6 +175,7 @@ function onShortcut(e: KeyboardEvent) {
 
 export function App() {
   const collapsed = useUi((s) => s.collapsed);
+  const teamOpen = useTeamState((s) => s.open !== null);
   const [sbWidth, setSbWidth] = useState<number | null>(() => Number(prefs.get("facet.sidebarWidth")) || null);
   // The window's own theme (title bar, sidebar) is the first pane's.
   const look = usePaneLook(0);
@@ -238,7 +241,7 @@ export function App() {
         style={sbWidth ? ({ "--sb-w": `${sbWidth}px` } as CSSProperties) : undefined}
       >
         <Sidebar width={sbWidth} setWidth={setSbWidth} />
-        <Split />
+        {teamOpen ? <TeamView /> : <Split />}
       </div>
       <CommandPalette commands={paletteCommands} />
       <Toast />
