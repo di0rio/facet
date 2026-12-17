@@ -275,6 +275,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
       <div
         className="menu glass skill-menu"
         ref={menuRef}
+        id={`suggest-${paneKey}`}
         role="listbox"
         aria-label={suggest?.kind === "mention" ? m("Project files") : "Skills"}
         data-open={suggest ? "" : undefined}
@@ -282,7 +283,13 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
       >
         {suggest?.kind === "skill" &&
           suggest.items.map((sk, i) => (
-            <SuggestItem key={sk.name} on={i === active} onPick={() => pick(i)} tip={sk.description}>
+            <SuggestItem
+              key={sk.name}
+              id={`suggest-${paneKey}-${i}`}
+              on={i === active}
+              onPick={() => pick(i)}
+              tip={sk.description}
+            >
               <span className="skill-name">/{sk.name}</span>
             </SuggestItem>
           ))}
@@ -290,7 +297,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           suggest.items.map((p, i) => {
             const slash = p.lastIndexOf("/");
             return (
-              <SuggestItem key={p} on={i === active} onPick={() => pick(i)}>
+              <SuggestItem key={p} id={`suggest-${paneKey}-${i}`} on={i === active} onPick={() => pick(i)}>
                 <span className="skill-name">{p.slice(slash + 1)}</span>
                 {slash >= 0 && <span className="skill-desc">{p.slice(0, slash)}</span>}
               </SuggestItem>
@@ -341,6 +348,13 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
         id="draft"
         ref={ta}
         rows={1}
+        // A combobox, like the palette's input: the suggestion list never takes the focus, so the
+        // highlighted row is announced through aria-activedescendant instead.
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={!!suggest}
+        aria-controls={`suggest-${paneKey}`}
+        aria-activedescendant={suggest?.items.length ? `suggest-${paneKey}-${active}` : undefined}
         value={draft}
         placeholder={agent === "claude" ? t.app.askAnything : t.app.askAgent({ agent: AGENT_NAMES[agent] })}
         aria-label={m("Message")}
@@ -387,14 +401,17 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   );
 }
 
-function SuggestItem(props: { on: boolean; onPick: () => void; tip?: string; children: ReactNode }) {
+function SuggestItem(props: { id: string; on: boolean; onPick: () => void; tip?: string; children: ReactNode }) {
   return (
     <button
       type="button"
       data-tip={props.tip || undefined}
       aria-description={props.tip || undefined}
+      id={props.id}
       className="menu-item skill-item"
       role="option"
+      // Picked with the arrows from the draft or with the mouse; Tab must not stop on each row.
+      tabIndex={-1}
       aria-selected={props.on}
       onClick={props.onPick}
     >
