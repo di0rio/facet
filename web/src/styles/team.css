@@ -1,0 +1,68 @@
+/* Team view (POC, state/team.ts): board in the middle, pets under it, the picked member's chat on
+   the right. Plain CSS while it is a POC: the pets' canvas needs `.mascot` overridden, which the
+   tw: utilities (in a layer) cannot do against the unlayered app CSS. */
+.team-view { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 32%, 440px); min-width: 0; min-height: 0; background: var(--bg); }
+.team-main { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4) var(--s-5); min-width: 0; min-height: 0; background: var(--bg); color: var(--text); }
+.team-head { display: flex; align-items: center; gap: var(--s-4); }
+.team-title { display: flex; flex-direction: column; min-width: 0; }
+.team-title strong { font-size: var(--t-lg); line-height: var(--l-lg); font-weight: 600; }
+.team-title .team-muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-head-actions { margin-left: auto; display: flex; align-items: center; gap: var(--s-2); }
+.team-muted { color: var(--muted); font-size: var(--t-sm); line-height: var(--l-sm); }
+
+.team-editor { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.team-editor-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
+.team-chip { height: 24px; padding: 0 var(--s-2); border-radius: var(--s-1); font-size: var(--t-sm); color: var(--muted); border: 1px solid var(--line); }
+.team-chip[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: var(--fill); }
+
+.team-board { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(148px, 1fr); gap: var(--s-3); overflow-x: auto; }
+.team-col { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: 12px; background: color-mix(in srgb, var(--text) 4%, transparent); overflow-y: auto; min-height: 0; }
+.team-col-head { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--t-sm); line-height: var(--l-sm); }
+.team-count { font-family: var(--mono); }
+.team-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-3); text-align: left; border-radius: 12px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); }
+.team-card { transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease); }
+.team-card.on { border-color: var(--accent); }
+@media (hover: hover) and (pointer: fine) { button.team-card:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent); } }
+/* Pressed shows on pointer-down, as a fill: the app has no press shrink (DESIGN.md). */
+button.team-card:active { background: color-mix(in srgb, var(--text) 10%, var(--surface)); }
+.team-card.failed { border-color: color-mix(in srgb, var(--danger) 60%, transparent); }
+.team-card-agent { font-size: var(--t-sm); line-height: var(--l-sm); color: var(--accent); }
+.team-card-title { font-weight: 500; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.team-card.editing { gap: var(--s-2); }
+.team-card-head { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.team-input, .team-select { width: 100%; padding: var(--s-1) var(--s-2); border-radius: var(--s-2); border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; resize: vertical; }
+.team-select { width: auto; height: 24px; padding: 0 var(--s-1); font-size: var(--t-sm); }
+.team-input:focus-visible, .team-select:focus-visible { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+
+.team-plan-bar { display: flex; align-items: center; gap: var(--s-3); min-height: 24px; }
+
+.team-dock { display: flex; justify-content: space-around; align-items: flex-end; gap: var(--s-3); padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.team-seat { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); padding: var(--s-2); border-radius: var(--s-2); color: var(--accent); }
+.team-seat { transition: background-color var(--t-fast) var(--ease); }
+.team-seat.on { background: var(--fill); }
+@media (hover: hover) and (pointer: fine) { .team-seat:not(:disabled):hover { background: var(--fill); } }
+.team-seat:not(:disabled):active { background: color-mix(in srgb, var(--text) 12%, transparent); }
+.team-seat:disabled .team-seat-name { color: var(--muted); }
+.team-seat:disabled { cursor: default; }
+.team-bubble { padding: 2px var(--s-2); border-radius: var(--s-2); border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: var(--t-sm); line-height: var(--l-sm); white-space: nowrap; }
+.team-seat-name { font-size: var(--t-sm); line-height: var(--l-sm); font-weight: 500; }
+.team-pet { height: 66px; display: flex; align-items: flex-end; }
+.team-pet .mascot { position: static; cursor: default; }
+
+.team-chat-wrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); }
+.team-chat-who { display: flex; align-items: baseline; gap: var(--s-2); padding: var(--s-3) var(--s-4) 0; color: var(--accent); font-weight: 500; }
+.team-chat-who .team-muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-chat { flex: 1; min-width: 0; min-height: 0; }
+.team-col .queue-now { align-self: flex-start; }
+
+/* Sidebar */
+.team-list-head { display: flex; align-items: center; justify-content: space-between; }
+.team-row { width: 100%; gap: var(--s-2); padding: 0 var(--s-2); text-align: left; }
+.team-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-dots { display: flex; gap: 3px; }
+.team-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
+/* While the plan is edited its column gets the room: its cards hold a form then. */
+.team-board.reviewing { grid-template-columns: minmax(280px, 2fr); }
+/* The member's name and task head the column already; the pane's own bar (title, split, close)
+   would repeat it, and closing or splitting a pane off the split means nothing. */
+.team-chat .pane-bar { display: none; }
