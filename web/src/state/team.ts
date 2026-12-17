@@ -7,16 +7,15 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { AGENT_NAMES, type Agent, isAgent } from "../lib/agents";
 import { prefs } from "../lib/storage";
+import { MAX_TASKS, parsePlan, type Task } from "../lib/team";
 import { send, setSendIntercept, stopReply } from "./actions";
 import { agents, stateOf } from "./agents";
-import { chats, dropEntry, type Entry, getEntry } from "./chats";
+import { chats, dropEntry, getEntry } from "./chats";
 import { addPane, dropPanes, getPane, layout, leaves, setPane } from "./panes";
 
 export type Team = { id: string; name: string; lead: Agent; members: Agent[] };
-export type Task = { agent: Agent; title: string; prompt: string; key?: number };
 export type Stage = "planning" | "review" | "working" | "merging" | "done" | "failed";
 export type Run = { stage: Stage; goal: string; tasks: Task[]; error?: string };
-export type TaskState = "plan" | "running" | "waiting" | "done" | "failed";
 
 type State = {
   teams: Team[];
@@ -50,6 +49,8 @@ const saveTeams = (teams: Team[]) => {
   prefs.set(KEY, JSON.stringify(teams));
   team.setState({ teams });
 };
+
+export { parsePlan, type Task, type TaskState, taskState } from "../lib/team";
 
 // ---------- Teams
 export function newTeam(name: string) {
@@ -109,7 +110,6 @@ export const running = (run: Run | undefined) => !!run && run.stage !== "done" &
 // A member's reply is pasted into the lead's review: capped so one chatty agent does not fill
 // the lead's context.
 const REPORT_CHARS = 4000;
-const MAX_TASKS = 6;
 
 function planPrompt(goal: string, lead: Agent, members: Agent[], code: boolean) {
   return [
@@ -127,31 +127,6 @@ function planPrompt(goal: string, lead: Agent, members: Agent[], code: boolean) 
     '[{"agent": "codex", "title": "short title", "prompt": "full instructions"}]',
     "```",
   ].join("\n");
-}
-
-/** The ```team block of a reply, checked: unknown agents and empty tasks are dropped. */
-export function parsePlan(text: string, allowed: Agent[]): Task[] {
-  const block = /```team\s*\n([\s\S]*?)```/.exec(text)?.[1];
-  if (!block) return [];
-  let raw: unknown;
-  try {
-    raw = JSON.parse(block);
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter(
-      (t): t is Task =>
-        t &&
-        isAgent(t.agent) &&
-        allowed.includes(t.agent) &&
-        typeof t.title === "string" &&
-        typeof t.prompt === "string" &&
-        t.prompt.trim() !== "",
-    )
-    .slice(0, MAX_TASKS)
-    .map(({ agent, title, prompt }) => ({ agent, title: title.trim() || prompt.slice(0, 60), prompt }));
 }
 
 /** Resolves once conversation `conv` is not answering, or once the run it belongs to is gone. */
@@ -299,17 +274,6 @@ export function cancelTeam(id: string) {
     if (e && !e.busy) dropEntry(e.conv);
   }
   dropPanes(keys);
-}
-
-/** Where a task is, read from its conversation. */
-export function taskState(t: Task, e: Entry | undefined): TaskState {
-  if (t.key === undefined) return "plan";
-  if (!e) return "failed";
-  if (e.items.some((it) => it.k === "perm" && !it.settled)) return "waiting";
-  const last = e.items.findLast((it) => it.k === "assistant");
-  // Before its first reply starts (just made, send in flight) the task is already on its way.
-  if (e.busy || !last) return "running";
-  return last.k === "assistant" && last.error ? "failed" : "done";
 }
 
 // The lead's Enter turns the typed goal into a plan while the team has no run; once a run exists
