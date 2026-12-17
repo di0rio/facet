@@ -182,7 +182,8 @@ export function Split() {
   const tree = useLayout((s) => s.tree);
   const focused = useLayout((s) => s.focused);
   // A shallow compare: a fresh array on every read would make React redraw forever.
-  const keys = useLayout(useShallow((s) => Object.keys(s.panes).map(Number)));
+  // Only the tree's panes: a team keeps its members' panes off the split (state/team.ts).
+  const keys = useLayout(useShallow((s) => leaves(s.tree)));
   const area = useRef<HTMLDivElement>(null);
   const [dragDir, setDragDir] = useState<"row" | "col" | null>(null);
   const [drop, setDrop] = useState<DropState | null>(null);

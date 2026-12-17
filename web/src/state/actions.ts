@@ -133,9 +133,17 @@ async function readMentions(dir: string | null, list: Mention[]) {
 export const attachError = (key: number, msg: string) => signal(key, "attachError", msg);
 
 // ---------- Sending
+// A view that turns the typed message into something else (a team lead's goal becomes a plan,
+// state/team.ts) says so here; registered from outside to keep this module free of it.
+let intercept: ((key: number) => boolean) | null = null;
+export const setSendIntercept = (f: (key: number) => boolean) => {
+  intercept = f;
+};
+
 export async function send(key: number, queued?: string) {
   const p = getPane(key);
   if (!p) return;
+  if (queued === undefined && intercept?.(key)) return;
   const text = queued ?? p.draft.trim();
   if (!text && !(queued === undefined && (p.attached.length || p.mentions.length))) return;
   loadHighlight(); // here long before the reply closes its first block of code

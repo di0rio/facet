@@ -125,8 +125,35 @@ export const paneAgent = (p: Pane): Agent => p.convAgent ?? p.agent;
 
 /** Which pane shows conversation `id`, if any. */
 export function paneOf(id: string): number | null {
-  for (const p of Object.values(layout.getState().panes)) if (p.openId === id) return p.key;
+  // Only panes on screen: a team's panes live off the split (state/team.ts).
+  const shown = new Set(leaves());
+  for (const p of Object.values(layout.getState().panes)) if (p.openId === id && shown.has(p.key)) return p.key;
   return null;
 }
 
-layout.subscribe((s, prev) => saveDrafts(s.panes, prev.panes));
+/** A pane kept off the split, for a conversation another view shows (a team member's). */
+export function addPane(patch: Partial<Pane>): number {
+  const s = layout.getState();
+  const k = s.nextKey;
+  layout.setState({ nextKey: k + 1, panes: { ...s.panes, [k]: { ...freshPane(k), ...patch, key: k } } });
+  return k;
+}
+
+// Only the split's panes: a team member's pane has no chat yet while its goal is typed, and
+// would write over the "new chat" draft of the first pane.
+const onTree = (s: State) =>
+  Object.fromEntries(
+    leaves(s.tree)
+      .map((k) => [k, s.panes[k]])
+      .filter(([, p]) => p),
+  );
+layout.subscribe((s, prev) => saveDrafts(onTree(s), onTree(prev)));
+
+/** Drops panes kept off the split (a finished team's members). */
+export function dropPanes(keys: number[]) {
+  layout.setState((s) => {
+    const panes = { ...s.panes };
+    for (const k of keys) delete panes[k];
+    return { panes };
+  });
+}
