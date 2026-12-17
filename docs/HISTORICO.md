@@ -130,6 +130,37 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - Linhas de ferramenta viraram pílulas (decisões em `DESIGN.md`): ícone por ação (olho, pena para o Write do Claude, lápis para editar, lixeira, setas, lupa, terminal, globo, balão, ferramenta), colorido só enquanto roda, e o tempo medido pelos próprios eventos da ferramenta. Ferramenta ainda rodando no fim do turno vira "parada". Cartões de subagente e a pílula acima do campo seguem o mesmo padrão de cor. Conferido com um quadro de todos os estados no app real.
   - Com dois painéis, o pedido de permissão de um puxava o teclado de quem digitava no outro: cada painel é um documento (iframe), e o cartão só olhava o campo do próprio painel. Agora só pega o foco quando o próprio painel já tem o teclado (`document.hasFocus()` e foco que não está num iframe). Conferido no app: com split o foco fica; sozinho o cartão ainda pega o Enter.
   - Cartão de permissão: Enter num botão focado (por exemplo "Permitir sempre") respondia "Permitir uma vez", porque o teste olhava `t` (as traduções) em vez do elemento em foco.
+- **v0.10.1 a v0.12.0 (2026-12-08 e 12-09): interface em React.** Plano e testes de paridade em `docs/PLANO-REACT.md`.
+  - A interface saiu do HTML puro (`ui/`) para React + Vite + Base UI + Zustand em `web/`. Os painéis do split viraram componentes no mesmo documento, não iframes; o estado do chat fica fora do React (`web/src/state/chats.ts`).
+  - Links abrem no navegador. Cada painel do split tem o próprio pet. Markdown em streaming é lido aos poucos pelo próprio `marked`, e listas são desenhadas item a item.
+  - Pets com animações aleatórias (trabalhando, parado, fim do turno, arrastado) e roupas por data do ano.
+  - Bandeja do sistema e instância única (`src/tray.rs`); fechar a janela pode deixar o Facet rodando. Notificação do sistema quando um agente espera permissão com a janela fora de foco.
+  - Configurações em seções com lista lateral, textos curtos; cada agente é uma linha que abre contas e ações.
+  - Atualização verificada logo depois de abrir, a cada meia hora e ao voltar o foco (no máximo a cada dez minutos), com download em segundo plano. CLI do Tauri fixada no lockfile.
+  - Correções de acessibilidade e teclado: Enter respeita composição de IME, Esc vai primeiro para o popover aberto, toasts e banner de update em regiões `aria-live` sempre montadas, tooltip só no foco por teclado.
+- **v0.14.0 a v0.14.2 (2026-12-10): linha de atividade e rascunhos.**
+  - Sequências de ferramentas e raciocínio viram uma linha de atividade só, em texto com o verbo destacado; o raciocínio ao vivo fica visível e o terminado começa recolhido. Edições do Claude mostram linhas acrescentadas e removidas.
+  - Ícones da interface trocados por Lucide; Chat e Código viraram ícones.
+  - O rascunho não enviado de cada conversa sobrevive à troca de conversa e ao reinício; some quando a conversa é apagada. Painéis novos começam com o campo vazio.
+  - Sidebar e linhas de atividade só renderizam de novo quando o que mostram muda.
+- **v0.15.0 (2026-12-12): segurança e landing page.**
+  - Pasta só roda depois de confiada (`TrustDialog`, `state/trust.ts`): antes da primeira execução, o Facet lista hooks, ações liberadas sem perguntar, script de setup da worktree e configurações de outros agentes na pasta. As CLIs pulam o próprio aviso em modo headless, então sem isso tudo rodava sem perguntar.
+  - CLIs e `git` iniciados pelo caminho absoluto, nunca por `cmd /C`, que procura primeiro na pasta atual e rodaria um `claude.bat` plantado no projeto. Caminho que o modelo cita só é lido antes da aprovação se for absoluto, dentro da pasta da sessão e não for caminho de rede (no Windows, abrir `\\host\share` vaza o hash NTLM). Comando longo demais para o cartão de permissão é negado, não mostrado cortado.
+  - Landing page em `apps/site/` (Next.js), reaproveitando o `mascot.ts` do app. Bot de revisão de PR (Bruinar) no CI, com actions fixadas por SHA.
+- **v0.16.0 (2026-12-14): redesign.** Saiu o visual do prism (vidro, borda brilhante, fundo de caracteres): superfícies sólidas e fonte Geist, regras em `DESIGN.md`. O tom por agente e os pets ficaram. Também: buscar texto na conversa (`Ctrl+F`, `thread/FindBar.tsx`), fixar e arquivar conversas (migração com `pinned` e `archived`), `/clear` abre conversa nova, tabela larga de markdown rola dentro da própria caixa.
+- **v0.17.0 e v0.17.1 (2026-12-14): o que faltava perto do Synara e do Orca** (lista em `docs/LACUNAS.md`).
+  - Marcar como não lida ou lida pelo menu da conversa. Paleta de comandos (`Ctrl+Shift+P`, `CommandPalette.tsx`).
+  - Modo Código: comentar uma linha do diff e pôr na mensagem, commit de tudo em Mudanças (`ws_commit`, mensagem escrita pelo usuário) e abrir a pasta num editor instalado (`workspace::editors`, `open_in_editor`).
+  - Aviso quando uma janela do plano passa de 80% e de 95%: toast e notificação do sistema, uma vez por janela e ciclo.
+  - A primeira mensagem de uma conversa nova pode ir também para outros agentes, cada um num painel.
+  - Continuar a partir de qualquer resposta numa conversa nova com o mesmo agente (`conv_branch`, `Store::branch`): copia as mensagens até ali e começa como o handoff (`seed` 2), com a transcrição curta; a original mantém a sessão dela.
+  - Pastas de projeto reordenadas por arraste na sidebar. O bot de revisão roda com `--setting-sources user`, sem ler as configurações do repositório revisado.
+- **v0.17.3 e v0.18.0 (2026-12-15): foco, layout estável e menos enfeite.**
+  - Foco volta para o lugar certo depois de editar, voltar, buscar, dividir, apagar e arquivar; anel de foco visível em todo controle; diálogos prendem e devolvem o foco. `Ctrl+Tab` sai do terminal.
+  - Espaço reservado para dado que chega depois (campo de mensagem, conversa, barra de título, Configurações), para nada pular de lugar. Menus do campo de mensagem em Base UI e presos ao painel; esforço foi para dentro do menu de modelo. Painéis estreitos não cortam mensagens nem cabeçalhos; o dock flutua em janela estreita.
+  - Estilos refeitos sobre tokens de espaço, tipo e cor; saíram elementos decorativos, animações e textos de apoio.
+  - Conversa vazia lista, embaixo do campo, as conversas para retomar: primeiro as que esperam o usuário; no Código, só as da pasta escolhida, com o que ainda não foi commitado.
+  - Resposta terminada não aparece mais de novo como erro.
 - **2026-12-16, desempenho e fontes (0.18.1):**
   - Digitar numa conversa longa custava 15 ms de recálculo de estilo por tecla no Chromium (WebView2, Windows); agora 0,25 ms. Causa: o painel único era item flex, e o contêiner da `.pane-body` refazia a conversa inteira. Com `position: absolute`, como no split, some. Medido com 200 mensagens e Tauri simulado no Chromium; no WebKitGTK não havia o problema e os números não mudaram. Não testado num Windows real.
   - JS inicial do app: 377 KB para 221 KB (gzip), com xterm, highlight.js e Configurações em chunks próprios. Nada de `React.lazy`: o Suspense segurava a tela de Configurações por até 300 ms, mesmo com o chunk já carregado.

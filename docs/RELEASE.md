@@ -35,4 +35,4 @@ If a build fails, the draft stays and blocks that version: use "Re-run failed jo
 
 `ci.yml` builds the interface (`bun run build`), then runs fmt, clippy, the tests, and Biome and `tsc` on the interface (`bun run check`) on every pull request and push to `main`, on Linux and Windows.
 
-The app checks by itself 5 s after launch and every 6 hours while it stays open, and from the "Check for updates" button in Settings → About (`UpdateCheck` in `web/src/components/Updater.tsx`).
+The app checks by itself 1.5 s after launch, every half hour while it stays open and when the window comes back to the front (at most every ten minutes), and from the "Check for updates" button in Settings → About (`UpdateCheck` in `web/src/components/Updater.tsx`). A found update starts downloading in the background right away, so installing it does not fetch it again.

@@ -50,25 +50,29 @@ Settings shows which CLIs are installed and signed in, with the install command 
 ## What it does
 
 - **Chat** with lean defaults: in Chat mode the agents run without your MCP servers, plugins and project files, so each turn costs a fraction of the tokens.
-- **Code mode**: the agent works in a folder you pick, optionally in its own git worktree, and asks before running tools (with a diff for edits). The folder's current branch shows next to its name in the message box. Side panel with files, changes and a terminal.
+- **Code mode**: the agent works in a folder you pick, optionally in its own git worktree, and asks before running tools (with a diff for edits). The folder's current branch shows next to its name in the message box. Side panel with files, changes and a terminal. Before an agent first runs in a folder, Facet lists what in it would run on its own (hooks, actions allowed without asking, the worktree setup script) and asks whether to trust it.
+- **After the agent finishes** (Code mode): comment on a line of the diff and add it to your message, commit everything from Changes, or open the folder in your editor.
 - **Lean code** (on by default, Claude only): keeps the tools, your `CLAUDE.md` files and your subagents, and leaves out what weighs on every turn:
   - plugins and hooks are left out;
   - MCP servers come in only if you tick them in Settings → MCP servers in lean mode;
   - skills come in when you call them with `/name` in the message.
 - **Compressed command output** with rtk in Code mode, for Claude and Codex, without touching your config.
 - **Several chats at once**, up to 4 side by side (`Ctrl+T` adds one, `Ctrl+\` splits). The layout comes back when you reopen the app.
+- **Ask more agents**: the first message of a new chat can also go to other agents, each one in its own pane, side by side.
 - **Subagent cards**: each subagent Claude starts shows up in the chat with its task, what it is doing, its tools and its tokens.
 - **Lighten context**: past 80k tokens the context ring turns amber. One click and, while the prompt cache is still warm, Claude summarizes the chat with its own `/compact`; when the cache is cold, the agent restarts with the chat's text only, without old tool output. After an hour idle (the cache is gone) Claude does this by itself, so a big chat is not written again at twice the price.
-- **History** in SQLite, with search, rename, export to Markdown and rewind to a message. On Claude, regenerate, edit and rewind within 55 minutes resume the session at that point, so the agent keeps what it knew (tool output and reasoning) at the price of a cache read.
+- **History** in SQLite, with search, rename, pin, archive, mark as unread, export to Markdown and rewind to a message. `Ctrl+F` finds text inside a chat, and an empty chat lists the ones worth picking up again. On Claude, regenerate, edit and rewind within 55 minutes resume the session at that point, so the agent keeps what it knew (tool output and reasoning) at the price of a cache read.
 - **Import chats** you had in Claude Code or Codex: each one continues in its original folder, where it left off. The CLIs' own files are only read.
-- **Continue with another agent** (title bar "…" → Continue with): copies the chat to another agent, same folder and worktree, with a short transcript of the recent messages. Useful when one plan hits its limit.
+- **Continue with another agent** (title bar "…" → Continue with): copies the chat to another agent, same folder and worktree, with a short transcript of the recent messages. Useful when one plan hits its limit. Any reply can also continue in a new chat with the same agent, from that point.
 - **Remote Control** on Claude chats (title bar "…" → Remote Control): continue the chat from the Claude app on your phone or at claude.ai/code, in the same Claude process, so a message from there costs the same as one sent here.
 - **Cache-aware Claude**: switching the model with a big cached context warns that the next message rewrites it, and token counts weigh cache reads at each model's price. Two opt-in settings: summarize chats of 200k+ tokens before their cache expires, and web search plus your global `CLAUDE.md` in Chat.
-- **Plan usage** for Claude and Codex (5h and 7d windows; click the ring for details and, on Claude, what weighs on your usage), and OpenCode's weekly tokens and cost, read from what the CLIs report locally. Facet never reads your auth tokens.
-- **Pet and theme**: by default the mascot and the colors follow the agent. Settings → Interface → Pet and theme pins one pet and its colors (say, Claude with the cat) whatever agent you chat with.
+- **Plan usage** for Claude and Codex (5h and 7d windows; click the ring for details and, on Claude, what weighs on your usage), and OpenCode's weekly tokens and cost, read from what the CLIs report locally, with a notice when a window passes 80% and 95%. Facet never reads your auth tokens.
+- **Pet and theme**: by default the mascot and the colors follow the agent. Settings → Interface → Pet and theme pins one pet and its colors (say, Claude with the cat) whatever agent you chat with. Pets dress up on some dates of the year.
 - **Model and reasoning effort** per agent. Claude's top level is **Ultracode** (`--effort max`).
+- **Command palette** (`Ctrl+Shift+P`) with every action: panes, find, export, switch agent, zoom.
+- **Tray and notifications**: closing the window can keep Facet running in the tray (one instance only), and a system notification tells you when an agent waits for permission while you are elsewhere.
 - **English or Brazilian Portuguese** UI (Settings → Interface → Language), with zoom on `Ctrl +` / `Ctrl −` / `Ctrl 0`.
-- **Auto-update** from GitHub Releases on Windows, Linux and macOS (see [docs/RELEASE.md](docs/RELEASE.md)).
+- **Auto-update** from GitHub Releases on Windows, Linux and macOS, checked every half hour and downloaded in the background (see [docs/RELEASE.md](docs/RELEASE.md)).
 
 ## A quick tour
 

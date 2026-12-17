@@ -50,25 +50,29 @@ As Configurações mostram quais CLIs estão instaladas e com login, e o comando
 ## O que ele faz
 
 - **Chat** enxuto: no modo Chat os agentes rodam sem os seus servidores MCP, plugins e arquivos de projeto, então cada turno gasta uma fração dos tokens.
-- **Modo Código**: o agente trabalha numa pasta que você escolhe, opcionalmente numa worktree git própria, e pede permissão antes de usar ferramentas (com diff nas edições). A branch atual da pasta aparece ao lado do nome dela, no campo de mensagem. Painel lateral com arquivos, mudanças e terminal.
+- **Modo Código**: o agente trabalha numa pasta que você escolhe, opcionalmente numa worktree git própria, e pede permissão antes de usar ferramentas (com diff nas edições). A branch atual da pasta aparece ao lado do nome dela, no campo de mensagem. Painel lateral com arquivos, mudanças e terminal. Antes de um agente rodar pela primeira vez numa pasta, o Facet lista o que nela rodaria sozinho (hooks, ações liberadas sem perguntar, script de setup da worktree) e pergunta se você confia nela.
+- **Depois que o agente termina** (modo Código): comente uma linha do diff e ponha na mensagem, faça o commit de tudo em Mudanças ou abra a pasta no seu editor.
 - **Código enxuto** (ligado por padrão, só no Claude): mantém as ferramentas, os seus `CLAUDE.md` e os seus subagentes, e deixa de fora o que pesa em todo turno:
   - plugins e hooks saem;
   - os servidores MCP só entram se você marcar em Configurações → Servidores MCP no modo enxuto;
   - as skills entram quando você chama com `/nome` na mensagem.
 - **Saída de comando comprimida** pelo rtk no modo Código, no Claude e no Codex, sem mexer na sua config.
 - **Várias conversas ao mesmo tempo**, até 4 lado a lado (`Ctrl+T` abre mais uma, `Ctrl+\` divide). A divisão volta igual quando você reabre o app.
+- **Perguntar a mais agentes**: a primeira mensagem de uma conversa nova pode ir também para outros agentes, cada um no seu painel, lado a lado.
 - **Cartões de subagente**: cada subagente que o Claude cria aparece na conversa com a tarefa, o que está fazendo, as ferramentas e os tokens.
 - **Enxugar contexto**: acima de 80 mil tokens o anel de contexto fica âmbar. Com um clique, enquanto o cache do prompt está quente, o Claude resume a conversa com o próprio `/compact`; com o cache frio, o agente recomeça só com o texto da conversa, sem as saídas de ferramenta antigas. Depois de 1h parado (o cache expirou) o Claude faz isso sozinho, para uma conversa grande não ser gravada de novo pelo dobro do preço.
-- **Histórico** em SQLite, com busca, renomear, exportar em Markdown e voltar até uma mensagem. No Claude, refazer, editar e voltar até uma mensagem em até 55 minutos retomam a sessão naquele ponto: o agente guarda o que sabia (saídas de ferramenta e raciocínio) pelo preço de uma leitura de cache.
+- **Histórico** em SQLite, com busca, renomear, fixar, arquivar, marcar como não lida, exportar em Markdown e voltar até uma mensagem. `Ctrl+F` busca texto dentro da conversa, e uma conversa vazia lista as que valem retomar. No Claude, refazer, editar e voltar até uma mensagem em até 55 minutos retomam a sessão naquele ponto: o agente guarda o que sabia (saídas de ferramenta e raciocínio) pelo preço de uma leitura de cache.
 - **Importar conversas** que você teve no Claude Code ou no Codex: cada uma continua na pasta original, de onde parou. Os arquivos das CLIs são só lidos.
-- **Continuar com outro agente** ("…" da barra de título → Continuar com): copia a conversa para outro agente, com a mesma pasta e worktree, levando uma transcrição curta das mensagens recentes. Serve para quando um plano bate o limite.
+- **Continuar com outro agente** ("…" da barra de título → Continuar com): copia a conversa para outro agente, com a mesma pasta e worktree, levando uma transcrição curta das mensagens recentes. Serve para quando um plano bate o limite. Qualquer resposta também pode continuar numa conversa nova com o mesmo agente, daquele ponto.
 - **Remote Control** nas conversas do Claude ("…" da barra de título → Remote Control): continue a conversa pelo app do Claude no celular ou em claude.ai/code, no mesmo processo do Claude, então uma mensagem de lá custa o mesmo que uma mandada daqui.
 - **Claude atento ao cache**: trocar o modelo com muito contexto em cache avisa que a próxima mensagem regrava tudo, e a contagem de tokens pesa a leitura de cache pelo preço de cada modelo. Duas opções, desligadas por padrão: resumir conversas de 200 mil tokens ou mais antes de o cache expirar, e busca na web mais o seu `CLAUDE.md` global no Chat.
-- **Uso do plano** do Claude e do Codex (janelas de 5h e 7d; clique no anel para ver os detalhes e, no Claude, o que pesa no seu uso) e os tokens e o custo da semana do OpenCode, lidos do que as CLIs informam localmente. O Facet nunca lê os seus tokens de login.
-- **Pet e tema**: por padrão o mascote e as cores seguem o agente. Em Configurações → Interface → Pet e tema dá para fixar um pet e as cores dele (o Claude com o gato, por exemplo) com qualquer agente.
+- **Uso do plano** do Claude e do Codex (janelas de 5h e 7d; clique no anel para ver os detalhes e, no Claude, o que pesa no seu uso) e os tokens e o custo da semana do OpenCode, lidos do que as CLIs informam localmente, com aviso quando uma janela passa de 80% e de 95%. O Facet nunca lê os seus tokens de login.
+- **Pet e tema**: por padrão o mascote e as cores seguem o agente. Em Configurações → Interface → Pet e tema dá para fixar um pet e as cores dele (o Claude com o gato, por exemplo) com qualquer agente. Em algumas datas do ano os pets se fantasiam.
 - **Modelo e esforço de raciocínio** por agente. O nível mais alto do Claude é o **Ultracode** (`--effort max`).
+- **Paleta de comandos** (`Ctrl+Shift+P`) com todas as ações: painéis, busca, exportar, trocar de agente, zoom.
+- **Bandeja e notificações**: fechar a janela pode deixar o Facet rodando na bandeja (uma instância só), e uma notificação do sistema avisa quando um agente espera permissão enquanto você está em outra janela.
 - Interface em **inglês ou português do Brasil** (Configurações → Interface → Idioma), com zoom em `Ctrl +` / `Ctrl −` / `Ctrl 0`.
-- **Atualização automática** pelos GitHub Releases no Windows, no Linux e no macOS (veja [docs/RELEASE.md](docs/RELEASE.md)).
+- **Atualização automática** pelos GitHub Releases no Windows, no Linux e no macOS, verificada a cada meia hora e baixada em segundo plano (veja [docs/RELEASE.md](docs/RELEASE.md)).
 
 ## Um tour rápido
 
