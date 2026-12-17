@@ -221,7 +221,10 @@ export function TeamView() {
         </header>
         {editing && <TeamEditor team={team} done={() => setEditing(false)} />}
         <section className={cx("team-board", run?.stage === "review" && "reviewing")}>
-          {COLUMNS.map((col) => (
+          {/* Once the plan is approved its column is empty for good: the board keeps the room. */}
+          {COLUMNS.filter(
+            (col) => col.label !== "Plan" || !run || run.stage === "planning" || run.stage === "review",
+          ).map((col) => (
             <div key={col.label} className="team-col">
               <div className="team-col-head">
                 <span>{m(col.label)}</span>
