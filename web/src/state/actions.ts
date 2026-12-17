@@ -47,7 +47,18 @@ import {
   userItem,
   withNotice,
 } from "./chats";
-import { getPane, lastMode, layout, type Mention, type Pane, paneAgent, paneOf, parentOf, setPane } from "./panes";
+import {
+  getPane,
+  lastMode,
+  layout,
+  leaves,
+  type Mention,
+  type Pane,
+  paneAgent,
+  paneOf,
+  parentOf,
+  setPane,
+} from "./panes";
 import { signal } from "./signals";
 import { ensureTrust, UNTRUSTED } from "./trust";
 import { loadConvs, setUnread, toast, ui } from "./ui";
@@ -732,7 +743,9 @@ export async function removeWorktree(id: string) {
 // ---------- Panes
 export function focusPane(key: number, moveFocus = true) {
   if (!getPane(key)) return;
-  layout.setState({ focused: key });
+  // `focused` is where the sidebar and the shortcuts act: only a pane on the split can be it. A
+  // team member's pane (state/team.ts) takes the keyboard, not that role, or Ctrl+N would wipe it.
+  if (leaves().includes(key)) layout.setState({ focused: key });
   if (moveFocus) signal(key, "focusDraft");
 }
 
