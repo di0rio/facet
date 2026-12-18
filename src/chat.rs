@@ -767,7 +767,6 @@ pub async fn send(
             .map_err(|e| e.to_string())?;
     }
 
-    // A skill's text goes to the agent once per conversation: after that it is in its context.
     // Read before saving, so an uninstalled skill fails the send instead of being half-done.
     let seed = store.seed_of(&db);
     let mut injected = Vec::new();
@@ -983,13 +982,14 @@ fn seeded(store: &Store, db: &str, text: String) -> String {
 }
 
 /// The skills to put in this prompt, each with whether the user asked for it now (`true`: a
-/// missing one fails the send). A skill goes to the agent once per conversation, then it is in its
-/// context; a session started from the transcript (`seed`) has only the text, so the ones sent
-/// before go again.
+/// missing one fails the send). One asked for again goes again: with only `/name` in the text the
+/// agent, which has slash commands off, answered that the skill was not installed, and a compacted
+/// session may no longer hold the text sent before. A session started from the transcript (`seed`)
+/// has only the text, so the ones sent before go again too.
 fn skills_to_send(asked: &[String], used: &[String], seed: bool) -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = Vec::new();
     for name in asked {
-        if (seed || !used.contains(name)) && !out.iter().any(|(n, _)| n == name) {
+        if !out.iter().any(|(n, _)| n == name) {
             out.push((name.clone(), true));
         }
     }
@@ -1337,12 +1337,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn skills_go_once_and_again_after_a_seed() {
+    fn skills_go_when_asked_and_again_after_a_seed() {
         let v = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-        // Normal session: only what was not sent yet, once.
+        // Normal session: every asked skill, once per message, even one sent before.
         assert_eq!(
             skills_to_send(&v(&["a", "b", "b"]), &v(&["a"]), false),
-            [("b".to_owned(), true)]
+            [("a".to_owned(), true), ("b".to_owned(), true)]
         );
         // From the transcript: the asked ones first (required), then the earlier ones (optional).
         assert_eq!(
