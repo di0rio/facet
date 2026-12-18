@@ -330,6 +330,13 @@ impl Out {
     pub fn compacted(&self, post: u64) {
         self.context.store(post, Ordering::Relaxed);
         log_err(self.app.state::<Store>().set_context(&self.db, post));
+        self.skills_gone();
+    }
+
+    /// The session was summarized, which keeps what a skill said at best loosely: an ask after
+    /// it sends the skill's text again.
+    pub fn skills_gone(&self) {
+        log_err(self.app.state::<Store>().forget_skills(&self.db));
     }
 
     /// The resume point is not in the agent's session (compacted away, or from an older one):
@@ -769,8 +776,17 @@ pub async fn send(
 
     // Read before saving, so an uninstalled skill fails the send instead of being half-done.
     let seed = store.seed_of(&db);
+    // Only Claude reports when it compacts (`Out::compacted`); for the others a skill asked again
+    // always goes whole, since its earlier text may have been summarized away.
+    let fresh = if agent == "claude" && !seed {
+        store.skills_used(&db, true)
+    } else {
+        Vec::new()
+    };
+    let (send_now, again) =
+        skills_to_send(&opts.skills, &store.skills_used(&db, false), &fresh, seed);
     let mut injected = Vec::new();
-    for (name, asked) in skills_to_send(&opts.skills, &store.skills_used(&db), seed) {
+    for (name, asked) in send_now {
         match skills::skill_get(&name) {
             Ok(body) => injected.push((name, body)),
             Err(e) if asked => return Err(e),
@@ -814,7 +830,7 @@ pub async fn send(
         chat.sessions
             .insert(db.clone(), start(&app, &agent, conv, &db)?);
     }
-    let prompt = skills::with_skills(&injected, &prompt);
+    let prompt = skills::with_skills(&injected, &again, &prompt);
     let s = chat.sessions.get_mut(&db).expect("session was just set");
     // A conversation the user came back to has a new view on screen.
     s.out.conv.store(conv, Ordering::Relaxed);
@@ -982,14 +998,24 @@ fn seeded(store: &Store, db: &str, text: String) -> String {
 }
 
 /// The skills to put in this prompt, each with whether the user asked for it now (`true`: a
-/// missing one fails the send). One asked for again goes again: with only `/name` in the text the
-/// agent, which has slash commands off, answered that the skill was not installed, and a compacted
-/// session may no longer hold the text sent before. A session started from the transcript (`seed`)
-/// has only the text, so the ones sent before go again too.
-fn skills_to_send(asked: &[String], used: &[String], seed: bool) -> Vec<(String, bool)> {
+/// missing one fails the send), and the asked ones still in the agent's context (`fresh`), which
+/// only get a pointer. A session started from the transcript (`seed`) has only the text, so the
+/// ones sent before go again too.
+fn skills_to_send(
+    asked: &[String],
+    used: &[String],
+    fresh: &[String],
+    seed: bool,
+) -> (Vec<(String, bool)>, Vec<String>) {
     let mut out: Vec<(String, bool)> = Vec::new();
+    let mut again: Vec<String> = Vec::new();
     for name in asked {
-        if !out.iter().any(|(n, _)| n == name) {
+        if out.iter().any(|(n, _)| n == name) || again.contains(name) {
+            continue;
+        }
+        if fresh.contains(name) {
+            again.push(name.clone());
+        } else {
             out.push((name.clone(), true));
         }
     }
@@ -1000,7 +1026,7 @@ fn skills_to_send(asked: &[String], used: &[String], seed: bool) -> Vec<(String,
             }
         }
     }
-    out
+    (out, again)
 }
 
 fn with_transcript(prior: &[(bool, &str)], text: String) -> String {
@@ -1337,19 +1363,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn skills_go_when_asked_and_again_after_a_seed() {
+    fn skills_go_whole_unless_still_in_context() {
         let v = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-        // Normal session: every asked skill, once per message, even one sent before.
+        // Still in context: a pointer. Compacted away or never sent: the whole text, once.
         assert_eq!(
-            skills_to_send(&v(&["a", "b", "b"]), &v(&["a"]), false),
-            [("a".to_owned(), true), ("b".to_owned(), true)]
+            skills_to_send(
+                &v(&["a", "b", "b", "c"]),
+                &v(&["a", "c"]),
+                &v(&["a"]),
+                false
+            ),
+            (
+                vec![("b".to_owned(), true), ("c".to_owned(), true)],
+                v(&["a"])
+            )
         );
         // From the transcript: the asked ones first (required), then the earlier ones (optional).
         assert_eq!(
-            skills_to_send(&v(&["a"]), &v(&["a", "c", "c"]), true),
-            [("a".to_owned(), true), ("c".to_owned(), false)]
+            skills_to_send(&v(&["a"]), &v(&["a", "c", "c"]), &[], true),
+            (
+                vec![("a".to_owned(), true), ("c".to_owned(), false)],
+                vec![]
+            )
         );
-        assert!(skills_to_send(&[], &v(&["a"]), false).is_empty());
+        assert_eq!(
+            skills_to_send(&[], &v(&["a"]), &v(&["a"]), false),
+            (vec![], vec![])
+        );
     }
 
     #[test]
