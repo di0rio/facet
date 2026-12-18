@@ -643,6 +643,15 @@ fn handle(
         *session_id = Some(id.to_owned());
         out.session(id);
     }
+    // Claude Code compacting by itself mid-turn (`--autocompact`).
+    if v["type"] == "system" && v["subtype"] == "compact_boundary" {
+        match v["compact_metadata"]["post_tokens"].as_u64() {
+            Some(post) => out.compacted(post),
+            // The size is not always there; the skills are gone all the same.
+            None => out.skills_gone(),
+        }
+        return Line::Continue;
+    }
     if v["type"] == "system"
         && let Some(ev) = agent_event(&v)
     {
