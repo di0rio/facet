@@ -146,9 +146,17 @@ type Saved = { c: string | null } | { dir: "row" | "col"; ratio: number; a: Save
 let restoring = false;
 const ser = (n: Tree): Saved =>
   "leaf" in n ? { c: getPane(n.leaf)?.openId ?? null } : { dir: n.dir, ratio: n.ratio, a: ser(n.a), b: ser(n.b) };
+let lastSaved = "";
 export function saveLayout() {
-  if (!restoring) prefs.set("facet.layout", JSON.stringify(ser(layout.getState().tree)));
+  if (restoring) return;
+  const json = JSON.stringify(ser(layout.getState().tree));
+  if (json === lastSaved) return;
+  lastSaved = json;
+  prefs.set("facet.layout", json);
 }
+// Not only on tree changes: opening a chat only sets the pane's `openId`, and it lands after an
+// await, so a save tied to the tree alone kept `{ c: null }` and the app reopened empty.
+layout.subscribe(saveLayout);
 export function restoreLayout() {
   const saved = prefs.json<Saved | null>("facet.layout", null);
   if (!saved) return;
@@ -192,8 +200,6 @@ export function Split() {
   lastBoxes = out.panes;
   const ring = on ? out.panes.get(focused) : null;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: saved whenever the layout changes
-  useEffect(() => saveLayout(), [tree]);
   useEffect(() => {
     const onDrag = (e: Event) => setDrop((e as CustomEvent<DropState | null>).detail);
     addEventListener("facet:split-drop", onDrag);
