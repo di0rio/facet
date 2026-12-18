@@ -54,9 +54,13 @@ async function check(silent = false) {
   lastCheck = Date.now();
   try {
     if (!silent) updater.setState({ notice: t.updater.checking });
-    const pending = await checkUpdate();
-    if (pending) {
-      const fresh = pending.version !== s.pending?.version;
+    const found = await checkUpdate();
+    if (found) {
+      const fresh = found.version !== s.pending?.version;
+      // Same version again: keep the object that holds the background download. A new one has
+      // no bytes, and `install()` on it throws, so the update failed after any re-check.
+      const pending = fresh || !s.pending ? found : s.pending;
+      if (pending !== found) found.close().catch(() => {});
       const ready = !fresh && s.ready;
       const text = ready
         ? t.updater.ready({ version: pending.version })
