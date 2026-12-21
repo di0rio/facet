@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { useStore } from "zustand";
-import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
+import { AGENT_NAMES, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
 import { composing, cx } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
@@ -37,6 +37,7 @@ import { signal, useSignal } from "../../state/signals";
 import { Icon } from "../Icon";
 import { usePaneLook } from "../Pane";
 import { AlsoAsk } from "./AlsoAsk";
+import { agentItems } from "./agentItems";
 import { Tray } from "./Chips";
 import { ModelMenu } from "./ModelMenu";
 import { ProjectMenu } from "./ProjectMenu";
@@ -223,17 +224,6 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
 
   const empty = draft.trim() === "";
   const stop = busy && empty;
-  const agentItems = AGENTS.map((a) => ({
-    value: a,
-    status: states[a] === "login" || states[a] === "missing" ? states[a] : "",
-    label: (
-      <>
-        <Icon id={`g-${a}`} className="glyph" />
-        <span className="lbl">{AGENT_NAMES[a]}</span>
-        <i className="dot" aria-hidden="true" />
-      </>
-    ),
-  }));
   // Icons only, so the bar stays short; the name is in the tooltip and read by screen readers.
   const modeItems = [
     { value: "chat", label: <Icon id="i-chat" />, name: "Chat", tip: "Chat" },
@@ -329,7 +319,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           <Seg
             id="agents"
             label={m("Agent")}
-            items={agentItems}
+            items={agentItems(states)}
             value={agent}
             onPick={(a) => setAgent(paneKey, a as Agent)}
           />

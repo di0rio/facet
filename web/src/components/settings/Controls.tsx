@@ -14,12 +14,15 @@ export function Select({
   label,
   onChange,
   disabled,
+  align = "end",
 }: {
   value: string;
   choices: Choice[];
   label: string;
   onChange: (v: string) => void;
   disabled?: boolean;
+  /** Which edge the list shares with its button: `start` for one on the left of its row. */
+  align?: "start" | "end";
 }) {
   return (
     <BaseSelect.Root
@@ -35,8 +38,14 @@ export function Select({
         <Icon id="i-chevron" className="chev" />
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
-        {/* Below the trigger, right edges aligned; above it when the window has no room below. */}
-        <BaseSelect.Positioner className="bu-pos" side="bottom" align="end" sideOffset={6} alignItemWithTrigger={false}>
+        {/* Below the trigger; above it when the window has no room below. */}
+        <BaseSelect.Positioner
+          className="bu-pos"
+          side="bottom"
+          align={align}
+          sideOffset={6}
+          alignItemWithTrigger={false}
+        >
           <BaseSelect.Popup className="menu glass fsel-menu">
             <BaseSelect.List>
               {choices.map((c) => (

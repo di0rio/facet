@@ -19,8 +19,8 @@ type State = {
   settings: boolean;
   /** The settings section to open on (a card that sends the user to log in opens on Agents). */
   settingsAt?: string;
-  /** The bot page over the first pane: a bot's id, or `new`. */
-  botPage: string | null;
+  /** The bot over the first pane: `id` is null for a new one; `edit` changes it. */
+  botPage: { id: string | null; edit?: boolean } | null;
   searchOpen: boolean;
   query: string;
   /** The pane whose find bar (Ctrl+F) is open. */

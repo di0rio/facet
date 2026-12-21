@@ -21,7 +21,12 @@ export function BotList() {
   if (query) return null; // a search looks through every chat, theirs too
   if (!list.length)
     return (
-      <button className="nav-row bot-first" type="button" aria-expanded={page === "new"} onClick={() => openBot("new")}>
+      <button
+        className="nav-row bot-first"
+        type="button"
+        aria-expanded={!!page && !page.id}
+        onClick={() => openBot(null)}
+      >
         <Icon id="i-agent" />
         <span>{t.bots.add}</span>
       </button>
@@ -36,7 +41,7 @@ export function BotList() {
           type="button"
           aria-label={t.bots.add}
           data-tip={t.bots.add}
-          onClick={() => openBot("new")}
+          onClick={() => openBot(null)}
         >
           <Icon id="i-plus" />
         </button>
@@ -45,7 +50,7 @@ export function BotList() {
         const state =
           isRunning(b) && states.get(b.last ?? "") !== "needs" ? "running" : (states.get(b.last ?? "") ?? "");
         const label = STATE_LABEL[state] ?? (failure(b) ? t.bots.failed : "");
-        const active = page ? page === b.id : !!shown && b.runs.includes(shown);
+        const active = page ? page.id === b.id : !!shown && b.runs.includes(shown);
         return (
           <div
             key={b.id}

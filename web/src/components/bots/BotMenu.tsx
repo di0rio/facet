@@ -32,7 +32,7 @@ export function BotMenu({ bot, paneKey }: { bot: Bot; paneKey?: number }) {
                 {bot.on ? t.bots.pause : t.bots.resume}
               </Menu.Item>
             )}
-            <Menu.Item className="menu-item" onClick={() => openBot(bot.id)}>
+            <Menu.Item className="menu-item" onClick={() => openBot(bot.id, true)}>
               <Icon id="i-edit" />
               {t.common.edit}
             </Menu.Item>

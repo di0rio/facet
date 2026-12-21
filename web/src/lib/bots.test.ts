@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Bot, botPrompt, isDue, lastSlot, nameFrom, planFull } from "./bots";
+import { type Bot, botPrompt, isDue, lastSlot, nameFrom, nextSlot, planFull } from "./bots";
 
 const at = (day: number, h: number, min = 0) => new Date(2026, 11, day, h, min).getTime(); // Dec 21 is a Monday
 const bot = (o: Partial<Bot>): Bot => ({
@@ -26,6 +26,15 @@ test("the last slot of each schedule", () => {
   expect(lastSlot(bot({}), at(21, 8))).toBe(at(20, 9));
   expect(lastSlot(bot({ every: "weekdays" }), at(21, 8))).toBe(at(18, 9)); // Friday
   expect(lastSlot(bot({ every: "weekdays" }), at(20, 12))).toBe(at(18, 9));
+});
+
+test("the next slot of each schedule", () => {
+  expect(nextSlot(bot({ every: "hourly" }), at(21, 10, 42))).toBe(at(21, 11));
+  expect(nextSlot(bot({}), at(21, 8))).toBe(at(21, 9));
+  expect(nextSlot(bot({}), at(21, 9))).toBe(at(22, 9));
+  expect(nextSlot(bot({ every: "weekdays" }), at(18, 10))).toBe(at(21, 9)); // Friday to Monday
+  expect(nextSlot(bot({ every: "manual" }), at(21, 8))).toBeNull();
+  expect(nextSlot(bot({ on: false }), at(21, 8))).toBeNull();
 });
 
 test("a bot runs once per slot, and once for all the missed ones", () => {

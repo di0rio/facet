@@ -36,6 +36,17 @@ export function lastSlot(b: Pick<Bot, "every" | "hour">, now: number): number | 
   return d.getTime();
 }
 
+/** The next time it runs by itself; null when it does not. */
+export function nextSlot(b: Pick<Bot, "every" | "hour" | "on">, now: number): number | null {
+  if (b.every === "manual" || !b.on) return null;
+  const d = new Date(now);
+  if (b.every === "hourly") return d.setHours(d.getHours() + 1, 0, 0, 0);
+  d.setHours(b.hour, 0, 0, 0);
+  if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+  if (b.every === "weekdays") while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+
 /** One run makes up for every time missed while Facet was closed. */
 export function isDue(b: Bot, now: number) {
   const slot = b.on ? lastSlot(b, now) : null;

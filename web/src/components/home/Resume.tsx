@@ -27,7 +27,8 @@ export function Resume({ paneKey }: { paneKey: number }) {
       .join(","),
   ).split(",");
   const rows = resumable(
-    convs.filter((c) => !shown.includes(c.id)),
+    // Of a bot, only its latest run.
+    convs.filter((c) => !shown.includes(c.id) && (botOf(list, c.id)?.runs[0] ?? c.id) === c.id),
     states,
     project,
     4,

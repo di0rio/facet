@@ -6,6 +6,7 @@ import { createStore } from "zustand/vanilla";
 import { invoke } from "../lib/api";
 import { type Bot, botPrompt, isDue, planFull } from "../lib/bots";
 import { t } from "../lib/i18n";
+import { leaveFrom } from "../lib/spring";
 import { prefs } from "../lib/storage";
 import { failTurn, focusPane, openConv, picks } from "./actions";
 import { activeAccount, refreshUsage, usageOf } from "./catalog";
@@ -28,20 +29,20 @@ export function removeBot(id: string) {
   const b = bots.getState().list.find((x) => x.id === id);
   for (const run of b?.runs ?? []) archive(run);
   save(bots.getState().list.filter((x) => x.id !== id));
-  if (ui.getState().botPage === id) closeBot();
+  if (ui.getState().botPage?.id === id) closeBot();
   if (b?.runs.length) toast(t.bots.deleted);
 }
 const archive = (id: string) => void invoke("conv_archive", { id, on: true }).catch(() => {});
 export const pauseBot = (b: Bot) => putBot({ ...b, on: !b.on, since: Date.now(), error: undefined });
 
 // ---------- Going to a bot
-/** The page that makes or changes one (`new`), in the first pane like Settings. */
-export function openBot(id: string) {
+/** Its place in the first pane: to make one (null), change it, or wait for its first run. */
+export function openBot(id: string | null, edit = false) {
   focusPane(0, false);
-  ui.setState({ settings: false, botPage: id });
+  ui.setState({ settings: false, botPage: { id, edit } });
 }
 export const closeBot = () => ui.setState({ botPage: null });
-/** Its latest chat; its page while it has none. */
+/** Its latest chat; its own place while it has none. */
 export function visitBot(b: Bot) {
   const { convs } = ui.getState();
   const run = b.runs.find((id) => convs.some((c) => c.id === id));
@@ -53,7 +54,10 @@ export async function runInPane(b: Bot, key: number) {
   const from = { conv: getPane(key)?.conv, page: ui.getState().botPage };
   const id = await runBot(b);
   // Starting takes seconds: whoever went elsewhere meanwhile is not pulled back.
-  if (id && getPane(key) && getPane(key)?.conv === from.conv && ui.getState().botPage === from.page) openConv(key, id);
+  if (id && getPane(key) && getPane(key)?.conv === from.conv && ui.getState().botPage === from.page) {
+    if (key === 0) leaveFrom(document.querySelector(".bot-stage .bot-portrait")); // its face goes on to the chat's bar
+    openConv(key, id);
+  }
 }
 
 /** "Every day, 09:00". */

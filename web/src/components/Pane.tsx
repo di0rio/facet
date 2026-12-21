@@ -11,7 +11,7 @@ import { useCatalog, useLayout, usePane, useUi } from "../state/hooks";
 import { getPane, layout } from "../state/panes";
 import { ui } from "../state/ui";
 import { BotBar } from "./bots/BotBar";
-import { BotPage } from "./bots/BotPage";
+import { BotStage } from "./bots/BotStage";
 import { Composer } from "./composer/Composer";
 import { Dock } from "./dock/Dock";
 import { Queue } from "./home/Queue";
@@ -121,8 +121,9 @@ function Main({ paneKey }: { paneKey: number }) {
       }}
     >
       {settings && <SettingsView />}
-      {bot && !settings && <BotPage />}
-      <BotBar paneKey={paneKey} />
+      {bot && !settings && <BotStage />}
+      {/* Not merely hidden: it has to arrive with the chat for the face to travel there. */}
+      {!settings && !bot && <BotBar paneKey={paneKey} />}
       <FindBar paneKey={paneKey} />
       <Thread paneKey={paneKey} />
       <section className="home">

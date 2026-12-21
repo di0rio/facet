@@ -1052,7 +1052,8 @@ button.acct-name { cursor: text; }
 /* ---------- Bots (components/bots) */
 .bot-face { display: block; flex: none; }
 /* The canvas is wider than the picture, all around it: facets lift and turn over its edges. */
-.bot-portrait { position: relative; flex: none; border: 0; background: none; cursor: pointer; }
+.bot-portrait { position: relative; flex: none; border: 0; border-radius: 30%; background: none; cursor: pointer; }
+.bot-portrait:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
 .bot-portrait canvas { position: absolute; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none; }
 .bot-id { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .bot-id > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1068,7 +1069,6 @@ button.acct-name { cursor: text; }
 .conv[data-state="failed"] .conv-dot { display: block; background: var(--danger); }
 
 /* Over its chat, on the thread's own column. */
-.main.settings > .bot-bar { display: none; }
 .bot-bar { position: relative; z-index: 2; flex: none; padding: var(--s-2) var(--s-5); border-bottom: 1px solid var(--line); }
 .bot-bar-in { display: flex; align-items: center; gap: var(--s-3); width: min(780px, 100%); margin: 0 auto; }
 .bot-bar .s-name { font-weight: 500; }
@@ -1083,30 +1083,25 @@ button.acct-name { cursor: text; }
 .bot-brief[open] .chev { rotate: 0deg; }
 .bot-brief p { margin: var(--s-1) 0 0; max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
-/* The page that makes one */
-.bot-col { width: min(640px, 100%); margin: 0 auto; }
-.bot-page { display: flex; flex-direction: column; gap: var(--s-5); }
-.bot-head { display: flex; align-items: center; gap: var(--s-5); padding: var(--s-3) var(--s-3) 0; }
-.bot-who { display: flex; flex-direction: column; flex: 1; gap: var(--s-2); min-width: 0; }
+/* Where one is made and waits: centred like a new chat, the face over the box. */
+section.settings.bot-view { display: flex; }
+.bot-close { position: absolute; top: var(--s-3); right: var(--s-3); z-index: 1; }
+.bot-close svg { width: 12px; height: 12px; }
+.bot-stage { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); width: 100%; margin: auto; padding: var(--s-5) 0; }
+.bot-stage > .bot-portrait { margin-bottom: var(--s-3); }
 .bot-name {
-  width: 100%; height: 32px; padding: 0 var(--s-2); border: 1px solid transparent; border-radius: var(--s-2); outline: none;
-  background: transparent; color: var(--text); font: 600 var(--t-lg)/var(--l-lg) var(--sans);
+  width: min(420px, 100%); height: 32px; margin: 0; padding: 0 var(--s-3); border: 1px solid transparent; border-radius: var(--s-2); outline: none;
+  background: transparent; color: var(--text); font: 600 var(--t-lg)/30px var(--sans); text-align: center;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.bot-name::placeholder { color: var(--muted); }
-.bot-name:hover { background: var(--fill); }
-.bot-name:focus-visible { border-color: var(--accent); }
-.bot-shapes { display: flex; flex-wrap: wrap; gap: var(--s-1); padding-left: var(--s-1); }
-.bot-pick { padding: var(--s-1); border: 1px solid transparent; border-radius: var(--s-2); cursor: pointer; transition: background-color var(--t-fast) var(--ease); }
-.bot-pick:hover { background: var(--fill); }
-.bot-pick:has(:checked) { background: var(--fill); border-color: var(--accent); }
-.bot-pick:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* The message box's own look: this is a message, sent again on every run. */
-.bot-ask { display: flex; flex-direction: column; gap: var(--s-2); font-weight: 500; }
-.bot-ask textarea {
-  min-height: 136px; max-height: 45vh; padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--s-3);
-  background: var(--surface); resize: vertical; overflow-y: auto; transition: border-color 200ms var(--ease);
-}
-.bot-ask textarea:focus { border-color: var(--accent); }
-.bot-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
-.bot-page .btn .ws-name { max-width: 220px; }
-@container settings (max-width: 360px) { .bot-head { flex-direction: column; align-items: stretch; } .bot-head .bot-portrait { align-self: center; } }
+input.bot-name::placeholder { color: var(--muted); }
+input.bot-name:focus-visible { border-color: var(--accent); }
+@media (hover: hover) { input.bot-name:hover { background: var(--fill); } }
+.bot-box { margin-top: var(--s-2); }
+.bot-box textarea { min-height: 72px; max-height: none; overflow-y: auto; }
+.bot-box .composer-bar { flex-wrap: wrap; gap: var(--s-2); }
+.bot-box .fsel > svg:first-child { width: 16px; height: 16px; }
+.bot-clear svg { width: 10px; height: 10px; }
+.bot-next { margin: 0; font-variant-numeric: tabular-nums; }
+.bot-stage .bot-meta { margin: 0; }
+.bot-stage .bot-actions { margin: var(--s-2) 0; }

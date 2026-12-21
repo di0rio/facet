@@ -52,7 +52,7 @@ export function BotBar({ paneKey }: { paneKey: number }) {
   return (
     <header className="bot-bar">
       <div className="bot-bar-in">
-        <BotPortrait shape={bot.shape} busy={running} size={36} within=".bot-bar" />
+        <BotPortrait key={bot.id} shape={bot.shape} busy={running} size={36} within=".bot-bar" />
         <div className="bot-id">
           <span className="s-name">{bot.name}</span>
           <span className="bot-meta">{when(bot)}</span>
