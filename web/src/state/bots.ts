@@ -37,7 +37,7 @@ async function lastAnswer(id: string | null) {
 }
 
 const KEEP = 50;
-/** The bot a conversation belongs to: its pet stands for it there. */
+/** The bot a conversation belongs to: its face stands for it there. */
 export const botOf = (list: Bot[], conv: string | null) => (conv ? list.find((b) => b.runs.includes(conv)) : undefined);
 
 /** The form's save. A run may have started while it was open: what the run wrote stays. */

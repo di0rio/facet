@@ -1,12 +1,12 @@
 // When a bot runs and what it is told. Kept apart from the state so it can be tested.
 import type { Agent } from "./agents";
-import type { BotPet } from "./botPets";
+import type { BotShape } from "./portrait";
 
 export type Every = "manual" | "hourly" | "daily" | "weekdays";
 export type Bot = {
   id: string;
   name: string;
-  pet: BotPet;
+  shape: BotShape;
   agent: Agent;
   /** "" follows the agent's own default. */
   model: string;
@@ -20,7 +20,7 @@ export type Bot = {
   since: number;
   /** The conversation of the last run. */
   last: string | null;
-  /** Its latest conversations, which show its pet. */
+  /** Its latest conversations, which show its face. */
   runs: string[];
   error?: string;
 };

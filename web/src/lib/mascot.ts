@@ -4,7 +4,6 @@
 // others have no official mascot and are Facet's own. Sprites are layers (body, legs, eyes, arms,
 // props), so every state comes out of one drawing per pet. One per pane: createMascot() per
 // composer, destroy() when the pane closes.
-import { BOT_SPRITES } from "./botPets";
 import { outfitFor } from "./seasons";
 
 export type Mascot = ReturnType<typeof createMascot>;
@@ -25,8 +24,6 @@ type Pet = {
   shut: string;
   arms?: { down: XY[]; up: XY[]; c: string };
   book: number;
-  /** Row a hat sits on, when the top one is ears or horns; null when the pet has its own hat. */
-  crown?: number | null;
   bookX?: number;
   float?: boolean;
   rim?: boolean;
@@ -83,7 +80,6 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
   const pick = (list: string[]) => list[Math.floor(Math.random() * list.length)];
 
   const PETS: Record<string, Pet> = {
-    ...BOT_SPRITES,
     claude: {
       pal: { c: "#D77757", o: "#0E0E0D" },
       // Official grid from the claude binary; arms live in the arms layer so they can go up.
@@ -493,7 +489,7 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
   }
 
   function outfitCells(pet: Pet, o: Outfit, dy: number): Px[] {
-    const top = pet.crown ?? firstRow(pet);
+    const top = firstRow(pet);
     const x0 = Math.round(headCenter(pet) + 0.5 - o.rows[0].length / 2);
     const y0 = top + dy - o.rows.length + o.sink;
     return rowsToCells(o.rows, y0, x0).map((c) => [c[0], c[1], o.pal[c[2]], 1]);
@@ -783,7 +779,7 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
       });
     });
 
-    if (o && pet.crown !== null) cells.push(...outfitCells(pet, o, bodyDy));
+    if (o) cells.push(...outfitCells(pet, o, bodyDy));
 
     const high = Math.min(...cells.map((c) => c[1])); // the pet and its hat, not the props
     props.forEach((p) => {

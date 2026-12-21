@@ -1,102 +1,107 @@
-// A bot's profile picture that turns into a 2.5D figure (lib/portrait.ts) when the pointer or the
-// keyboard is on its row, or while the bot runs. It looks at the pointer, spins on a click and
-// when a run ends. Nothing moves otherwise: the clock only runs until the pose settles.
+// A bot's profile picture whose facets come apart into 2.5D (lib/portrait.ts) when the pointer or
+// the keyboard is on its row, or while the bot runs. It looks at the pointer, turns around on a
+// click and when a run ends. Nothing moves otherwise: the clock only runs until the pose settles.
 import { useEffect, useRef } from "react";
-import { BOT_SPRITES, type BotPet } from "../lib/botPets";
-import { cx } from "../lib/format";
-import { drawPortrait, type Pose } from "../lib/portrait";
+import { type BotShape, drawPortrait, type Pose, STILL } from "../lib/portrait";
 
 const TURN = Math.PI * 2;
-const SPIN_MS = 720;
+const SPIN_MS = 760;
+const HAPPY_MS = 1300;
 /** Time to cover most of the way to a new pose. */
 const EASE_MS = 90;
-/** Room around the frame for what comes out of it, as a share of the frame. */
-const ROOM = 0.5;
+/** The canvas is this much wider than the picture: what lifts and turns needs the room. */
+const ROOM = 1.5;
+
+type Props = { shape: BotShape; busy: boolean; open: boolean };
 
 export function BotPortrait({
-  pet,
+  shape,
   busy = false,
   open = false,
-  size = 48,
+  size = 44,
   within,
-}: {
-  pet: BotPet;
-  busy?: boolean;
-  /** Stays a figure, with no pointer on it. */
-  open?: boolean;
-  /** Side of the frame, in CSS pixels. */
+}: Partial<Props> & {
+  shape: BotShape;
+  /** In CSS pixels. */
   size?: number;
-  /** The ancestor whose hover and focus open it; its own frame when left out. */
-  within?: string;
+  /** The ancestor whose hover and focus open it. */
+  within: string;
 }) {
   const host = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const api = useRef<{ set(p: { pet?: BotPet; busy?: boolean; open?: boolean }): void } | null>(null);
+  const api = useRef<((p: Props) => void) | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the props below reach the running clock through `api`
+  // biome-ignore lint/correctness/useExhaustiveDependencies: later props reach the running clock through `api`
   useEffect(() => {
     const el = canvas.current;
     const btn = host.current;
     const ctx = el?.getContext("2d");
-    if (!el || !btn || !ctx) return;
-    const area = (within ? btn.closest<HTMLElement>(within) : null) ?? btn;
+    const area = btn?.closest<HTMLElement>(within);
+    if (!el || !btn || !ctx || !area) return;
     const calm = matchMedia("(prefers-reduced-motion: reduce)");
-    const want = { pet, busy, open, hover: false, focus: false, yaw: 0, pitch: 0 };
-    const pose: Pose = { open: open || busy ? 1 : 0, yaw: 0, pitch: 0, hop: 0, blink: false };
-    let shown = pet;
+    const want = { shape, busy, open, hover: false, focus: false, yaw: 0, pitch: 0 };
+    const pose: Pose = { ...STILL, open: open || busy ? 1 : 0 };
+    let shown = shape;
     let raf = 0;
-    let blinkTimer = 0;
     let last = 0;
     let base = 0; // where it looks, apart from a spin
-    let spin: { from: number } | null = null;
+    let spin: number | null = null;
+    let happyUntil = 0;
+    const timers = new Set<number>();
+    const later = (f: () => void, ms: number) => {
+      const id = window.setTimeout(() => {
+        timers.delete(id);
+        f();
+      }, ms);
+      timers.add(id);
+    };
 
     const isOpen = () => want.open || want.busy || want.hover || want.focus;
     const draw = () => {
-      const k = devicePixelRatio || 1;
-      const frame = Math.round(size * k);
-      const box = Math.round(size * (1 + ROOM) * k);
+      const box = Math.round(size * ROOM * (devicePixelRatio || 1));
       if (el.width !== box) el.width = el.height = box;
-      drawPortrait(ctx, BOT_SPRITES[shown], pose, box, frame);
+      drawPortrait(ctx, shown, pose, box, box / ROOM);
     };
     const step = (now: number) => {
       raf = 0;
       const dt = Math.min(48, last ? now - last : 16);
       last = now;
       const t = calm.matches ? 1 : 1 - Math.exp(-dt / EASE_MS);
-      // Working, it looks from side to side; else it follows the pointer.
-      const sway = want.busy && !want.hover && !calm.matches;
-      const yaw = sway ? Math.sin(now / 620) * 0.5 : want.yaw;
-      const goal = isOpen() ? 1 : 0;
+      // Working, its facets rise in turn and it looks around; else it follows the pointer.
+      const working = want.busy && !calm.matches;
+      const yaw = working && !want.hover ? Math.sin(now / 700) * 0.4 : want.yaw;
+      const goal = isOpen() || spin !== null ? 1 : 0;
+      pose.wave = working ? now / 260 : null;
       pose.open += (goal - pose.open) * t;
       pose.pitch += (want.pitch - pose.pitch) * t;
+      base += (yaw - base) * t;
       let turned = 0;
-      if (spin) {
-        const p = Math.min(1, (now - spin.from) / SPIN_MS);
+      if (spin !== null) {
+        const p = Math.min(1, Math.max(0, now - spin) / SPIN_MS);
         const e = 1 - (1 - p) ** 3;
         turned = e * TURN;
-        pose.hop = Math.sin(Math.PI * p) * 1.6;
-        // Another pet takes its place while the back is what shows.
-        if (e >= 0.5) shown = want.pet;
+        pose.hop = Math.sin(Math.PI * p) * 0.22;
+        // A new shape takes its place while the back is what shows.
+        if (e >= 0.5) shown = want.shape;
         if (p >= 1) {
           spin = null;
-          turned = 0;
-          pose.hop = 0;
+          turned = pose.hop = 0;
         }
       }
-      base += (yaw - base) * t;
-      pose.yaw = base + turned;
+      pose.happy = now < happyUntil;
       const still =
-        !spin &&
-        !sway &&
+        spin === null &&
+        !working &&
         Math.abs(goal - pose.open) < 0.004 &&
         Math.abs(yaw - base) < 0.004 &&
         Math.abs(want.pitch - pose.pitch) < 0.004;
       if (still) {
         pose.open = goal;
-        pose.yaw = base = yaw;
+        base = yaw;
         pose.pitch = want.pitch;
         last = 0;
       }
+      pose.yaw = base + turned;
       draw();
       if (!still) raf = requestAnimationFrame(step);
     };
@@ -104,36 +109,39 @@ export function BotPortrait({
       if (!raf) raf = requestAnimationFrame(step);
     };
     const turn = () => {
-      if (calm.matches) shown = want.pet;
-      else if (!spin) spin = { from: performance.now() };
+      if (calm.matches) shown = want.shape;
+      else spin ??= performance.now();
       kick();
     };
-    // An open figure blinks now and then; a closed one is a picture.
-    const blink = () => {
-      blinkTimer = window.setTimeout(
+    const smile = () => {
+      happyUntil = performance.now() + HAPPY_MS;
+      later(kick, HAPPY_MS + 20);
+      turn();
+    };
+    // Open, it blinks now and then; closed, it is a picture.
+    const blink = () =>
+      later(
         () => {
           if (isOpen() && !calm.matches && !document.hidden) {
-            pose.blink = true;
+            pose.eyes = 0;
             draw();
-            setTimeout(() => {
-              pose.blink = false;
+            later(() => {
+              pose.eyes = 1;
               draw();
-            }, 130);
+            }, 120);
           }
           blink();
         },
         2200 + Math.random() * 2600,
       );
-    };
 
     const move = (e: PointerEvent) => {
       const r = btn.getBoundingClientRect();
-      // Far away it looks as far as it can; close by, straight ahead.
-      const reach = Math.max(160, r.width * 1.5);
+      const reach = Math.max(180, r.width * 2);
       const lim = (v: number) => Math.max(-1, Math.min(1, v));
       want.hover = true;
-      want.yaw = lim((e.clientX - r.left - r.width / 2) / reach) * 0.75;
-      want.pitch = lim((e.clientY - r.top - r.height / 2) / (reach / 2)) * -0.3;
+      want.yaw = lim((e.clientX - r.left - r.width / 2) / reach) * 0.7;
+      want.pitch = lim((e.clientY - r.top - r.height / 2) / (reach / 2)) * -0.45;
       kick();
     };
     const leave = () => {
@@ -153,42 +161,42 @@ export function BotPortrait({
     area.addEventListener("pointerleave", leave);
     area.addEventListener("focusin", focusIn);
     area.addEventListener("focusout", focusOut);
-    btn.addEventListener("click", turn);
+    btn.addEventListener("click", smile);
     blink();
     draw();
-    api.current = {
-      set(p) {
-        const ended = want.busy && p.busy === false;
-        const other = p.pet !== undefined && p.pet !== want.pet;
-        Object.assign(want, p);
-        if (other || ended) turn();
-        kick();
-      },
+    api.current = (p) => {
+      const ended = want.busy && !p.busy;
+      const other = p.shape !== want.shape;
+      Object.assign(want, p);
+      if (ended) smile();
+      else if (other) turn();
+      kick();
     };
     return () => {
       cancelAnimationFrame(raf);
-      clearTimeout(blinkTimer);
+      for (const id of timers) clearTimeout(id);
       area.removeEventListener("pointermove", move);
       area.removeEventListener("pointerleave", leave);
       area.removeEventListener("focusin", focusIn);
       area.removeEventListener("focusout", focusOut);
-      btn.removeEventListener("click", turn);
+      btn.removeEventListener("click", smile);
       api.current = null;
     };
   }, [size, within]);
-  useEffect(() => api.current?.set({ pet, busy, open }), [pet, busy, open]);
+  useEffect(() => api.current?.({ shape, busy, open }), [shape, busy, open]);
 
+  const side = size * ROOM;
   return (
-    // Only a toy: it does nothing a keyboard or a screen reader would miss.
+    // Only a toy: a keyboard or a screen reader misses nothing here.
     <button
       ref={host}
       type="button"
       tabIndex={-1}
       aria-hidden="true"
-      className={cx("bot-portrait", size > 48 && "big")}
+      className="bot-portrait"
       style={{ width: size, height: size }}
     >
-      <canvas ref={canvas} style={{ width: size * (1 + ROOM), height: size * (1 + ROOM) }} />
+      <canvas ref={canvas} style={{ width: side, height: side }} />
     </button>
   );
 }

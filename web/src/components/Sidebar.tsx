@@ -130,7 +130,7 @@ const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }:
     el.addEventListener("pointercancel", end);
   };
 
-  const pet = useStore(bots, (s) => botOf(s.list, c.id)?.pet);
+  const face = useStore(bots, (s) => botOf(s.list, c.id)?.shape);
   const onKey = (e: RKeyboardEvent) => {
     if (e.key === "F2") {
       e.preventDefault();
@@ -193,7 +193,7 @@ const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }:
           openConv(layout.getState().focused, c.id);
         }}
       >
-        {pet ? <BotFace pet={pet} className="glyph" /> : <Icon id={`g-${agent}`} className="glyph" />}
+        {face ? <BotFace shape={face} size={16} /> : <Icon id={`g-${agent}`} className="glyph" />}
         <span className="conv-title">{c.title}</span>
         {c.pinned && <Icon id="i-pin" className="conv-pin" />}
         {/* No state, no image: an unnamed role="img" would be read as an empty image. */}

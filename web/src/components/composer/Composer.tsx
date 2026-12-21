@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useStore } from "zustand";
 import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
 import { composing, cx } from "../../lib/format";
@@ -30,7 +29,6 @@ import {
 } from "../../state/actions";
 import { useAgentStates } from "../../state/agents";
 import { ACCEPT, addFiles, addMention } from "../../state/attach";
-import { botOf, bots } from "../../state/bots";
 import { useEntry, usePane } from "../../state/hooks";
 import { getPane, type Mode, paneAgent, setPane } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
@@ -86,9 +84,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
 
   // Each pane has its own pet, wearing the pane's look (its agent, or the pet pinned in Settings).
   const pet = useRef<Mascot | null>(null);
-  const paneLook = usePaneLook(paneKey);
-  const openId = usePane(paneKey, (p) => p.openId);
-  const look = useStore(bots, (s) => botOf(s.list, openId)?.pet) ?? paneLook;
+  const look = usePaneLook(paneKey);
   useEffect(() => {
     const p = createMascot();
     pet.current = p;

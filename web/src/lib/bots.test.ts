@@ -5,7 +5,7 @@ const at = (day: number, h: number, min = 0) => new Date(2026, 11, day, h, min).
 const bot = (o: Partial<Bot>): Bot => ({
   id: "b",
   name: "b",
-  pet: "fox",
+  shape: "tile",
   agent: "claude",
   model: "",
   instructions: "x",

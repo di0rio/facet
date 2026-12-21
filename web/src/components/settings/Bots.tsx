@@ -3,9 +3,9 @@ import { useState } from "react";
 import { useStore } from "zustand";
 import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
-import { BOT_PETS } from "../../lib/botPets";
 import type { Bot, Every } from "../../lib/bots";
 import { t } from "../../lib/i18n";
+import { BOT_SHAPES } from "../../lib/portrait";
 import { openConv } from "../../state/actions";
 import { bots, failure, isRunning, needsUser, putBot, removeBot, runBot, saveBot } from "../../state/bots";
 import { activeAccount, fetchOffer } from "../../state/catalog";
@@ -28,7 +28,7 @@ const blank = (): Bot => ({
   id: crypto.randomUUID(),
   name: "",
   // One nobody has yet, while there are any.
-  pet: BOT_PETS.find((p) => !bots.getState().list.some((b) => b.pet === p)) ?? "fox",
+  shape: BOT_SHAPES.find((p) => !bots.getState().list.some((b) => b.shape === p)) ?? "tile",
   agent: "claude",
   model: "",
   instructions: "",
@@ -74,7 +74,7 @@ function Form({ bot, onClose }: { bot: Bot; onClose: () => void }) {
       }}
     >
       <div className="bot-head">
-        <BotPortrait pet={b.pet} open size={96} within=".bot-form" />
+        <BotPortrait shape={b.shape} open size={96} within=".bot-form" />
         <div className="bot-who">
           <input
             // biome-ignore lint/a11y/noAutofocus: opened by the click on "New bot" or "Edit"
@@ -84,18 +84,18 @@ function Form({ bot, onClose }: { bot: Bot; onClose: () => void }) {
             aria-label={t.bots.name}
             onChange={(e) => set({ name: e.target.value })}
           />
-          <div className="bot-pets" role="radiogroup" aria-label={t.bots.pet}>
-            {BOT_PETS.map((p) => (
+          <div className="bot-shapes" role="radiogroup" aria-label={t.bots.shape}>
+            {BOT_SHAPES.map((p) => (
               <label key={p} className="bot-pick" data-tip={t.bots[p]}>
                 <input
                   type="radio"
-                  name="bot-pet"
+                  name="bot-shape"
                   className="sr-only"
                   aria-label={t.bots[p]}
-                  checked={b.pet === p}
-                  onChange={() => set({ pet: p })}
+                  checked={b.shape === p}
+                  onChange={() => set({ shape: p })}
                 />
-                <BotFace pet={p} />
+                <BotFace shape={p} size={32} />
               </label>
             ))}
           </div>
@@ -180,7 +180,7 @@ export function Bots() {
               <Form key={b.id} bot={b} onClose={close} />
             ) : (
               <div className="s-row bot-row" key={b.id}>
-                <BotPortrait pet={b.pet} busy={isRunning(b)} within=".bot-row" />
+                <BotPortrait shape={b.shape} busy={isRunning(b)} within=".bot-row" />
                 <div className="bot-id">
                   <span className="s-name">{b.name}</span>
                   <span className="bot-meta">

@@ -1069,19 +1069,14 @@ button.acct-name { cursor: text; }
 .bot-form textarea { resize: vertical; min-height: 96px; }
 .bot-form :is(input, textarea):focus-visible { outline: none; border-color: var(--accent); }
 .bot-picks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-/* A profile picture the figure comes out of: the canvas is wider than the frame, over its top and sides. */
-.bot-portrait {
-  position: relative; flex: none; border: 1px solid var(--line); border-radius: var(--s-2); background: var(--surface); cursor: pointer;
-  transition: background-color 200ms var(--ease), border-color 200ms var(--ease);
-}
-.bot-portrait canvas { position: absolute; left: 50%; bottom: -1px; translate: -50% 0; pointer-events: none; }
-.bot-row:is(:hover, :focus-within) .bot-portrait, .bot-portrait.big { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-.bot-head { display: flex; align-items: flex-end; gap: var(--s-5); padding: var(--s-5) var(--s-5) 0; }
+/* The canvas is wider than the picture, all around it: facets lift and turn over its edges. */
+.bot-portrait { position: relative; flex: none; border: 0; background: none; cursor: pointer; }
+.bot-portrait canvas { position: absolute; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none; }
+.bot-head { display: flex; align-items: center; gap: var(--s-5); padding: var(--s-5) var(--s-5) 0; }
 .bot-who { display: flex; flex-direction: column; flex: 1; gap: var(--s-3); min-width: 0; }
-@container main (max-width: 520px) { .bot-head { flex-direction: column; align-items: stretch; } .bot-portrait.big { align-self: center; } }
-.bot-face { display: block; flex: none; width: 32px; height: 32px; image-rendering: pixelated; }
-.bot-face.glyph { width: 16px; height: 16px; }
-.bot-pets { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+@container main (max-width: 520px) { .bot-head { flex-direction: column; align-items: stretch; } .bot-head .bot-portrait { align-self: center; } }
+.bot-face { display: block; flex: none; }
+.bot-shapes { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .bot-pick { padding: var(--s-1); transition: translate 160ms var(--ease), background-color 160ms var(--ease); border: 1px solid var(--line); border-radius: var(--s-2); cursor: pointer; }
 .bot-pick:hover { background: var(--fill); translate: 0 -2px; }
 @media (prefers-reduced-motion: reduce) { .bot-pick { transition: none; } .bot-pick:hover { translate: none; } }

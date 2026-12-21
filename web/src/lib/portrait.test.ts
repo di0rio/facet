@@ -1,26 +1,40 @@
 import { expect, test } from "bun:test";
-import { BOT_PETS, BOT_SPRITES } from "./botPets";
-import { blocks, heights } from "./portrait";
+import { BOT_SHAPES, facets, outline, SHAPES, type XY } from "./portrait";
 
-test("the middle of a shape stands out more than its outline", () => {
-  const h = heights([".....", ".aaa.", ".aaa.", ".aaa.", "....."]);
-  expect(h[2][2]).toBeGreaterThan(h[1][1]);
-  expect(h[0][0]).toBe(0);
+const area = (p: XY[]) =>
+  Math.abs(p.reduce((n, [x, y], i) => n + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0)) / 2;
+
+/** For convex shapes: the point is on the same side of every edge. */
+const inside = (p: XY[], [x, y]: XY) => {
+  const sides = p.map(([ax, ay], i) => {
+    const [bx, by] = p[(i + 1) % p.length];
+    return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+  });
+  return sides.every((v) => v >= -1e-9) || sides.every((v) => v <= 1e-9);
+};
+
+test("the facets cover their shape, but for the gaps", () => {
+  for (const id of BOT_SHAPES) {
+    const whole = area(outline(SHAPES[id]));
+    const cut = facets(id).reduce((n, f) => n + area(f.points), 0);
+    expect(cut / whole).toBeGreaterThan(0.86);
+    expect(cut / whole).toBeLessThan(0.97);
+  }
 });
 
-test("every pet has a face in front and none on its back", () => {
-  for (const id of BOT_PETS) {
-    const s = BOT_SPRITES[id];
-    const list = blocks(s, false);
-    const eyes = list.filter((b) => s.eyes.some(([x, y]) => b.x === x && b.y === y));
-    expect(eyes.length).toBe(2);
-    for (const e of eyes) {
-      expect(e.front).toBe(s.pal[s.eye]);
-      expect(e.back).toBe(s.pal.h);
-    }
-    // Blinking closes the upper half.
-    expect(blocks(s, true).filter((b) => b.front === s.pal[s.eye]).length).toBeLessThan(
-      list.filter((b) => b.front === s.pal[s.eye]).length,
-    );
+test("each shape can be cut and coloured, and holds its eyes", () => {
+  for (const id of BOT_SHAPES) {
+    const s = SHAPES[id];
+    expect(s.colors.length).toBe(s.cuts.length);
+    s.cuts.forEach((from, i) => {
+      const next = i + 1 < s.cuts.length ? s.cuts[i + 1] : s.cuts[0] + 360;
+      expect(next - from).toBeGreaterThan(0);
+      expect(next - from).toBeLessThan(180);
+    });
+    // Both eyes are inside the facet that is the face.
+    const face = facets(id)[s.face].points;
+    for (const side of [-0.3, 0.3])
+      for (const dy of [-0.2, 0.2]) expect(inside(face, [s.eyesAt[0] + side, s.eyesAt[1] + dy])).toBe(true);
+    for (const f of facets(id)) expect(area(f.points)).toBeGreaterThan(0.12);
   }
 });
