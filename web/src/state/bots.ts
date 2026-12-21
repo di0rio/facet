@@ -19,8 +19,8 @@ import { setUnread, toast, ui } from "./ui";
 export const bots = createStore<{ list: Bot[] }>(() => ({
   list: prefs
     .json<Bot[]>("facet.bots", [])
-    // Made while bots were being built, when the schedule was a form.
-    .map((b) => (b.slot === undefined ? { ...b, slot: readSchedule(b.instructions).slot } : b)),
+    // Made while bots were being built, when the schedule was a form: they wait to be told when.
+    .map((b) => (b.slot === undefined ? { ...b, slot: null } : b)),
 }));
 
 function save(list: Bot[]) {
@@ -39,7 +39,7 @@ export function removeBot(id: string) {
   if (b?.runs.length) toast(t.bots.deleted);
 }
 const archive = (id: string) => void invoke("conv_archive", { id, on: true }).catch(() => {});
-export const pauseBot = (b: Bot) => putBot({ ...b, on: !b.on, since: Date.now(), error: undefined });
+export const pauseBot = (b: Bot) => patch(b.id, { on: !b.on, since: Date.now(), error: undefined });
 
 // ---------- Making one: a new chat whose first message is what it does
 /** A face nobody has yet, while there are any. */

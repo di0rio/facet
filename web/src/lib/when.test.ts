@@ -23,7 +23,12 @@ test("numbers and times that are not a schedule", () => {
   expect(slot("resuma as 3 notícias de hoje")).toBeNull();
   expect(slot("o que mudou desde as 9h?")).toBeNull();
   expect(slot("todo dia as 3 notícias principais")).toBe("daily 9:00");
-  expect(slot("todo dia às 99h")).toBe("daily 9:00");
+  expect(slot("todo dia às 99h")).toBeNull();
+  expect(slot("O que fazer em dias úteis?")).toBeNull();
+  expect(slot("Se hoje for dia útil, avise")).toBeNull();
+  expect(slot("Daily scrum notes from the last commits")).toBeNull();
+  expect(slot("explain what hourly means")).toBeNull();
+  expect(slot("compare o que muda todo dia no preço")).toBeNull();
 });
 
 test("the agent gets the task without the schedule", () => {
@@ -31,4 +36,10 @@ test("the agent gets the task without the schedule", () => {
   expect(readSchedule("check the build every weekday at 6pm").task).toBe("check the build");
   expect(readSchedule("todo dia as 3 notícias principais").task).toBe("as 3 notícias principais");
   expect(readSchedule("todo dia às 9h").task).toBe("todo dia às 9h");
+  expect(readSchedule("todo dia às 9h30min, veja o CI").task).toBe("veja o CI");
+  expect(readSchedule("me manda todo dia às 9h as notícias").task).toBe("me manda as notícias");
+  expect(readSchedule("me manda todo dia as notícias às 18h")).toEqual({
+    slot: { every: "daily", hour: 18, minute: 0 },
+    task: "me manda todo dia as notícias às 18h",
+  });
 });

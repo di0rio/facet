@@ -8,7 +8,7 @@ const EVERY: [Every, string][] = [
   ["hourly", "a cada hora|de hora em hora|toda hora|every hour|hourly"],
   [
     "weekdays",
-    "(?:em |nos |todos os |todo )?dias? (?:úteis|uteis|útil|util)|(?:de )?segunda a sexta(?:-feira)?|(?:every |on )?weekdays?|(?:from )?monday (?:to|through) friday",
+    "(?:em |nos |todos os )?dias (?:úteis|uteis)|todo dia (?:útil|util)|(?:de )?segunda a sexta(?:-feira)?|(?:every |on )?weekdays?|(?:from )?monday (?:to|through) friday",
   ],
   [
     "daily",
@@ -18,7 +18,7 @@ const EVERY: [Every, string][] = [
 const HALF = "(?:\\s*(?:am|pm|da (?:manhã|manha|tarde|noite)))";
 // A bare number is an hour only after "às"/"at" and with nothing it could be counting ("as 3 notícias").
 const TIME = [
-  `(?:(?:às|as|at)\\s+)?\\d{1,2}(?::\\d{2}|h(?:\\d{2})?|(?=${HALF}))${HALF}?${R}`,
+  `(?:(?:às|as|at)\\s+)?\\d{1,2}(?::\\d{2}|h(?:\\d{2}(?:min)?)?|(?=${HALF}))${HALF}?${R}`,
   `(?:às|as|at)\\s+\\d{1,2}(?=\\s*(?:$|[,.;:!?\\n]))`,
   `(?:(?:ao|at)\\s+)?(?:meio[- ]dia|noon)${R}`,
   `(?:(?:à|a|at)\\s+)?(?:meia[- ]noite|midnight)${R}`,
@@ -36,17 +36,33 @@ function clock(s: string): { hour: number; minute: number } | null {
   return hour < 24 && minute < 60 ? { hour, minute } : null;
 }
 
-/** `task` is the text without the schedule, or the agent would try to schedule it too. */
+// These also name things ("daily scrum"), so alone they need a comma or the end of the line after them.
+const LOOSE = /^(?:daily|hourly|weekdays?|dias (?:úteis|uteis))$/iu;
+
+/** `task` is the text without the schedule, or the agent would try to schedule it too. What reads
+ * as one but may not be ("what changes on weekdays?") is left alone: a run nobody asked for spends
+ * the plan, and the bar shows that no time was understood. */
 export function readSchedule(text: string): { slot: Slot | null; task: string } {
+  const all = text.trim();
+  const none = { slot: null, task: all };
   for (const [every, forms] of EVERY) {
-    const f = `${L}(?:${forms})${R}`;
-    const hit = new RegExp(`(?:${L}(?:${TIME})\\s*,?\\s*)?${f}(?:\\s*,?\\s*(?:${TIME}))?`, "iu").exec(text);
+    const days = `${L}(?:${forms})${R}`;
+    const hit = new RegExp(`(?:${L}(?:${TIME})\\s*,?\\s*)?${days}(?:\\s*,?\\s*(?:${TIME}))?`, "iu").exec(all);
     if (!hit) continue;
-    // Next to the days, else anywhere: "todo dia me manda as notícias às 18h".
+    const before = all.slice(0, hit.index);
+    const rest = all.slice(hit.index + hit[0].length);
     const time = new RegExp(`${L}(?:${TIME})`, "iu");
-    const at = clock((time.exec(hit[0]) ?? time.exec(text))?.[0] ?? "") ?? { hour: 9, minute: 0 };
-    const task = `${text.slice(0, hit.index).trimEnd()} ${text.slice(hit.index + hit[0].length).replace(/^[\s,;:.]+/, "")}`;
-    return { slot: { every, ...at }, task: task.trim() || text.trim() };
+    const beside = time.exec(hit[0]);
+    const written = beside ?? time.exec(all); // "me manda todo dia as notícias às 18h"
+    const closes = /^\s*(?:$|[.,;:!\n])/.test(rest);
+    const opens = /(?:^|[.!?;\n])\s*$/.test(before) && (closes || !LOOSE.test(hit[0]));
+    const apart = !!beside || opens || closes;
+    if (!apart && !written) return none;
+    const at = written ? clock(written[0]) : { hour: 9, minute: 0 };
+    if (!at) return none; // "às 25h"
+    // In the middle of a sentence it stays, or the sentence breaks.
+    const task = apart ? `${before.trimEnd()} ${rest.replace(/^[\s,;:.]+/, "")}`.trim() : all;
+    return { slot: { every, ...at }, task: task || all };
   }
-  return { slot: null, task: text.trim() };
+  return none;
 }
