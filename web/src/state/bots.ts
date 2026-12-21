@@ -98,6 +98,7 @@ export async function runBot(b: Bot) {
   } catch (e) {
     const error = String(e).startsWith("facet:untrusted-project:") ? t.code.untrusted : String(e);
     failTurn(conv, error);
+    dropEntry(conv); // no pane has it, and the list shows why
     patch(b.id, { error });
   } finally {
     starting.delete(b.id);
