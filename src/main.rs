@@ -11,6 +11,7 @@ mod chat;
 mod claude;
 mod clip;
 mod code;
+mod forge;
 mod import;
 mod lean;
 mod open;
@@ -114,6 +115,11 @@ fn main() {
             workspace::ws_stat,
             workspace::ws_read,
             workspace::ws_commit,
+            forge::ws_sync,
+            forge::ws_push,
+            forge::ws_pr,
+            forge::ws_pr_create,
+            forge::ws_check_log,
             workspace::editors,
             workspace::open_in_editor,
             store::conv_list,

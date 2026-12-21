@@ -234,7 +234,7 @@ fn diff_of(dir: &Path, path: &str, untracked: bool) -> Result<String, String> {
     Ok(text)
 }
 
-async fn blocking<T: Send + 'static>(
+pub async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tokio::task::spawn_blocking(f)
@@ -251,7 +251,7 @@ pub fn ws_dir(store: State<'_, Store>, id: String) -> Option<String> {
 /// The webview names the folder, so it is checked here: only a folder the user trusted or a
 /// project or worktree that a Código conversation recorded may be read, or a compromised page
 /// could read any file. Trusted folders count so a folder just picked lists its files for `@`.
-fn known_dir(store: &Store, setups: &Setups, dir: &str) -> Result<(), String> {
+pub fn known_dir(store: &Store, setups: &Setups, dir: &str) -> Result<(), String> {
     let want = Path::new(dir).canonicalize().map_err(|e| e.to_string())?;
     if store
         .code_dirs()
@@ -341,25 +341,29 @@ pub async fn ws_stat(
     .await
 }
 
+/// git for what the user does by hand (commit, push), in a folder a Código conversation already
+/// works in. Unlike `git_command`, the repo's hooks run (husky, pre-commit): its checks must not
+/// be skipped.
+pub fn user_git(dir: &Path) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.args(["-c", "core.fsmonitor=false", "-C"]).arg(dir);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(crate::claude::CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
 /// Stages everything and commits it with the user's message; returns the new short hash.
-/// Unlike `git_command`, the repo's hooks run (husky, pre-commit): this is the user committing by
-/// hand, in a folder a Código conversation already works in, so its checks must not be skipped.
 fn commit_all(dir: &Path, message: &str) -> Result<String, String> {
     let message = message.trim();
     if message.is_empty() {
         return Err("empty commit message".to_owned());
     }
     git_bytes(dir, &["add", "-A"], &[])?;
-    let mut cmd = Command::new("git");
-    cmd.args(["-c", "core.fsmonitor=false", "-C"])
-        .arg(dir)
-        .args(["commit", "-q", "-m", message]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(crate::claude::CREATE_NO_WINDOW);
-    }
-    let out = cmd
+    let out = user_git(dir)
+        .args(["commit", "-q", "-m", message])
         .output()
         .map_err(|e| format!("could not run git ({e}). Is it installed and on PATH?"))?;
     if !out.status.success() {
