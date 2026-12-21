@@ -27,7 +27,7 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 - `src/store.rs`: SQLite, migrações por `PRAGMA user_version` (só acrescentar no fim de `MIGRATIONS`).
 - `src/code.rs`, `snapshot.rs`, `workspace.rs`: modo Código (pasta, worktree, permissões, "Voltar até aqui").
 - `src/forge.rs`: push, pull request e CI pela aba Mudanças (`Ship.tsx`), com o `git` e o `gh` do usuário; não gasta token.
-- `web/src/state/bots.ts`, `lib/bots.ts`, `components/bots/`: bots agendados (`BotList` na sidebar, `BotBar` sobre a conversa, `BotStage` para criar, editar e esperar a primeira execução). A agenda vive na interface e usa o mesmo `send` do chat; mínimo de 1 h, só com o app aberto.
+- `web/src/state/bots.ts`, `lib/bots.ts`, `components/bots/`: bots agendados (`BotList` na sidebar, `BotBar` sobre a conversa, `BotPanel` à direita; criar é enviar uma conversa nova com o relógio de `Schedule` ligado, `bornBot`). A agenda vive na interface e usa o mesmo `send` do chat; mínimo de 1 h, só com o app aberto.
 - `src/lean.rs`, `rtk.rs`, `skills.rs`: economia de tokens (setup enxuto, saída de comando comprimida, skills só com `/nome`).
 - `src/usage.rs`, `accounts.rs`, `import.rs`, `term.rs`, `setup.rs`, `tray.rs`: uso dos planos, contas extras, importação, terminal, script da worktree, bandeja (fechar sem sair; instância única).
 - `web/src/state/` (lógica: `actions.ts` envia/abre/refaz, `chats.ts` eventos → itens, `panes.ts` painéis e split, `catalog.ts` modelos/contas/uso), `web/src/components/` (telas), `web/src/lib/api.ts` (única porta para o Rust), `web/src/lib/i18n.ts` (inglês padrão, pt-BR em `MESSAGES`; texto fixo via `m("...")` e `MARKUP_PT`). `mascot.ts` é canvas portado do JS antigo (`@ts-nocheck`, fora do Biome).
