@@ -86,7 +86,7 @@ function PrForm({
   );
 }
 
-function Checks({ dir, pr, paneKey, onError }: { dir: string; pr: Pr; paneKey: number; onError: (e: string) => void }) {
+function Checks({ dir, pr, paneKey, onError }: { dir: string; pr: Pr; paneKey: number; onError: (e: string | null) => void }) {
   const [reading, setReading] = useState<number | null>(null);
   if (!pr.checks.length) return null;
   const n = countChecks(pr.checks);
@@ -98,6 +98,7 @@ function Checks({ dir, pr, paneKey, onError }: { dir: string; pr: Pr; paneKey: n
   const toDraft = (c: Check) => {
     if (c.job === null || reading !== null) return;
     setReading(c.job);
+    onError(null);
     invoke<string>("ws_check_log", { dir, job: c.job })
       .then((log) => {
         const block = checkComment(c.name, log);
@@ -120,7 +121,8 @@ function Checks({ dir, pr, paneKey, onError }: { dir: string; pr: Pr; paneKey: n
             <button type="button" className="ship-link ship-bad" onClick={() => openUrl(c.url)}>
               {c.name}
             </button>
-            {c.job !== null && (
+            {/* `gh` only gives the log out once the whole run is over. */}
+            {c.job !== null && !n.running && (
               <button type="button" className="btn sm" disabled={reading !== null} onClick={() => toDraft(c)}>
                 {t.dock.addToMessage}
               </button>
@@ -189,9 +191,17 @@ export function Ship({ dir, paneKey, stamp }: { dir: string; paneKey: number; st
       timer = window.setTimeout(ask, wait);
     };
     ask();
+    // Hidden, it only waits; back on screen it must not show what it knew minutes ago.
+    const back = () => {
+      if (document.hidden) return;
+      clearTimeout(timer);
+      ask();
+    };
+    document.addEventListener("visibilitychange", back);
     return () => {
       live = false;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", back);
     };
   }, [dir, branch, remote, ahead, asked]);
 

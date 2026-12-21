@@ -43,28 +43,39 @@ fn has_ref(dir: &Path, name: &str) -> bool {
     git_bytes(dir, &["rev-parse", "--verify", "-q", name], &[]).is_ok()
 }
 
-/// The remote the branch already follows, else `origin`, else the first one.
+/// The branch checked out, `None` with a detached HEAD. The full ref, not `--short`: that one
+/// answers `heads/x` when a tag has the same name.
+fn current_branch(dir: &Path) -> Option<String> {
+    line(dir, &["symbolic-ref", "-q", "HEAD"])?
+        .strip_prefix("refs/heads/")
+        .map(str::to_owned)
+}
+
+/// Where git itself would push the branch (in a fork, often not the remote it follows), else
+/// `origin`, else the first one.
 fn remote_of(dir: &Path, branch: &str) -> Option<String> {
     let all = line(dir, &["remote"])?;
     // The name becomes a git argument: one that reads as an option is left alone.
     let names: Vec<&str> = all.lines().filter(|n| !n.starts_with('-')).collect();
-    let followed = line(
-        dir,
-        &["config", "--get", &format!("branch.{branch}.remote")],
-    );
-    followed
-        .filter(|f| names.contains(&f.as_str()))
-        .or_else(|| {
-            names
-                .iter()
-                .find(|n| **n == "origin")
-                .or(names.first())
-                .map(|n| (*n).to_owned())
-        })
+    [
+        format!("branch.{branch}.pushRemote"),
+        "remote.pushDefault".to_owned(),
+        format!("branch.{branch}.remote"),
+    ]
+    .iter()
+    .filter_map(|key| line(dir, &["config", "--get", key]))
+    .find(|r| names.contains(&r.as_str()))
+    .or_else(|| {
+        names
+            .iter()
+            .find(|n| **n == "origin")
+            .or(names.first())
+            .map(|n| (*n).to_owned())
+    })
 }
 
 fn sync_of(dir: &Path) -> Sync {
-    let Some(branch) = line(dir, &["symbolic-ref", "--short", "-q", "HEAD"]) else {
+    let Some(branch) = current_branch(dir) else {
         return Sync::default();
     };
     let remote = remote_of(dir, &branch).filter(|_| has_ref(dir, "HEAD"));
@@ -118,8 +129,7 @@ fn sync_of(dir: &Path) -> Sync {
 /// Pushes the branch to one with its own name, and follows it. The repo's `pre-push` hook runs,
 /// like the commit's: this is the user pushing by hand. Never forced.
 fn push(dir: &Path) -> Result<(), String> {
-    let branch = line(dir, &["symbolic-ref", "--short", "-q", "HEAD"])
-        .ok_or("no branch is checked out here")?;
+    let branch = current_branch(dir).ok_or("no branch is checked out here")?;
     let remote = remote_of(dir, &branch).ok_or("this repository has no remote")?;
     let out = user_git(dir)
         .args(["push", "-q", "-u", "--", &remote, "HEAD"])
@@ -365,7 +375,10 @@ pub async fn ws_pr_create(
         if draft {
             args.push("--draft");
         }
-        let out = gh(dir, &args).ok_or("gh is not installed")??;
+        let out = gh(dir, &args)
+            .ok_or("gh is not installed")?
+            // The push button is gone by now, so the message says why.
+            .map_err(|e| format!("The branch was pushed, but gh failed: {e}"))?;
         Ok(out.lines().last().unwrap_or("").trim().to_owned())
     })
     .await
@@ -430,6 +443,15 @@ mod tests {
             line(&repo, &["rev-list", "--count", "origin/main"]).as_deref(),
             Some("1")
         );
+
+        // A fork: the branch follows one remote and is pushed to another. A tag with the
+        // branch's name must not change what it is called.
+        g(&["remote", "add", "fork", "../remote.git"]);
+        g(&["config", "remote.pushDefault", "fork"]);
+        g(&["tag", "feat/x"]);
+        let s = sync_of(&repo);
+        assert_eq!(s.remote.as_deref(), Some("fork"));
+        assert_eq!(s.branch.as_deref(), Some("feat/x"));
 
         g(&["checkout", "-q", "--detach"]);
         assert_eq!(sync_of(&repo), Sync::default());
