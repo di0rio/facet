@@ -167,7 +167,7 @@ export async function send(key: number, queued?: string) {
   // The first message of a Código conversation needs a folder; asking for it is the picker.
   if (p.mode === "code" && !p.chatting && !p.project) return signal(key, "pickProject");
   // A bot sends its text again and again: files picked for one message would be missing in the rest.
-  if (p.repeat && (p.attached.length || p.mentions.length)) return attachError(key, t.bots.textOnly);
+  if (p.repeat && (p.attached.length || p.mentions.length || p.skills.length)) return attachError(key, t.bots.textOnly);
   const born = p.repeat && !p.openId ? bornBot(key, text) : null;
   const agent = paneAgent(p);
   const files = queued === undefined ? p.attached : [];

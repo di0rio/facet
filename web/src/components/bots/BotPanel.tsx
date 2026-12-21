@@ -34,6 +34,7 @@ function Panel({ bot, paneKey, openId }: { bot: Bot; paneKey: number; openId: st
   const [text, setText] = useState(bot.instructions);
   const [asking, setAsking] = useState(false);
   useEffect(() => () => focusIfLost(() => paneHome(paneKey)), [paneKey]);
+  useEffect(() => () => nameChats(bot.id), [bot.id]); // closed with Esc, the name field gets no blur
 
   return (
     <aside

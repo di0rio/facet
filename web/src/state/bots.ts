@@ -106,8 +106,11 @@ export function bornFailed(bot: string, key: number, conv: number) {
 export const paneBot = (list: Bot[], p: { openId: string | null; bot: string | null }) =>
   botOf(list, p.openId) ?? list.find((b) => b.id === p.bot);
 /** On the right there is room for one: it takes the place of the files and the terminal. */
-export const togglePanel = (key: number) =>
-  setPane(key, (p) => ({ botPanel: !p.botPanel, ...(!p.botPanel && { dockWanted: false }) }));
+export function togglePanel(key: number) {
+  const open = !getPane(key)?.botPanel;
+  if (open && key === 0) prefs.set("facet.dock", "closed"); // as when it is closed by hand
+  setPane(key, open ? { botPanel: true, dockWanted: false } : { botPanel: false });
+}
 /** Its latest chat still there, if any. */
 export const latestRun = (b: Bot) => {
   const { convs } = ui.getState();
@@ -149,7 +152,8 @@ export const editBot = (id: string, p: Partial<Pick<Bot, "name" | "shape" | "ins
 /** Its latest chat goes by its name too, in the title bar and in a search. */
 export function nameChats(id: string) {
   const b = bots.getState().list.find((x) => x.id === id);
-  if (b?.last) invoke("conv_rename", { id: b.last, title: b.name }).catch(() => {});
+  const shown = ui.getState().convs.find((c) => c.id === b?.last);
+  if (b?.last && shown?.title !== b.name) invoke("conv_rename", { id: b.last, title: b.name }).catch(() => {});
 }
 /** Due from now on: at 10:00, a bot set for 9:00 must not run at once. */
 export const setSchedule = (id: string, p: Slot & { on: boolean }) =>
@@ -243,6 +247,8 @@ async function tick() {
 }
 
 export function startBots() {
+  // Facet closed while its first run was starting: nobody saw it begin, and it has no chat to open.
+  save(bots.getState().list.filter((b) => b.runs.length || starting.has(b.id)));
   let busy = false;
   const timer = setInterval(() => {
     if (busy) return;
