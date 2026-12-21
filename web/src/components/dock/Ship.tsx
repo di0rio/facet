@@ -86,7 +86,17 @@ function PrForm({
   );
 }
 
-function Checks({ dir, pr, paneKey, onError }: { dir: string; pr: Pr; paneKey: number; onError: (e: string | null) => void }) {
+function Checks({
+  dir,
+  pr,
+  paneKey,
+  onError,
+}: {
+  dir: string;
+  pr: Pr;
+  paneKey: number;
+  onError: (e: string | null) => void;
+}) {
   const [reading, setReading] = useState<number | null>(null);
   if (!pr.checks.length) return null;
   const n = countChecks(pr.checks);
