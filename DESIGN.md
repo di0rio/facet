@@ -96,6 +96,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-16 — In Code mode the composer's folder chip shows the branch checked out, read from git, and the title bar keeps only the folder — the owner is used to seeing it in Claude Code's terminal, next to where you type, and once is enough. Short of room, the branch is cut before the folder's name.
 - 2026-12-21 — A bot's face is cut from Facet's own mark: a rounded shape in facets that meet at one point, two eyes on the largest one, the mark's greys and the agents' accents. Six shapes, each with its own cut and face colour. Anime characters in pixel art were tried and dropped: they belonged to no part of the product. Pets stay the agents'.
 - 2026-12-21 — The face opens into 2.5D (facets apart, at different heights) while the pointer or the keyboard is on its row, or while it runs; it follows the pointer, and turns around on a click, on a new shape and when a run ends — the owner asked for charm here, and it still only answers the user or marks work. At rest it is a still picture; reduced motion opens it with no turn, wave or blink.
+- 2026-12-21 — A bot is someone to go back to: one row at the top of the sidebar, one chat with a bar of its own, its runs behind a menu there. Making one is a page in the main pane, not a form in Settings; only the instructions are required, written in the message box's own look because they are a message sent again on every run. A run opens with its instructions folded, so the answer leads.
 
 ## Open questions
 
