@@ -94,6 +94,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-16 — The landing's header is translucent and the content blurs under it, fading out with no line; solid under reduced transparency or more contrast. The only glass on the page.
 - 2026-12-16 — Every landing section shares one column, one distance from the one above and one opening (`apps/site/src/lib/layout.ts`, `Opening` in `Section.tsx`): title on the left, text on the right.
 - 2026-12-16 — In Code mode the composer's folder chip shows the branch checked out, read from git, and the title bar keeps only the folder — the owner is used to seeing it in Claude Code's terminal, next to where you type, and once is enough. Short of room, the branch is cut before the folder's name.
+- 2026-12-21 — Bots get their own pets: six original chibi characters in the same pixel engine, picked per bot, standing in for the agent's logo in the sidebar — a bot is a character with a job, not one more chat. Colours of the window still follow the agent.
 
 ## Open questions
 
