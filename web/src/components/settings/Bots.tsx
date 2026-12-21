@@ -6,7 +6,7 @@ import { invoke } from "../../lib/api";
 import type { Bot, Every } from "../../lib/bots";
 import { t } from "../../lib/i18n";
 import { openConv } from "../../state/actions";
-import { bots, isRunning, putBot, removeBot, runBot } from "../../state/bots";
+import { bots, isRunning, needsUser, putBot, removeBot, runBot, saveBot } from "../../state/bots";
 import { activeAccount, fetchOffer } from "../../state/catalog";
 import { chats } from "../../state/chats";
 import { useCatalog } from "../../state/hooks";
@@ -55,12 +55,13 @@ function Form({ bot, onClose }: { bot: Bot; onClose: () => void }) {
       onSubmit={(e) => {
         e.preventDefault();
         if (!ready) return;
-        // From now on: saving at 10:00 a bot set for 9:00 must not run it at once.
-        putBot({ ...b, name: b.name.trim(), since: Date.now(), error: undefined });
+        // Due from now on: saving at 10:00 a bot set for 9:00 must not run it at once.
+        saveBot({ ...b, name: b.name.trim() });
         onClose();
       }}
       onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
+        // React also sends here the Esc that closes a select, whose list lives outside the form.
+        if (e.key !== "Escape" || !e.currentTarget.contains(e.target as Node)) return;
         e.stopPropagation();
         e.nativeEvent.stopImmediatePropagation(); // Settings closes on Esc from the document
         onClose();
@@ -139,9 +140,8 @@ function Form({ bot, onClose }: { bot: Bot; onClose: () => void }) {
 
 export function Bots() {
   const list = useStore(bots, (s) => s.list);
-  useStore(chats, (s) =>
-    list.map((b) => !!b.last && Object.values(s.entries).some((e) => e.id === b.last && e.busy)).join(),
-  );
+  // Redraws when a run starts, ends or stops at a question.
+  useStore(chats, () => list.map((b) => `${isRunning(b)}${needsUser(b)}`).join());
   const [editing, setEditing] = useState<Bot | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const close = () => setEditing(null);
@@ -161,6 +161,7 @@ export function Bots() {
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
+                  {needsUser(b) && <span className="bot-error">{t.bots.needs}</span>}
                   {b.error && (
                     <span className="bot-error" role="status">
                       {b.error}

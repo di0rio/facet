@@ -8,7 +8,9 @@ import { t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
 import { failTurn, picks } from "./actions";
 import { activeAccount, refreshUsage, usageOf } from "./catalog";
-import { beginReply, entryOfId, newEntry, nextConv, putEntry, updateEntry, userItem } from "./chats";
+import { beginReply, dropEntry, entryOfId, newEntry, nextConv, putEntry, updateEntry, userItem } from "./chats";
+import { paneOf } from "./panes";
+import { setUnread } from "./ui";
 
 export const bots = createStore<{ list: Bot[] }>(() => ({ list: prefs.json<Bot[]>("facet.bots", []) }));
 
@@ -34,12 +36,30 @@ async function lastAnswer(id: string | null) {
   }
 }
 
+/** The form's save. A run may have started while it was open: what the run wrote stays. */
+export function saveBot(b: Bot) {
+  const cur = bots.getState().list.find((x) => x.id === b.id);
+  putBot({ ...b, last: cur?.last ?? b.last, since: Date.now(), error: undefined });
+}
+
+/** No pane shows a bot's chats, so nothing else lets go of them: a bot that runs every hour would
+ * keep them all in memory. The history has the chat; only its unread mark has to be kept. */
+function forget(id: string | null) {
+  const e = id ? entryOfId(id) : undefined;
+  if (!id || !e || e.busy || paneOf(id) !== null) return;
+  if (e.unread) setUnread(id, true);
+  dropEntry(e.conv);
+}
+
 const starting = new Set<string>();
+export const needsUser = (b: Bot) =>
+  !!(b.last && entryOfId(b.last)?.items.some((it) => it.k === "perm" && !it.settled));
 export const isRunning = (b: Bot) => starting.has(b.id) || !!(b.last && entryOfId(b.last)?.busy);
 
 export async function runBot(b: Bot) {
   if (isRunning(b)) return;
   starting.add(b.id);
+  forget(b.last);
   // Marked before it starts: a run that fails waits for its next time instead of trying in a loop.
   patch(b.id, { since: Date.now(), error: undefined });
   const conv = nextConv();
@@ -75,7 +95,8 @@ export async function runBot(b: Bot) {
   }
 }
 
-/** One start per tick, so bots due together do not all begin at once. */
+/** Agents that report no limits (Cursor, OpenCode) are never held back: there is nothing to go by.
+ * One start per tick, so bots due together do not all begin at once. */
 async function tick() {
   const now = Date.now();
   const { list } = bots.getState();

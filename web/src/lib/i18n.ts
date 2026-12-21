@@ -442,6 +442,7 @@ const MESSAGES = {
     pause: { en: "Pause", pt: "Pausar" },
     resume: { en: "Resume", pt: "Retomar" },
     paused: { en: "Paused", pt: "Pausado" },
+    needs: { en: "Waiting for your permission", pt: "Esperando sua permissão" },
     onlyOpen: {
       en: "Bots use your plan and run while Facet is open.",
       pt: "Bots usam seu plano e rodam com o Facet aberto.",
