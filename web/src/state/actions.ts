@@ -52,7 +52,8 @@ import { signal } from "./signals";
 import { ensureTrust, UNTRUSTED } from "./trust";
 import { loadConvs, setUnread, toast, ui } from "./ui";
 
-export const pickedAccount = (p: Pane, agent: Agent) => p.accountPick[agent] ?? activeAccount(agent);
+export const pickedAccount = (p: Pick<Pane, "accountPick">, agent: Agent) =>
+  p.accountPick[agent] ?? activeAccount(agent);
 
 const sending: Record<number, Promise<unknown>> = {};
 
@@ -75,7 +76,7 @@ export function permissionPick(): "auto" | "edits" | "ask" {
 
 // What a send carries besides the message. Remote Control starts Claude with the same, so the next
 // send does not restart it (and change its link).
-export function picks(p: Pane, agent: Agent) {
+export function picks(p: Pick<Pane, "accountPick">, agent: Agent) {
   return {
     model: pickedModel(agent) || null,
     opts: {
@@ -222,13 +223,13 @@ export async function send(key: number, queued?: string) {
         });
       }
     })
-    .catch((e) => endTurn(conv, String(e)));
+    .catch((e) => failTurn(conv, String(e)));
   sending[conv] = run;
   await run;
 }
 
 /** A send that failed before the agent answered: the turn ends with the error. */
-function endTurn(conv: number, error: string) {
+export function failTurn(conv: number, error: string) {
   const e = getEntry(conv);
   if (!e) return;
   const next = finishTurn(e, error);

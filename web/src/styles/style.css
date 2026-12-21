@@ -96,8 +96,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .sb-scroll { flex: 1; overflow: auto; margin-top: var(--s-4); scrollbar-width: none; }
 .sb-scroll::-webkit-scrollbar { display: none; }
 /* Settings sits apart from the chat list: the list's last row ran into it. */
-#open-settings { margin-top: var(--s-2); position: relative; }
-#open-settings::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; height: 1px; background: var(--line); pointer-events: none; }
+#open-bots { margin-top: var(--s-2); position: relative; }
+#open-bots::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; height: 1px; background: var(--line); pointer-events: none; }
 .section-label { font-size: var(--t-sm); line-height: var(--l-sm); font-weight: 500; color: var(--muted); padding: 0 var(--s-2) var(--s-2); }
 .empty-row { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-2); color: var(--muted); font-size: var(--t-md); line-height: var(--l-md); white-space: nowrap; }
 .empty-row svg { width: 16px; height: 16px; }
@@ -1048,3 +1048,20 @@ button.acct-name { cursor: text; }
   color: var(--bg); background: var(--accent);
 }
 .also-menu .menu-item[data-disabled] { opacity: .45; }
+
+/* ---------- Settings → Bots (settings/Bots.tsx) */
+.bot-row { flex-wrap: wrap; }
+.bot-id { display: flex; flex-direction: column; flex: 1 1 200px; min-width: 0; }
+.bot-meta { font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
+.bot-error { font-size: var(--t-sm); line-height: var(--l-sm); color: var(--danger); overflow-wrap: anywhere; }
+.bot-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); }
+.bot-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-3) 0; }
+.bot-form { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3) 0; }
+.bot-form input, .bot-form textarea {
+  padding: var(--s-2); border-radius: var(--s-2); font: inherit; color: var(--text);
+  background: var(--fill); border: 1px solid var(--line);
+}
+.bot-form input { height: 32px; }
+.bot-form textarea { resize: vertical; min-height: 96px; }
+.bot-form :is(input, textarea):focus-visible { outline: none; border-color: var(--accent); }
+.bot-picks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }

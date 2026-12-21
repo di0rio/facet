@@ -728,6 +728,19 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
       <button
         className="nav-row"
         type="button"
+        id="open-bots"
+        onClick={() => {
+          // Settings reads its section when it opens: already open, it has to open again.
+          ui.setState({ settings: false });
+          requestAnimationFrame(() => ui.setState({ settings: true, settingsAt: "bots" }));
+        }}
+      >
+        <Icon id="i-agent" />
+        <span>{t.bots.title}</span>
+      </button>
+      <button
+        className="nav-row"
+        type="button"
         id="open-settings"
         aria-expanded={settings}
         onPointerEnter={() => loadSettings().catch(() => {})}

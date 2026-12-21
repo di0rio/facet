@@ -12,6 +12,7 @@ import { ui } from "../../state/ui";
 import { Icon } from "../Icon";
 import { UpdateCheck } from "../Updater";
 import { AgentRows } from "./Agents";
+import { Bots } from "./Bots";
 import { PrefSwitch, Select } from "./Controls";
 import { Import } from "./Import";
 
@@ -36,6 +37,7 @@ const OptRow = ({ o }: { o: Opt }) => (
 const SECTIONS = [
   ["general", "General"],
   ["agents", "Agents"],
+  ["bots", "Bots"],
   ["look", "Appearance"],
   ["behavior", "Behavior"],
   ["import", "Import"],
@@ -267,6 +269,7 @@ export function Settings() {
               </div>
             )}
 
+            {section === "bots" && <Bots />}
             {section === "look" && (
               <div className="s-card">
                 <Row name={m("Pet and theme")}>

@@ -1,0 +1,106 @@
+// Bots: saved instructions that an agent runs by itself on a schedule, through the same `send` as
+// a chat, so they use the plan like one. They only run while Facet is open (the tray counts), on
+// this machine and with the user's own login. Each run is a chat of its own in the sidebar.
+import { createStore } from "zustand/vanilla";
+import { invoke } from "../lib/api";
+import { type Bot, botPrompt, isDue, planFull } from "../lib/bots";
+import { t } from "../lib/i18n";
+import { prefs } from "../lib/storage";
+import { failTurn, picks } from "./actions";
+import { activeAccount, refreshUsage, usageOf } from "./catalog";
+import { beginReply, entryOfId, newEntry, nextConv, putEntry, updateEntry, userItem } from "./chats";
+
+export const bots = createStore<{ list: Bot[] }>(() => ({ list: prefs.json<Bot[]>("facet.bots", []) }));
+
+function save(list: Bot[]) {
+  prefs.set("facet.bots", JSON.stringify(list));
+  bots.setState({ list });
+}
+export const putBot = (b: Bot) => {
+  const { list } = bots.getState();
+  save(list.some((x) => x.id === b.id) ? list.map((x) => (x.id === b.id ? b : x)) : [...list, b]);
+};
+export const removeBot = (id: string) => save(bots.getState().list.filter((b) => b.id !== id));
+const patch = (id: string, p: Partial<Bot>) =>
+  save(bots.getState().list.map((b) => (b.id === id ? { ...b, ...p } : b)));
+
+async function lastAnswer(id: string | null) {
+  if (!id) return "";
+  try {
+    const { messages } = await invoke<{ messages: { role: string; content: string }[] }>("conv_get", { id });
+    return messages.findLast((x) => x.role === "agent")?.content ?? "";
+  } catch {
+    return ""; // the user deleted that chat
+  }
+}
+
+const starting = new Set<string>();
+export const isRunning = (b: Bot) => starting.has(b.id) || !!(b.last && entryOfId(b.last)?.busy);
+
+export async function runBot(b: Bot) {
+  if (isRunning(b)) return;
+  starting.add(b.id);
+  // Marked before it starts: a run that fails waits for its next time instead of trying in a loop.
+  patch(b.id, { since: Date.now(), error: undefined });
+  const conv = nextConv();
+  try {
+    const text = botPrompt(b.instructions, await lastAnswer(b.last));
+    const { opts } = picks({ accountPick: {} }, b.agent);
+    putEntry(beginReply({ ...newEntry(conv, b.agent), items: [userItem(text)] }));
+    const id = await invoke<string>("send", {
+      conv,
+      id: null,
+      agent: b.agent,
+      text,
+      model: b.model || null,
+      opts: {
+        ...opts,
+        effort: null, // the one picked in the composer is for the model picked there
+        web: true, // without a folder it has no other tool
+        skills: [],
+        attachments: [],
+        code: b.project ? { project: b.project.path, worktree: false } : null,
+      },
+    });
+    updateEntry(conv, (e) => ({ ...e, id }));
+    patch(b.id, { last: id });
+    // Otherwise every run would be listed under the same first words of the instructions.
+    invoke("conv_rename", { id, title: b.name }).catch(() => {});
+  } catch (e) {
+    const error = String(e).startsWith("facet:untrusted-project:") ? t.code.untrusted : String(e);
+    failTurn(conv, error);
+    patch(b.id, { error });
+  } finally {
+    starting.delete(b.id);
+  }
+}
+
+/** One start per tick, so bots due together do not all begin at once. */
+async function tick() {
+  const now = Date.now();
+  const { list } = bots.getState();
+  for (const b of list) {
+    // Its last run may be waiting for a permission; the others go on.
+    if (!isDue(b, now) || isRunning(b)) continue;
+    const account = activeAccount(b.agent);
+    await refreshUsage(b.agent, account).catch(() => {});
+    if (planFull(usageOf(b.agent, account), now)) {
+      // Still due: it goes when the window resets.
+      if (b.error !== t.bots.planFull) patch(b.id, { error: t.bots.planFull });
+      continue;
+    }
+    return runBot(b);
+  }
+}
+
+export function startBots() {
+  let busy = false;
+  const timer = setInterval(() => {
+    if (busy) return;
+    busy = true;
+    tick().finally(() => {
+      busy = false;
+    });
+  }, 30_000);
+  return () => clearInterval(timer);
+}
