@@ -67,6 +67,12 @@ export function addNotice(key: number, text: string) {
   else putEntry(withNotice(newEntry(p.conv, paneAgent(p), p.openId), text));
 }
 
+/** Claude in Code mode: `on` and `off` are what the old switch saved. */
+export function permissionPick(): "auto" | "edits" | "ask" {
+  const v = prefs.get("facet.autoMode");
+  return v === "off" ? "ask" : v === "edits" ? "edits" : "auto";
+}
+
 // What a send carries besides the message. Remote Control starts Claude with the same, so the next
 // send does not restart it (and change its link).
 export function picks(p: Pane, agent: Agent) {
@@ -77,7 +83,7 @@ export function picks(p: Pane, agent: Agent) {
       terse: prefs.get("facet.terse") !== "off",
       rtk: prefs.get("facet.rtk") !== "off",
       lean: prefs.get("facet.leanCode") !== "off",
-      auto: prefs.get("facet.autoMode") !== "off",
+      permission: permissionPick(),
       mcps: prefs.json<string[]>("facet.leanCode.mcps", []),
       noSubagents: prefs.get("facet.subagents") === "off",
       lightenIdle: prefs.get("facet.lightenIdle") !== "off",

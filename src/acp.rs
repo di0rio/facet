@@ -13,11 +13,11 @@ use agent_client_protocol::v1::schema::{
     BlobResourceContents, CancelNotification, ClientCapabilities, CloseSessionRequest,
     ContentBlock, EmbeddedResource, EmbeddedResourceResource, ErrorCode, ImageContent,
     InitializeRequest, LoadSessionRequest, NewSessionRequest, PermissionOption,
-    PermissionOptionKind, PromptRequest, RequestPermissionOutcome, RequestPermissionRequest,
-    RequestPermissionResponse, SelectedPermissionOutcome, SessionConfigId, SessionConfigKind,
-    SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectOptions, SessionId,
-    SessionNotification, SessionUpdate, SetSessionConfigOptionRequest, TextContent,
-    ToolCallContent, ToolCallStatus, ToolKind,
+    PermissionOptionKind, PlanEntry, PlanEntryStatus, PromptRequest, RequestPermissionOutcome,
+    RequestPermissionRequest, RequestPermissionResponse, SelectedPermissionOutcome,
+    SessionConfigId, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
+    SessionConfigSelectOptions, SessionId, SessionNotification, SessionUpdate,
+    SetSessionConfigOptionRequest, TextContent, ToolCallContent, ToolCallStatus, ToolKind,
 };
 use agent_client_protocol::{Agent, ByteStreams, Client};
 use tokio::process::{ChildStdin, ChildStdout};
@@ -25,7 +25,7 @@ use tokio::sync::mpsc;
 use tokio_util::compat::{Compat, TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 use crate::attach::{Attachment, Part, parts};
-use crate::chat::{ChatEvent, Command, ModelOption, Out};
+use crate::chat::{ChatEvent, Command, ModelOption, Out, PlanStep};
 use crate::claude::TERSE;
 use crate::code::{DiffView, PermOption, Prompt};
 use crate::store::TurnUsage;
@@ -375,6 +375,20 @@ fn status_name(s: ToolCallStatus) -> &'static str {
     }
 }
 
+fn plan_steps(entries: Vec<PlanEntry>) -> Vec<PlanStep> {
+    entries
+        .into_iter()
+        .map(|e| PlanStep {
+            text: e.content,
+            status: match e.status {
+                PlanEntryStatus::Completed => "done",
+                PlanEntryStatus::InProgress => "running",
+                _ => "pending",
+            },
+        })
+        .collect()
+}
+
 fn option_kind(k: PermissionOptionKind) -> &'static str {
     match k {
         PermissionOptionKind::AllowOnce => "allow_once",
@@ -611,6 +625,9 @@ pub async fn run(
                             on_update.emit(ChatEvent::Thinking { text: t.text });
                         }
                     }
+                    SessionUpdate::Plan(p) => on_update.emit(ChatEvent::Plan {
+                        steps: plan_steps(p.entries),
+                    }),
                     SessionUpdate::ToolCall(t) if code => on_update.emit(ChatEvent::Tool {
                         id: t.tool_call_id.0.to_string(),
                         title: Some(t.title),
@@ -848,6 +865,23 @@ mod tests {
             PermissionOption::new("once", "Allow", PermissionOptionKind::AllowOnce),
             PermissionOption::new("no", "Reject", PermissionOptionKind::RejectOnce),
         ]
+    }
+
+    #[test]
+    fn a_plan_becomes_the_task_list() {
+        let plan: agent_client_protocol::v1::schema::Plan =
+            serde_json::from_value(serde_json::json!({ "entries": [
+                { "content": "read", "priority": "high", "status": "completed" },
+                { "content": "edit", "priority": "medium", "status": "in_progress" },
+                { "content": "test", "priority": "low", "status": "pending" },
+            ]}))
+            .unwrap();
+        let got: Vec<_> = super::plan_steps(plan.entries)
+            .into_iter()
+            .map(|s| (s.text, s.status))
+            .collect();
+        let want = [("read", "done"), ("edit", "running"), ("test", "pending")];
+        assert_eq!(got, want.map(|(t, s)| (t.to_owned(), s)));
     }
 
     #[test]

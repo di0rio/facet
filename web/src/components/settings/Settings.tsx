@@ -5,6 +5,7 @@ import { focusIfLost } from "../../lib/focus";
 import { LANG, m, t } from "../../lib/i18n";
 import { prefs } from "../../lib/storage";
 import { syncTray, type TrayState } from "../../lib/tray";
+import { permissionPick } from "../../state/actions";
 import { bumpPicks } from "../../state/catalog";
 import { layout } from "../../state/panes";
 import { ui } from "../../state/ui";
@@ -55,10 +56,32 @@ const CLAUDE: Opt[] = [
   { pref: "chatWeb", name: "Web search and global instructions in Chat", def: "off" },
 ];
 const CLAUDE_CODE: Opt[] = [
-  { pref: "autoMode", name: "Approve safe actions automatically" },
   { pref: "subagents", name: "Subagents in new chats" },
   { pref: "leanCode", name: "Lean setup in new chats" },
 ];
+
+// Saved over the old on/off switch, so what the user had stays.
+const PERMISSIONS = { auto: "on", edits: "edits", ask: "off" } as const;
+function PermissionRow() {
+  const [pick, setPick] = useState(permissionPick);
+  return (
+    <Row name={m("Permissions")}>
+      <Select
+        value={pick}
+        label={m("Permissions")}
+        choices={[
+          { value: "auto", label: m("Approve safe actions") },
+          { value: "edits", label: m("Approve file edits") },
+          { value: "ask", label: m("Always ask") },
+        ]}
+        onChange={(v) => {
+          prefs.set("facet.autoMode", PERMISSIONS[v as keyof typeof PERMISSIONS]);
+          setPick(permissionPick());
+        }}
+      />
+    </Row>
+  );
+}
 
 const PETS = [
   ["", "Follow the agent"],
@@ -289,6 +312,7 @@ export function Settings() {
                 </div>
                 <h4 className="s-label">{m("Claude in Code mode")}</h4>
                 <div className="s-card">
+                  <PermissionRow />
                   {CLAUDE_CODE.map((o) => (
                     <OptRow key={o.pref} o={o} />
                   ))}

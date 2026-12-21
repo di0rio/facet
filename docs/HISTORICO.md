@@ -171,4 +171,11 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - Lê de novo quando uma ferramenta ou o turno termina (sinal `dockRefresh`, com 400 ms de espera) e quando a janela ganha foco. Não vigia o `.git`: um checkout feito por fora, com o Facet em foco, só aparece na próxima dessas leituras.
   - Pasta ainda não confiável fica sem branch até a primeira mensagem, porque `known_dir` recusa a leitura.
   - Conferido no app real (Linux) com um repositório de teste: troca feita por fora, nome longo, "nova worktree" e campo estreito. Não testado no Windows nem no macOS.
+- **2026-12-21, depois do commit (0.20.0):**
+  - Aba Mudanças: enviar a branch, criar o pull request e ver o CI (`src/forge.rs`, `dock/Ship.tsx`), pelo `git` e pelo `gh` do usuário. Nada chama modelo; o log de um check que falhou (fim, até 80 linhas) só gasta tokens se o usuário mandar a mensagem.
+  - O push vai sempre para a branch de mesmo nome, nunca para o upstream: uma branch criada de `origin/main` pode seguir `origin/main`. Nunca é forçado. O hook `pre-push` roda, como o do commit.
+  - O CI é relido a cada 20 s enquanto há check rodando e a cada 2 min depois, só com a aba aberta.
+  - Lista de tarefas dos agentes ACP (`plan`), que antes era descartada. Conferida com um plano simulado, não com um agente real.
+  - Permissões do Claude em três opções, na mesma preferência `facet.autoMode` (`on`, `edits`, `off`).
+  - Conferido no app real (Linux): PR e CI do #85, formulário de criação e, com um `gh` simulado, CI com falha. Criar PR e enviar para o GitHub não foram exercitados; o push foi testado contra um repositório local.
 - **Próximo passo:** veja `CLAUDE.md`.

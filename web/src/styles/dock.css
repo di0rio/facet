@@ -135,3 +135,26 @@
 }
 .dl-note textarea:focus-visible { border-color: var(--accent); }
 .dl-note-actions { display: flex; justify-content: flex-end; gap: var(--s-2); }
+
+/* After the commit: push, pull request and CI checks (Ship.tsx). */
+.ship {
+  display: flex; flex-direction: column; gap: var(--s-2); flex: none; padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--line); font-size: var(--t-sm); line-height: var(--l-sm);
+}
+.ship-row { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.ship-link { display: flex; align-items: center; gap: var(--s-2); flex: 1; min-width: 0; min-height: 24px; color: var(--text); text-align: left; }
+.ship-link > svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.ship-link:hover { text-decoration: underline; }
+.ship-bad { color: var(--danger); overflow-wrap: anywhere; }
+.ship-sum { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ship-error { max-height: 96px; overflow: auto; color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.ship-form { display: flex; flex-direction: column; gap: var(--s-2); }
+.ship-form input:not([type="checkbox"]), .ship-form textarea {
+  min-width: 0; padding: var(--s-1) var(--s-2); border-radius: var(--s-2); font: inherit;
+  color: var(--text); background: var(--fill); border: 1px solid var(--line);
+}
+.ship-form input:not([type="checkbox"]) { height: 32px; }
+.ship-form textarea { resize: vertical; min-height: 64px; }
+.ship-form input:not([type="checkbox"]):focus-visible, .ship-form textarea:focus-visible { outline: none; border-color: var(--accent); }
+.ship-draft { display: flex; align-items: center; gap: var(--s-2); margin-right: auto; color: var(--muted); }
+.ship-draft input { accent-color: var(--accent); }

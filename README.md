@@ -51,7 +51,8 @@ Settings shows which CLIs are installed and signed in, with the install command 
 
 - **Chat** with lean defaults: in Chat mode the agents run without your MCP servers, plugins and project files, so each turn costs a fraction of the tokens.
 - **Code mode**: the agent works in a folder you pick, optionally in its own git worktree, and asks before running tools (with a diff for edits). The folder's current branch shows next to its name in the message box. Side panel with files, changes and a terminal. Before an agent first runs in a folder, Facet lists what in it would run on its own (hooks, actions allowed without asking, the worktree setup script) and asks whether to trust it.
-- **After the agent finishes** (Code mode): comment on a line of the diff and add it to your message, commit everything from Changes, or open the folder in your editor.
+- **After the agent finishes** (Code mode): comment on a line of the diff and add it to your message, commit everything from Changes, push, create the pull request and follow its CI checks (with the GitHub CLI, `gh`), add the log of a failed check to your message, or open the folder in your editor. None of it calls a model.
+- **Permissions** for Claude in Code mode: approve safe actions, approve only file edits, or always ask. **Task list**: when an ACP agent reports its plan, the step it is on shows above the message box.
 - **Lean code** (on by default, Claude only): keeps the tools, your `CLAUDE.md` files and your subagents, and leaves out what weighs on every turn:
   - plugins and hooks are left out;
   - MCP servers come in only if you tick them in Settings → MCP servers in lean mode;

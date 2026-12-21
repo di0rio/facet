@@ -123,6 +123,11 @@ pub enum ChatEvent {
         ms: Option<u64>,
         status: Option<String>,
     },
+    /// The agent's own task list, whole each time (ACP `plan`). Shown while the turn runs, never
+    /// saved. Claude has none: its task tool would add to every request.
+    Plan {
+        steps: Vec<PlanStep>,
+    },
     /// Código mode: the setup script of a new worktree. `text` is output, `status` is
     /// `running`, `done` or `failed`. Never saved and never sent to the agent.
     Setup {
@@ -154,6 +159,13 @@ impl ChatEvent {
             auth: true,
         }
     }
+}
+
+#[derive(Clone, Serialize, Debug, PartialEq)]
+pub struct PlanStep {
+    pub text: String,
+    /// `pending`, `running` or `done`.
+    pub status: &'static str,
 }
 
 #[derive(Clone, Serialize)]
@@ -417,8 +429,8 @@ pub struct Setup {
     pub mcps: Vec<String>,
     /// The "Subagentes" switch off (Código enxuto): no `Task` tool and no `--agents`.
     pub no_subagents: bool,
-    /// Código mode: Claude's auto mode (a classifier approves safe actions, so fewer asks).
-    pub auto: bool,
+    /// Código mode: Claude's `--permission-mode`; `None` asks before every action that needs it.
+    pub permission: Option<&'static str>,
     /// "Web e instruções no Chat": see `claude::chat_args`.
     pub web: bool,
 }
@@ -434,7 +446,7 @@ impl Setup {
             lean: opts.lean,
             mcps: opts.mcps.clone(),
             no_subagents: opts.no_subagents,
-            auto: opts.auto,
+            permission: claude::permission_mode(&opts.permission),
             web: opts.web,
         }
     }
@@ -652,8 +664,9 @@ pub struct SendOpts {
     #[serde(default)]
     skills: Vec<String>,
     code: Option<CodeStart>,
+    /// `auto`, `edits` or `ask`: see `claude::permission_mode`.
     #[serde(default)]
-    auto: bool,
+    permission: String,
     /// "Enxugar depois de 1h parado": see `Store::cold_context`.
     #[serde(default = "yes")]
     lighten_idle: bool,
