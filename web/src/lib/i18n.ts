@@ -421,6 +421,11 @@ const MESSAGES = {
     close: { en: "Close side panel", pt: "Fechar painel lateral" },
     open: { en: "Open side panel", pt: "Abrir painel lateral" },
   },
+  tasks: {
+    pending: { en: "to do", pt: "a fazer" },
+    running: { en: "in progress", pt: "em andamento" },
+    done: { en: "done", pt: "feita" },
+  },
   // Push, pull request and CI checks, in the Changes tab.
   ship: {
     push: { en: "Push ({n})", pt: "Enviar ({n})" },
@@ -541,7 +546,10 @@ const MARKUP_PT = new Map<string, string>([
   ["Trim the context after an hour idle", "Enxugar o contexto depois de 1h parada"],
   ["Summarize big chats left idle", "Resumir conversas grandes paradas"],
   ["Web search and global instructions in Chat", "Busca na web e instruções globais no Chat"],
-  ["Approve safe actions automatically", "Aprovar ações seguras automaticamente"],
+  ["Permissions", "Permissões"],
+  ["Approve safe actions", "Aprovar ações seguras"],
+  ["Approve file edits", "Aprovar edições de arquivo"],
+  ["Always ask", "Sempre perguntar"],
   ["Subagents in new chats", "Subagentes em conversas novas"],
   ["Lean setup in new chats", "Ambiente enxuto em conversas novas"],
   ["MCP servers kept in the lean setup", "Servidores MCP mantidos no ambiente enxuto"],

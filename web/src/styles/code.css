@@ -206,3 +206,18 @@
 .act-more { flex: none; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
 .act-body { margin: var(--s-1) 0 var(--s-1); }
 .act-body > .tool, .act-body > .think { width: 100%; margin-bottom: var(--s-1); }
+
+/* ---------- The agent's task list above the message box (Tasks.tsx). */
+/* Clear of the pet, which stands on the composer's right end. */
+.tasks { width: min(780px, 100%); margin-bottom: var(--s-2); padding-right: 136px; font-size: var(--t-sm); line-height: var(--l-sm); }
+.tasks-head { display: flex; align-items: center; gap: var(--s-2); max-width: 100%; min-height: 24px; color: var(--muted); text-align: left; }
+.tasks-head:hover { color: var(--text); }
+.tasks-head .chev { flex: none; width: 12px; height: 12px; rotate: -90deg; }
+.tasks-head[aria-expanded="true"] .chev { rotate: 0deg; }
+.tasks-n { flex: none; font-variant-numeric: tabular-nums; }
+.tasks-list { max-height: 168px; overflow: auto; margin: var(--s-1) 0 0; padding: 0; list-style: none; }
+.tasks-list li { display: flex; gap: var(--s-2); padding: 2px 0; color: var(--muted); }
+.tasks-list li[data-status="running"] { color: var(--text); }
+.tasks-mark { flex: none; width: 16px; height: 16px; }
+.tasks-mark svg { width: 12px; height: 12px; }
+.tasks-list li[data-status="running"] .tasks-mark::before { content: ""; display: block; width: 6px; height: 6px; margin: 5px 3px; border-radius: 50%; background: var(--accent); }

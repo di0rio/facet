@@ -15,6 +15,7 @@ import { Dock } from "./dock/Dock";
 import { Queue } from "./home/Queue";
 import { Resume } from "./home/Resume";
 import { SetupCard } from "./home/Setup";
+import { Tasks } from "./home/Tasks";
 import { PaneBar } from "./TitleBar";
 import { FindBar } from "./thread/FindBar";
 import { AgentsPill, Thread } from "./thread/Thread";
@@ -121,6 +122,7 @@ function Main({ paneKey }: { paneKey: number }) {
       <Thread paneKey={paneKey} />
       <section className="home">
         <SetupCard paneKey={paneKey} />
+        <Tasks paneKey={paneKey} />
         <Queue paneKey={paneKey} />
         <AgentsPill paneKey={paneKey} />
         <Composer paneKey={paneKey} drop={drop} />

@@ -66,6 +66,8 @@ export type Item =
     }
   | { k: "think"; key: number; text: string; from: number; done: boolean; secs?: number };
 
+export type PlanStep = { text: string; status: "pending" | "running" | "done" };
+
 export type Context = { id?: string; used: number; size: number; at?: number };
 
 export type Entry = {
@@ -82,6 +84,8 @@ export type Entry = {
   stopping: boolean;
   sendingNow: boolean;
   queue: string[];
+  /** The agent's task list, while the turn runs. */
+  plan: PlanStep[];
   remoteUrl: string | null;
   totals: Usage | null;
   context: Context | null;
@@ -117,6 +121,7 @@ export function newEntry(conv: number, agent: Agent, id: string | null = null): 
     stopping: false,
     sendingNow: false,
     queue: [],
+    plan: [],
     remoteUrl: null,
     totals: null,
     context: null,
@@ -392,7 +397,7 @@ export function finishTurn(e: Entry, error: string | null, usage?: Usage | null)
       }
     }
   }
-  return expire({ ...e, reply: null, think: null, busy: false, spin: null });
+  return expire({ ...e, reply: null, think: null, busy: false, spin: null, plan: [] });
 }
 
 // ---------- Event batching
@@ -470,6 +475,8 @@ function apply(e: Entry, ev: ChatEvent, after: (() => void)[]): Entry {
     }
     case "agent":
       return agentEvent(thinkEnd(e), ev);
+    case "plan":
+      return { ...e, plan: ev.steps as PlanStep[] };
     case "setup":
       return setupEvent(e, ev);
     case "permission": {
