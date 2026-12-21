@@ -290,7 +290,12 @@ export function startCatalog() {
   // a CLI process, so they are spread out after launch.
   const reads = AGENTS.map((agent, i) => setTimeout(() => refreshUsage(agent, activeAccount(agent)), 4000 + i * 4000));
   const off = listen("accounts", () => loadAccounts());
+  // Claude Code updates its list by itself, also from a terminal: a new model shows up without
+  // reopening Facet. One small local file, no process and no tokens.
+  const focus = () => loadClaudeCatalog(activeAccount("claude"));
+  addEventListener("focus", focus);
   return () => {
+    removeEventListener("focus", focus);
     reads.forEach(clearTimeout);
     off();
   };
