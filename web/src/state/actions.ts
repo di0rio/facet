@@ -4,12 +4,14 @@
 import { splitPane } from "../components/Split";
 import { AGENT_NAMES, type Agent } from "../lib/agents";
 import { invoke, notify } from "../lib/api";
+import { botPrompt } from "../lib/bots";
 import { dropDraft, savedDraft } from "../lib/drafts";
 import { baseName, copyText } from "../lib/format";
 import { t } from "../lib/i18n";
 import { loadHighlight } from "../lib/markdown";
 import { prefs } from "../lib/storage";
 import { rekeyTerms } from "../lib/terminals";
+import { bornBot, bornFailed, bornStarted } from "./bots";
 import {
   activeAccount,
   bumpPicks,
@@ -52,7 +54,8 @@ import { signal } from "./signals";
 import { ensureTrust, UNTRUSTED } from "./trust";
 import { loadConvs, setUnread, toast, ui } from "./ui";
 
-export const pickedAccount = (p: Pane, agent: Agent) => p.accountPick[agent] ?? activeAccount(agent);
+export const pickedAccount = (p: Pick<Pane, "accountPick">, agent: Agent) =>
+  p.accountPick[agent] ?? activeAccount(agent);
 
 const sending: Record<number, Promise<unknown>> = {};
 
@@ -75,7 +78,7 @@ export function permissionPick(): "auto" | "edits" | "ask" {
 
 // What a send carries besides the message. Remote Control starts Claude with the same, so the next
 // send does not restart it (and change its link).
-export function picks(p: Pane, agent: Agent) {
+export function picks(p: Pick<Pane, "accountPick">, agent: Agent) {
   return {
     model: pickedModel(agent) || null,
     opts: {
@@ -113,7 +116,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // Skills the message names, no menu needed: "/name" anywhere. Only with the slash: a bare word
 // ("review", "loop", "goal") matched skill names in normal sentences and pasted their whole text
 // (up to ~9k tokens) into the conversation for good. Not inside a path ("src/caveman.rs").
-function namedSkills(text: string) {
+export function namedSkills(text: string) {
   return skillList
     .filter(
       (sk) =>
@@ -152,7 +155,7 @@ export async function send(key: number, queued?: string) {
     setPane(key, { draft: "" });
     return newChat(key);
   }
-  if (queued === undefined && !p.chatting && p.mode === "chat" && p.alsoAsk.length) askOthers(key);
+  if (queued === undefined && !p.chatting && p.mode === "chat" && !p.making && p.alsoAsk.length) askOthers(key);
   const live = getEntry(p.conv);
   if (live?.busy) {
     if (queued === undefined && (p.skills.length || p.mentions.length)) return attachError(key, t.app.waitSkills);
@@ -164,6 +167,9 @@ export async function send(key: number, queued?: string) {
   }
   // The first message of a Código conversation needs a folder; asking for it is the picker.
   if (p.mode === "code" && !p.chatting && !p.project) return signal(key, "pickProject");
+  // A bot sends its text again and again: files picked for one message would be missing in the rest.
+  if (p.making && (p.attached.length || p.mentions.length || p.skills.length)) return attachError(key, t.bots.textOnly);
+  const born = p.making && !p.openId ? bornBot(key, text) : null;
   const agent = paneAgent(p);
   const files = queued === undefined ? p.attached : [];
   const skills = queued === undefined ? [...p.skills] : [];
@@ -187,7 +193,7 @@ export async function send(key: number, queued?: string) {
   // Only the first message of a conversation makes the worktree.
   const code =
     p.mode === "code" && p.project && !p.openId
-      ? { project: p.project.path, worktree: p.worktree && p.project.git }
+      ? { project: p.project.path, worktree: p.worktree && p.project.git && !born }
       : null;
   const run = readMentions(p.dir, ments)
     .then((extra) => {
@@ -195,7 +201,7 @@ export async function send(key: number, queued?: string) {
         conv,
         id: mineId,
         agent,
-        text,
+        text: born ? botPrompt(text, "") : text,
         model,
         opts: { ...opts, skills, attachments: [...attachments, ...extra], code },
       };
@@ -209,6 +215,7 @@ export async function send(key: number, queued?: string) {
     })
     .then((id) => {
       updateEntry(conv, (e) => ({ ...e, id }));
+      if (born) bornStarted(born, id);
       const now = getPane(key);
       if (now?.conv !== conv) return; // the user moved on; it runs in the background now
       setPane(key, { openId: id });
@@ -222,13 +229,16 @@ export async function send(key: number, queued?: string) {
         });
       }
     })
-    .catch((e) => endTurn(conv, String(e)));
+    .catch((e) => {
+      if (born) bornFailed(born, key, conv);
+      failTurn(conv, String(e));
+    });
   sending[conv] = run;
   await run;
 }
 
 /** A send that failed before the agent answered: the turn ends with the error. */
-function endTurn(conv: number, error: string) {
+export function failTurn(conv: number, error: string) {
   const e = getEntry(conv);
   if (!e) return;
   const next = finishTurn(e, error);
@@ -406,6 +416,8 @@ export function newChat(key: number) {
     attached: [],
     skills: [],
     mentions: [],
+    making: null,
+    bot: null,
   });
   signal(key, "focusDraft");
 }
@@ -498,6 +510,8 @@ export async function openConv(key: number, id: string) {
     attached: [],
     skills: [],
     mentions: [],
+    making: null,
+    bot: null,
     // An opened conversation: its mode and folder show, and nothing can be changed.
     mode: code ? "code" : "chat",
     locked: code && c.project ? { project: c.project } : null,

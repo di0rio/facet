@@ -63,6 +63,7 @@ function useBranch(paneKey: number) {
 export function ProjectMenu({ paneKey }: { paneKey: number }) {
   const project = usePane(paneKey, (p) => p.project);
   const worktree = usePane(paneKey, (p) => p.worktree);
+  const making = usePane(paneKey, (p) => !!p.making); // a bot works in the folder itself
   const locked = usePane(paneKey, (p) => p.locked);
   const chatting = usePane(paneKey, (p) => p.chatting);
   const [open, setOpen] = useState(false);
@@ -206,9 +207,9 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
           className="menu-item wt-row"
           type="button"
           aria-pressed={worktree && git}
-          aria-disabled={!git}
-          data-tip={git ? t.code.worktreeTip : t.code.gitOnly}
-          onClick={() => git && setPane(paneKey, (p) => ({ worktree: !p.worktree }))}
+          aria-disabled={!git || making}
+          data-tip={making ? t.bots.noWorktree : git ? t.code.worktreeTip : t.code.gitOnly}
+          onClick={() => git && !making && setPane(paneKey, (p) => ({ worktree: !p.worktree }))}
         >
           <span className="box" aria-hidden="true">
             <Icon id="i-check" />

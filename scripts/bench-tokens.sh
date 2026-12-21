@@ -23,10 +23,10 @@ repo=$(git -C "${1:-.}" rev-parse --show-toplevel)
 
 model=${BENCH_MODEL:-sonnet}
 # A cache read's price as a share of fresh input (CHANGELOG pricing): 0.05 on Opus and Sonnet
-# 5.5, 0.025 on Fable 5.2. Others (Haiku 5.5 has no published read price, older models) keep
+# 5.5 and 5.6, 0.025 on Fable 5.2. Others (Haiku 5.5 has no published read price, older models) keep
 # the long-standing 0.1, which overweighs reads rather than hides them.
 case $model in
-  opus|sonnet|*opus-5-5*|*sonnet-5-5*) cr_share=0.05 ;;
+  opus|sonnet|*opus-5-[56]*|*sonnet-5-[56]*) cr_share=0.05 ;;
   fable|*fable-5-2*) cr_share=0.025 ;;
   *) cr_share=0.1 ;;
 esac

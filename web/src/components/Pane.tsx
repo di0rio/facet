@@ -8,8 +8,11 @@ import { focusPane, stopReply } from "../state/actions";
 import { addFiles } from "../state/attach";
 import { getEntry } from "../state/chats";
 import { useCatalog, useLayout, usePane, useUi } from "../state/hooks";
-import { getPane, layout } from "../state/panes";
+import { getPane, layout, setPane } from "../state/panes";
 import { ui } from "../state/ui";
+import { BotBar } from "./bots/BotBar";
+import { BotHero } from "./bots/BotHero";
+import { BotPanel } from "./bots/BotPanel";
 import { Composer } from "./composer/Composer";
 import { Dock } from "./dock/Dock";
 import { Queue } from "./home/Queue";
@@ -77,6 +80,7 @@ export function usePaneLook(paneKey: number) {
 function Main({ paneKey }: { paneKey: number }) {
   const chatting = usePane(paneKey, (p) => p.chatting);
   const settings = useUi((s) => s.settings) && paneKey === 0;
+  const making = usePane(paneKey, (p) => !!p.making);
   const main = useRef<HTMLElement>(null);
   const [drop, setDrop] = useState(false);
 
@@ -117,16 +121,18 @@ function Main({ paneKey }: { paneKey: number }) {
         addFiles(paneKey, files);
       }}
     >
-      {paneKey === 0 && settings && <SettingsView />}
+      {settings && <SettingsView />}
+      {!settings && <BotBar paneKey={paneKey} />}
       <FindBar paneKey={paneKey} />
       <Thread paneKey={paneKey} />
       <section className="home">
         <SetupCard paneKey={paneKey} />
+        {!chatting && <BotHero paneKey={paneKey} />}
         <Tasks paneKey={paneKey} />
         <Queue paneKey={paneKey} />
         <AgentsPill paneKey={paneKey} />
         <Composer paneKey={paneKey} drop={drop} />
-        {!chatting && <Resume paneKey={paneKey} />}
+        {!chatting && !making && <Resume paneKey={paneKey} />}
       </section>
     </main>
   );
@@ -147,6 +153,7 @@ export function Pane({ paneKey, style }: { paneKey: number; style?: CSSPropertie
       const s = ui.getState();
       // An open <dialog> (the image viewer) closes itself on Esc; the reply keeps going.
       if (document.querySelector("dialog[open]")) return;
+      if (p?.making && !p.chatting && !p.draft) return setPane(paneKey, { making: null });
       if (!p || !getEntry(p.conv)?.busy || (paneKey === 0 && s.settings) || s.searchOpen) return;
       stopReply(paneKey);
     };
@@ -166,6 +173,7 @@ export function Pane({ paneKey, style }: { paneKey: number; style?: CSSPropertie
       )}
       <div className="pane-body">
         <Main paneKey={paneKey} />
+        <BotPanel paneKey={paneKey} />
         <Dock paneKey={paneKey} />
       </div>
     </div>

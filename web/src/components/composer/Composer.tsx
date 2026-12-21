@@ -9,7 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
+import { useStore } from "zustand";
+import { AGENT_NAMES, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
 import { composing, cx } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
@@ -29,12 +30,14 @@ import {
 } from "../../state/actions";
 import { useAgentStates } from "../../state/agents";
 import { ACCEPT, addFiles, addMention } from "../../state/attach";
+import { botOf, bots } from "../../state/bots";
 import { useEntry, usePane } from "../../state/hooks";
 import { getPane, type Mode, paneAgent, setPane } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
 import { Icon } from "../Icon";
 import { usePaneLook } from "../Pane";
 import { AlsoAsk } from "./AlsoAsk";
+import { agentItems } from "./agentItems";
 import { Tray } from "./Chips";
 import { ModelMenu } from "./ModelMenu";
 import { ProjectMenu } from "./ProjectMenu";
@@ -52,6 +55,9 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const hasTray = usePane(paneKey, (p) => p.attached.length + p.mentions.length > 0);
   const busy = useEntry(conv, (e) => e?.busy ?? false);
   const queueLen = useEntry(conv, (e) => e?.queue.length ?? 0);
+  const openId = usePane(paneKey, (p) => p.openId);
+  const bot = useStore(bots, (s) => botOf(s.list, openId)?.name);
+  const making = usePane(paneKey, (p) => !!p.making);
   const states = useAgentStates();
 
   const box = useRef<HTMLDivElement>(null);
@@ -219,17 +225,6 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
 
   const empty = draft.trim() === "";
   const stop = busy && empty;
-  const agentItems = AGENTS.map((a) => ({
-    value: a,
-    status: states[a] === "login" || states[a] === "missing" ? states[a] : "",
-    label: (
-      <>
-        <Icon id={`g-${a}`} className="glyph" />
-        <span className="lbl">{AGENT_NAMES[a]}</span>
-        <i className="dot" aria-hidden="true" />
-      </>
-    ),
-  }));
   // Icons only, so the bar stays short; the name is in the tooltip and read by screen readers.
   const modeItems = [
     { value: "chat", label: <Icon id="i-chat" />, name: "Chat", tip: "Chat" },
@@ -247,7 +242,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the whole card is the input target
     <div
-      className={cx("composer", !empty && "has-text", busy && "busy", drop && "drop")}
+      className={cx("composer", (making || bot) && "no-pet", !empty && "has-text", busy && "busy", drop && "drop")}
       id="composer"
       ref={box}
       onPointerMove={() => pet.current?.activity()}
@@ -325,7 +320,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           <Seg
             id="agents"
             label={m("Agent")}
-            items={agentItems}
+            items={agentItems(states)}
             value={agent}
             onPick={(a) => setAgent(paneKey, a as Agent)}
           />
@@ -356,7 +351,15 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
         aria-controls={`suggest-${paneKey}`}
         aria-activedescendant={suggest?.items.length ? `suggest-${paneKey}-${active}` : undefined}
         value={draft}
-        placeholder={agent === "claude" ? t.app.askAnything : t.app.askAgent({ agent: AGENT_NAMES[agent] })}
+        placeholder={
+          making
+            ? t.bots.ask
+            : bot
+              ? t.bots.message({ name: bot })
+              : agent === "claude"
+                ? t.app.askAnything
+                : t.app.askAgent({ agent: AGENT_NAMES[agent] })
+        }
         aria-label={m("Message")}
         onChange={(e) => {
           setPane(paneKey, { draft: e.target.value });
@@ -379,7 +382,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           <Icon id="i-plus" />
         </button>
         {chatting && project}
-        {!chatting && mode === "chat" && <AlsoAsk paneKey={paneKey} />}
+        {!chatting && mode === "chat" && !making && <AlsoAsk paneKey={paneKey} />}
         <div className="bar-right">
           <CtxRing paneKey={paneKey} />
           <UsageRing paneKey={paneKey} composer={box as RefObject<HTMLDivElement>} />
@@ -390,7 +393,8 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
             type="button"
             id="send"
             aria-disabled={!busy && empty && !hasTray}
-            aria-label={stop ? t.app.stop : busy ? t.app.queue : t.app.send}
+            aria-label={stop ? t.app.stop : busy ? t.app.queue : making ? t.bots.create : t.app.send}
+            data-tip={making && !busy ? t.bots.create : undefined}
             onClick={() => (stop ? stopReply(paneKey) : send(paneKey))}
           >
             <Icon id={stop ? "i-stop" : "i-arrow-up"} />
