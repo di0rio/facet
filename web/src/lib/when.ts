@@ -54,6 +54,9 @@ export function readSchedule(text: string): { slot: Slot | null; task: string } 
     const time = new RegExp(`${L}(?:${TIME})`, "iu");
     const beside = time.exec(hit[0]);
     const written = beside ?? time.exec(all); // "me manda todo dia as notícias às 18h"
+    // Two times, or a time for "every hour": a bot has one time a day, and running at another than
+    // the one written would be worse than not running.
+    if (new RegExp(`^\\s*(?:,|e|and|&)\\s*(?:${TIME})`, "iu").test(rest) || (every === "hourly" && beside)) return none;
     const closes = /^\s*(?:$|[.,;:!\n])/.test(rest);
     const opens = /(?:^|[.!?;\n])\s*$/.test(before) && (closes || !LOOSE.test(hit[0]));
     const apart = !!beside || opens || closes;

@@ -28,6 +28,10 @@ test("numbers and times that are not a schedule", () => {
   expect(slot("Se hoje for dia útil, avise")).toBeNull();
   expect(slot("Daily scrum notes from the last commits")).toBeNull();
   expect(slot("explain what hourly means")).toBeNull();
+  expect(slot("check every day at 9am and 6pm")).toBeNull();
+  expect(slot("todo dia às 9h e às 18h, veja o CI")).toBeNull();
+  expect(slot("every hour at 9:30, ping")).toBeNull();
+  expect(slot("todo dia às 9h, resuma o que mudou desde as 18h")).toBe("daily 9:00");
   expect(slot("compare o que muda todo dia no preço")).toBeNull();
 });
 
