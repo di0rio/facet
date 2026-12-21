@@ -183,7 +183,10 @@ export function Ship({ dir, paneKey, stamp }: { dir: string; paneKey: number; st
     if (!branch || !remote) return;
     let live = true;
     let timer = 0;
+    let asking = false;
     const ask = async () => {
+      if (asking) return; // back on screen during a slow answer: that one is enough
+      asking = true;
       let wait = POLL_IDLE;
       if (!document.hidden) {
         try {
@@ -198,6 +201,7 @@ export function Ship({ dir, paneKey, stamp }: { dir: string; paneKey: number; st
           setAskError(String(e)); // `gh` not logged in, offline
         }
       }
+      asking = false;
       timer = window.setTimeout(ask, wait);
     };
     ask();
@@ -205,8 +209,6 @@ export function Ship({ dir, paneKey, stamp }: { dir: string; paneKey: number; st
     const back = () => {
       if (document.hidden) return;
       clearTimeout(timer);
-      gen++;
-      ask();
       ask();
     };
     document.addEventListener("visibilitychange", back);
