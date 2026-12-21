@@ -31,7 +31,7 @@ Resumo: Synara e Orca viraram IDEs completas. Não vale correr atrás de tudo. O
 
 ## Prioridade 3: grandes, pensar antes
 
-- Automações agendadas (prompt diário, ou quando o CI falha): os três.
+- ~~Automações agendadas~~ (feito: bots, por horário). Disparo por evento (CI, webhook, Slack) falta: os três.
 - Tema claro e densidade: Synara. Encaixa no redesign.
 - SSH, máquina remota e app de celular: Orca e Synara. O Remote Control do Claude já cobre parte.
 - Orquestração (um agente divide a tarefa entre outros, cada um numa worktree): Orca e Synara.

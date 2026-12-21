@@ -178,4 +178,10 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - Lista de tarefas dos agentes ACP (`plan`), que antes era descartada. Conferida com um plano simulado, não com um agente real.
   - Permissões do Claude em três opções, na mesma preferência `facet.autoMode` (`on`, `edits`, `off`).
   - Conferido no app real (Linux): PR e CI do #85, formulário de criação e, com um `gh` simulado, CI com falha. Criar PR e enviar para o GitHub não foram exercitados; o push foi testado contra um repositório local.
+- **2026-12-21, bots (0.21.0):**
+  - Instruções salvas que rodam sozinhas pela CLI oficial, no plano do usuário (Configurações → Bots, atalho na sidebar). Guardados em `facet.bots`; a agenda confere a cada 30 s.
+  - Cada execução é uma conversa nova com o fim da resposta anterior (até 2.000 caracteres). Continuar a mesma conversa regravaria o contexto todo com o cache já vencido.
+  - Horário perdido com o app fechado vira uma execução só. Acima de 90% de uma janela do plano, a execução agendada espera.
+  - Termos: as páginas oficiais da Anthropic (legal e headless, lidas em 21/12/2026) não liberam nem proíbem um app de terceiros que agenda o `claude -p` no plano; falam em uso "ordinary, individual". Por isso só roda na máquina do usuário, com o login dele, no mínimo a cada 1 h, como as tarefas agendadas do Claude Desktop. Releia os termos antes de ampliar.
+  - Conferido no app real (Linux): bot agendado com Haiku rodou sozinho (2,9 mil tokens). Não testado com pasta, com os outros agentes nem com a janela na bandeja por horas.
 - **Próximo passo:** veja `CLAUDE.md`.
