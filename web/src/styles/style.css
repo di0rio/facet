@@ -1081,9 +1081,11 @@ button.acct-name { cursor: text; }
 .bot-bar .icon-btn, .bot-panel-top .icon-btn { margin-right: calc(-1 * var(--s-2)); }
 .bot-bar .icon-btn svg { width: 12px; height: 12px; }
 .bot-name {
-  flex: 1; min-width: 0; height: 32px; margin-left: calc(-1 * var(--s-2) - 1px); padding: 0 var(--s-2); border: 1px solid transparent; border-radius: var(--s-2); outline: none;
+  height: 20px; margin-left: calc(-1 * var(--s-2) - 1px); padding: 0 var(--s-2); border: 1px solid transparent; border-radius: var(--s-2); outline: none;
   background: transparent; color: var(--text); font: 500 var(--t-md)/var(--l-md) var(--sans);
 }
+/* On one line with its schedule, exactly where the name stands once the bot is made. */
+.bot-id > .bot-name { overflow: visible; }
 .bot-name::placeholder { color: var(--muted); }
 .bot-name:focus-visible { border-color: var(--accent); }
 @media (hover: hover) { .bot-name:hover { background: var(--fill); } }
@@ -1097,20 +1099,6 @@ button.acct-name { cursor: text; }
 .bot-brief[open] .chev { rotate: 0deg; }
 .bot-brief p { margin: var(--s-1) 0 0; max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
-/* When it runs: in the composer's popover and in the panel. */
-.composer-bar .fsel > svg:first-child { width: 16px; height: 16px; color: var(--accent); }
-.menu.sched { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); }
-/* One width for the choices, the hours and what is around them. */
-:is(.menu.sched, .bot-field) > .seg { display: flex; }
-:is(.menu.sched, .bot-field) > .seg button { flex: 1 1 auto; justify-content: center; }
-.sched-hours { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--s-1); }
-.sched-hours button {
-  height: 24px; border-radius: var(--s-1); color: var(--muted);
-  font: 400 var(--t-sm)/var(--l-sm) var(--sans); font-variant-numeric: tabular-nums;
-}
-.sched-hours button[aria-checked="true"] { background: var(--accent); color: var(--bg); font-weight: 500; }
-@media (hover: hover) { .sched-hours button:not([aria-checked="true"]):hover { background: var(--fill); color: var(--text); } }
-
 /* Everything about it, on the right of its chat (a .dock, which floats in a narrow pane). */
 /* Between groups 24, inside one 8. The first row stands level with the bar over the chat. */
 .dock.bot-panel { --dock-w: 320px; gap: var(--s-5); padding: var(--s-2) calc(var(--s-4) - var(--sb)) var(--s-5) var(--s-4); overflow-y: scroll; }
@@ -1118,7 +1106,6 @@ button.acct-name { cursor: text; }
 .bot-panel-top { display: flex; align-items: center; gap: var(--s-2); height: 36px; margin-bottom: calc(-1 * var(--s-2)); }
 .bot-panel-top .icon-btn { margin-left: auto; }
 .bot-panel-top .icon-btn svg { width: 12px; height: 12px; }
-/* The same six columns as the hours. */
 .bot-faces { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--s-1); }
 .bot-faces button { display: grid; place-items: center; height: 40px; border: 1px solid transparent; border-radius: var(--s-2); }
 .bot-faces button[aria-checked="true"] { border-color: var(--accent); }

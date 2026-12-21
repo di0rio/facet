@@ -79,7 +79,7 @@ export function usePaneLook(paneKey: number) {
 function Main({ paneKey }: { paneKey: number }) {
   const chatting = usePane(paneKey, (p) => p.chatting);
   const settings = useUi((s) => s.settings) && paneKey === 0;
-  const making = usePane(paneKey, (p) => !!p.repeat);
+  const making = usePane(paneKey, (p) => !!p.making);
   const main = useRef<HTMLElement>(null);
   const [drop, setDrop] = useState(false);
 

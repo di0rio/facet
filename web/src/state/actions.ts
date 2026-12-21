@@ -4,6 +4,7 @@
 import { splitPane } from "../components/Split";
 import { AGENT_NAMES, type Agent } from "../lib/agents";
 import { invoke, notify } from "../lib/api";
+import { botPrompt } from "../lib/bots";
 import { dropDraft, savedDraft } from "../lib/drafts";
 import { baseName, copyText } from "../lib/format";
 import { t } from "../lib/i18n";
@@ -154,7 +155,7 @@ export async function send(key: number, queued?: string) {
     setPane(key, { draft: "" });
     return newChat(key);
   }
-  if (queued === undefined && !p.chatting && p.mode === "chat" && !p.repeat && p.alsoAsk.length) askOthers(key);
+  if (queued === undefined && !p.chatting && p.mode === "chat" && !p.making && p.alsoAsk.length) askOthers(key);
   const live = getEntry(p.conv);
   if (live?.busy) {
     if (queued === undefined && (p.skills.length || p.mentions.length)) return attachError(key, t.app.waitSkills);
@@ -167,8 +168,8 @@ export async function send(key: number, queued?: string) {
   // The first message of a Código conversation needs a folder; asking for it is the picker.
   if (p.mode === "code" && !p.chatting && !p.project) return signal(key, "pickProject");
   // A bot sends its text again and again: files picked for one message would be missing in the rest.
-  if (p.repeat && (p.attached.length || p.mentions.length || p.skills.length)) return attachError(key, t.bots.textOnly);
-  const born = p.repeat && !p.openId ? bornBot(key, text) : null;
+  if (p.making && (p.attached.length || p.mentions.length || p.skills.length)) return attachError(key, t.bots.textOnly);
+  const born = p.making && !p.openId ? bornBot(key, text) : null;
   const agent = paneAgent(p);
   const files = queued === undefined ? p.attached : [];
   const skills = queued === undefined ? [...p.skills] : [];
@@ -200,7 +201,7 @@ export async function send(key: number, queued?: string) {
         conv,
         id: mineId,
         agent,
-        text,
+        text: born ? botPrompt(text, "") : text,
         model,
         opts: { ...opts, skills, attachments: [...attachments, ...extra], code },
       };
@@ -415,7 +416,7 @@ export function newChat(key: number) {
     attached: [],
     skills: [],
     mentions: [],
-    repeat: null,
+    making: null,
     bot: null,
   });
   signal(key, "focusDraft");
@@ -509,7 +510,7 @@ export async function openConv(key: number, id: string) {
     attached: [],
     skills: [],
     mentions: [],
-    repeat: null,
+    making: null,
     bot: null,
     // An opened conversation: its mode and folder show, and nothing can be changed.
     mode: code ? "code" : "chat",

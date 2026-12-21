@@ -2,18 +2,17 @@
 // is no Save: what is typed is kept as it is typed, and the next run uses it.
 import { useEffect, useState } from "react";
 import { useStore } from "zustand";
-import type { Bot } from "../../lib/bots";
+import { type Bot, nextSlot } from "../../lib/bots";
 import { focusIfLost, paneHome } from "../../lib/focus";
 import { fmtWhen } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { BOT_SHAPES } from "../../lib/portrait";
 import { openConv } from "../../state/actions";
-import { bots, editBot, nameChats, paneBot, removeBot, setSchedule, togglePanel } from "../../state/bots";
+import { bots, editBot, instruct, nameChats, paneBot, pauseBot, removeBot, togglePanel, when } from "../../state/bots";
 import { STATE_LABEL, useConvStates } from "../../state/convStates";
 import { usePane, useUi } from "../../state/hooks";
 import { Icon } from "../Icon";
 import { BotFace } from "./BotFace";
-import { Schedule } from "./Schedule";
 
 export function BotPanel({ paneKey }: { paneKey: number }) {
   const openId = usePane(paneKey, (p) => p.openId);
@@ -47,15 +46,17 @@ function Panel({ bot, paneKey, openId }: { bot: Bot; paneKey: number; openId: st
       }}
     >
       <div className="bot-panel-top">
-        <button
-          type="button"
-          role="switch"
-          className="switch"
-          aria-checked={bot.on}
-          aria-label={t.bots.active}
-          onClick={() => setSchedule(bot.id, { on: !bot.on, every: bot.every, hour: bot.hour })}
-        />
-        <span>{bot.on ? t.bots.active : t.bots.paused}</span>
+        {bot.slot && (
+          <button
+            type="button"
+            role="switch"
+            className="switch"
+            aria-checked={bot.on}
+            aria-label={t.bots.active}
+            onClick={() => pauseBot(bot)}
+          />
+        )}
+        <span>{when(bot)}</span>
         <button
           type="button"
           className="icon-btn"
@@ -108,16 +109,18 @@ function Panel({ bot, paneKey, openId }: { bot: Bot; paneKey: number; openId: st
           value={text}
           onChange={(e) => {
             setText(e.target.value);
-            if (e.target.value.trim()) editBot(bot.id, { instructions: e.target.value.trim() });
+            if (e.target.value.trim()) instruct(bot, e.target.value.trim());
           }}
           onBlur={() => !text.trim() && setText(bot.instructions)}
         />
+        {bot.slot && bot.on && (
+          <span className="bot-meta">
+            {t.bots.next({ when: fmtWhen(nextSlot(bot.slot, Date.now())) })}
+            <br />
+            {t.bots.onlyOpen}
+          </span>
+        )}
       </label>
-
-      <section className="bot-field" aria-label={t.bots.every}>
-        {t.bots.every}
-        <Schedule value={bot} onChange={(v) => setSchedule(bot.id, v)} />
-      </section>
 
       <section className="bot-field" aria-label={t.bots.runs}>
         {t.bots.runs}

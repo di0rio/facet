@@ -1,10 +1,11 @@
 // When a bot runs and what it is told. Kept apart from the state so it can be tested.
 import type { Agent } from "./agents";
 import type { BotShape } from "./portrait";
+import { readSchedule } from "./when";
 
 export type Every = "hourly" | "daily" | "weekdays";
-/** `hour` is the hour of the day, for `daily` and `weekdays`. */
-export type Slot = { every: Every; hour: number };
+/** `hour` and `minute` are the time of day, for `daily` and `weekdays`. */
+export type Slot = { every: Every; hour: number; minute?: number };
 export type Bot = {
   id: string;
   name: string;
@@ -15,8 +16,9 @@ export type Bot = {
   effort?: string | null;
   instructions: string;
   project: { path: string; name: string; git: boolean } | null;
-  every: Every;
-  hour: number;
+  /** Read from the instructions; null runs only when asked. */
+  slot: Slot | null;
+  /** Off, the schedule waits. */
   on: boolean;
   /** Runs due before this are done with (ms): the last start, or when the schedule was set. */
   since: number;
@@ -31,18 +33,17 @@ export type Bot = {
 export function lastSlot(b: Slot, now: number): number {
   const d = new Date(now);
   if (b.every === "hourly") return d.setMinutes(0, 0, 0);
-  d.setHours(b.hour, 0, 0, 0);
+  d.setHours(b.hour, b.minute ?? 0, 0, 0);
   if (d.getTime() > now) d.setDate(d.getDate() - 1);
   if (b.every === "weekdays") while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
   return d.getTime();
 }
 
-/** The next time it runs by itself; null when it does not. */
-export function nextSlot(b: Slot & { on: boolean }, now: number): number | null {
-  if (!b.on) return null;
+/** The next time it runs by itself. */
+export function nextSlot(b: Slot, now: number): number {
   const d = new Date(now);
   if (b.every === "hourly") return d.setHours(d.getHours() + 1, 0, 0, 0);
-  d.setHours(b.hour, 0, 0, 0);
+  d.setHours(b.hour, b.minute ?? 0, 0, 0);
   if (d.getTime() <= now) d.setDate(d.getDate() + 1);
   if (b.every === "weekdays") while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
   return d.getTime();
@@ -50,7 +51,7 @@ export function nextSlot(b: Slot & { on: boolean }, now: number): number | null 
 
 /** One run makes up for every time missed while Facet was closed. */
 export function isDue(b: Bot, now: number) {
-  return b.on && lastSlot(b, now) > b.since;
+  return b.on && !!b.slot && lastSlot(b.slot, now) > b.since;
 }
 
 /** A name for a bot that was given none: the first words of what it does. */
@@ -72,7 +73,7 @@ export function nameFrom(instructions: string) {
 const MEMORY = 2000;
 export function botPrompt(instructions: string, previous: string) {
   const last = previous.trim().slice(-MEMORY);
-  const text = instructions.trim();
+  const text = readSchedule(instructions).task;
   return last ? `${text}\n\nThe end of your previous run's answer, for reference:\n\n${last}` : text;
 }
 

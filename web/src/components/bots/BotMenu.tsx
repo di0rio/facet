@@ -26,10 +26,12 @@ export function BotMenu({ bot, paneKey }: { bot: Bot; paneKey?: number }) {
               <Icon id="i-refresh" />
               {t.bots.run}
             </Menu.Item>
-            <Menu.Item className="menu-item" onClick={() => pauseBot(bot)}>
-              <Icon id="i-clock" />
-              {bot.on ? t.bots.pause : t.bots.resume}
-            </Menu.Item>
+            {bot.slot && (
+              <Menu.Item className="menu-item" onClick={() => pauseBot(bot)}>
+                <Icon id="i-clock" />
+                {bot.on ? t.bots.pause : t.bots.resume}
+              </Menu.Item>
+            )}
             <Menu.Separator className="menu-sep" />
             <Menu.Item
               className="menu-item"

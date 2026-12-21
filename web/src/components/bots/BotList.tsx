@@ -110,7 +110,7 @@ function Said({ bot, at }: { bot: Bot; at?: number }) {
   const problem = failure(bot);
   return (
     <span className={cx("bot-meta", problem && "bot-error")}>
-      {running ? t.bots.running : (problem ?? (bot.on ? said || when(bot) : t.bots.paused))}
+      {running ? t.bots.running : (problem ?? (bot.slot && !bot.on ? t.bots.paused : said || when(bot)))}
     </span>
   );
 }

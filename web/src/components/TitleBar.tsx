@@ -61,7 +61,7 @@ function MoreMenu({ paneKey }: { paneKey: number }) {
 function PaneTools({ paneKey, drag }: { paneKey: number; drag: boolean }) {
   const title = usePane(paneKey, (p) => p.title);
   const settings = useUi((s) => s.settings) && paneKey === 0;
-  const making = usePane(paneKey, (p) => !!p.repeat);
+  const making = usePane(paneKey, (p) => !!p.making);
   const agent = usePane(paneKey, paneAgent);
   const conv = usePane(paneKey, (p) => p.conv);
   const totals = useEntry(conv, (e) => e?.totals ?? null);

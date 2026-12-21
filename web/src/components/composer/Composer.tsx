@@ -34,7 +34,6 @@ import { botOf, bots } from "../../state/bots";
 import { useEntry, usePane } from "../../state/hooks";
 import { getPane, type Mode, paneAgent, setPane } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
-import { Repeat } from "../bots/Schedule";
 import { Icon } from "../Icon";
 import { usePaneLook } from "../Pane";
 import { AlsoAsk } from "./AlsoAsk";
@@ -58,7 +57,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const queueLen = useEntry(conv, (e) => e?.queue.length ?? 0);
   const openId = usePane(paneKey, (p) => p.openId);
   const bot = useStore(bots, (s) => botOf(s.list, openId)?.name);
-  const repeat = usePane(paneKey, (p) => !!p.repeat);
+  const making = usePane(paneKey, (p) => !!p.making);
   const states = useAgentStates();
 
   const box = useRef<HTMLDivElement>(null);
@@ -353,7 +352,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
         aria-activedescendant={suggest?.items.length ? `suggest-${paneKey}-${active}` : undefined}
         value={draft}
         placeholder={
-          repeat
+          making
             ? t.bots.ask
             : bot
               ? t.bots.message({ name: bot })
@@ -383,8 +382,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           <Icon id="i-plus" />
         </button>
         {chatting && project}
-        {!chatting && <Repeat paneKey={paneKey} />}
-        {!chatting && mode === "chat" && !repeat && <AlsoAsk paneKey={paneKey} />}
+        {!chatting && mode === "chat" && !making && <AlsoAsk paneKey={paneKey} />}
         <div className="bar-right">
           <CtxRing paneKey={paneKey} />
           <UsageRing paneKey={paneKey} composer={box as RefObject<HTMLDivElement>} />
@@ -395,8 +393,8 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
             type="button"
             id="send"
             aria-disabled={!busy && empty && !hasTray}
-            aria-label={stop ? t.app.stop : busy ? t.app.queue : repeat ? t.bots.create : t.app.send}
-            data-tip={repeat && !busy ? t.bots.create : undefined}
+            aria-label={stop ? t.app.stop : busy ? t.app.queue : making ? t.bots.create : t.app.send}
+            data-tip={making && !busy ? t.bots.create : undefined}
             onClick={() => (stop ? stopReply(paneKey) : send(paneKey))}
           >
             <Icon id={stop ? "i-stop" : "i-arrow-up"} />

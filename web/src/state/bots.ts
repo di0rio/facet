@@ -4,10 +4,11 @@
 // its bot.
 import { createStore } from "zustand/vanilla";
 import { invoke } from "../lib/api";
-import { type Bot, botPrompt, isDue, nameFrom, planFull, type Slot } from "../lib/bots";
+import { type Bot, botPrompt, isDue, nameFrom, planFull } from "../lib/bots";
 import { t } from "../lib/i18n";
 import { BOT_SHAPES } from "../lib/portrait";
 import { prefs } from "../lib/storage";
+import { readSchedule } from "../lib/when";
 import { failTurn, loadSkills, namedSkills, newChat, openConv, picks } from "./actions";
 import { activeAccount, refreshUsage, usageOf } from "./catalog";
 import { beginReply, dropEntry, entryOfId, newEntry, nextConv, putEntry, updateEntry, userItem } from "./chats";
@@ -16,10 +17,10 @@ import { signal } from "./signals";
 import { setUnread, toast, ui } from "./ui";
 
 export const bots = createStore<{ list: Bot[] }>(() => ({
-  // "manual" existed while bots were being built: read as a schedule, it would start spending by itself.
   list: prefs
     .json<Bot[]>("facet.bots", [])
-    .map((b) => ((b.every as string) === "manual" ? { ...b, every: "daily", on: false } : b)),
+    // Made while bots were being built, when the schedule was a form.
+    .map((b) => (b.slot === undefined ? { ...b, slot: readSchedule(b.instructions).slot } : b)),
 }));
 
 function save(list: Bot[]) {
@@ -40,49 +41,47 @@ export function removeBot(id: string) {
 const archive = (id: string) => void invoke("conv_archive", { id, on: true }).catch(() => {});
 export const pauseBot = (b: Bot) => putBot({ ...b, on: !b.on, since: Date.now(), error: undefined });
 
-// ---------- Making one: a new chat whose first message is sent again on a schedule
+// ---------- Making one: a new chat whose first message is what it does
 /** A face nobody has yet, while there are any. */
 const freshShape = () => BOT_SHAPES.find((p) => !bots.getState().list.some((b) => b.shape === p)) ?? "tile";
-export const armBot = (key: number, slot: Slot) =>
-  setPane(key, (p) => ({
-    repeat: { shape: freshShape(), name: "", ...p.repeat, ...slot },
-    // One bot, one agent, and every run in the same folder.
-    alsoAsk: [],
-    worktree: false,
-  }));
-export const disarmBot = (key: number) => setPane(key, { repeat: null });
-/** "New bot": a new chat with the schedule already on. What was typed in it stays. */
+/** "New bot": a new chat with the bot's bar over it. What was typed in it stays. */
 export function newBot() {
   const key = layout.getState().focused;
   if (getPane(key)?.chatting) newChat(key);
   ui.setState({ settings: false });
-  armBot(key, { every: "daily", hour: 9 });
+  // One bot, one agent, and every run in the same folder.
+  setPane(key, (p) => ({
+    making: p.making ?? { shape: freshShape(), name: "" },
+    alsoAsk: [],
+    worktree: false,
+  }));
   signal(key, "focusDraft");
 }
 
-/** The armed chat is being sent: its bot is there at once, so its bar comes with the chat. */
+/** That chat is being sent: its bot is there at once, so its bar comes with the chat. */
 export function bornBot(key: number, text: string): string | null {
   const p = getPane(key);
-  if (!p?.repeat) return null;
+  if (!p?.making) return null;
   const agent = paneAgent(p);
   const { model, opts } = picks(p, agent);
   const id = crypto.randomUUID();
   starting.add(id);
   putBot({
-    ...p.repeat,
+    ...p.making,
     id,
-    name: p.repeat.name.trim() || nameFrom(text) || t.bots.unnamed,
+    name: p.making.name.trim() || nameFrom(readSchedule(text).task) || t.bots.unnamed,
     agent,
     model: model ?? "",
     effort: opts.effort,
     instructions: text,
+    slot: readSchedule(text).slot,
     project: p.mode === "code" ? p.project : null,
     on: true,
     since: Date.now(),
     last: null,
     runs: [],
   });
-  setPane(key, { bot: id, repeat: null });
+  setPane(key, { bot: id, making: null });
   return id;
 }
 export function bornStarted(bot: string, conv: string) {
@@ -97,8 +96,7 @@ export function bornFailed(bot: string, key: number, conv: number) {
   starting.delete(bot);
   const b = bots.getState().list.find((x) => x.id === bot);
   save(bots.getState().list.filter((x) => x.id !== bot));
-  if (b && getPane(key)?.conv === conv)
-    setPane(key, { bot: null, repeat: { every: b.every, hour: b.hour, shape: b.shape, name: b.name } });
+  if (b && getPane(key)?.conv === conv) setPane(key, { bot: null, making: { shape: b.shape, name: b.name } });
 }
 
 // ---------- Going to a bot
@@ -125,12 +123,14 @@ export async function runInPane(b: Bot, key: number) {
 }
 
 /** "Every day, 09:00". */
-export const when = (b: Slot & { on: boolean }) =>
-  !b.on
-    ? t.bots.paused
-    : b.every === "hourly"
-      ? t.bots.hourly
-      : `${t.bots[b.every]}, ${String(b.hour).padStart(2, "0")}:00`;
+export const when = ({ slot, on }: Pick<Bot, "slot" | "on">) =>
+  !slot
+    ? t.bots.byHand
+    : !on
+      ? t.bots.paused
+      : slot.every === "hourly"
+        ? t.bots.hourly
+        : `${t.bots[slot.every]}, ${[slot.hour, slot.minute ?? 0].map((n) => String(n).padStart(2, "0")).join(":")}`;
 const patch = (id: string, p: Partial<Bot>) =>
   save(bots.getState().list.map((b) => (b.id === id ? { ...b, ...p } : b)));
 
@@ -148,17 +148,19 @@ const KEEP = 50;
 /** The bot a conversation belongs to: its face stands for it there. */
 export const botOf = (list: Bot[], conv: string | null) => (conv ? list.find((b) => b.runs.includes(conv)) : undefined);
 
-export const editBot = (id: string, p: Partial<Pick<Bot, "name" | "shape" | "instructions">>) => patch(id, p);
+export const editBot = (id: string, p: Partial<Pick<Bot, "name" | "shape">>) => patch(id, p);
+export function instruct(b: Bot, instructions: string) {
+  const { slot } = readSchedule(instructions);
+  // Due from now on: at 10:00, a bot just set for 9:00 must not run at once.
+  const moved = JSON.stringify(slot) !== JSON.stringify(b.slot);
+  patch(b.id, { instructions, slot, ...(moved && { since: Date.now(), error: undefined }) });
+}
 /** Its latest chat goes by its name too, in the title bar and in a search. */
 export function nameChats(id: string) {
   const b = bots.getState().list.find((x) => x.id === id);
   const shown = ui.getState().convs.find((c) => c.id === b?.last);
   if (b?.last && shown?.title !== b.name) invoke("conv_rename", { id: b.last, title: b.name }).catch(() => {});
 }
-/** Due from now on: at 10:00, a bot set for 9:00 must not run at once. */
-export const setSchedule = (id: string, p: Slot & { on: boolean }) =>
-  patch(id, { ...p, since: Date.now(), error: undefined });
-
 /** No pane shows a bot's chats, so nothing else lets go of them: a bot that runs every hour would
  * keep them all in memory. The history has the chat; only its unread mark has to be kept. */
 function forget(id: string | null) {

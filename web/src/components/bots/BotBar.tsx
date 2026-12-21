@@ -4,7 +4,8 @@ import { useStore } from "zustand";
 import { cx } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { BOT_SHAPES, type BotShape } from "../../lib/portrait";
-import { bots, disarmBot, failure, isRunning, paneBot, runInPane, togglePanel, when } from "../../state/bots";
+import { readSchedule } from "../../lib/when";
+import { bots, failure, isRunning, paneBot, runInPane, togglePanel, when } from "../../state/bots";
 import { chats } from "../../state/chats";
 import { usePane } from "../../state/hooks";
 import { setPane } from "../../state/panes";
@@ -16,7 +17,8 @@ const after = (s: BotShape) => BOT_SHAPES[(BOT_SHAPES.indexOf(s) + 1) % BOT_SHAP
 
 export function BotBar({ paneKey }: { paneKey: number }) {
   const conv = usePane(paneKey, (p) => p.conv);
-  const draft = usePane(paneKey, (p) => p.repeat);
+  const draft = usePane(paneKey, (p) => p.making);
+  const slot = usePane(paneKey, (p) => (p.making ? when({ slot: readSchedule(p.draft).slot, on: true }) : ""));
   const openId = usePane(paneKey, (p) => p.openId);
   const made = usePane(paneKey, (p) => p.bot);
   const panel = usePane(paneKey, (p) => p.botPanel);
@@ -25,7 +27,7 @@ export function BotBar({ paneKey }: { paneKey: number }) {
   const shape = bot?.shape ?? draft?.shape;
   if (!shape) return null;
   const running = !!bot && isRunning(bot);
-  const redraft = (p: Partial<NonNullable<typeof draft>>) => draft && setPane(paneKey, { repeat: { ...draft, ...p } });
+  const redraft = (p: Partial<NonNullable<typeof draft>>) => draft && setPane(paneKey, { making: { ...draft, ...p } });
   return (
     <header className="bot-bar">
       <div className="bot-bar-in">
@@ -44,17 +46,21 @@ export function BotBar({ paneKey }: { paneKey: number }) {
             <span className={cx("bot-meta", bot.error && "bot-error")}>{bot.error ?? when(bot)}</span>
           </button>
         ) : (
-          <input
-            className="bot-name"
-            value={draft?.name ?? ""}
-            placeholder={t.bots.add}
-            aria-label={t.bots.name}
-            maxLength={60}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => redraft({ name: e.target.value })}
-            onKeyDown={(e) => e.key === "Enter" && signal(paneKey, "focusDraft")}
-          />
+          <div className="bot-id">
+            <input
+              className="bot-name"
+              value={draft?.name ?? ""}
+              placeholder={t.bots.add}
+              aria-label={t.bots.name}
+              maxLength={60}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => redraft({ name: e.target.value })}
+              onKeyDown={(e) => e.key === "Enter" && signal(paneKey, "focusDraft")}
+            />
+            {/* What was understood from the text, as it is typed. */}
+            <span className="bot-meta">{slot}</span>
+          </div>
         )}
         {bot ? (
           <button type="button" className="btn sm" disabled={running} onClick={() => runInPane(bot, paneKey)}>
@@ -67,7 +73,7 @@ export function BotBar({ paneKey }: { paneKey: number }) {
             aria-label={t.bots.notBot}
             data-tip={t.bots.notBot}
             onClick={() => {
-              disarmBot(paneKey);
+              setPane(paneKey, { making: null });
               signal(paneKey, "focusDraft");
             }}
           >
