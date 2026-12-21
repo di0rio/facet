@@ -242,7 +242,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the whole card is the input target
     <div
-      className={cx("composer", !empty && "has-text", busy && "busy", drop && "drop")}
+      className={cx("composer", (making || bot) && "no-pet", !empty && "has-text", busy && "busy", drop && "drop")}
       id="composer"
       ref={box}
       onPointerMove={() => pet.current?.activity()}

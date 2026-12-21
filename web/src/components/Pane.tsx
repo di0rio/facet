@@ -8,9 +8,10 @@ import { focusPane, stopReply } from "../state/actions";
 import { addFiles } from "../state/attach";
 import { getEntry } from "../state/chats";
 import { useCatalog, useLayout, usePane, useUi } from "../state/hooks";
-import { getPane, layout } from "../state/panes";
+import { getPane, layout, setPane } from "../state/panes";
 import { ui } from "../state/ui";
 import { BotBar } from "./bots/BotBar";
+import { BotHero } from "./bots/BotHero";
 import { BotPanel } from "./bots/BotPanel";
 import { Composer } from "./composer/Composer";
 import { Dock } from "./dock/Dock";
@@ -126,6 +127,7 @@ function Main({ paneKey }: { paneKey: number }) {
       <Thread paneKey={paneKey} />
       <section className="home">
         <SetupCard paneKey={paneKey} />
+        {!chatting && <BotHero paneKey={paneKey} />}
         <Tasks paneKey={paneKey} />
         <Queue paneKey={paneKey} />
         <AgentsPill paneKey={paneKey} />
@@ -151,6 +153,7 @@ export function Pane({ paneKey, style }: { paneKey: number; style?: CSSPropertie
       const s = ui.getState();
       // An open <dialog> (the image viewer) closes itself on Esc; the reply keeps going.
       if (document.querySelector("dialog[open]")) return;
+      if (p?.making && !p.chatting && !p.draft) return setPane(paneKey, { making: null });
       if (!p || !getEntry(p.conv)?.busy || (paneKey === 0 && s.settings) || s.searchOpen) return;
       stopReply(paneKey);
     };

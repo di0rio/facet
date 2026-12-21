@@ -7,6 +7,7 @@ import { invoke } from "../lib/api";
 import { type Bot, botPrompt, isDue, nameFrom, planFull } from "../lib/bots";
 import { t } from "../lib/i18n";
 import { BOT_SHAPES } from "../lib/portrait";
+import { leaveFrom } from "../lib/spring";
 import { prefs } from "../lib/storage";
 import { readSchedule } from "../lib/when";
 import { failTurn, loadSkills, namedSkills, newChat, openConv, picks } from "./actions";
@@ -51,7 +52,7 @@ export function newBot() {
   ui.setState({ settings: false });
   // One bot, one agent, and every run in the same folder.
   setPane(key, (p) => ({
-    making: p.making ?? { shape: freshShape(), name: "" },
+    making: p.making ?? { shape: freshShape() },
     alsoAsk: [],
     worktree: false,
   }));
@@ -65,11 +66,12 @@ export function bornBot(key: number, text: string): string | null {
   const agent = paneAgent(p);
   const { model, opts } = picks(p, agent);
   const id = crypto.randomUUID();
+  leaveFrom(document.querySelector(`.pane[data-key="${key}"] .bot-hero .bot-portrait`)); // on to the bar
   starting.add(id);
   putBot({
     ...p.making,
     id,
-    name: p.making.name.trim() || nameFrom(readSchedule(text).task) || t.bots.unnamed,
+    name: nameFrom(readSchedule(text).task) || t.bots.unnamed,
     agent,
     model: model ?? "",
     effort: opts.effort,
@@ -96,7 +98,7 @@ export function bornFailed(bot: string, key: number, conv: number) {
   starting.delete(bot);
   const b = bots.getState().list.find((x) => x.id === bot);
   save(bots.getState().list.filter((x) => x.id !== bot));
-  if (b && getPane(key)?.conv === conv) setPane(key, { bot: null, making: { shape: b.shape, name: b.name } });
+  if (b && getPane(key)?.conv === conv) setPane(key, { bot: null, making: { shape: b.shape } });
 }
 
 // ---------- Going to a bot

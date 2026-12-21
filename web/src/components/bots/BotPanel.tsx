@@ -6,13 +6,24 @@ import { type Bot, nextSlot } from "../../lib/bots";
 import { focusIfLost, paneHome } from "../../lib/focus";
 import { fmtWhen } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
-import { BOT_SHAPES } from "../../lib/portrait";
 import { openConv } from "../../state/actions";
-import { bots, editBot, instruct, nameChats, paneBot, pauseBot, removeBot, togglePanel, when } from "../../state/bots";
+import {
+  bots,
+  editBot,
+  instruct,
+  isRunning,
+  nameChats,
+  paneBot,
+  pauseBot,
+  removeBot,
+  togglePanel,
+  when,
+} from "../../state/bots";
 import { STATE_LABEL, useConvStates } from "../../state/convStates";
 import { usePane, useUi } from "../../state/hooks";
 import { Icon } from "../Icon";
-import { BotFace } from "./BotFace";
+import { nextShape } from "./BotHero";
+import { BotPortrait } from "./BotPortrait";
 
 export function BotPanel({ paneKey }: { paneKey: number }) {
   const openId = usePane(paneKey, (p) => p.openId);
@@ -68,21 +79,15 @@ function Panel({ bot, paneKey, openId }: { bot: Bot; paneKey: number; openId: st
         </button>
       </div>
 
-      <div className="bot-faces" role="radiogroup" aria-label={t.bots.face}>
-        {BOT_SHAPES.map((s, i) => (
-          // biome-ignore lint/a11y/useSemanticElements: a styled radio, as in Seg
-          <button
-            key={s}
-            type="button"
-            role="radio"
-            aria-checked={s === bot.shape}
-            aria-label={`${t.bots.face} ${i + 1}`}
-            onClick={() => editBot(bot.id, { shape: s })}
-          >
-            <BotFace shape={s} size={28} />
-          </button>
-        ))}
-      </div>
+      <BotPortrait
+        shape={bot.shape}
+        busy={isRunning(bot)}
+        open
+        size={96}
+        within=".bot-panel"
+        label={t.bots.nextFace}
+        onPress={() => editBot(bot.id, { shape: nextShape(bot.shape) })}
+      />
 
       <label className="bot-field">
         {t.bots.name}

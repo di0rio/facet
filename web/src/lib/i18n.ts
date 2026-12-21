@@ -427,10 +427,8 @@ const MESSAGES = {
     name: { en: "Bot name", pt: "Nome do bot" },
     unnamed: { en: "Bot", pt: "Bot" },
     details: { en: "Bot details", pt: "Detalhes do bot" },
-    face: { en: "Face", pt: "Rosto" },
     active: { en: "Active", pt: "Ativo" },
     delete: { en: "Delete bot", pt: "Apagar bot" },
-    notBot: { en: "Back to a normal chat", pt: "Voltar a uma conversa normal" },
     textOnly: {
       en: "A bot only repeats text: remove the attached files.",
       pt: "Um bot só repete texto: remova os arquivos anexados.",

@@ -43,7 +43,7 @@ export type Pane = {
   /** Other agents the first message also goes to, each in a new pane (Chat only). */
   alsoAsk: Agent[];
   /** Set, the first message makes a bot (state/bots.ts). */
-  making: { shape: BotShape; name: string } | null;
+  making: { shape: BotShape } | null;
   /** The bot just made here, until the chat has an id and is found among its runs. */
   bot: string | null;
   /** The bot's panel, open on the right of its chat. */

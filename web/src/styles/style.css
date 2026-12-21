@@ -1080,15 +1080,14 @@ button.acct-name { cursor: text; }
 /* A bare icon lines up by its strokes, not by its box. */
 .bot-bar .icon-btn, .bot-panel-top .icon-btn { margin-right: calc(-1 * var(--s-2)); }
 .bot-bar .icon-btn svg { width: 12px; height: 12px; }
-.bot-name {
-  height: 20px; margin-left: calc(-1 * var(--s-2) - 1px); padding: 0 var(--s-2); border: 1px solid transparent; border-radius: var(--s-2); outline: none;
-  background: transparent; color: var(--text); font: 500 var(--t-md)/var(--l-md) var(--sans);
-}
-/* On one line with its schedule, exactly where the name stands once the bot is made. */
-.bot-id > .bot-name { overflow: visible; }
-.bot-name::placeholder { color: var(--muted); }
-.bot-name:focus-visible { border-color: var(--accent); }
-@media (hover: hover) { .bot-name:hover { background: var(--fill); } }
+/* "New bot": it stands over the box in the pet's stead. */
+.composer.no-pet .mascot { display: none; }
+.bot-hero { display: flex; flex-direction: column; align-items: center; width: 100%; padding: var(--s-5) 0; text-align: center; }
+.bot-hero .bot-portrait { margin-bottom: calc(2 * var(--s-5)); }
+.bot-hero strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--t-lg)/var(--l-lg) var(--sans); transition: color var(--t-fast) var(--ease); }
+.bot-hero strong[data-empty] { color: var(--muted); }
+.bot-hero .bot-meta { min-height: var(--l-sm); }
+@container main (max-height: 460px) { .bot-hero { display: none; } }
 
 /* The run's instructions, folded. */
 .bot-brief { width: min(780px, 100%); margin: 0 auto var(--s-4); color: var(--muted); font-size: var(--t-sm); line-height: var(--l-sm); }
@@ -1106,10 +1105,7 @@ button.acct-name { cursor: text; }
 .bot-panel-top { display: flex; align-items: center; gap: var(--s-2); height: 36px; margin-bottom: calc(-1 * var(--s-2)); }
 .bot-panel-top .icon-btn { margin-left: auto; }
 .bot-panel-top .icon-btn svg { width: 12px; height: 12px; }
-.bot-faces { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--s-1); }
-.bot-faces button { display: grid; place-items: center; height: 40px; border: 1px solid transparent; border-radius: var(--s-2); }
-.bot-faces button[aria-checked="true"] { border-color: var(--accent); }
-@media (hover: hover) { .bot-faces button:hover { background: var(--fill); } }
+.bot-panel > .bot-portrait { align-self: center; margin: var(--s-4) 0; }
 .bot-field { display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--t-sm); line-height: var(--l-sm); font-weight: 500; color: var(--muted); }
 .bot-field > :is(input, textarea) {
   width: 100%; padding: var(--s-1) var(--s-2); border: 1px solid var(--line); border-radius: var(--s-2); outline: none;
