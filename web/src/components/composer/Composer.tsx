@@ -34,6 +34,7 @@ import { botOf, bots } from "../../state/bots";
 import { useEntry, usePane } from "../../state/hooks";
 import { getPane, type Mode, paneAgent, setPane } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
+import { Repeat } from "../bots/Schedule";
 import { Icon } from "../Icon";
 import { usePaneLook } from "../Pane";
 import { AlsoAsk } from "./AlsoAsk";
@@ -57,6 +58,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const queueLen = useEntry(conv, (e) => e?.queue.length ?? 0);
   const openId = usePane(paneKey, (p) => p.openId);
   const bot = useStore(bots, (s) => botOf(s.list, openId)?.name);
+  const repeat = usePane(paneKey, (p) => !!p.repeat);
   const states = useAgentStates();
 
   const box = useRef<HTMLDivElement>(null);
@@ -351,11 +353,13 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
         aria-activedescendant={suggest?.items.length ? `suggest-${paneKey}-${active}` : undefined}
         value={draft}
         placeholder={
-          bot
-            ? t.app.askAgent({ agent: bot })
-            : agent === "claude"
-              ? t.app.askAnything
-              : t.app.askAgent({ agent: AGENT_NAMES[agent] })
+          repeat
+            ? t.bots.ask
+            : bot
+              ? t.bots.message({ name: bot })
+              : agent === "claude"
+                ? t.app.askAnything
+                : t.app.askAgent({ agent: AGENT_NAMES[agent] })
         }
         aria-label={m("Message")}
         onChange={(e) => {
@@ -379,7 +383,8 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           <Icon id="i-plus" />
         </button>
         {chatting && project}
-        {!chatting && mode === "chat" && <AlsoAsk paneKey={paneKey} />}
+        {!chatting && <Repeat paneKey={paneKey} />}
+        {!chatting && mode === "chat" && !repeat && <AlsoAsk paneKey={paneKey} />}
         <div className="bar-right">
           <CtxRing paneKey={paneKey} />
           <UsageRing paneKey={paneKey} composer={box as RefObject<HTMLDivElement>} />
@@ -390,7 +395,8 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
             type="button"
             id="send"
             aria-disabled={!busy && empty && !hasTray}
-            aria-label={stop ? t.app.stop : busy ? t.app.queue : t.app.send}
+            aria-label={stop ? t.app.stop : busy ? t.app.queue : repeat ? t.bots.create : t.app.send}
+            data-tip={repeat && !busy ? t.bots.create : undefined}
             onClick={() => (stop ? stopReply(paneKey) : send(paneKey))}
           >
             <Icon id={stop ? "i-stop" : "i-arrow-up"} />

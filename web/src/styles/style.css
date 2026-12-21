@@ -238,10 +238,10 @@ textarea:focus-visible { outline: none; }
 .thread { display: none; }
 .main.chatting .thread {
   display: block; position: relative; z-index: 1;
-  flex: 1; overflow-y: auto;
-  /* The 8px scrollbar is reserved on both sides, or the column sits off the composer's. */
-  scrollbar-gutter: stable both-edges;
-  padding: var(--s-4) var(--s-5) var(--s-5);
+  /* The scrollbar always has its place, taken from the right padding, or the column sits off the
+     composer's. By hand: WebKitGTK reserved nothing for scrollbar-gutter. */
+  flex: 1; overflow-y: scroll;
+  padding: var(--s-4) calc(var(--s-5) - var(--sb)) var(--s-5) var(--s-5);
 }
 .main.chatting .home { flex: none; justify-content: flex-end; padding: 0 var(--s-5) var(--s-4); }
 
@@ -442,7 +442,7 @@ textarea:focus-visible { outline: none; }
    WebKitGTK draws GTK's overlay scrollbar, which swells to a wide bar under the mouse. The
    pseudo-elements give one fixed, thin thumb in WebKitGTK, WKWebView and WebView2 alike, and the
    transparent border keeps it off the edge. */
-::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar { width: var(--sb); height: var(--sb); }
 ::-webkit-scrollbar-thumb { background: var(--line); background-clip: padding-box; border: 2px solid transparent; border-radius: var(--s-2); }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
@@ -888,7 +888,7 @@ button.acct-name { cursor: text; }
   /* So the rows take the empty top instead of pushing the box up. */
   .resume { order: -1; padding-top: 0; }
   .home:has(> .resume)::before { display: none; }
-  .main.chatting .thread { padding-left: var(--s-2); padding-right: var(--s-2); }
+  .main.chatting .thread { padding-left: var(--s-4); padding-right: calc(var(--s-4) - var(--sb)); }
   .main.chatting .home, .home { padding-left: var(--s-4); padding-right: var(--s-4); padding-bottom: var(--s-4); }
 }
 
@@ -1053,28 +1053,42 @@ button.acct-name { cursor: text; }
 .bot-face { display: block; flex: none; }
 /* The canvas is wider than the picture, all around it: facets lift and turn over its edges. */
 .bot-portrait { position: relative; flex: none; border: 0; border-radius: 30%; background: none; cursor: pointer; }
-.bot-portrait:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
+.bot-portrait:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .bot-portrait canvas { position: absolute; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none; }
-.bot-id { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.bot-id { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; }
 .bot-id > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bot-meta { font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
-.bot-error { margin: 0; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--danger); overflow-wrap: anywhere; }
-.bot-actions, .bot-picks { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); min-width: 0; }
+.bot-meta { margin: 0; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.bot-error { color: var(--danger); }
 
-/* In the sidebar */
+/* In the sidebar: a contact each, taller than a chat. */
 .bot-list, .bot-first { margin-bottom: var(--s-3); }
-.bot-label { display: flex; align-items: center; justify-content: space-between; }
+.bot-label { display: flex; align-items: center; justify-content: space-between; padding-bottom: var(--s-1); }
 .bot-label .icon-btn { width: 24px; height: 24px; }
 .bot-label .icon-btn svg { width: 16px; height: 16px; }
+.bot-list .conv { height: 48px; }
+.bot-list .conv-main { gap: var(--s-3); }
+.bot-list .conv-main:disabled { cursor: default; }
+.bot-list .conv-dot { margin-left: 0; }
+.bot-row { display: flex; align-items: baseline; gap: var(--s-2); }
 .conv[data-state="failed"] .conv-dot { display: block; background: var(--danger); }
 
 /* Over its chat, on the thread's own column. */
-.bot-bar { position: relative; z-index: 2; flex: none; padding: var(--s-2) var(--s-5); border-bottom: 1px solid var(--line); }
+.main > .bot-bar { position: relative; z-index: 2; flex: none; padding: var(--s-2) var(--s-5); border-bottom: 1px solid var(--line); }
 .bot-bar-in { display: flex; align-items: center; gap: var(--s-3); width: min(780px, 100%); margin: 0 auto; }
+@container main (max-width: 720px) { .main > .bot-bar { padding-inline: var(--s-4); } }
 .bot-bar .s-name { font-weight: 500; }
-.bot-bar .chev { width: 12px; height: 12px; }
-.bot-runs { max-height: 320px; overflow-y: auto; }
-.bot-runs .tick { width: 16px; height: 16px; opacity: 1; }
+/* A bare icon lines up by its strokes, not by its box. */
+.bot-bar .icon-btn, .bot-panel-top .icon-btn { margin-right: calc(-1 * var(--s-2)); }
+.bot-bar .icon-btn svg { width: 12px; height: 12px; }
+.bot-name {
+  flex: 1; min-width: 0; height: 32px; margin-left: calc(-1 * var(--s-2) - 1px); padding: 0 var(--s-2); border: 1px solid transparent; border-radius: var(--s-2); outline: none;
+  background: transparent; color: var(--text); font: 500 var(--t-md)/var(--l-md) var(--sans);
+}
+.bot-name::placeholder { color: var(--muted); }
+.bot-name:focus-visible { border-color: var(--accent); }
+@media (hover: hover) { .bot-name:hover { background: var(--fill); } }
+
+/* The run's instructions, folded. */
 .bot-brief { width: min(780px, 100%); margin: 0 auto var(--s-4); color: var(--muted); font-size: var(--t-sm); line-height: var(--l-sm); }
 .bot-brief summary { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 24px; list-style: none; cursor: pointer; }
 .bot-brief summary::-webkit-details-marker { display: none; }
@@ -1083,25 +1097,41 @@ button.acct-name { cursor: text; }
 .bot-brief[open] .chev { rotate: 0deg; }
 .bot-brief p { margin: var(--s-1) 0 0; max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
-/* Where one is made and waits: centred like a new chat, the face over the box. */
-section.settings.bot-view { display: flex; }
-.bot-close { position: absolute; top: var(--s-3); right: var(--s-3); z-index: 1; }
-.bot-close svg { width: 12px; height: 12px; }
-.bot-stage { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); width: 100%; margin: auto; padding: var(--s-5) 0; }
-.bot-stage > .bot-portrait { margin-bottom: var(--s-3); }
-.bot-name {
-  width: min(420px, 100%); height: 32px; margin: 0; padding: 0 var(--s-3); border: 1px solid transparent; border-radius: var(--s-2); outline: none;
-  background: transparent; color: var(--text); font: 600 var(--t-lg)/30px var(--sans); text-align: center;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+/* When it runs: in the composer's popover and in the panel. */
+.composer-bar .fsel > svg:first-child { width: 16px; height: 16px; color: var(--accent); }
+.menu.sched { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); }
+/* One width for the choices, the hours and what is around them. */
+:is(.menu.sched, .bot-field) > .seg { display: flex; }
+:is(.menu.sched, .bot-field) > .seg button { flex: 1 1 auto; justify-content: center; }
+.sched-hours { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--s-1); }
+.sched-hours button {
+  height: 24px; border-radius: var(--s-1); color: var(--muted);
+  font: 400 var(--t-sm)/var(--l-sm) var(--sans); font-variant-numeric: tabular-nums;
 }
-input.bot-name::placeholder { color: var(--muted); }
-input.bot-name:focus-visible { border-color: var(--accent); }
-@media (hover: hover) { input.bot-name:hover { background: var(--fill); } }
-.bot-box { margin-top: var(--s-2); }
-.bot-box textarea { min-height: 72px; max-height: none; overflow-y: auto; }
-.bot-box .composer-bar { flex-wrap: wrap; gap: var(--s-2); }
-.bot-box .fsel > svg:first-child { width: 16px; height: 16px; }
-.bot-clear svg { width: 10px; height: 10px; }
-.bot-next { margin: 0; font-variant-numeric: tabular-nums; }
-.bot-stage .bot-meta { margin: 0; }
-.bot-stage .bot-actions { margin: var(--s-2) 0; }
+.sched-hours button[aria-checked="true"] { background: var(--accent); color: var(--bg); font-weight: 500; }
+@media (hover: hover) { .sched-hours button:not([aria-checked="true"]):hover { background: var(--fill); color: var(--text); } }
+
+/* Everything about it, on the right of its chat (a .dock, which floats in a narrow pane). */
+/* Between groups 24, inside one 8. The first row stands level with the bar over the chat. */
+.dock.bot-panel { --dock-w: 320px; gap: var(--s-5); padding: var(--s-2) calc(var(--s-4) - var(--sb)) var(--s-5) var(--s-4); overflow-y: scroll; }
+.bot-panel > * { flex: none; }
+.bot-panel-top { display: flex; align-items: center; gap: var(--s-2); height: 36px; margin-bottom: calc(-1 * var(--s-2)); }
+.bot-panel-top .icon-btn { margin-left: auto; }
+.bot-panel-top .icon-btn svg { width: 12px; height: 12px; }
+/* The same six columns as the hours. */
+.bot-faces { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--s-1); }
+.bot-faces button { display: grid; place-items: center; height: 40px; border: 1px solid transparent; border-radius: var(--s-2); }
+.bot-faces button[aria-checked="true"] { border-color: var(--accent); }
+@media (hover: hover) { .bot-faces button:hover { background: var(--fill); } }
+.bot-field { display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--t-sm); line-height: var(--l-sm); font-weight: 500; color: var(--muted); }
+.bot-field > :is(input, textarea) {
+  width: 100%; padding: var(--s-1) var(--s-2); border: 1px solid var(--line); border-radius: var(--s-2); outline: none;
+  background: var(--surface); color: var(--text); font: 400 var(--t-md)/var(--l-md) var(--sans); user-select: text;
+}
+.bot-field > input { height: 32px; }
+.bot-field > textarea { max-height: none; min-height: 148px; padding: var(--s-2); }
+.bot-field > :is(input, textarea):focus-visible { border-color: var(--accent); }
+.bot-field .bot-meta { font-weight: 400; }
+.bot-field .menu-item { font-weight: 400; text-align: left; }
+.bot-field .menu-item[aria-current] { background: var(--fill); }
+.bot-delete { align-self: flex-start; }

@@ -10,6 +10,7 @@ import { t } from "../lib/i18n";
 import { loadHighlight } from "../lib/markdown";
 import { prefs } from "../lib/storage";
 import { rekeyTerms } from "../lib/terminals";
+import { bornBot, bornFailed, bornStarted } from "./bots";
 import {
   activeAccount,
   bumpPicks,
@@ -114,7 +115,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // Skills the message names, no menu needed: "/name" anywhere. Only with the slash: a bare word
 // ("review", "loop", "goal") matched skill names in normal sentences and pasted their whole text
 // (up to ~9k tokens) into the conversation for good. Not inside a path ("src/caveman.rs").
-function namedSkills(text: string) {
+export function namedSkills(text: string) {
   return skillList
     .filter(
       (sk) =>
@@ -153,7 +154,7 @@ export async function send(key: number, queued?: string) {
     setPane(key, { draft: "" });
     return newChat(key);
   }
-  if (queued === undefined && !p.chatting && p.mode === "chat" && p.alsoAsk.length) askOthers(key);
+  if (queued === undefined && !p.chatting && p.mode === "chat" && !p.repeat && p.alsoAsk.length) askOthers(key);
   const live = getEntry(p.conv);
   if (live?.busy) {
     if (queued === undefined && (p.skills.length || p.mentions.length)) return attachError(key, t.app.waitSkills);
@@ -165,6 +166,9 @@ export async function send(key: number, queued?: string) {
   }
   // The first message of a Código conversation needs a folder; asking for it is the picker.
   if (p.mode === "code" && !p.chatting && !p.project) return signal(key, "pickProject");
+  // A bot sends its text again and again: files picked for one message would be missing in the rest.
+  if (p.repeat && (p.attached.length || p.mentions.length)) return attachError(key, t.bots.textOnly);
+  const born = p.repeat && !p.openId ? bornBot(key, text) : null;
   const agent = paneAgent(p);
   const files = queued === undefined ? p.attached : [];
   const skills = queued === undefined ? [...p.skills] : [];
@@ -188,7 +192,7 @@ export async function send(key: number, queued?: string) {
   // Only the first message of a conversation makes the worktree.
   const code =
     p.mode === "code" && p.project && !p.openId
-      ? { project: p.project.path, worktree: p.worktree && p.project.git }
+      ? { project: p.project.path, worktree: p.worktree && p.project.git && !born }
       : null;
   const run = readMentions(p.dir, ments)
     .then((extra) => {
@@ -210,6 +214,7 @@ export async function send(key: number, queued?: string) {
     })
     .then((id) => {
       updateEntry(conv, (e) => ({ ...e, id }));
+      if (born) bornStarted(born, id);
       const now = getPane(key);
       if (now?.conv !== conv) return; // the user moved on; it runs in the background now
       setPane(key, { openId: id });
@@ -223,7 +228,10 @@ export async function send(key: number, queued?: string) {
         });
       }
     })
-    .catch((e) => failTurn(conv, String(e)));
+    .catch((e) => {
+      if (born) bornFailed(born, key, conv);
+      failTurn(conv, String(e));
+    });
   sending[conv] = run;
   await run;
 }
@@ -391,7 +399,7 @@ export function newChat(key: number) {
   const p = getPane(key);
   if (!p) return;
   leave(key);
-  if (key === 0) ui.setState({ settings: false, botPage: null });
+  if (key === 0) ui.setState({ settings: false });
   setPane(key, {
     conv: nextConv(),
     openId: null,
@@ -407,6 +415,8 @@ export function newChat(key: number) {
     attached: [],
     skills: [],
     mentions: [],
+    repeat: null,
+    bot: null,
   });
   signal(key, "focusDraft");
 }
@@ -480,7 +490,7 @@ export async function openConv(key: number, id: string) {
     loadConvs(); // gone since the list was drawn
     return;
   }
-  if (key === 0) ui.setState({ settings: false, botPage: null });
+  if (key === 0) ui.setState({ settings: false });
   leave(key);
   const c = data.conv;
   // The agent is fixed per conversation, and so is the model it was last using.
@@ -499,6 +509,8 @@ export async function openConv(key: number, id: string) {
     attached: [],
     skills: [],
     mentions: [],
+    repeat: null,
+    bot: null,
     // An opened conversation: its mode and folder show, and nothing can be changed.
     mode: code ? "code" : "chat",
     locked: code && c.project ? { project: c.project } : null,

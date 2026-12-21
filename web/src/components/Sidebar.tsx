@@ -748,7 +748,7 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
         aria-expanded={settings}
         onPointerEnter={() => loadSettings().catch(() => {})}
         onFocus={() => loadSettings().catch(() => {})}
-        onClick={() => ui.setState({ settings: !settings, botPage: null })}
+        onClick={() => ui.setState({ settings: !settings })}
       >
         <Icon id="i-settings" />
         <span>{t.common.settings}</span>

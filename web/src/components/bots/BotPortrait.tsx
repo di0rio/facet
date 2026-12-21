@@ -1,10 +1,10 @@
 // A bot's face. At rest it is a flat picture; with the pointer near, or while the bot runs, its
 // facets come apart into 2.5D (lib/portrait.ts) and it looks at the pointer. Springs drive it, so
 // a click in the middle of a turn adds to it. The clock only runs until the pose settles.
-import { useEffect, useLayoutEffect, useRef } from "react";
-import { cx, reduceMotion } from "../../lib/format";
+import { useEffect, useRef } from "react";
+import { cx } from "../../lib/format";
 import { type BotShape, drawPortrait, type Pose, STILL } from "../../lib/portrait";
-import { advance, arriveFrom, type Spring, settled } from "../../lib/spring";
+import { advance, type Spring, settled } from "../../lib/spring";
 
 const TURN = Math.PI * 2;
 const HAPPY_MS = 1200;
@@ -37,21 +37,6 @@ export function BotPortrait({
   const host = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const api = useRef<((p: Live) => void) | null>(null);
-
-  // It comes from where it was in the view this one replaced, instead of appearing.
-  useLayoutEffect(() => {
-    const el = host.current;
-    const from = arriveFrom();
-    if (!el || !from || reduceMotion()) return;
-    const to = el.getBoundingClientRect();
-    if (!to.width) return;
-    const dx = from.left + from.width / 2 - to.left - to.width / 2;
-    const dy = from.top + from.height / 2 - to.top - to.height / 2;
-    el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: "none" }], {
-      duration: 420,
-      easing: "cubic-bezier(.32, .72, 0, 1)",
-    });
-  }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: later props reach the running clock through `api`
   useEffect(() => {

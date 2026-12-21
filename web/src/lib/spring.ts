@@ -15,15 +15,3 @@ export function advance(s: Spring, target: number, dt: number, response: number,
 }
 
 export const settled = (s: Spring, target: number) => Math.abs(s.x - target) < 0.002 && Math.abs(s.v) < 0.02;
-
-/** Where something was on screen just before its view was replaced, for the one that takes its
- * place to start from there. Good for a moment only. */
-let left: { rect: DOMRect; at: number } | null = null;
-export const leaveFrom = (el: Element | null) => {
-  left = el ? { rect: el.getBoundingClientRect(), at: performance.now() } : null;
-};
-export function arriveFrom() {
-  const from = left && performance.now() - left.at < 600 ? left.rect : null;
-  left = null;
-  return from;
-}

@@ -2,7 +2,9 @@
 import type { Agent } from "./agents";
 import type { BotShape } from "./portrait";
 
-export type Every = "manual" | "hourly" | "daily" | "weekdays";
+export type Every = "hourly" | "daily" | "weekdays";
+/** `hour` is the hour of the day, for `daily` and `weekdays`. */
+export type Slot = { every: Every; hour: number };
 export type Bot = {
   id: string;
   name: string;
@@ -10,10 +12,10 @@ export type Bot = {
   agent: Agent;
   /** "" follows the agent's own default. */
   model: string;
+  effort?: string | null;
   instructions: string;
   project: { path: string; name: string; git: boolean } | null;
   every: Every;
-  /** Hour of the day, for `daily` and `weekdays`. */
   hour: number;
   on: boolean;
   /** Runs due before this are done with (ms): the last start, or when the schedule was set. */
@@ -25,9 +27,8 @@ export type Bot = {
   error?: string;
 };
 
-/** The latest time the bot should have run, up to `now`; null when it only runs by hand. */
-export function lastSlot(b: Pick<Bot, "every" | "hour">, now: number): number | null {
-  if (b.every === "manual") return null;
+/** The latest time the bot should have run, up to `now`. */
+export function lastSlot(b: Slot, now: number): number {
   const d = new Date(now);
   if (b.every === "hourly") return d.setMinutes(0, 0, 0);
   d.setHours(b.hour, 0, 0, 0);
@@ -37,8 +38,8 @@ export function lastSlot(b: Pick<Bot, "every" | "hour">, now: number): number | 
 }
 
 /** The next time it runs by itself; null when it does not. */
-export function nextSlot(b: Pick<Bot, "every" | "hour" | "on">, now: number): number | null {
-  if (b.every === "manual" || !b.on) return null;
+export function nextSlot(b: Slot & { on: boolean }, now: number): number | null {
+  if (!b.on) return null;
   const d = new Date(now);
   if (b.every === "hourly") return d.setHours(d.getHours() + 1, 0, 0, 0);
   d.setHours(b.hour, 0, 0, 0);
@@ -49,8 +50,7 @@ export function nextSlot(b: Pick<Bot, "every" | "hour" | "on">, now: number): nu
 
 /** One run makes up for every time missed while Facet was closed. */
 export function isDue(b: Bot, now: number) {
-  const slot = b.on ? lastSlot(b, now) : null;
-  return slot !== null && slot > b.since;
+  return b.on && lastSlot(b, now) > b.since;
 }
 
 /** A name for a bot that was given none: the first words of what it does. */

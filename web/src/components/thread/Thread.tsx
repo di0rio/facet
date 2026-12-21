@@ -409,6 +409,7 @@ export function Thread({ paneKey }: { paneKey: number }) {
   const busy = entry?.busy ?? false;
   const agent = entry?.agent ?? "claude";
   const isBot = useStore(bots, (s) => !!botOf(s.list, openId));
+  const firstRun = useStore(bots, (s) => botOf(s.list, openId)?.runs.at(-1) === openId);
   const brief = isBot ? items.find((it) => it.k === "user")?.key : undefined;
   const lastUser = items.findLast((it) => it.k === "user")?.key;
   const lastAgent = items.findLast((it) => it.k === "assistant" && !it.streaming && (it.text || it.error))?.key;
@@ -532,7 +533,8 @@ export function Thread({ paneKey }: { paneKey: number }) {
         switch (it.k) {
           case "user":
             // A bot's run opens with its instructions, the same every time: folded, the answer leads.
-            if (it.key === brief) return <BotBrief key={it.key} text={it.text} />;
+            // Not under the eyes of who just sent them.
+            if (it.key === brief && (it.restored || !firstRun)) return <BotBrief key={it.key} text={it.text} />;
             return <UserMsg key={it.key} it={it} {...bar(it.key === lastUser)} code={code} />;
           case "assistant":
             return (

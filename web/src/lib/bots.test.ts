@@ -20,7 +20,6 @@ const bot = (o: Partial<Bot>): Bot => ({
 });
 
 test("the last slot of each schedule", () => {
-  expect(lastSlot(bot({ every: "manual" }), at(21, 10))).toBeNull();
   expect(lastSlot(bot({ every: "hourly" }), at(21, 10, 42))).toBe(at(21, 10));
   expect(lastSlot(bot({}), at(21, 10))).toBe(at(21, 9));
   expect(lastSlot(bot({}), at(21, 8))).toBe(at(20, 9));
@@ -33,7 +32,6 @@ test("the next slot of each schedule", () => {
   expect(nextSlot(bot({}), at(21, 8))).toBe(at(21, 9));
   expect(nextSlot(bot({}), at(21, 9))).toBe(at(22, 9));
   expect(nextSlot(bot({ every: "weekdays" }), at(18, 10))).toBe(at(21, 9)); // Friday to Monday
-  expect(nextSlot(bot({ every: "manual" }), at(21, 8))).toBeNull();
   expect(nextSlot(bot({ on: false }), at(21, 8))).toBeNull();
 });
 

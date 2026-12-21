@@ -3,7 +3,7 @@ import { Menu } from "@base-ui/react/menu";
 import { useState } from "react";
 import type { Bot } from "../../lib/bots";
 import { t } from "../../lib/i18n";
-import { isRunning, openBot, pauseBot, removeBot, runInPane } from "../../state/bots";
+import { isRunning, pauseBot, removeBot, runInPane } from "../../state/bots";
 import { layout } from "../../state/panes";
 import { Icon } from "../Icon";
 
@@ -26,15 +26,9 @@ export function BotMenu({ bot, paneKey }: { bot: Bot; paneKey?: number }) {
               <Icon id="i-refresh" />
               {t.bots.run}
             </Menu.Item>
-            {bot.every !== "manual" && (
-              <Menu.Item className="menu-item" onClick={() => pauseBot(bot)}>
-                <Icon id="i-stop" />
-                {bot.on ? t.bots.pause : t.bots.resume}
-              </Menu.Item>
-            )}
-            <Menu.Item className="menu-item" onClick={() => openBot(bot.id, true)}>
-              <Icon id="i-edit" />
-              {t.common.edit}
+            <Menu.Item className="menu-item" onClick={() => pauseBot(bot)}>
+              <Icon id="i-clock" />
+              {bot.on ? t.bots.pause : t.bots.resume}
             </Menu.Item>
             <Menu.Separator className="menu-sep" />
             <Menu.Item

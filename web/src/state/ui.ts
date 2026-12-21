@@ -19,8 +19,6 @@ type State = {
   settings: boolean;
   /** The settings section to open on (a card that sends the user to log in opens on Agents). */
   settingsAt?: string;
-  /** The bot over the first pane: `id` is null for a new one; `edit` changes it. */
-  botPage: { id: string | null; edit?: boolean } | null;
   searchOpen: boolean;
   query: string;
   /** The pane whose find bar (Ctrl+F) is open. */
@@ -36,7 +34,6 @@ type State = {
 export const ui = createStore<State>(() => ({
   collapsed: prefs.get("facet.sidebar") === "closed" || innerWidth < 720,
   settings: false,
-  botPage: null,
   searchOpen: false,
   query: "",
   findPane: null,
