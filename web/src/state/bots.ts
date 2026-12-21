@@ -36,10 +36,14 @@ async function lastAnswer(id: string | null) {
   }
 }
 
+const KEEP = 50;
+/** The bot a conversation belongs to: its pet stands for it there. */
+export const botOf = (list: Bot[], conv: string | null) => (conv ? list.find((b) => b.runs.includes(conv)) : undefined);
+
 /** The form's save. A run may have started while it was open: what the run wrote stays. */
 export function saveBot(b: Bot) {
   const cur = bots.getState().list.find((x) => x.id === b.id);
-  putBot({ ...b, last: cur?.last ?? b.last, since: Date.now(), error: undefined });
+  putBot({ ...b, last: cur?.last ?? b.last, runs: cur?.runs ?? b.runs, since: Date.now(), error: undefined });
 }
 
 /** No pane shows a bot's chats, so nothing else lets go of them: a bot that runs every hour would
@@ -54,6 +58,11 @@ function forget(id: string | null) {
 const starting = new Set<string>();
 export const needsUser = (b: Bot) =>
   !!(b.last && entryOfId(b.last)?.items.some((it) => it.k === "perm" && !it.settled));
+/** Why the last run failed, for the ones that started: `error` only knows those that did not. */
+export function failure(b: Bot) {
+  const last = b.last && entryOfId(b.last)?.items.findLast((it) => it.k === "assistant");
+  return b.error ?? (last && last.k === "assistant" ? last.error : undefined);
+}
 export const isRunning = (b: Bot) => starting.has(b.id) || !!(b.last && entryOfId(b.last)?.busy);
 
 export async function runBot(b: Bot) {
@@ -83,7 +92,7 @@ export async function runBot(b: Bot) {
       },
     });
     updateEntry(conv, (e) => ({ ...e, id }));
-    patch(b.id, { last: id });
+    patch(b.id, { last: id, runs: [id, ...b.runs].slice(0, KEEP) });
     // Otherwise every run would be listed under the same first words of the instructions.
     invoke("conv_rename", { id, title: b.name }).catch(() => {});
   } catch (e) {

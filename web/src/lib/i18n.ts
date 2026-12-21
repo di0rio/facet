@@ -424,6 +424,13 @@ const MESSAGES = {
   bots: {
     title: { en: "Bots", pt: "Bots" },
     add: { en: "New bot", pt: "Novo bot" },
+    pet: { en: "Pet", pt: "Pet" },
+    fox: { en: "Fox", pt: "Raposa" },
+    ninja: { en: "Ninja", pt: "Ninja" },
+    mage: { en: "Mage", pt: "Maga" },
+    cat: { en: "Cat", pt: "Gata" },
+    oni: { en: "Oni", pt: "Oni" },
+    mecha: { en: "Mecha", pt: "Mecha" },
     name: { en: "Name", pt: "Nome" },
     instructions: { en: "What should it do on each run?", pt: "O que ele faz em cada execução?" },
     agent: { en: "Agent", pt: "Agente" },

@@ -1,4 +1,5 @@
 // The conversation list (Rust writes it, see src/store.rs), search, and the way to Settings.
+
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
   memo,
@@ -10,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useStore } from "zustand";
 import { isAgent } from "../lib/agents";
 import { invoke } from "../lib/api";
 import { moveProject, orderProjects, splitConvs } from "../lib/convs";
@@ -18,11 +20,13 @@ import { composing, cx } from "../lib/format";
 import { m, t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
 import { deleteConv, exportConv, newChat, openConv, removeWorktree, syncTitle } from "../state/actions";
+import { botOf, bots } from "../state/bots";
 import { chats, updateEntry } from "../state/chats";
 import { STATE_LABEL, useConvStates } from "../state/convStates";
 import { useLayout, useUi } from "../state/hooks";
 import { layout, paneOf } from "../state/panes";
 import { type Conv, closeSearch, loadConvs, setUnread, toast, ui } from "../state/ui";
+import { BotFace } from "./BotFace";
 import { Icon } from "./Icon";
 import { loadSettings } from "./Pane";
 import { autoSplit, dropConv, dropTarget, Ghost, type Hit, showDrop } from "./Split";
@@ -126,6 +130,7 @@ const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }:
     el.addEventListener("pointercancel", end);
   };
 
+  const pet = useStore(bots, (s) => botOf(s.list, c.id)?.pet);
   const onKey = (e: RKeyboardEvent) => {
     if (e.key === "F2") {
       e.preventDefault();
@@ -188,7 +193,7 @@ const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }:
           openConv(layout.getState().focused, c.id);
         }}
       >
-        <Icon id={`g-${agent}`} className="glyph" />
+        {pet ? <BotFace pet={pet} className="glyph" /> : <Icon id={`g-${agent}`} className="glyph" />}
         <span className="conv-title">{c.title}</span>
         {c.pinned && <Icon id="i-pin" className="conv-pin" />}
         {/* No state, no image: an unnamed role="img" would be read as an empty image. */}

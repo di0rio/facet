@@ -1,18 +1,21 @@
 // Settings → Bots: the list and the form of each one (state/bots.ts runs them).
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
+import { BOT_PETS, type BotPet } from "../../lib/botPets";
 import type { Bot, Every } from "../../lib/bots";
 import { t } from "../../lib/i18n";
+import { createMascot, type Mascot } from "../../lib/mascot";
 import { openConv } from "../../state/actions";
-import { bots, isRunning, needsUser, putBot, removeBot, runBot, saveBot } from "../../state/bots";
+import { bots, failure, isRunning, needsUser, putBot, removeBot, runBot, saveBot } from "../../state/bots";
 import { activeAccount, fetchOffer } from "../../state/catalog";
 import { chats } from "../../state/chats";
 import { useCatalog } from "../../state/hooks";
 import type { Project } from "../../state/panes";
 import { ensureTrust } from "../../state/trust";
 import { toast } from "../../state/ui";
+import { BotFace } from "../BotFace";
 import { Icon } from "../Icon";
 import { Select } from "./Controls";
 
@@ -24,6 +27,8 @@ const when = (b: Bot) =>
 const blank = (): Bot => ({
   id: crypto.randomUUID(),
   name: "",
+  // One nobody has yet, while there are any.
+  pet: BOT_PETS.find((p) => !bots.getState().list.some((b) => b.pet === p)) ?? "fox",
   agent: "claude",
   model: "",
   instructions: "",
@@ -33,7 +38,26 @@ const blank = (): Bot => ({
   on: true,
   since: 0,
   last: null,
+  runs: [],
 });
+
+/** The bot's pet, alive: it reads while the bot runs. */
+function BotMascot({ pet, busy }: { pet: BotPet; busy: boolean }) {
+  const host = useRef<HTMLDivElement>(null);
+  const live = useRef<Mascot | null>(null);
+  useEffect(() => {
+    const p = createMascot({ px: 2 });
+    live.current = p;
+    if (host.current) p.mount(host.current);
+    return () => {
+      p.destroy();
+      live.current = null;
+    };
+  }, []);
+  useEffect(() => live.current?.setAgent(pet), [pet]);
+  useEffect(() => live.current?.setReading(busy), [busy]);
+  return <div ref={host} className="bot-pet" aria-hidden="true" />;
+}
 
 function Form({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   const [b, setB] = useState(bot);
@@ -75,6 +99,21 @@ function Form({ bot, onClose }: { bot: Bot; onClose: () => void }) {
         aria-label={t.bots.name}
         onChange={(e) => set({ name: e.target.value })}
       />
+      <div className="bot-pets" role="radiogroup" aria-label={t.bots.pet}>
+        {BOT_PETS.map((p) => (
+          <label key={p} className="bot-pick" data-tip={t.bots[p]}>
+            <input
+              type="radio"
+              name="bot-pet"
+              className="sr-only"
+              aria-label={t.bots[p]}
+              checked={b.pet === p}
+              onChange={() => set({ pet: p })}
+            />
+            <BotFace pet={p} />
+          </label>
+        ))}
+      </div>
       <textarea
         rows={5}
         value={b.instructions}
@@ -141,7 +180,7 @@ function Form({ bot, onClose }: { bot: Bot; onClose: () => void }) {
 export function Bots() {
   const list = useStore(bots, (s) => s.list);
   // Redraws when a run starts, ends or stops at a question.
-  useStore(chats, () => list.map((b) => `${isRunning(b)}${needsUser(b)}`).join());
+  useStore(chats, () => list.map((b) => `${isRunning(b)}${needsUser(b)}${failure(b)}`).join());
   const [editing, setEditing] = useState<Bot | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const close = () => setEditing(null);
@@ -154,6 +193,7 @@ export function Bots() {
               <Form key={b.id} bot={b} onClose={close} />
             ) : (
               <div className="s-row bot-row" key={b.id}>
+                <BotMascot pet={b.pet} busy={isRunning(b)} />
                 <div className="bot-id">
                   <span className="s-name">{b.name}</span>
                   <span className="bot-meta">
@@ -162,9 +202,9 @@ export function Bots() {
                       .join(" · ")}
                   </span>
                   {needsUser(b) && <span className="bot-error">{t.bots.needs}</span>}
-                  {b.error && (
+                  {failure(b) && (
                     <span className="bot-error" role="status">
-                      {b.error}
+                      {failure(b)}
                     </span>
                   )}
                 </div>

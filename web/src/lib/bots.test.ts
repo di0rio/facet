@@ -5,6 +5,7 @@ const at = (day: number, h: number, min = 0) => new Date(2026, 11, day, h, min).
 const bot = (o: Partial<Bot>): Bot => ({
   id: "b",
   name: "b",
+  pet: "fox",
   agent: "claude",
   model: "",
   instructions: "x",
@@ -14,6 +15,7 @@ const bot = (o: Partial<Bot>): Bot => ({
   on: true,
   since: 0,
   last: null,
+  runs: [],
   ...o,
 });
 
