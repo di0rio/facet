@@ -27,9 +27,9 @@ export function BotHero({ paneKey }: { paneKey: number }) {
         size={128}
         within=".main"
         label={t.bots.nextFace}
-        onPress={() => {
+        onPress={(e) => {
           setPane(paneKey, { making: { shape: nextShape(making.shape) } });
-          signal(paneKey, "focusDraft");
+          if (e.detail) signal(paneKey, "focusDraft"); // with the keyboard, it may be pressed again
         }}
       />
       <strong data-empty={task ? undefined : ""}>{nameFrom(task) || t.bots.add}</strong>

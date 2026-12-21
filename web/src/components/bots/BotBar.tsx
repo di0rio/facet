@@ -24,6 +24,7 @@ export function BotBar({ paneKey }: { paneKey: number }) {
           shape={bot.shape}
           busy={running}
           size={40}
+          arrives
           within=".bot-bar"
           label={t.bots.details}
           onPress={() => togglePanel(paneKey)}

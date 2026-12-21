@@ -1,8 +1,8 @@
 // A bot's face. At rest it is a flat picture; with the pointer near, or while the bot runs, its
 // facets come apart into 2.5D (lib/portrait.ts) and it looks at the pointer. Springs drive it, so
 // a click in the middle of a turn adds to it. The clock only runs until the pose settles.
-import { useEffect, useLayoutEffect, useRef } from "react";
-import { cx, reduceMotion } from "../../lib/format";
+import { type MouseEvent, useEffect, useLayoutEffect, useRef } from "react";
+import { reduceMotion } from "../../lib/format";
 import { type BotShape, drawPortrait, type Pose, STILL } from "../../lib/portrait";
 import { advance, arriveFrom, type Spring, settled } from "../../lib/spring";
 
@@ -11,6 +11,9 @@ const HAPPY_MS = 1200;
 /** The canvas is this much wider than the picture: what lifts and turns needs the room. */
 const ROOM = 2;
 const FLIGHT_MS = 620;
+/** Its pieces drift this long after the pointer last moved, then rest: an open window left alone
+ * must cost nothing. */
+const DRIFT_MS = 9000;
 /** Where a large one looks when nothing calls it: head on, the depth would not show. */
 const REST = { yaw: 0.46, pitch: -0.24 };
 
@@ -26,6 +29,7 @@ export function BotPortrait({
   within,
   label,
   onPress,
+  arrives = false,
 }: {
   shape: BotShape;
   busy?: boolean;
@@ -39,9 +43,11 @@ export function BotPortrait({
   size: number;
   /** The ancestor in which it notices the pointer. */
   within: string;
-  /** With `onPress` it is a control and needs a name; without, a toy that turns around. */
-  label?: string;
-  onPress?: () => void;
+  /** What a press does. */
+  label: string;
+  onPress: (e: MouseEvent) => void;
+  /** It takes the place of one that just left (`leaveFrom`). */
+  arrives?: boolean;
 }) {
   const host = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -49,9 +55,10 @@ export function BotPortrait({
 
   // It comes from where it was in the view this one replaced, turning around on its way.
   const flight = useRef(1);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only as it appears
   useLayoutEffect(() => {
     const el = host.current;
-    const from = arriveFrom();
+    const from = arrives ? arriveFrom() : null;
     if (!el || !from || reduceMotion()) return;
     const to = el.getBoundingClientRect();
     if (!to.width) return;
@@ -93,6 +100,8 @@ export function BotPortrait({
     let last = 0;
     let happyUntil = 0;
     let blinking = false;
+    let driftUntil = performance.now() + DRIFT_MS;
+    let odd = false;
     const timers = new Set<number>();
     const later = (f: () => void, ms: number) => {
       const id = window.setTimeout(() => {
@@ -110,6 +119,10 @@ export function BotPortrait({
     };
     const step = (now: number) => {
       raf = 0;
+      if (!btn.checkVisibility()) {
+        last = 0;
+        return; // the next change starts it again
+      }
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
       last = now;
       const turning = !settled(at.turn, want.turns * TURN);
@@ -132,7 +145,8 @@ export function BotPortrait({
         // The one with a little overshoot: a click threw it.
         advance(at.turn, goals.turn, dt, 0.6, 0.82);
       }
-      const working = (want.busy || want.asleep) && !calm.matches;
+      const drift = want.asleep ? Math.max(0, Math.min(1, (driftUntil - now) / 2500)) : 0;
+      const working = (want.busy || drift > 0) && !calm.matches;
       const still =
         !working && Object.keys(goals).every((k) => settled(at[k as keyof typeof at], goals[k as keyof typeof goals]));
       if (still) {
@@ -144,13 +158,16 @@ export function BotPortrait({
       pose.yaw = at.yaw.x + at.turn.x;
       pose.hop = Math.abs(Math.sin(at.turn.x / 2)) * 0.16;
       pose.apart = at.apart.x;
-      pose.drift = calm.matches ? 0 : now / 900;
+      if (!calm.matches) pose.drift += dt * 1.1 * drift;
       if (!blinking) pose.eyes = Math.max(0, Math.min(1, 1 - at.apart.x * 1.6));
       pose.wave = want.busy && !calm.matches ? now / 260 : null; // the facets rise in turn while it works
       pose.happy = now < happyUntil;
       // A new shape takes its place while the back is what shows.
       if (still || calm.matches || Math.cos(pose.yaw) < 0) shown = want.shape;
-      draw();
+      // The drift is slow: half the frames show it as well.
+      odd = !odd;
+      const moving = Math.abs(at.apart.v) + Math.abs(at.yaw.v) + Math.abs(at.turn.v) > 0.1;
+      if (still || odd || moving || !want.asleep) draw();
       if (!still) raf = requestAnimationFrame(step);
     };
     const kick = () => {
@@ -170,7 +187,7 @@ export function BotPortrait({
             draw();
             later(() => {
               blinking = false;
-              pose.eyes = 1;
+              pose.eyes = Math.max(0, Math.min(1, 1 - at.apart.x * 1.6));
               draw();
             }, 110);
           }
@@ -185,6 +202,7 @@ export function BotPortrait({
       const reach = Math.max(200, r.width * 2.5);
       const lim = (v: number) => Math.max(-1, Math.min(1, v));
       want.near = true;
+      driftUntil = performance.now() + DRIFT_MS;
       want.yaw = rest.yaw * 0.4 + lim((e.clientX - r.left - r.width / 2) / reach) * 0.65;
       want.pitch = lim((e.clientY - r.top - r.height / 2) / reach) * -0.4;
       kick();
@@ -202,18 +220,15 @@ export function BotPortrait({
     };
     const down = press(1);
     const up = press(0);
-    const click = () => {
-      if (!onPress) turn();
-    };
     area.addEventListener("pointermove", move);
     area.addEventListener("pointerleave", leave);
     btn.addEventListener("pointerdown", down);
     addEventListener("pointerup", up);
     addEventListener("pointercancel", up);
-    btn.addEventListener("click", click);
     blink();
     draw();
     api.current = (p) => {
+      if (p?.asleep) driftUntil = performance.now() + DRIFT_MS;
       if (!p) return draw(); // landed: back to its own size
       const woke = want.asleep && !p.asleep;
       const typed = p.nod !== want.nod;
@@ -239,10 +254,9 @@ export function BotPortrait({
       btn.removeEventListener("pointerdown", down);
       removeEventListener("pointerup", up);
       removeEventListener("pointercancel", up);
-      btn.removeEventListener("click", click);
       api.current = null;
     };
-  }, [size, within, !onPress]);
+  }, [size, within]);
   useEffect(() => api.current?.({ shape, busy, open, asleep, nod }), [shape, busy, open, asleep, nod]);
 
   const side = size * ROOM;
@@ -250,11 +264,9 @@ export function BotPortrait({
     <button
       ref={host}
       type="button"
-      tabIndex={onPress ? undefined : -1}
-      aria-hidden={onPress ? undefined : true}
       aria-label={label}
       data-tip={label}
-      className={cx("bot-portrait", !onPress && "toy")}
+      className="bot-portrait"
       style={{ width: size, height: size }}
       onClick={onPress}
     >
