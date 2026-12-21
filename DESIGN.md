@@ -95,6 +95,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-16 — Every landing section shares one column, one distance from the one above and one opening (`apps/site/src/lib/layout.ts`, `Opening` in `Section.tsx`): title on the left, text on the right.
 - 2026-12-16 — In Code mode the composer's folder chip shows the branch checked out, read from git, and the title bar keeps only the folder — the owner is used to seeing it in Claude Code's terminal, next to where you type, and once is enough. Short of room, the branch is cut before the folder's name.
 - 2026-12-21 — Bots get their own pets: six original chibi characters in the same pixel engine, picked per bot, standing in for the agent's logo in the sidebar — a bot is a character with a job, not one more chat. Colours of the window still follow the agent.
+- 2026-12-21 — A bot's profile picture opens into a 2.5D figure (`lib/portrait.ts`) while the pointer or the keyboard is on its row, or while it runs; it follows the pointer, and spins on a click, on a new pet and when a run ends — the owner asked for charm here. It still only answers the user or marks work: at rest it is a still picture. Reduced motion opens it with no spin or sway.
 
 ## Open questions
 

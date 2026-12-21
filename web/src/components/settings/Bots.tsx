@@ -1,12 +1,11 @@
 // Settings → Bots: the list and the form of each one (state/bots.ts runs them).
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useStore } from "zustand";
 import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
-import { BOT_PETS, type BotPet } from "../../lib/botPets";
+import { BOT_PETS } from "../../lib/botPets";
 import type { Bot, Every } from "../../lib/bots";
 import { t } from "../../lib/i18n";
-import { createMascot, type Mascot } from "../../lib/mascot";
 import { openConv } from "../../state/actions";
 import { bots, failure, isRunning, needsUser, putBot, removeBot, runBot, saveBot } from "../../state/bots";
 import { activeAccount, fetchOffer } from "../../state/catalog";
@@ -16,6 +15,7 @@ import type { Project } from "../../state/panes";
 import { ensureTrust } from "../../state/trust";
 import { toast } from "../../state/ui";
 import { BotFace } from "../BotFace";
+import { BotPortrait } from "../BotPortrait";
 import { Icon } from "../Icon";
 import { Select } from "./Controls";
 
@@ -40,24 +40,6 @@ const blank = (): Bot => ({
   last: null,
   runs: [],
 });
-
-/** The bot's pet, alive: it reads while the bot runs. */
-function BotMascot({ pet, busy }: { pet: BotPet; busy: boolean }) {
-  const host = useRef<HTMLDivElement>(null);
-  const live = useRef<Mascot | null>(null);
-  useEffect(() => {
-    const p = createMascot({ px: 2 });
-    live.current = p;
-    if (host.current) p.mount(host.current);
-    return () => {
-      p.destroy();
-      live.current = null;
-    };
-  }, []);
-  useEffect(() => live.current?.setAgent(pet), [pet]);
-  useEffect(() => live.current?.setReading(busy), [busy]);
-  return <div ref={host} className="bot-pet" aria-hidden="true" />;
-}
 
 function Form({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   const [b, setB] = useState(bot);
@@ -91,28 +73,33 @@ function Form({ bot, onClose }: { bot: Bot; onClose: () => void }) {
         onClose();
       }}
     >
-      <input
-        // biome-ignore lint/a11y/noAutofocus: opened by the click on "New bot" or "Edit"
-        autoFocus
-        value={b.name}
-        placeholder={t.bots.name}
-        aria-label={t.bots.name}
-        onChange={(e) => set({ name: e.target.value })}
-      />
-      <div className="bot-pets" role="radiogroup" aria-label={t.bots.pet}>
-        {BOT_PETS.map((p) => (
-          <label key={p} className="bot-pick" data-tip={t.bots[p]}>
-            <input
-              type="radio"
-              name="bot-pet"
-              className="sr-only"
-              aria-label={t.bots[p]}
-              checked={b.pet === p}
-              onChange={() => set({ pet: p })}
-            />
-            <BotFace pet={p} />
-          </label>
-        ))}
+      <div className="bot-head">
+        <BotPortrait pet={b.pet} open size={96} within=".bot-form" />
+        <div className="bot-who">
+          <input
+            // biome-ignore lint/a11y/noAutofocus: opened by the click on "New bot" or "Edit"
+            autoFocus
+            value={b.name}
+            placeholder={t.bots.name}
+            aria-label={t.bots.name}
+            onChange={(e) => set({ name: e.target.value })}
+          />
+          <div className="bot-pets" role="radiogroup" aria-label={t.bots.pet}>
+            {BOT_PETS.map((p) => (
+              <label key={p} className="bot-pick" data-tip={t.bots[p]}>
+                <input
+                  type="radio"
+                  name="bot-pet"
+                  className="sr-only"
+                  aria-label={t.bots[p]}
+                  checked={b.pet === p}
+                  onChange={() => set({ pet: p })}
+                />
+                <BotFace pet={p} />
+              </label>
+            ))}
+          </div>
+        </div>
       </div>
       <textarea
         rows={5}
@@ -193,7 +180,7 @@ export function Bots() {
               <Form key={b.id} bot={b} onClose={close} />
             ) : (
               <div className="s-row bot-row" key={b.id}>
-                <BotMascot pet={b.pet} busy={isRunning(b)} />
+                <BotPortrait pet={b.pet} busy={isRunning(b)} within=".bot-row" />
                 <div className="bot-id">
                   <span className="s-name">{b.name}</span>
                   <span className="bot-meta">
@@ -218,16 +205,21 @@ export function Bots() {
                     </button>
                   </div>
                 ) : (
-                  <div className="bot-actions">
-                    {b.last && (
+                  <div className="bot-actions bot-slots">
+                    {/* Every row has the same slots, empty or not, so the buttons line up. */}
+                    {b.last ? (
                       <button type="button" className="btn sm" onClick={() => b.last && openConv(0, b.last)}>
                         {t.bots.open}
                       </button>
+                    ) : (
+                      <span />
                     )}
                     <button type="button" className="btn sm" disabled={isRunning(b)} onClick={() => runBot(b)}>
                       {isRunning(b) ? t.bots.running : t.bots.run}
                     </button>
-                    {b.every !== "manual" && (
+                    {b.every === "manual" ? (
+                      <span />
+                    ) : (
                       <button
                         type="button"
                         className="btn sm"
