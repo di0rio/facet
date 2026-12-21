@@ -10,6 +10,8 @@ import { getEntry } from "../state/chats";
 import { useCatalog, useLayout, usePane, useUi } from "../state/hooks";
 import { getPane, layout } from "../state/panes";
 import { ui } from "../state/ui";
+import { BotBar } from "./bots/BotBar";
+import { BotPage } from "./bots/BotPage";
 import { Composer } from "./composer/Composer";
 import { Dock } from "./dock/Dock";
 import { Queue } from "./home/Queue";
@@ -77,6 +79,7 @@ export function usePaneLook(paneKey: number) {
 function Main({ paneKey }: { paneKey: number }) {
   const chatting = usePane(paneKey, (p) => p.chatting);
   const settings = useUi((s) => s.settings) && paneKey === 0;
+  const bot = useUi((s) => !!s.botPage) && paneKey === 0;
   const main = useRef<HTMLElement>(null);
   const [drop, setDrop] = useState(false);
 
@@ -86,11 +89,11 @@ function Main({ paneKey }: { paneKey: number }) {
   return (
     <main
       ref={main}
-      className={cx("main", chatting && "chatting", settings && "settings")}
+      className={cx("main", chatting && "chatting", (settings || bot) && "settings")}
       onPointerDownCapture={() => layout.getState().focused !== paneKey && focusPane(paneKey, false)}
       onFocusCapture={() => layout.getState().focused !== paneKey && focusPane(paneKey, false)}
       onDragOver={(e) => {
-        if (!hasFiles(e) || settings) return;
+        if (!hasFiles(e) || settings || bot) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "copy";
         setDrop(true);
@@ -100,7 +103,7 @@ function Main({ paneKey }: { paneKey: number }) {
       }}
       onDrop={(e) => {
         setDrop(false);
-        if (!hasFiles(e) || settings) return;
+        if (!hasFiles(e) || settings || bot) return;
         e.preventDefault();
         // Some sources (a browser tab, some file managers) list the file only among the items.
         const d = e.dataTransfer;
@@ -117,7 +120,9 @@ function Main({ paneKey }: { paneKey: number }) {
         addFiles(paneKey, files);
       }}
     >
-      {paneKey === 0 && settings && <SettingsView />}
+      {settings && <SettingsView />}
+      {bot && !settings && <BotPage />}
+      <BotBar paneKey={paneKey} />
       <FindBar paneKey={paneKey} />
       <Thread paneKey={paneKey} />
       <section className="home">
@@ -147,7 +152,7 @@ export function Pane({ paneKey, style }: { paneKey: number; style?: CSSPropertie
       const s = ui.getState();
       // An open <dialog> (the image viewer) closes itself on Esc; the reply keeps going.
       if (document.querySelector("dialog[open]")) return;
-      if (!p || !getEntry(p.conv)?.busy || (paneKey === 0 && s.settings) || s.searchOpen) return;
+      if (!p || !getEntry(p.conv)?.busy || (paneKey === 0 && (s.settings || s.botPage)) || s.searchOpen) return;
       stopReply(paneKey);
     };
     document.addEventListener("keydown", onKey);

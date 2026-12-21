@@ -1,6 +1,7 @@
 // The conversation on screen. Items come from state/chats.ts; each one only redraws when it
 // changes, so a streaming reply costs one block per frame.
 import { Fragment, memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useStore } from "zustand";
 import type { Step } from "../../lib/activity";
 import { focusIfLost } from "../../lib/focus";
 import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
@@ -15,6 +16,7 @@ import {
   redo,
   rewind,
 } from "../../state/actions";
+import { botOf, bots } from "../../state/bots";
 import { catalog, pickedModel } from "../../state/catalog";
 import { getEntry, type Item, type Usage } from "../../state/chats";
 import { useEntry, useLayout, usePane } from "../../state/hooks";
@@ -336,6 +338,18 @@ const AssistantMsg = memo(function AssistantMsg(props: { it: Item & { k: "assist
   );
 });
 
+function BotBrief({ text }: { text: string }) {
+  return (
+    <details className="bot-brief">
+      <summary>
+        {t.bots.brief}
+        <Icon id="i-chevron" className="chev" />
+      </summary>
+      <p>{text}</p>
+    </details>
+  );
+}
+
 const SPIN_GLYPHS = ["·", "✢", "✳", "✶", "✻", "✽"];
 // While an agent works: Claude Code's spinner (a glyph that blooms back and forth, and the
 // seconds so far).
@@ -394,6 +408,8 @@ export function Thread({ paneKey }: { paneKey: number }) {
   const items = entry?.items ?? [];
   const busy = entry?.busy ?? false;
   const agent = entry?.agent ?? "claude";
+  const isBot = useStore(bots, (s) => !!botOf(s.list, openId));
+  const brief = isBot ? items.find((it) => it.k === "user")?.key : undefined;
   const lastUser = items.findLast((it) => it.k === "user")?.key;
   const lastAgent = items.findLast((it) => it.k === "assistant" && !it.streaming && (it.text || it.error))?.key;
   const think = entry?.think != null ? items.find((it) => it.key === entry.think) : undefined;
@@ -515,6 +531,8 @@ export function Thread({ paneKey }: { paneKey: number }) {
         if (Array.isArray(it)) return <Activity key={it[0].key} steps={it} />;
         switch (it.k) {
           case "user":
+            // A bot's run opens with its instructions, the same every time: folded, the answer leads.
+            if (it.key === brief) return <BotBrief key={it.key} text={it.text} />;
             return <UserMsg key={it.key} it={it} {...bar(it.key === lastUser)} code={code} />;
           case "assistant":
             return (

@@ -35,6 +35,19 @@ export function fmtAgo(ms: number) {
   return h < 24 ? ago.format(-h, "hour") : ago.format(-Math.round(h / 24), "day");
 }
 
+const clock = new Intl.DateTimeFormat(LOCALE_TAG, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const dayClock = new Intl.DateTimeFormat(LOCALE_TAG, {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23", // as the bots' schedule is written
+});
+/** "14:30" today, "Mon, Dec 21, 14:30" before: tells apart runs that "yesterday" would not. */
+export const fmtWhen = (ms: number) =>
+  (new Date(ms).toDateString() === new Date().toDateString() ? clock : dayClock).format(ms);
+
 export const baseName = (path: string) =>
   path
     .replace(/[\\/]+$/, "")

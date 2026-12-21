@@ -1,7 +1,7 @@
 // A bot's face standing still: the sidebar's rows and the picker.
 import { useEffect, useRef } from "react";
-import { cx } from "../lib/format";
-import { type BotShape, drawPortrait, STILL } from "../lib/portrait";
+import { cx } from "../../lib/format";
+import { type BotShape, drawPortrait, STILL } from "../../lib/portrait";
 
 export function BotFace({ shape, size, className }: { shape: BotShape; size: number; className?: string }) {
   const box = useRef<HTMLCanvasElement>(null);

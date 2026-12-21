@@ -391,7 +391,7 @@ export function newChat(key: number) {
   const p = getPane(key);
   if (!p) return;
   leave(key);
-  if (key === 0) ui.setState({ settings: false });
+  if (key === 0) ui.setState({ settings: false, botPage: null });
   setPane(key, {
     conv: nextConv(),
     openId: null,
@@ -480,7 +480,7 @@ export async function openConv(key: number, id: string) {
     loadConvs(); // gone since the list was drawn
     return;
   }
-  if (key === 0) ui.setState({ settings: false });
+  if (key === 0) ui.setState({ settings: false, botPage: null });
   leave(key);
   const c = data.conv;
   // The agent is fixed per conversation, and so is the model it was last using.

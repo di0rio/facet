@@ -2,7 +2,7 @@
 // the keyboard is on its row, or while the bot runs. It looks at the pointer, turns around on a
 // click and when a run ends. Nothing moves otherwise: the clock only runs until the pose settles.
 import { useEffect, useRef } from "react";
-import { type BotShape, drawPortrait, type Pose, STILL } from "../lib/portrait";
+import { type BotShape, drawPortrait, type Pose, STILL } from "../../lib/portrait";
 
 const TURN = Math.PI * 2;
 const SPIN_MS = 760;

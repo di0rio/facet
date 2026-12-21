@@ -1,16 +1,17 @@
 // Bots: saved instructions that an agent runs by itself on a schedule, through the same `send` as
 // a chat, so they use the plan like one. They only run while Facet is open (the tray counts), on
-// this machine and with the user's own login. Each run is a chat of its own in the sidebar.
+// this machine and with the user's own login. Each run is a chat of its own, reached through
+// its bot.
 import { createStore } from "zustand/vanilla";
 import { invoke } from "../lib/api";
 import { type Bot, botPrompt, isDue, planFull } from "../lib/bots";
 import { t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
-import { failTurn, picks } from "./actions";
+import { failTurn, focusPane, openConv, picks } from "./actions";
 import { activeAccount, refreshUsage, usageOf } from "./catalog";
 import { beginReply, dropEntry, entryOfId, newEntry, nextConv, putEntry, updateEntry, userItem } from "./chats";
-import { paneOf } from "./panes";
-import { setUnread } from "./ui";
+import { getPane, layout, paneOf } from "./panes";
+import { setUnread, toast, ui } from "./ui";
 
 export const bots = createStore<{ list: Bot[] }>(() => ({ list: prefs.json<Bot[]>("facet.bots", []) }));
 
@@ -22,7 +23,46 @@ export const putBot = (b: Bot) => {
   const { list } = bots.getState();
   save(list.some((x) => x.id === b.id) ? list.map((x) => (x.id === b.id ? b : x)) : [...list, b]);
 };
-export const removeBot = (id: string) => save(bots.getState().list.filter((b) => b.id !== id));
+/** Its runs are the user's chats: they go to Archived, not away. */
+export function removeBot(id: string) {
+  const b = bots.getState().list.find((x) => x.id === id);
+  for (const run of b?.runs ?? []) archive(run);
+  save(bots.getState().list.filter((x) => x.id !== id));
+  if (ui.getState().botPage === id) closeBot();
+  if (b?.runs.length) toast(t.bots.deleted);
+}
+const archive = (id: string) => void invoke("conv_archive", { id, on: true }).catch(() => {});
+export const pauseBot = (b: Bot) => putBot({ ...b, on: !b.on, since: Date.now(), error: undefined });
+
+// ---------- Going to a bot
+/** The page that makes or changes one (`new`), in the first pane like Settings. */
+export function openBot(id: string) {
+  focusPane(0, false);
+  ui.setState({ settings: false, botPage: id });
+}
+export const closeBot = () => ui.setState({ botPage: null });
+/** Its latest chat; its page while it has none. */
+export function visitBot(b: Bot) {
+  const { convs } = ui.getState();
+  const run = b.runs.find((id) => convs.some((c) => c.id === id));
+  if (run) openConv(layout.getState().focused, run);
+  else openBot(b.id);
+}
+/** Runs it now and follows it, in the pane where that was asked. */
+export async function runInPane(b: Bot, key: number) {
+  const from = { conv: getPane(key)?.conv, page: ui.getState().botPage };
+  const id = await runBot(b);
+  // Starting takes seconds: whoever went elsewhere meanwhile is not pulled back.
+  if (id && getPane(key) && getPane(key)?.conv === from.conv && ui.getState().botPage === from.page) openConv(key, id);
+}
+
+/** "Every day, 09:00". */
+export const when = (b: Bot) =>
+  !b.on && b.every !== "manual"
+    ? t.bots.paused
+    : b.every === "daily" || b.every === "weekdays"
+      ? `${t.bots[b.every]}, ${String(b.hour).padStart(2, "0")}:00`
+      : t.bots[b.every];
 const patch = (id: string, p: Partial<Bot>) =>
   save(bots.getState().list.map((b) => (b.id === id ? { ...b, ...p } : b)));
 
@@ -40,10 +80,17 @@ const KEEP = 50;
 /** The bot a conversation belongs to: its face stands for it there. */
 export const botOf = (list: Bot[], conv: string | null) => (conv ? list.find((b) => b.runs.includes(conv)) : undefined);
 
-/** The form's save. A run may have started while it was open: what the run wrote stays. */
-export function saveBot(b: Bot) {
+/** The page's save. What runs and the menu changed while it was open stays; returns the result. */
+export function saveBot(b: Bot): Bot {
   const cur = bots.getState().list.find((x) => x.id === b.id);
-  putBot({ ...b, last: cur?.last ?? b.last, runs: cur?.runs ?? b.runs, since: Date.now(), error: undefined });
+  const next = {
+    ...b,
+    ...(cur && { last: cur.last, runs: cur.runs, on: cur.on }),
+    since: Date.now(),
+    error: undefined,
+  };
+  putBot(next);
+  return next;
 }
 
 /** No pane shows a bot's chats, so nothing else lets go of them: a bot that runs every hour would
@@ -65,8 +112,9 @@ export function failure(b: Bot) {
 }
 export const isRunning = (b: Bot) => starting.has(b.id) || !!(b.last && entryOfId(b.last)?.busy);
 
-export async function runBot(b: Bot) {
-  if (isRunning(b)) return;
+/** The new chat's id, or null when it did not start. */
+export async function runBot(b: Bot): Promise<string | null> {
+  if (isRunning(b)) return null;
   starting.add(b.id);
   forget(b.last);
   // Marked before it starts: a run that fails waits for its next time instead of trying in a loop.
@@ -92,14 +140,20 @@ export async function runBot(b: Bot) {
       },
     });
     updateEntry(conv, (e) => ({ ...e, id }));
-    patch(b.id, { last: id, runs: [id, ...b.runs].slice(0, KEEP) });
+    const cur = bots.getState().list.find((x) => x.id === b.id);
+    if (!cur) archive(id); // deleted while it started: the chat goes where its others went
+    patch(b.id, { last: id, runs: [id, ...(cur?.runs ?? [])].slice(0, KEEP) });
+    // Past what its own list shows, a run would turn up among the user's chats.
+    for (const old of cur?.runs.slice(KEEP - 1) ?? []) archive(old);
     // Otherwise every run would be listed under the same first words of the instructions.
     invoke("conv_rename", { id, title: b.name }).catch(() => {});
+    return id;
   } catch (e) {
     const error = String(e).startsWith("facet:untrusted-project:") ? t.code.untrusted : String(e);
     failTurn(conv, error);
     dropEntry(conv); // no pane has it, and the list shows why
     patch(b.id, { error });
+    return null;
   } finally {
     starting.delete(b.id);
   }
@@ -120,7 +174,8 @@ async function tick() {
       if (b.error !== t.bots.planFull) patch(b.id, { error: t.bots.planFull });
       continue;
     }
-    return runBot(b);
+    await runBot(b);
+    return;
   }
 }
 

@@ -42,6 +42,20 @@ export function isDue(b: Bot, now: number) {
   return slot !== null && slot > b.since;
 }
 
+/** A name for a bot that was given none: the first words of what it does. */
+export function nameFrom(instructions: string) {
+  const line = instructions
+    .trim()
+    .split("\n")[0]
+    .split(/[.,:;!?](?:\s|$)/)[0];
+  let words = "";
+  for (const w of line.split(/\s+/).slice(0, 5)) {
+    if (words && words.length + w.length > 32) break;
+    words = words ? `${words} ${w}` : w.slice(0, 32);
+  }
+  return words && words[0].toUpperCase() + words.slice(1);
+}
+
 /** Each run is a new chat, so a bot never carries a growing context; what it keeps is the end of
  * its last answer. */
 const MEMORY = 2000;

@@ -8,6 +8,7 @@ import {
   type PointerEvent as RPointerEvent,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -26,7 +27,8 @@ import { STATE_LABEL, useConvStates } from "../state/convStates";
 import { useLayout, useUi } from "../state/hooks";
 import { layout, paneOf } from "../state/panes";
 import { type Conv, closeSearch, loadConvs, setUnread, toast, ui } from "../state/ui";
-import { BotFace } from "./BotFace";
+import { BotFace } from "./bots/BotFace";
+import { BotList } from "./bots/BotList";
 import { Icon } from "./Icon";
 import { loadSettings } from "./Pane";
 import { autoSplit, dropConv, dropTarget, Ghost, type Hit, showDrop } from "./Split";
@@ -422,9 +424,15 @@ function ProjectGroup({
 }
 
 function ConvList() {
-  const convs = useUi((s) => s.convs);
+  const all = useUi((s) => s.convs);
+  const list = useStore(bots, (s) => s.list);
   const loaded = useUi((s) => s.convsLoaded);
   const query = useUi((s) => s.query);
+  // A bot's runs are reached through the bot; only a search, a pin or the archive shows one here.
+  const convs = useMemo(
+    () => (query ? all : all.filter((c) => c.pinned || c.archived || !botOf(list, c.id))),
+    [all, list, query],
+  );
   // Which chat each pane shows (for the active row), as a string: the draft and the rest of a pane
   // change on every keystroke and must not re-render the list.
   useLayout((s) =>
@@ -462,6 +470,8 @@ function ConvList() {
 
   // Nothing said before the list is read: "No chats yet" flashed and then became the list.
   if (!loaded) return <div id="conv-list" />;
+  // With bots above, their chats are what there is: nothing is missing.
+  if (!convs.length && !query && list.length) return <div id="conv-list" />;
   if (!convs.length) {
     return (
       // biome-ignore lint/a11y/useSemanticElements: a labelled list of chat rows, not a form
@@ -728,21 +738,9 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
       </button>
       <Search />
       <div className="sb-scroll">
+        <BotList />
         <ConvList />
       </div>
-      <button
-        className="nav-row"
-        type="button"
-        id="open-bots"
-        onClick={() => {
-          // Settings reads its section when it opens: already open, it has to open again.
-          ui.setState({ settings: false });
-          requestAnimationFrame(() => ui.setState({ settings: true, settingsAt: "bots" }));
-        }}
-      >
-        <Icon id="i-agent" />
-        <span>{t.bots.title}</span>
-      </button>
       <button
         className="nav-row"
         type="button"
@@ -750,7 +748,7 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
         aria-expanded={settings}
         onPointerEnter={() => loadSettings().catch(() => {})}
         onFocus={() => loadSettings().catch(() => {})}
-        onClick={() => ui.setState({ settings: !settings })}
+        onClick={() => ui.setState({ settings: !settings, botPage: null })}
       >
         <Icon id="i-settings" />
         <span>{t.common.settings}</span>

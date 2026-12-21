@@ -96,8 +96,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .sb-scroll { flex: 1; overflow: auto; margin-top: var(--s-4); scrollbar-width: none; }
 .sb-scroll::-webkit-scrollbar { display: none; }
 /* Settings sits apart from the chat list: the list's last row ran into it. */
-#open-bots { margin-top: var(--s-2); position: relative; }
-#open-bots::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; height: 1px; background: var(--line); pointer-events: none; }
+#open-settings { margin-top: var(--s-2); position: relative; }
+#open-settings::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; height: 1px; background: var(--line); pointer-events: none; }
 .section-label { font-size: var(--t-sm); line-height: var(--l-sm); font-weight: 500; color: var(--muted); padding: 0 var(--s-2) var(--s-2); }
 .empty-row { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-2); color: var(--muted); font-size: var(--t-md); line-height: var(--l-md); white-space: nowrap; }
 .empty-row svg { width: 16px; height: 16px; }
@@ -1049,37 +1049,64 @@ button.acct-name { cursor: text; }
 }
 .also-menu .menu-item[data-disabled] { opacity: .45; }
 
-/* ---------- Settings → Bots (settings/Bots.tsx) */
-.s-row.bot-row { justify-content: flex-start; padding: var(--s-3) var(--s-2); }
-@container main (max-width: 720px) { .s-row.bot-row { flex-wrap: wrap; } }
-.bot-id { display: flex; flex-direction: column; flex: 1 1 160px; min-width: 0; }
-.bot-row .s-name, .bot-row .bot-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bot-actions.bot-slots { display: grid; grid-template-columns: minmax(80px, auto) minmax(80px, auto) minmax(72px, auto) 32px 32px; }
-.bot-slots .btn { width: 100%; }
-.bot-meta { font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
-.bot-error { font-size: var(--t-sm); line-height: var(--l-sm); color: var(--danger); overflow-wrap: anywhere; }
-.bot-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); }
-.bot-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-3) 0; }
-.bot-form { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3) 0; }
-.bot-form input, .bot-form textarea {
-  padding: var(--s-2); border-radius: var(--s-2); font: inherit; color: var(--text);
-  background: var(--fill); border: 1px solid var(--line);
-}
-.bot-form input { height: 32px; }
-.bot-form textarea { resize: vertical; min-height: 96px; }
-.bot-form :is(input, textarea):focus-visible { outline: none; border-color: var(--accent); }
-.bot-picks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+/* ---------- Bots (components/bots) */
+.bot-face { display: block; flex: none; }
 /* The canvas is wider than the picture, all around it: facets lift and turn over its edges. */
 .bot-portrait { position: relative; flex: none; border: 0; background: none; cursor: pointer; }
 .bot-portrait canvas { position: absolute; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none; }
-.bot-head { display: flex; align-items: center; gap: var(--s-5); padding: var(--s-5) var(--s-5) 0; }
-.bot-who { display: flex; flex-direction: column; flex: 1; gap: var(--s-3); min-width: 0; }
-@container main (max-width: 520px) { .bot-head { flex-direction: column; align-items: stretch; } .bot-head .bot-portrait { align-self: center; } }
-.bot-face { display: block; flex: none; }
-.bot-shapes { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-.bot-pick { padding: var(--s-1); transition: translate 160ms var(--ease), background-color 160ms var(--ease); border: 1px solid var(--line); border-radius: var(--s-2); cursor: pointer; }
-.bot-pick:hover { background: var(--fill); translate: 0 -2px; }
-@media (prefers-reduced-motion: reduce) { .bot-pick { transition: none; } .bot-pick:hover { translate: none; } }
-.bot-pick:has(:checked) { border-color: var(--accent); background: var(--fill); }
+.bot-id { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.bot-id > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-meta { font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
+.bot-error { margin: 0; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--danger); overflow-wrap: anywhere; }
+.bot-actions, .bot-picks { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); min-width: 0; }
+
+/* In the sidebar */
+.bot-list, .bot-first { margin-bottom: var(--s-3); }
+.bot-label { display: flex; align-items: center; justify-content: space-between; }
+.bot-label .icon-btn { width: 24px; height: 24px; }
+.bot-label .icon-btn svg { width: 16px; height: 16px; }
+.conv[data-state="failed"] .conv-dot { display: block; background: var(--danger); }
+
+/* Over its chat, on the thread's own column. */
+.main.settings > .bot-bar { display: none; }
+.bot-bar { position: relative; z-index: 2; flex: none; padding: var(--s-2) var(--s-5); border-bottom: 1px solid var(--line); }
+.bot-bar-in { display: flex; align-items: center; gap: var(--s-3); width: min(780px, 100%); margin: 0 auto; }
+.bot-bar .s-name { font-weight: 500; }
+.bot-bar .chev { width: 12px; height: 12px; }
+.bot-runs { max-height: 320px; overflow-y: auto; }
+.bot-runs .tick { width: 16px; height: 16px; opacity: 1; }
+.bot-brief { width: min(780px, 100%); margin: 0 auto var(--s-4); color: var(--muted); font-size: var(--t-sm); line-height: var(--l-sm); }
+.bot-brief summary { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 24px; list-style: none; cursor: pointer; }
+.bot-brief summary::-webkit-details-marker { display: none; }
+.bot-brief summary:hover { color: var(--text); }
+.bot-brief .chev { width: 12px; height: 12px; rotate: -90deg; transition: rotate var(--t-fast) var(--ease); }
+.bot-brief[open] .chev { rotate: 0deg; }
+.bot-brief p { margin: var(--s-1) 0 0; max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
+/* The page that makes one */
+.bot-col { width: min(640px, 100%); margin: 0 auto; }
+.bot-page { display: flex; flex-direction: column; gap: var(--s-5); }
+.bot-head { display: flex; align-items: center; gap: var(--s-5); padding: var(--s-3) var(--s-3) 0; }
+.bot-who { display: flex; flex-direction: column; flex: 1; gap: var(--s-2); min-width: 0; }
+.bot-name {
+  width: 100%; height: 32px; padding: 0 var(--s-2); border: 1px solid transparent; border-radius: var(--s-2); outline: none;
+  background: transparent; color: var(--text); font: 600 var(--t-lg)/var(--l-lg) var(--sans);
+}
+.bot-name::placeholder { color: var(--muted); }
+.bot-name:hover { background: var(--fill); }
+.bot-name:focus-visible { border-color: var(--accent); }
+.bot-shapes { display: flex; flex-wrap: wrap; gap: var(--s-1); padding-left: var(--s-1); }
+.bot-pick { padding: var(--s-1); border: 1px solid transparent; border-radius: var(--s-2); cursor: pointer; transition: background-color var(--t-fast) var(--ease); }
+.bot-pick:hover { background: var(--fill); }
+.bot-pick:has(:checked) { background: var(--fill); border-color: var(--accent); }
 .bot-pick:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.bot-form input.sr-only { height: 1px; padding: 0; border: 0; }
+/* The message box's own look: this is a message, sent again on every run. */
+.bot-ask { display: flex; flex-direction: column; gap: var(--s-2); font-weight: 500; }
+.bot-ask textarea {
+  min-height: 136px; max-height: 45vh; padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--s-3);
+  background: var(--surface); resize: vertical; overflow-y: auto; transition: border-color 200ms var(--ease);
+}
+.bot-ask textarea:focus { border-color: var(--accent); }
+.bot-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.bot-page .btn .ws-name { max-width: 220px; }
+@container settings (max-width: 360px) { .bot-head { flex-direction: column; align-items: stretch; } .bot-head .bot-portrait { align-self: center; } }

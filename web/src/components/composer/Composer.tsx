@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useStore } from "zustand";
 import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
 import { composing, cx } from "../../lib/format";
@@ -29,6 +30,7 @@ import {
 } from "../../state/actions";
 import { useAgentStates } from "../../state/agents";
 import { ACCEPT, addFiles, addMention } from "../../state/attach";
+import { botOf, bots } from "../../state/bots";
 import { useEntry, usePane } from "../../state/hooks";
 import { getPane, type Mode, paneAgent, setPane } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
@@ -52,6 +54,8 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const hasTray = usePane(paneKey, (p) => p.attached.length + p.mentions.length > 0);
   const busy = useEntry(conv, (e) => e?.busy ?? false);
   const queueLen = useEntry(conv, (e) => e?.queue.length ?? 0);
+  const openId = usePane(paneKey, (p) => p.openId);
+  const bot = useStore(bots, (s) => botOf(s.list, openId)?.name);
   const states = useAgentStates();
 
   const box = useRef<HTMLDivElement>(null);
@@ -356,7 +360,13 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
         aria-controls={`suggest-${paneKey}`}
         aria-activedescendant={suggest?.items.length ? `suggest-${paneKey}-${active}` : undefined}
         value={draft}
-        placeholder={agent === "claude" ? t.app.askAnything : t.app.askAgent({ agent: AGENT_NAMES[agent] })}
+        placeholder={
+          bot
+            ? t.app.askAgent({ agent: bot })
+            : agent === "claude"
+              ? t.app.askAnything
+              : t.app.askAgent({ agent: AGENT_NAMES[agent] })
+        }
         aria-label={m("Message")}
         onChange={(e) => {
           setPane(paneKey, { draft: e.target.value });

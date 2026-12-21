@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Bot, botPrompt, isDue, lastSlot, planFull } from "./bots";
+import { type Bot, botPrompt, isDue, lastSlot, nameFrom, planFull } from "./bots";
 
 const at = (day: number, h: number, min = 0) => new Date(2026, 11, day, h, min).getTime(); // Dec 21 is a Monday
 const bot = (o: Partial<Bot>): Bot => ({
@@ -34,6 +34,12 @@ test("a bot runs once per slot, and once for all the missed ones", () => {
   expect(isDue(bot({ since: at(21, 9) + 5 }), at(21, 23))).toBe(false);
   expect(isDue(bot({ since: at(15, 9) + 5 }), at(21, 23))).toBe(true);
   expect(isDue(bot({ on: false }), at(21, 10))).toBe(false);
+});
+
+test("a bot with no name takes the first words of what it does", () => {
+  expect(nameFrom("read the new issues, then pick one")).toBe("Read the new issues");
+  expect(nameFrom("  check dependencies and security advisories daily\nmore")).toBe("Check dependencies and security");
+  expect(nameFrom("  ")).toBe("");
 });
 
 test("the previous answer goes in short", () => {

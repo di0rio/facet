@@ -69,7 +69,7 @@ function paletteCommands(): Command[] {
   list.push(
     { id: "search", label: p.searchChats, keys: "Ctrl+K", run: openSearch },
     { id: "sidebar", label: p.sidebar, keys: "Ctrl+B", run: () => setCollapsed(!ui.getState().collapsed) },
-    { id: "settings", label: p.settings, keys: "Ctrl+,", run: () => ui.setState({ settings: true }) },
+    { id: "settings", label: p.settings, keys: "Ctrl+,", run: () => ui.setState({ settings: true, botPage: null }) },
     { id: "terminal", label: p.terminal, keys: "Ctrl+`", run: () => toggleTerminal(focused) },
   );
   if (pane?.chatting) list.push({ id: "copy", label: p.copyReply, keys: "Ctrl+Shift+C", run: copyLastReply });
@@ -156,7 +156,7 @@ function onShortcut(e: KeyboardEvent) {
     setCollapsed(!ui.getState().collapsed);
   } else if (k === ",") {
     e.preventDefault();
-    ui.setState({ settings: true });
+    ui.setState({ settings: true, botPage: null });
   } else if (k === "k") {
     e.preventDefault();
     openSearch();
