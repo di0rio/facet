@@ -421,6 +421,20 @@ const MESSAGES = {
     close: { en: "Close side panel", pt: "Fechar painel lateral" },
     open: { en: "Open side panel", pt: "Abrir painel lateral" },
   },
+  // Push, pull request and CI checks, in the Changes tab.
+  ship: {
+    push: { en: "Push ({n})", pt: "Enviar ({n})" },
+    newPr: { en: "Create pull request", pt: "Criar pull request" },
+    create: { en: "Create", pt: "Criar" },
+    title: { en: "Title", pt: "Título" },
+    body: { en: "Description", pt: "Descrição" },
+    draft: { en: "Draft", pt: "Rascunho" },
+    merged: { en: "Merged", pt: "Mesclado" },
+    closed: { en: "Closed", pt: "Fechado" },
+    failed: { en: "{n} failed", pt: "{n} com falha" },
+    running: { en: "{n} running", pt: "{n} rodando" },
+    passed: { en: "{n} passed", pt: "{n} ok" },
+  },
   mention: {
     tooBig: { en: "{path}\nOver {kb} KB: it won't be sent.", pt: "{path}\nPassa de {kb} KB: não vai ser enviado." },
     tooBigShort: { en: "{size} · too big", pt: "{size} · grande demais" },

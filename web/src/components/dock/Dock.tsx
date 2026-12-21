@@ -41,6 +41,7 @@ import { type DockTab, getPane, setPane } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
 import { toast } from "../../state/ui";
 import { Icon } from "../Icon";
+import { Ship } from "./Ship";
 
 export const preloadTerm = () => {
   loadTerminals().catch(() => {}); // opening the tab tries again
@@ -698,6 +699,8 @@ export function Dock({ paneKey }: { paneKey: number }) {
       )}
       {wanted && shown === "changes" && (
         <div className="dock-pane" role="tabpanel">
+          {/* Outside the list: with everything committed there are no changes, but there is a push. */}
+          {dir && <Ship key={dir} dir={dir} paneKey={paneKey} stamp={stamp} />}
           <Changes dir={dir} list={changes.list} error={changes.error} paneKey={paneKey} onCommitted={refresh} />
         </div>
       )}
