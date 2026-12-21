@@ -205,6 +205,8 @@ export function Ship({ dir, paneKey, stamp }: { dir: string; paneKey: number; st
     const back = () => {
       if (document.hidden) return;
       clearTimeout(timer);
+      gen++;
+      ask();
       ask();
     };
     document.addEventListener("visibilitychange", back);
