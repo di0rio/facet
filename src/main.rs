@@ -28,32 +28,62 @@ mod workspace;
 
 use tauri::Manager;
 
-/// macOS starts an app from Finder or the Dock with only /usr/bin:/bin:/usr/sbin:/sbin, so the
-/// CLIs (Homebrew, npm) and the `node` their scripts need are not found. The login shell knows
-/// the user's real PATH; it is read once, before any thread exists.
-#[cfg(target_os = "macos")]
+/// An app started from an icon (Finder, the Dock, a Linux launcher) does not get the PATH the
+/// shell's rc files build, so the CLIs (Homebrew, npm, nvm) and the `node` their scripts need are
+/// not found. The login shell knows the user's real PATH; it is read once, at startup. Started
+/// from a terminal, Facet already inherited it.
+#[cfg(unix)]
 fn login_path() {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let out = std::process::Command::new(shell)
-        .args(["-ilc", "printf '%s' \"$PATH\""])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output();
-    let found = out
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-        .filter(|p| !p.is_empty());
-    let path = found.unwrap_or_else(|| {
+    use std::io::IsTerminal;
+    if std::io::stdin().is_terminal() {
+        return;
+    }
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+    let mut cmd = std::process::Command::new(shell);
+    cmd.args(["-ilc", PRINT_PATH]);
+    let path = shell_path(cmd, std::time::Duration::from_secs(5)).unwrap_or_else(|| {
         let now = std::env::var("PATH").unwrap_or_default();
-        format!("/opt/homebrew/bin:/usr/local/bin:{now}")
+        let home = std::env::var("HOME").unwrap_or_default();
+        format!("{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:{now}")
     });
-    // SAFETY: called first thing in main, before Tauri or tokio start any thread.
+    // SAFETY: called first thing in main, before Tauri or tokio start any thread. The reader in
+    // `shell_path` may outlive a timeout, but it only reads a pipe and never the environment.
     unsafe { std::env::set_var("PATH", path) };
 }
 
+#[cfg(unix)]
+const PRINT_PATH: &str = "printf '\\nFACET_PATH=%s\\n' \"$PATH\"";
+
+/// The PATH a shell running `PRINT_PATH` sees after its rc files. The marker skips whatever those files print, and
+/// reading stops at it, so something they leave running cannot hold the pipe open. An rc file
+/// that never ends must not keep the window from opening: hence the limit.
+#[cfg(unix)]
+fn shell_path(mut cmd: std::process::Command, limit: std::time::Duration) -> Option<String> {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let out = BufReader::new(child.stdout.take()?);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let found = out
+            .split(b'\n')
+            .map_while(Result::ok)
+            .find_map(|l| Some(String::from_utf8_lossy(l.strip_prefix(b"FACET_PATH=")?).into()));
+        let _ = tx.send(found);
+    });
+    let found: Option<String> = rx.recv_timeout(limit).ok().flatten();
+    let _ = child.kill();
+    let _ = child.wait();
+    found.filter(|p| !p.is_empty())
+}
+
 fn main() {
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     login_path();
     tauri::Builder::default()
         // First, so a second launch stops here and only shows the running app's window.
@@ -163,4 +193,31 @@ fn main() {
             tauri::RunEvent::Reopen { .. } => tray::show(app),
             _ => {}
         });
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    /// A shell whose rc files are `rc`.
+    fn shell(rc: &str) -> Command {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &format!("{rc}\n{}", super::PRINT_PATH)]);
+        cmd
+    }
+
+    #[test]
+    fn shell_path_survives_noisy_and_stuck_rc_files() {
+        let limit = Duration::from_secs(5);
+        let start = Instant::now();
+        let noisy = shell("PATH=/x/bin:$PATH; printf 'welcome'; sleep 8 &");
+        let got = super::shell_path(noisy, limit).unwrap();
+        assert!(got.starts_with("/x/bin:"), "{got}");
+        assert!(start.elapsed() < limit, "waited for the background job");
+
+        let stuck = shell("exec sleep 8");
+        assert_eq!(super::shell_path(stuck, Duration::from_millis(200)), None);
+        assert_eq!(super::shell_path(shell("exit 1"), limit), None);
+    }
 }
