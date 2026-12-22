@@ -25,6 +25,8 @@ type Pet = {
   arms?: { down: XY[]; up: XY[]; c: string };
   book: number;
   bookX?: number;
+  /** The row where the head starts, when ears or a tuft stand over it: hats sit there. */
+  crown?: number;
   float?: boolean;
   rim?: boolean;
   decor?: (t: number) => Cell[];
@@ -264,105 +266,103 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
         return star.concat(twin);
       },
     },
+    // A black cat: tall ears, white muzzle, chest and paws, and eyes that glow.
     grok: {
-      pal: { g: "#2E2E31", s: "#1A1A1C", q: "#4B4B52", w: "#EDEDED", p: "#6E5C66", o: "#F2F2F2", l: "#8A8A8A" },
+      pal: { g: "#2B2B30", k: "#45454D", p: "#E59BB0", w: "#F2F2F2", l: "#C9C9CF", o: "#C6F06A", n: "#E59BB0" },
       body: [
-        "................",
         "..g..........g..",
-        "..gp........pg..",
-        "..gggggggwgggg..",
-        ".gqgggggwgggggg.",
+        ".ggg........ggg.",
+        ".gpgg......ggpg.",
+        ".gppggkggkggppg.",
+        ".gggggkggkggggg.",
         ".gggggggggggggg.",
         ".gggggggggggggg.",
         ".gggggggggggggg.",
-        ".ggggggqqgggggg.",
-        "..gggggggggggg..",
-        "..ssssssssssss..",
+        ".ggggwwnnwwgggg.",
+        "..gggwwwwwwggg..",
+        "...gggwwwwggg...",
+        "...gggwwwwggg...",
+        "...ggggwwgggg...",
       ],
-      legs: ["..qq........qq..", "............qq..", "..qq............"],
+      legs: ["...www....www...", "..........www...", "...www.........."],
       eyes: [
         [4, 6],
         [11, 6],
       ],
       eye: "o",
       shut: "l",
-      rim: true,
+      crown: 3,
       book: 9,
+      // The tail: up along its side, the tip swaying.
       decor: (t) => {
-        const f = Math.floor(t / 3) % 4;
-        const frames: Cell[][] = [
-          [
-            [15, 9, "g"],
-            [16, 8, "g"],
-            [16, 7, "g"],
-            [17, 6, "g"],
-          ],
-          [
-            [15, 9, "g"],
-            [16, 9, "g"],
-            [17, 8, "g"],
-            [17, 7, "g"],
-          ],
-          [
-            [15, 9, "g"],
-            [16, 8, "g"],
-            [17, 8, "g"],
-            [18, 7, "g"],
-          ],
-          [
-            [15, 9, "g"],
-            [16, 9, "g"],
-            [17, 8, "g"],
-            [17, 7, "g"],
-          ],
+        const sway = [0, 0, 1, 1, 1, 0, 0, -1][Math.floor(t / 3) % 8];
+        return [
+          [13, 12, "g"],
+          [14, 12, "g"],
+          [15, 11, "g"],
+          [16, 10, "g"],
+          [16, 9, "g"],
+          [16 + sway, 8, "g"],
+          [16 + sway, 7, "w"],
         ];
-        return frames[f];
       },
     },
+    // A mouse, for the pointer: it keeps the arrow it works with.
     cursor: {
-      pal: { g: "#A78BFA", q: "#D4C6FF", s: "#6D52C9", p: "#E2A6E6", o: "#1B1530", w: "#FFFFFF" },
+      pal: { g: "#A78BFA", q: "#C4B1FF", s: "#7C62D6", p: "#F2A9CF", n: "#E8679F", o: "#1B1530", w: "#F1ECFF" },
       body: [
-        "................",
-        "................",
-        "...qqqqqqqqqqq..",
-        "..qqqqqqqqqqqs..",
-        ".gggggggggggss..",
-        ".gggggggggggss..",
-        ".gggggggggggss..",
-        ".gpgggggggpgss..",
-        ".gggggggggggs...",
-        ".sssssssssss....",
+        "..qqq......qqq..",
+        ".qqqqq....qqqqq.",
+        ".qpppq....qpppq.",
+        ".qpppqggggqpppq.",
+        ".qqqggggggggqqq.",
+        "...gggggggggg...",
+        "..gggggggggggg..",
+        "..gggggggggggg..",
+        "..gpggggggggpg..",
+        "..gggwwnnwwggg..",
+        "...ggwwwwwwgg...",
+        "...sswwwwwwss...",
       ],
-      legs: ["...ss...ss......", "........ss......", "...ss..........."],
+      legs: ["....pp....pp....", "..........pp....", "....pp.........."],
       eyes: [
-        [3, 5],
-        [9, 5],
+        [5, 6],
+        [10, 6],
       ],
       eye: "o",
       shut: "o",
+      crown: 4,
       arms: {
         down: [
-          [0, 7],
-          [14, 7],
+          [2, 10],
+          [13, 10],
         ],
         up: [
-          [0, 4],
-          [0, 5],
-          [14, 4],
-          [14, 5],
+          [1, 7],
+          [1, 8],
+          [14, 7],
+          [14, 8],
         ],
-        c: "g",
+        c: "q",
       },
-      book: 8,
-      bookX: 2,
+      book: 9,
       decor: (t) => {
-        const k = t % 32;
-        return k < 11 ? [[3 + k, 2, "w"]] : [];
+        const w = Math.floor(t / 4) % 2;
+        return [
+          [13, 11, "p"],
+          [14, 11, "p"],
+          [15, 11, "p"],
+          [16, 11, "p"],
+          [16, 10, "p"],
+          [17, 10, "p"],
+          [17 + w, 9, "p"],
+          [17 + w, 8, "p"],
+        ];
       },
       workProp: (t) => {
         const press = t % 6 < 2 ? 1 : 0;
         const ax = 16 + press,
-          ay = 3 + press;
+          ay = 1 + press;
         const arrow = ["w...", "ww..", "wqw.", "wqqw", "ww..", "w..."];
         const cells: Cell[] = [];
         arrow.forEach((r, y) => {
@@ -374,56 +374,64 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
         return cells;
       },
     },
+    // A rubber duck, the one code is explained to. It quacks while it works.
     opencode: {
-      pal: { g: "#F5C451", s: "#B98A22", q: "#FFE6A3", p: "#F7A85B", o: "#2A2110" },
+      pal: { g: "#F7CB4D", q: "#FFE79A", s: "#D9A02B", b: "#F5853B", k: "#B9551C", w: "#FFF3C9", o: "#2A2110" },
       body: [
-        "................",
-        "................",
-        ".ssssssssssssss.",
-        ".sqsqsqssssssss.",
-        ".gggggggggggggg.",
-        ".gqgggggggggggg.",
-        ".gggggggggggggg.",
-        ".gggggggggggggg.",
-        ".ggpggggggggpgg.",
-        ".gggggggggggggg.",
-        ".ssssssssssssss.",
+        "........gg......",
+        ".......gg.......",
+        "....gggggggg....",
+        "...gqqggggggg...",
+        "...gqgggggggg...",
+        "...gggggggggg...",
+        "...gggggggggg...",
+        "...ggbbbbbbgg...",
+        "...gbbbbbbbbg...",
+        "....ggkkkkgg....",
+        "..gggggggggggg..",
+        ".gggwwwwwwwwggg.",
+        ".sggwwwwwwwwggs.",
+        "..ssswwwwwwsss..",
       ],
-      legs: ["..ss........ss..", "............ss..", "..ss............"],
+      legs: ["....bbb..bbb....", ".........bbb....", "....bbb........."],
       eyes: [
-        [4, 6],
-        [11, 6],
+        [5, 5],
+        [10, 5],
       ],
       eye: "o",
       shut: "o",
+      crown: 2,
       arms: {
         down: [
-          [0, 8],
-          [15, 8],
+          [0, 11],
+          [0, 12],
+          [15, 11],
+          [15, 12],
         ],
         up: [
-          [0, 5],
-          [0, 6],
-          [15, 5],
-          [15, 6],
+          [0, 9],
+          [0, 10],
+          [15, 9],
+          [15, 10],
         ],
         c: "g",
       },
-      book: 9,
-      decor: (t) =>
-        t % 8 < 5
-          ? [
-              [7, 8, "o"],
-              [8, 8, "o"],
-            ]
-          : [],
+      book: 10,
       work: (t) =>
-        t % 2
-          ? [
-              [7, 8, "g"],
-              [8, 8, "g"],
-            ]
-          : [],
+        t % 6 < 3
+          ? []
+          : [
+              [6, 9, "k"],
+              [7, 9, "k"],
+              [8, 9, "k"],
+              [9, 9, "k"],
+              [5, 10, "b"],
+              [6, 10, "b"],
+              [7, 10, "b"],
+              [8, 10, "b"],
+              [9, 10, "b"],
+              [10, 10, "b"],
+            ],
     },
   };
   // Seasonal outfits: one drawing each, centred on the top row of whichever pet wears it, so a new
@@ -484,12 +492,13 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
 
   // Middle column of the pet's top row: hats and dizzy stars line up on it.
   function headCenter(pet: Pet) {
-    const row = pet.body[firstRow(pet)];
+    const row = pet.body[pet.crown ?? firstRow(pet)];
     return (row.search(/[^.]/) + row.length - 1 - [...row].reverse().join("").search(/[^.]/)) / 2;
   }
 
   function outfitCells(pet: Pet, o: Outfit, dy: number): Px[] {
-    const top = firstRow(pet);
+    // Between tall ears the head starts lower than the pet does.
+    const top = pet.crown ?? firstRow(pet);
     const x0 = Math.round(headCenter(pet) + 0.5 - o.rows[0].length / 2);
     const y0 = top + dy - o.rows.length + o.sink;
     return rowsToCells(o.rows, y0, x0).map((c) => [c[0], c[1], o.pal[c[2]], 1]);

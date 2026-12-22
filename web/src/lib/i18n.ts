@@ -585,6 +585,8 @@ const MARKUP_PT = new Map<string, string>([
   ["Bit, robot (Codex)", "Bit, robô (Codex)"],
   ["Duo, spirit (Gemini)", "Duo, espírito (Gemini)"],
   ["Breu, cat (Grok)", "Breu, gato (Grok)"],
+  ["Clique, mouse (Cursor)", "Clique, ratinho (Cursor)"],
+  ["Quack, duck (OpenCode)", "Quack, pato (OpenCode)"],
   ["Summarize long chats automatically", "Resumir conversas longas automaticamente"],
   ["Short replies", "Respostas curtas"],
   ["Trim the context after an hour idle", "Enxugar o contexto depois de 1h parada"],

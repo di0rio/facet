@@ -89,8 +89,8 @@ const PETS = [
   ["codex", "Bit, robot (Codex)"],
   ["gemini", "Duo, spirit (Gemini)"],
   ["grok", "Breu, cat (Grok)"],
-  ["cursor", "Cubo (Cursor)"],
-  ["opencode", "Prompt, terminal (OpenCode)"],
+  ["cursor", "Clique, mouse (Cursor)"],
+  ["opencode", "Quack, duck (OpenCode)"],
 ];
 
 const SHORTCUTS: [string, string[]][] = [
