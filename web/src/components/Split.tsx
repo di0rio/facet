@@ -253,7 +253,9 @@ export function Split() {
       ref={area}
       data-dir={dragDir ?? undefined}
     >
-      {keys
+      {/* A copy: sorted in place, the list the store compares with changed under it, and with three
+          panes React redrew forever. */}
+      {[...keys]
         .sort((a, b) => a - b)
         .map((k) => (
           <Pane key={k} paneKey={k} style={on ? boxStyle(out.panes.get(k) as Box) : undefined} />
