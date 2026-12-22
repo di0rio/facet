@@ -1,12 +1,13 @@
 import { headers } from "next/headers";
 import { AgentSprite } from "@/components/AgentLogo";
-import { Agents } from "@/components/Agents";
+import { Crew } from "@/components/Crew";
+import { Day } from "@/components/Day";
+import { Dots } from "@/components/Dots";
 import { Faq } from "@/components/Faq";
 import { Footer } from "@/components/Footer";
-import { Handoff } from "@/components/Handoff";
 import { Hero } from "@/components/Hero";
 import { Nav } from "@/components/Nav";
-import { Savings } from "@/components/Savings";
+import { Pass } from "@/components/Pass";
 import { setLocale } from "@/i18n/generated";
 import { LATEST_URL } from "@/lib/links";
 import { OS_NAMES } from "@/lib/os";
@@ -25,9 +26,10 @@ export default async function Home() {
       <Nav downloadUrl={download.downloadUrl} />
       <main id="main">
         <Hero {...download} />
-        <Handoff />
-        <Agents />
-        <Savings />
+        <Pass />
+        <Crew />
+        <Dots />
+        <Day />
         <Faq />
       </main>
       <Footer {...download} />
