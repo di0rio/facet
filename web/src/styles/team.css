@@ -1,0 +1,102 @@
+/* A team's board (components/team): lanes over a relief in dots, and one panel floating on them.
+   Plain CSS: it overrides the pane's own parts, which the tw: utilities (in a layer) cannot do. */
+.team-view { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); color: var(--text); }
+.team-field { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--text); pointer-events: none; }
+.team-view > :not(.team-field) { position: relative; }
+
+.team-head { display: flex; align-items: center; gap: var(--s-2); flex: none; height: 48px; padding: 0 var(--s-2) 0 var(--s-4); border-bottom: 1px solid var(--line); background: var(--bg); }
+.team-head > * { flex: none; }
+.team-head > strong { font-weight: 600; }
+.team-head .team-goal { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--t-sm); }
+.team-stage { color: var(--accent); font-size: var(--t-sm); }
+.team-head .icon-btn[aria-pressed="true"], .team-head .icon-btn[aria-expanded="true"] { background: var(--fill); color: var(--text); }
+.team-head .btn:disabled { opacity: .5; }
+.team-view .icon-btn svg:has(use) { width: 10px; height: 10px; }
+/* On its row in the composer it hangs a little above the line. */
+.team-head .composer-ctx { margin: 0; }
+.team-crew { display: flex; margin-right: var(--s-1); }
+.team-crew .team-avatar + .team-avatar { margin-left: -6px; }
+.team-avatar { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--accent); }
+.team-avatar svg { width: 12px; height: 12px; }
+.team-muted { color: var(--muted); font-size: var(--t-sm); line-height: var(--l-sm); }
+
+.team-board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(168px, 1fr)); gap: var(--s-2); padding: var(--s-2); overflow: auto hidden; }
+.team-lane { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-radius: 16px; background: color-mix(in srgb, var(--text) 4%, transparent); }
+.team-lane > header { display: flex; align-items: center; gap: var(--s-2); flex: none; height: 40px; padding: 0 var(--s-3); }
+.team-lane h2 { flex: 1; margin: 0; font-size: var(--t-md); font-weight: 500; line-height: var(--l-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-count { font-family: var(--mono); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.team-cards { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 0 6px 6px; overflow-y: auto; }
+
+.team-status { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.team-status:not([data-state="plan"]) { stroke: var(--accent); }
+.team-status .fill { fill: var(--accent); stroke: none; }
+.team-status .mark { stroke: var(--bg); }
+.team-status[data-state="failed"] .fill { fill: var(--danger); }
+
+.team-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; flex: none; width: 100%; padding: 10px var(--s-3); text-align: left; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); transition: border-color var(--t-fast) var(--ease), scale var(--t-fast) var(--ease); }
+.team-card:is([aria-pressed="true"], :focus-visible) { border-color: color-mix(in srgb, var(--text) 40%, transparent); }
+.team-card:active { scale: .98; }
+.team-card.failed { border-color: color-mix(in srgb, var(--danger) 60%, transparent); }
+@media (hover: hover) and (pointer: fine) { .team-card:hover { border-color: color-mix(in srgb, var(--text) 28%, transparent); } }
+.team-card-top { display: flex; align-items: center; gap: 6px; width: 100%; }
+.team-card-top .team-avatar { margin-left: auto; }
+.team-card-title { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.team-tag { padding: 0 var(--s-2); border-radius: 8px; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.team-card .team-status { animation: team-pop 280ms var(--ease); }
+@keyframes team-pop { from { scale: .4; opacity: 0; } 60% { scale: 1.2; } }
+
+.team-add { display: flex; align-items: center; gap: var(--s-2); flex: none; height: 36px; padding: 0 var(--s-3); border-radius: 12px; color: var(--muted); }
+.team-add svg { width: 14px; height: 14px; }
+@media (hover: hover) and (pointer: fine) { .team-add:hover { background: var(--fill); color: var(--text); } }
+/* The plan before it is one: dots where its first card will be. */
+.team-mold { flex: none; height: 96px; border-radius: 12px; border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent); background: radial-gradient(circle, var(--accent) 1px, transparent 1.3px) 0 0 / 8px 8px; animation: team-mold 1.6s ease-in-out infinite alternate; }
+@keyframes team-mold { from { opacity: .3; } to { opacity: .75; } }
+
+/* The lead's message box, over the empty board. */
+.team-view > .team-ask { position: absolute; inset: auto 0 0; height: 250px; pointer-events: none; }
+.team-ask .pane, .team-chat .pane { background: none; }
+.team-ask .composer, .team-ask .mascot { pointer-events: auto; }
+.team-ask .home { justify-content: flex-end; }
+/* The lead's agent is picked in "Edit team" and its folder in the header: here they would disagree. */
+:is(.team-ask, .team-chat) :is(.composer-top, .also-ask, .pane-bar) { display: none; }
+
+.team-view > .team-editor { position: absolute; z-index: 3; top: 56px; right: var(--s-2); width: min(420px, calc(100% - 16px)); display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.team-editor-end { display: flex; justify-content: space-between; }
+.team-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.team-chips > .team-muted { width: 100%; }
+.team-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); color: var(--muted); font-size: var(--t-sm); transition: scale var(--t-fast) var(--ease); }
+.team-chip svg { width: 12px; height: 12px; }
+.team-chip:active { scale: .97; }
+.team-chip[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.team-input { width: 100%; padding: var(--s-2) var(--s-3); border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; resize: none; }
+.team-input:focus-visible { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+
+.team-view > .team-panel { position: absolute; z-index: 2; top: 56px; right: var(--s-2); bottom: var(--s-2); width: min(440px, calc(100% - 16px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--text); outline: none; transition: translate 220ms cubic-bezier(.32, .72, 0, 1), opacity 160ms var(--ease); }
+@starting-style { .team-view > .team-panel { translate: 24px 0; opacity: 0; } }
+.team-panel-head { display: flex; align-items: center; gap: var(--s-2); flex: none; height: 44px; padding: 0 var(--s-2) 0 var(--s-3); border-bottom: 1px solid var(--line); }
+.team-panel-head strong { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-chat { flex: 1; }
+.team-form { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); }
+.team-form textarea { flex: 1; min-height: 0; max-height: none; }
+.team-form > .btn { align-self: flex-start; }
+
+/* The way in: each lane shows up as its pieces land on it (lib/morph.ts). Opacity only, the
+   pieces are aimed at where it is. */
+.morph { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+body:has(> .morph) .team-lane { animation: team-land 240ms var(--ease) calc(200ms + var(--i) * 60ms) backwards; }
+body:has(> .morph) .team-ask { animation: team-land 240ms var(--ease) 420ms backwards; }
+@keyframes team-land { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .team-mold, .team-card .team-status { animation: none; }
+  .team-view > .team-panel { transition: none; }
+  .team-card, .team-chip { transition: none; }
+}
+
+/* Sidebar */
+.team-row { width: 100%; gap: var(--s-2); padding: 0 var(--s-2); text-align: left; }
+.team-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-dots { display: flex; gap: 3px; }
+.team-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
+/* One place on screen, one row lit: the chat behind the board is not where the user is. */
+.sb-scroll:has(.team-row.active) .conv.active:not(.team-row) { background: none; }
+.sb-scroll:has(.team-row.active) .conv.active:not(.team-row) .glyph { color: inherit; opacity: .6; }

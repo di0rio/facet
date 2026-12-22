@@ -49,7 +49,19 @@ import {
   userItem,
   withNotice,
 } from "./chats";
-import { getPane, lastMode, layout, type Mention, type Pane, paneAgent, paneOf, parentOf, setPane } from "./panes";
+import {
+  getPane,
+  lastMode,
+  layout,
+  leaves,
+  type Mention,
+  type Pane,
+  paneAgent,
+  paneOf,
+  parentOf,
+  setPane,
+  shownElsewhere,
+} from "./panes";
 import { signal } from "./signals";
 import { ensureTrust, UNTRUSTED } from "./trust";
 import { loadConvs, setUnread, toast, ui } from "./ui";
@@ -142,9 +154,17 @@ async function readMentions(dir: string | null, list: Mention[]) {
 export const attachError = (key: number, msg: string) => signal(key, "attachError", msg);
 
 // ---------- Sending
+// A view that turns the typed message into something else (a team lead's goal becomes a plan,
+// state/team.ts) says so here; registered from outside to keep this module free of it.
+let intercept: ((key: number) => boolean) | null = null;
+export const setSendIntercept = (f: (key: number) => boolean) => {
+  intercept = f;
+};
+
 export async function send(key: number, queued?: string) {
   const p = getPane(key);
   if (!p) return;
+  if (queued === undefined && intercept?.(key)) return;
   const text = queued ?? p.draft.trim();
   if (!text && !(queued === undefined && (p.attached.length || p.mentions.length))) return;
   loadHighlight(); // here long before the reply closes its first block of code
@@ -274,10 +294,14 @@ function askOthers(key: number) {
 export async function stopReply(key: number) {
   const p = getPane(key);
   if (!p) return;
-  updateEntry(p.conv, (e) => ({ ...e, stopping: true }));
+  await stopConv(p.conv);
+}
+/** By conversation, so it reaches the agent also when no pane shows it any more. */
+export async function stopConv(conv: number) {
+  updateEntry(conv, (e) => ({ ...e, stopping: true }));
   // The stop must reach the agent after the prompt it stops, not before.
-  await sending[p.conv];
-  const id = getPane(key)?.openId;
+  await sending[conv];
+  const id = getEntry(conv)?.id;
   if (id) invoke("cancel", { id });
 }
 
@@ -392,7 +416,7 @@ function leave(key: number) {
   const p = getPane(key);
   if (!p) return;
   const e = getEntry(p.conv);
-  if (e && !e.busy && !e.queue.length) dropEntry(p.conv);
+  if (e && !e.busy && !e.queue.length && !shownElsewhere(p.conv, key)) dropEntry(p.conv);
   if (!p.openId) signal(-1, "termDrop", `draft-${key}`); // a new chat never inherits the last one's shell
 }
 
@@ -717,6 +741,7 @@ export async function deleteConv(id: string) {
   // Leave first: the live session must stop writing into a row that is about to go.
   const shown = paneOf(id);
   if (shown !== null) newChat(shown);
+  signal(-1, "convGone", id); // a team may be waiting for it
   for (const e of Object.values(chats.getState().entries)) if (e.id === id) dropEntry(e.conv);
   signal(-1, "termDrop", id);
   // A dirty worktree stops the delete; the reason is shown and the row comes back.
@@ -744,7 +769,9 @@ export async function removeWorktree(id: string) {
 // ---------- Panes
 export function focusPane(key: number, moveFocus = true) {
   if (!getPane(key)) return;
-  layout.setState({ focused: key });
+  // `focused` is where the sidebar and the shortcuts act: only a pane on the split can be it. A
+  // team member's pane (state/team.ts) takes the keyboard, not that role, or Ctrl+N would wipe it.
+  if (leaves().includes(key)) layout.setState({ focused: key });
   if (moveFocus) signal(key, "focusDraft");
 }
 

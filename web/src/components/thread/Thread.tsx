@@ -7,6 +7,7 @@ import { focusIfLost } from "../../lib/focus";
 import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { type ListBlock, renderBlocks } from "../../lib/markdown";
+import { isTeamPrompt } from "../../lib/team";
 import {
   addNotice,
   branch,
@@ -20,7 +21,7 @@ import { botOf, bots } from "../../state/bots";
 import { catalog, pickedModel } from "../../state/catalog";
 import { getEntry, type Item, type Usage } from "../../state/chats";
 import { useEntry, useLayout, usePane } from "../../state/hooks";
-import { getPane, layout } from "../../state/panes";
+import { getPane, hasKeys, layout } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
 import { toast } from "../../state/ui";
 import { FileChips, SkillChip } from "../composer/Chips";
@@ -401,7 +402,7 @@ export function Thread({ paneKey }: { paneKey: number }) {
   const openId = usePane(paneKey, (p) => p.openId);
   const code = usePane(paneKey, (p) => p.mode === "code");
   const entry = useEntry(conv, (e) => e);
-  const focused = useLayout((s) => s.focused === paneKey);
+  const focused = useLayout((s) => hasKeys(s, paneKey));
   const el = useRef<HTMLElement>(null);
   const stick = useRef(true);
 
@@ -535,6 +536,7 @@ export function Thread({ paneKey }: { paneKey: number }) {
             // A bot's run opens with its instructions, the same every time: folded, the answer leads.
             // Not under the eyes of who just sent them.
             if (it.key === brief && (it.restored || !firstRun)) return <BotBrief key={it.key} text={it.text} />;
+            if (isTeamPrompt(it.text)) return <BotBrief key={it.key} text={it.text} />;
             return <UserMsg key={it.key} it={it} {...bar(it.key === lastUser)} code={code} />;
           case "assistant":
             return (

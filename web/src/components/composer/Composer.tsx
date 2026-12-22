@@ -34,6 +34,7 @@ import { botOf, bots } from "../../state/bots";
 import { useEntry, usePane } from "../../state/hooks";
 import { getPane, type Mode, paneAgent, setPane } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
+import { useTeamState } from "../../state/team";
 import { Icon } from "../Icon";
 import { usePaneLook } from "../Pane";
 import { AlsoAsk } from "./AlsoAsk";
@@ -57,6 +58,8 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const queueLen = useEntry(conv, (e) => e?.queue.length ?? 0);
   const openId = usePane(paneKey, (p) => p.openId);
   const bot = useStore(bots, (s) => botOf(s.list, openId)?.name);
+  // The lead of a team with nothing going: what is typed here is the goal.
+  const goal = useTeamState((s) => Object.keys(s.leads).some((id) => s.leads[id] === paneKey && !s.runs[id]));
   const making = usePane(paneKey, (p) => !!p.making);
   const states = useAgentStates();
 
@@ -352,13 +355,15 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
         aria-activedescendant={suggest?.items.length ? `suggest-${paneKey}-${active}` : undefined}
         value={draft}
         placeholder={
-          making
-            ? t.bots.ask
-            : bot
-              ? t.bots.message({ name: bot })
-              : agent === "claude"
-                ? t.app.askAnything
-                : t.app.askAgent({ agent: AGENT_NAMES[agent] })
+          goal
+            ? m("What should the team do?")
+            : making
+              ? t.bots.ask
+              : bot
+                ? t.bots.message({ name: bot })
+                : agent === "claude"
+                  ? t.app.askAnything
+                  : t.app.askAgent({ agent: AGENT_NAMES[agent] })
         }
         aria-label={m("Message")}
         onChange={(e) => {

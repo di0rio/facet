@@ -8,7 +8,7 @@ import { focusPane, stopReply } from "../state/actions";
 import { addFiles } from "../state/attach";
 import { getEntry } from "../state/chats";
 import { useCatalog, useLayout, usePane, useUi } from "../state/hooks";
-import { getPane, layout, setPane } from "../state/panes";
+import { getPane, hasKeys, layout, setPane } from "../state/panes";
 import { ui } from "../state/ui";
 import { BotBar } from "./bots/BotBar";
 import { BotHero } from "./bots/BotHero";
@@ -148,7 +148,9 @@ export function Pane({ paneKey, style }: { paneKey: number; style?: CSSPropertie
   // take their Esc in the capture phase and stop it there.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || layout.getState().focused !== paneKey) return;
+      // A pane off the split is drawn only as the team view's chat, the one on screen then.
+      const mine = hasKeys(layout.getState(), paneKey);
+      if (e.key !== "Escape" || !mine) return;
       const p = getPane(paneKey);
       const s = ui.getState();
       // An open <dialog> (the image viewer) closes itself on Esc; the reply keeps going.

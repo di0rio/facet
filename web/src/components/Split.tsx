@@ -10,7 +10,18 @@ import { prefs } from "../lib/storage";
 import { focusPane, openConv } from "../state/actions";
 import { dropEntry, getEntry } from "../state/chats";
 import { useLayout } from "../state/hooks";
-import { type Box, freshPane, getPane, layout, leaves, MAX_PANES, paneOf, parentOf, type Tree } from "../state/panes";
+import {
+  type Box,
+  freshPane,
+  getPane,
+  layout,
+  leaves,
+  MAX_PANES,
+  paneOf,
+  parentOf,
+  shownElsewhere,
+  type Tree,
+} from "../state/panes";
 import { signal } from "../state/signals";
 import { toast } from "../state/ui";
 import { Pane } from "./Pane";
@@ -96,7 +107,7 @@ export function closePane(key: number) {
   const p = getPane(key);
   if (p) {
     const e = getEntry(p.conv);
-    if (e && !e.busy && !e.queue.length) dropEntry(p.conv);
+    if (e && !e.busy && !e.queue.length && !shownElsewhere(p.conv, key)) dropEntry(p.conv);
     signal(-1, "termDrop", p.openId ?? `draft-${key}`);
   }
   const { [key]: _, ...panes } = s.panes;
@@ -190,7 +201,8 @@ export function Split() {
   const tree = useLayout((s) => s.tree);
   const focused = useLayout((s) => s.focused);
   // A shallow compare: a fresh array on every read would make React redraw forever.
-  const keys = useLayout(useShallow((s) => Object.keys(s.panes).map(Number)));
+  // Only the tree's panes: a team keeps its members' panes off the split (state/team.ts).
+  const keys = useLayout(useShallow((s) => leaves(s.tree)));
   const area = useRef<HTMLDivElement>(null);
   const [dragDir, setDragDir] = useState<"row" | "col" | null>(null);
   const [drop, setDrop] = useState<DropState | null>(null);
@@ -241,7 +253,9 @@ export function Split() {
       ref={area}
       data-dir={dragDir ?? undefined}
     >
-      {keys
+      {/* A copy: sorted in place, the list the store compares with changed under it, and with three
+          panes React redrew forever. */}
+      {[...keys]
         .sort((a, b) => a - b)
         .map((k) => (
           <Pane key={k} paneKey={k} style={on ? boxStyle(out.panes.get(k) as Box) : undefined} />

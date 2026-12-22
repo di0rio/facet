@@ -5,6 +5,7 @@ import type { Bot } from "../../lib/bots";
 import { t } from "../../lib/i18n";
 import { isRunning, pauseBot, removeBot, runInPane } from "../../state/bots";
 import { layout } from "../../state/panes";
+import { closeTeam } from "../../state/team";
 import { Icon } from "../Icon";
 
 export function BotMenu({ bot, paneKey }: { bot: Bot; paneKey?: number }) {
@@ -21,7 +22,10 @@ export function BotMenu({ bot, paneKey }: { bot: Bot; paneKey?: number }) {
             <Menu.Item
               className="menu-item"
               disabled={isRunning(bot)}
-              onClick={() => runInPane(bot, paneKey ?? layout.getState().focused)}
+              onClick={() => {
+                closeTeam();
+                runInPane(bot, paneKey ?? layout.getState().focused);
+              }}
             >
               <Icon id="i-refresh" />
               {t.bots.run}

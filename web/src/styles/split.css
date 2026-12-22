@@ -7,6 +7,10 @@
    typed: 15 ms of style per key in a 200-message chat, now 0.25. */
 .split:not(.on) > .pane { position: absolute; inset: 0; }
 .split.on > .pane { position: absolute; container: pane / inline-size; }
+/* Side by side, each chat is a sheet of its own, with the window showing between them. */
+#split.on { margin: -3px 5px 5px -3px; border-radius: 0; overflow: visible; }
+.app.collapsed > #split.on { margin-left: 5px; }
+#split.on > .pane { border: 3px solid transparent; border-radius: calc(var(--r-sheet) + 3px); background-clip: padding-box; overflow: hidden; }
 /* A pane is its chat and its own side panel. */
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); color: var(--text); }
 /* A container: the dock sizes itself by the pane, not the window (4 panes are narrow). */
@@ -20,7 +24,7 @@
 .split-div[data-dir="row"] { width: 9px; margin-left: calc(-1 * var(--s-1)); cursor: col-resize; }
 .split-div[data-dir="col"] { height: 9px; margin-top: calc(-1 * var(--s-1)); cursor: row-resize; }
 .split-div::before {
-  content: ""; position: absolute; background: var(--line);
+  content: ""; position: absolute; border-radius: 2px; background: transparent;
   transition: background-color var(--t-fast) var(--ease);
 }
 .split-div[data-dir="row"]::before { inset: 0 4px; }
@@ -31,7 +35,7 @@
 /* The focused pane: where the sidebar opens chats and the shortcuts act. */
 .pane-ring {
   position: absolute; z-index: 3; pointer-events: none;
-  box-shadow: inset 0 0 0 1px var(--line);
+  border-radius: calc(var(--r-sheet) + 3px); outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -4px;
   transition: left 220ms var(--ease), top 220ms var(--ease), width 220ms var(--ease), height 220ms var(--ease);
 }
 .pane-ring[hidden] { display: none; }
