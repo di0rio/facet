@@ -7,23 +7,58 @@
 
 **Claude, Codex, Gemini, Grok, Cursor and OpenCode in one window, on your own plans.**
 
-Rust and Tauri · the official CLIs, never the model APIs · fewer tokens than the terminal · up to 4 chats side by side
+Rust and Tauri · the official CLIs, never the model APIs · fewer tokens than the terminal · up to 4 chats side by side · teams and bots
 
-[Website](https://facet.di0rio.dev) · [Download](https://github.com/di0rio/facet/releases/latest) · [How it works](#how-it-works) · [How much it saves](#how-much-it-saves) · [A quick tour](#a-quick-tour)
+[Website](https://facet.di0rio.dev) · [Download](https://github.com/di0rio/facet/releases/latest) · [A quick tour](#a-quick-tour) · [How it works](#how-it-works) · [How much it saves](#how-much-it-saves)
 
 **English** · [Português (Brasil)](README.pt-BR.md)
 
 <br>
 
-<img src=".github/assets/facet-agents.webp" alt="Facet's home screen switching between Claude, Codex, Gemini, Grok, Cursor and OpenCode: the colors, the mascot and the composer follow the agent" width="100%">
+<img src=".github/assets/facet-agents.webp" alt="A recording of Facet: the new chat screen changes color and mascot with Claude, Codex, Gemini, Grok, Cursor and OpenCode, then splits in four and each agent answers its own question" width="100%">
 
 </div>
 
 <br>
 
-A desktop client in Rust (Tauri) to chat with Claude, Codex, Gemini, Grok, Cursor and OpenCode in one window, as a replacement for the Claude desktop app. The per-agent colours started from [obsidian-prism](https://github.com/RMvdesi/obsidian-prism).
+A desktop client in Rust (Tauri) to chat with Claude, Codex, Gemini, Grok, Cursor and OpenCode in one window, as a replacement for the Claude desktop app. Each agent wears its own company's colors, over an aurora drawn in the same pixels as its pet.
 
 Personal, open-source project (MIT, see [LICENSE](LICENSE)). Facet is not affiliated with Anthropic, OpenAI, Google, xAI, Anysphere or the OpenCode team. Everyone uses their own accounts and follows each service's terms.
+
+## A quick tour
+
+<img src=".github/assets/facet-team.webp" alt="A recording of a team: Claude splits a launch into three tasks, Codex, Cursor and Grok run them on a board, and Claude reviews the result" width="100%">
+
+**Teams.** Claude plans, you approve, Codex, Cursor and Grok get to work, and Claude reviews what came back.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/chat.webp" alt="A chat with Claude: a TypeScript function and two bullets"></td>
+<td width="50%"><img src="docs/screenshots/code.webp" alt="A permission card with the diff of the edit Claude wants to make"></td>
+</tr>
+<tr>
+<td><b>Chat that costs little.</b> This whole exchange used about 1.3K tokens: the title bar keeps the total.</td>
+<td><b>You have the last word.</b> With "always ask", Code mode shows the diff before it touches the file.</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/split.webp" alt="Four chats side by side, with Claude, Codex, Cursor and Grok"></td>
+<td width="50%"><img src="docs/screenshots/bot.webp" alt="A new bot, put together from one sentence"></td>
+</tr>
+<tr>
+<td><b>Four agents, one window.</b> Each pane keeps its own agent, model and pet.</td>
+<td><b>A bot is one sentence.</b> Say what it does and when; Facet reads the schedule from the text.</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/models.webp" alt="Claude's model menu, with the effort slider on top"></td>
+<td width="50%"><img src="docs/screenshots/settings.webp" alt="Settings: the agents, their default models and accounts"></td>
+</tr>
+<tr>
+<td><b>Real model names.</b> Read from Claude Code's local catalog, no tokens spent. The slider above them goes up to Ultracode.</td>
+<td><b>Settings.</b> Which CLIs are missing and how to install them, several accounts per agent, and the language.</td>
+</tr>
+</table>
+
+<sub>Real recordings and screenshots of Facet 0.23, with real answers. The recordings are cut and sped up.</sub>
 
 ## How it works
 
@@ -53,10 +88,11 @@ Settings shows which CLIs are installed and signed in, with the install command 
 - **Code mode**: the agent works in a folder you pick, optionally in its own git worktree, and asks before running tools (with a diff for edits). The folder's current branch shows next to its name in the message box. Side panel with files, changes and a terminal. Before an agent first runs in a folder, Facet lists what in it would run on its own (hooks, actions allowed without asking, the worktree setup script) and asks whether to trust it.
 - **After the agent finishes** (Code mode): comment on a line of the diff and add it to your message, commit everything from Changes, push, create the pull request and follow its CI checks (with the GitHub CLI, `gh`), add the log of a failed check to your message, or open the folder in your editor. None of it calls a model.
 - **Bots**: saved instructions an agent runs by itself, every hour, every day or on weekdays, or when you ask, with or without a folder. Each one has a face cut from Facet's own mark, in six shapes, whose facets come apart when you point at it. Making one is sending a message: click New bot and write what it does and when ("every day at 9am, ..."). With no time in it, it runs when you ask. Each bot is a contact at the top of the sidebar, with the last thing it said, and clicking its name opens its instructions and runs. They use your plan like a chat does and run while Facet is open (the tray counts). Each run is a new chat that only gets the end of the previous answer, so a bot does not grow more expensive over time, and a scheduled run waits while over 90% of a plan limit is used.
+- **Teams**: give a goal to a lead and it splits it into tasks for the other agents. You edit and approve the plan, each task runs in its own chat (and its own git worktree, when the team has a git folder), and a board shows what is running, what needs you and what is done. At the end the lead reviews what came back. Every step is a normal turn on your plans.
 - **Permissions** for Claude in Code mode: approve safe actions, approve only file edits, or always ask. **Task list**: when an ACP agent reports its plan, the step it is on shows above the message box.
 - **Lean code** (on by default, Claude only): keeps the tools, your `CLAUDE.md` files and your subagents, and leaves out what weighs on every turn:
   - plugins and hooks are left out;
-  - MCP servers come in only if you tick them in Settings → MCP servers in lean mode;
+  - MCP servers come in only if you tick them in Settings → Behavior → MCP servers kept in the lean setup;
   - skills come in when you call them with `/name` in the message.
 - **Compressed command output** with rtk in Code mode, for Claude and Codex, without touching your config.
 - **Several chats at once**, up to 4 side by side (`Ctrl+T` adds one, `Ctrl+\` splits). The layout comes back when you reopen the app.
@@ -69,39 +105,12 @@ Settings shows which CLIs are installed and signed in, with the install command 
 - **Remote Control** on Claude chats (title bar "…" → Remote Control): continue the chat from the Claude app on your phone or at claude.ai/code, in the same Claude process, so a message from there costs the same as one sent here.
 - **Cache-aware Claude**: switching the model with a big cached context warns that the next message rewrites it, and token counts weigh cache reads at each model's price. Two opt-in settings: summarize chats of 200k+ tokens before their cache expires, and web search plus your global `CLAUDE.md` in Chat.
 - **Plan usage** for Claude and Codex (5h and 7d windows; click the ring for details and, on Claude, what weighs on your usage), and OpenCode's weekly tokens and cost, read from what the CLIs report locally, with a notice when a window passes 80% and 95%. Facet never reads your auth tokens.
-- **Pet and theme**: by default the mascot and the colors follow the agent. Settings → Interface → Pet and theme pins one pet and its colors (say, Claude with the cat) whatever agent you chat with. Pets dress up on some dates of the year.
+- **Pet and theme**: by default the mascot and the colors follow the agent. Settings → Appearance → Pet and theme pins one pet and its colors (say, Claude with the cat) whatever agent you chat with. Pets dress up on some dates of the year.
 - **Model and reasoning effort** per agent. Claude's top level is **Ultracode** (`--effort max`).
 - **Command palette** (`Ctrl+Shift+P`) with every action: panes, find, export, switch agent, zoom.
 - **Tray and notifications**: closing the window can keep Facet running in the tray (one instance only), and a system notification tells you when an agent waits for permission while you are elsewhere.
-- **English or Brazilian Portuguese** UI (Settings → Interface → Language), with zoom on `Ctrl +` / `Ctrl −` / `Ctrl 0`.
+- **English or Brazilian Portuguese** UI (Settings → General → Language), with zoom on `Ctrl +` / `Ctrl −` / `Ctrl 0`.
 - **Auto-update** from GitHub Releases on Windows, Linux and macOS, checked every half hour and downloaded in the background (see [docs/RELEASE.md](docs/RELEASE.md)).
-
-## A quick tour
-
-<table>
-<tr>
-<td width="50%"><img src="docs/screenshots/chat.png" alt="A chat with Claude"></td>
-<td width="50%"><img src="docs/screenshots/models.png" alt="Model picker with real names"></td>
-</tr>
-<tr>
-<td><b>Chat that costs little.</b> This whole exchange used 1.1K tokens: the title bar keeps the total, and each reply shows its own.</td>
-<td><b>Real model names.</b> "Default · Opus 5.5", Fable 5.2, older versions: read from Claude Code's local catalog, no tokens spent.</td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/ultracode.png" alt="Ultracode effort level"></td>
-<td><img src="docs/screenshots/cursor.png" alt="Cursor theme"></td>
-</tr>
-<tr>
-<td><b>Ultracode.</b> Claude's top reasoning level (<code>--effort max</code>), one drag away.</td>
-<td><b>One theme per agent.</b> Switch to Cursor and the whole window, mascot included, follows.</td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/screenshots/settings.png" alt="Settings: agents, sign-in status and accounts"></td>
-</tr>
-<tr>
-<td colspan="2"><b>Settings.</b> Which CLIs are installed and signed in, the install command for the missing ones, several accounts per agent, and the language.</td>
-</tr>
-</table>
 
 ## How much it saves
 
@@ -161,4 +170,4 @@ Facet's code is MIT (see [LICENSE](LICENSE)). The exceptions:
 - The Claude, Codex, Gemini and Grok logos in `web/index.html` come from [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT). The Cursor and OpenCode icons are Facet's own drawings. The trademarks belong to their companies and only identify each service.
 - [rtk-oss](https://github.com/rtk-ai/rtk) 1.2.1 (Apache-2.0, the `rtk-oss` build, not the BUSL `rtk`) compresses shell output in Code mode with Claude (as a hook) and Codex (on its PATH, with a one-line instruction). `scripts/fetch-rtk.ps1` or `scripts/fetch-rtk.sh` download it (SHA256 checked) into `binaries/` (outside git), and it ships inside the app in `rtk/` with `LICENSE-rtk`. Without it Facet uses an `rtk` installed on PATH if that one supports `rtk hook claude`, and otherwise runs normally and skips rtk.
 - Code highlighting uses [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), from npm. The colors in `web/src/styles/hljs-facet.css` are Facet's.
-- The per-agent colors in `web/src/styles/style.css` come from obsidian-prism's `style.css`, which is GPL-3.0. Only the values were reused; the HTML, CSS rules and JS are Facet's. If this repo ever includes code from prism (JS, CSS, shaders, sprites), the whole repo has to become GPL-3.0.
+- The first per-agent colors came from the `style.css` of [obsidian-prism](https://github.com/RMvdesi/obsidian-prism), which is GPL-3.0: only the values, never its HTML, CSS rules or JS. Today's are the companies' own (`web/src/styles/tokens.css`, sources in [DESIGN.md](DESIGN.md)). If this repo ever includes code from prism (JS, CSS, shaders, sprites), the whole repo has to become GPL-3.0.

@@ -7,23 +7,58 @@
 
 **Claude, Codex, Gemini, Grok, Cursor e OpenCode numa janela só, no seu próprio plano.**
 
-Rust e Tauri · as CLIs oficiais, nunca as APIs dos modelos · menos tokens que o terminal · até 4 conversas lado a lado
+Rust e Tauri · as CLIs oficiais, nunca as APIs dos modelos · menos tokens que o terminal · até 4 conversas lado a lado · times e bots
 
-[Site](https://facet.di0rio.dev) · [Baixar](https://github.com/di0rio/facet/releases/latest) · [Como funciona](#como-funciona) · [Quanto ele economiza](#quanto-ele-economiza) · [Um tour rápido](#um-tour-rápido)
+[Site](https://facet.di0rio.dev) · [Baixar](https://github.com/di0rio/facet/releases/latest) · [Um tour rápido](#um-tour-rápido) · [Como funciona](#como-funciona) · [Quanto ele economiza](#quanto-ele-economiza)
 
 [English](README.md) · **Português (Brasil)**
 
 <br>
 
-<img src=".github/assets/facet-agents.webp" alt="Tela inicial do Facet trocando entre Claude, Codex, Gemini, Grok, Cursor e OpenCode: as cores, o mascote e o campo de mensagem seguem o agente" width="100%">
+<img src=".github/assets/facet-agents.webp" alt="Gravação do Facet: a tela de conversa nova muda de cor e de mascote com Claude, Codex, Gemini, Grok, Cursor e OpenCode, depois se divide em quatro e cada agente responde a uma pergunta" width="100%">
 
 </div>
 
 <br>
 
-Cliente desktop em Rust (Tauri) para conversar com Claude, Codex, Gemini, Grok, Cursor e OpenCode numa janela só, no lugar do Claude desktop. As cores por agente partiram do [obsidian-prism](https://github.com/RMvdesi/obsidian-prism).
+Cliente desktop em Rust (Tauri) para conversar com Claude, Codex, Gemini, Grok, Cursor e OpenCode numa janela só, no lugar do Claude desktop. Cada agente veste as cores da própria empresa, sobre uma aurora desenhada nos mesmos pixels do pet dele.
 
 Projeto pessoal e de código aberto (licença MIT, veja [LICENSE](LICENSE)). O Facet não é afiliado à Anthropic, à OpenAI, ao Google, à xAI, à Anysphere nem ao time do OpenCode. Cada pessoa usa as próprias contas e segue os termos de cada serviço.
+
+## Um tour rápido
+
+<img src=".github/assets/facet-team.webp" alt="Gravação de um time: o Claude divide um lançamento em três tarefas, Codex, Cursor e Grok trabalham nelas num quadro, e o Claude revisa o resultado" width="100%">
+
+**Times.** O Claude planeja, você aprova, Codex, Cursor e Grok trabalham, e o Claude revisa o que voltou.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/chat.webp" alt="Uma conversa com o Claude: uma função em TypeScript e dois tópicos"></td>
+<td width="50%"><img src="docs/screenshots/code.webp" alt="Cartão de permissão com o diff da edição que o Claude quer fazer"></td>
+</tr>
+<tr>
+<td><b>Chat que gasta pouco.</b> Essa conversa inteira usou cerca de 1,3 mil tokens: a barra de título soma o total.</td>
+<td><b>A última palavra é sua.</b> Com "sempre perguntar", o modo Código mostra o diff antes de tocar no arquivo.</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/split.webp" alt="Quatro conversas lado a lado, com Claude, Codex, Cursor e Grok"></td>
+<td width="50%"><img src="docs/screenshots/bot.webp" alt="Um bot novo, montado a partir de uma frase"></td>
+</tr>
+<tr>
+<td><b>Quatro agentes, uma janela.</b> Cada painel tem o próprio agente, modelo e pet.</td>
+<td><b>Um bot é uma frase.</b> Diga o que ele faz e quando; o Facet lê o horário no texto.</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/models.webp" alt="Menu de modelos do Claude, com o controle de esforço no topo"></td>
+<td width="50%"><img src="docs/screenshots/settings.webp" alt="Configurações: os agentes, o modelo padrão e as contas"></td>
+</tr>
+<tr>
+<td><b>Nome real dos modelos.</b> Lidos do catálogo local do Claude Code, sem gastar token. O controle acima deles vai até o Ultracode.</td>
+<td><b>Configurações.</b> Quais CLIs faltam e como instalar, várias contas por agente e o idioma.</td>
+</tr>
+</table>
+
+<sub>Gravações e capturas reais do Facet 0.23, com respostas reais. As gravações têm cortes e estão aceleradas. A interface aparece em inglês, que é o padrão; o português fica em Configurações → Geral → Idioma.</sub>
 
 ## Como funciona
 
@@ -53,10 +88,11 @@ As Configurações mostram quais CLIs estão instaladas e com login, e o comando
 - **Modo Código**: o agente trabalha numa pasta que você escolhe, opcionalmente numa worktree git própria, e pede permissão antes de usar ferramentas (com diff nas edições). A branch atual da pasta aparece ao lado do nome dela, no campo de mensagem. Painel lateral com arquivos, mudanças e terminal. Antes de um agente rodar pela primeira vez numa pasta, o Facet lista o que nela rodaria sozinho (hooks, ações liberadas sem perguntar, script de setup da worktree) e pergunta se você confia nela.
 - **Depois que o agente termina** (modo Código): comente uma linha do diff e ponha na mensagem, faça o commit de tudo em Mudanças, envie a branch, crie o pull request e acompanhe o CI (com a CLI do GitHub, `gh`), ponha na mensagem o log de um check que falhou ou abra a pasta no seu editor. Nada disso chama um modelo.
 - **Bots**: instruções salvas que um agente roda sozinho, a cada hora, todo dia, em dias úteis ou quando você pedir, com ou sem pasta. Cada um tem um rosto cortado da própria marca do Facet, em seis formas, e as facetas se separam quando você aponta para ele. Criar um é mandar uma mensagem: clique em Novo bot e escreva o que ele faz e quando ("todo dia às 9h, ..."). Sem horário no texto, ele roda quando você pedir. Cada bot é um contato no topo da sidebar, com a última coisa que disse, e clicar no nome abre as instruções e as execuções. Gastam do seu plano como uma conversa e rodam com o Facet aberto (na bandeja também vale). Cada execução é uma conversa nova que só recebe o fim da resposta anterior, então o bot não encarece com o tempo, e a execução agendada espera enquanto mais de 90% de um limite do plano estiver usado.
+- **Times**: dê um objetivo a um líder e ele divide em tarefas para os outros agentes. Você edita e aprova o plano, cada tarefa roda na própria conversa (e na própria worktree, quando o time tem uma pasta git), e um quadro mostra o que está rodando, o que precisa de você e o que terminou. No fim o líder revisa o que voltou. Cada passo é um turno normal nos seus planos.
 - **Permissões** do Claude no modo Código: aprovar ações seguras, aprovar só edições de arquivo ou sempre perguntar. **Lista de tarefas**: quando um agente ACP informa o plano dele, o passo atual aparece acima do campo de mensagem.
 - **Código enxuto** (ligado por padrão, só no Claude): mantém as ferramentas, os seus `CLAUDE.md` e os seus subagentes, e deixa de fora o que pesa em todo turno:
   - plugins e hooks saem;
-  - os servidores MCP só entram se você marcar em Configurações → Servidores MCP no modo enxuto;
+  - os servidores MCP só entram se você marcar em Configurações → Comportamento → Servidores MCP mantidos no ambiente enxuto;
   - as skills entram quando você chama com `/nome` na mensagem.
 - **Saída de comando comprimida** pelo rtk no modo Código, no Claude e no Codex, sem mexer na sua config.
 - **Várias conversas ao mesmo tempo**, até 4 lado a lado (`Ctrl+T` abre mais uma, `Ctrl+\` divide). A divisão volta igual quando você reabre o app.
@@ -69,41 +105,12 @@ As Configurações mostram quais CLIs estão instaladas e com login, e o comando
 - **Remote Control** nas conversas do Claude ("…" da barra de título → Remote Control): continue a conversa pelo app do Claude no celular ou em claude.ai/code, no mesmo processo do Claude, então uma mensagem de lá custa o mesmo que uma mandada daqui.
 - **Claude atento ao cache**: trocar o modelo com muito contexto em cache avisa que a próxima mensagem regrava tudo, e a contagem de tokens pesa a leitura de cache pelo preço de cada modelo. Duas opções, desligadas por padrão: resumir conversas de 200 mil tokens ou mais antes de o cache expirar, e busca na web mais o seu `CLAUDE.md` global no Chat.
 - **Uso do plano** do Claude e do Codex (janelas de 5h e 7d; clique no anel para ver os detalhes e, no Claude, o que pesa no seu uso) e os tokens e o custo da semana do OpenCode, lidos do que as CLIs informam localmente, com aviso quando uma janela passa de 80% e de 95%. O Facet nunca lê os seus tokens de login.
-- **Pet e tema**: por padrão o mascote e as cores seguem o agente. Em Configurações → Interface → Pet e tema dá para fixar um pet e as cores dele (o Claude com o gato, por exemplo) com qualquer agente. Em algumas datas do ano os pets se fantasiam.
+- **Pet e tema**: por padrão o mascote e as cores seguem o agente. Em Configurações → Aparência → Pet e tema dá para fixar um pet e as cores dele (o Claude com o gato, por exemplo) com qualquer agente. Em algumas datas do ano os pets se fantasiam.
 - **Modelo e esforço de raciocínio** por agente. O nível mais alto do Claude é o **Ultracode** (`--effort max`).
 - **Paleta de comandos** (`Ctrl+Shift+P`) com todas as ações: painéis, busca, exportar, trocar de agente, zoom.
 - **Bandeja e notificações**: fechar a janela pode deixar o Facet rodando na bandeja (uma instância só), e uma notificação do sistema avisa quando um agente espera permissão enquanto você está em outra janela.
-- Interface em **inglês ou português do Brasil** (Configurações → Interface → Idioma), com zoom em `Ctrl +` / `Ctrl −` / `Ctrl 0`.
+- Interface em **inglês ou português do Brasil** (Configurações → Geral → Idioma), com zoom em `Ctrl +` / `Ctrl −` / `Ctrl 0`.
 - **Atualização automática** pelos GitHub Releases no Windows, no Linux e no macOS, verificada a cada meia hora e baixada em segundo plano (veja [docs/RELEASE.md](docs/RELEASE.md)).
-
-## Um tour rápido
-
-As capturas estão com a interface em inglês, que é o padrão; o português fica em Configurações → Interface → Idioma.
-
-<table>
-<tr>
-<td width="50%"><img src="docs/screenshots/chat.png" alt="Uma conversa com o Claude"></td>
-<td width="50%"><img src="docs/screenshots/models.png" alt="Seletor de modelo com os nomes reais"></td>
-</tr>
-<tr>
-<td><b>Chat que gasta pouco.</b> Essa conversa inteira usou 1,1 mil tokens: a barra de título soma o total e cada resposta mostra o dela.</td>
-<td><b>Nome real dos modelos.</b> "Default · Opus 5.5", Fable 5.2, versões anteriores: lidos do catálogo local do Claude Code, sem gastar token.</td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/ultracode.png" alt="Nível de esforço Ultracode"></td>
-<td><img src="docs/screenshots/cursor.png" alt="Tema do Cursor"></td>
-</tr>
-<tr>
-<td><b>Ultracode.</b> O nível mais alto de raciocínio do Claude (<code>--effort max</code>), a um arrastar de distância.</td>
-<td><b>Um tema por agente.</b> Troque para o Cursor e a janela inteira, mascote incluído, acompanha.</td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/screenshots/settings.png" alt="Configurações: agentes, login e contas"></td>
-</tr>
-<tr>
-<td colspan="2"><b>Configurações.</b> Quais CLIs estão instaladas e com login, o comando de instalação das que faltam, várias contas por agente e o idioma.</td>
-</tr>
-</table>
 
 ## Quanto ele economiza
 
@@ -163,4 +170,4 @@ O código do Facet é MIT (veja [LICENSE](LICENSE)). As exceções:
 - Os logos do Claude, Codex, Gemini e Grok em `web/index.html` vêm do [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT). Os ícones do Cursor e do OpenCode são desenhos do Facet. As marcas são das respectivas empresas e aparecem só para identificar cada serviço.
 - O [rtk-oss](https://github.com/rtk-ai/rtk) 1.2.1 (Apache-2.0, build `rtk-oss`, não a `rtk` BUSL) comprime a saída dos comandos de shell no modo Código com o Claude (por hook) e com o Codex (no PATH dele, com uma instrução de uma linha). `scripts/fetch-rtk.ps1` ou `scripts/fetch-rtk.sh` baixam o binário (com SHA256 conferido) para `binaries/` (fora do git), e ele vai dentro do app em `rtk/`, junto de `LICENSE-rtk`. Sem ele o Facet usa um `rtk` instalado no PATH, se esse aceitar `rtk hook claude`; se não, roda normalmente e só pula o rtk.
 - O realce de sintaxe usa o [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause), via npm. As cores em `web/src/styles/hljs-facet.css` são do Facet.
-- As cores por agente em `web/src/styles/style.css` vêm do `style.css` do obsidian-prism, que é GPL-3.0. Só os valores foram reaproveitados; o HTML, as regras de CSS e o JS são do Facet. Se este repo um dia tiver código do prism (JS, CSS, shaders, sprites), ele inteiro precisa virar GPL-3.0.
+- As primeiras cores por agente vieram do `style.css` do [obsidian-prism](https://github.com/RMvdesi/obsidian-prism), que é GPL-3.0: só os valores, nunca o HTML, as regras de CSS ou o JS. As de hoje são as das próprias empresas (`web/src/styles/tokens.css`, fontes no [DESIGN.md](DESIGN.md)). Se este repo um dia tiver código do prism (JS, CSS, shaders, sprites), ele inteiro precisa virar GPL-3.0.
