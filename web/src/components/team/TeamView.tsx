@@ -51,9 +51,7 @@ function useTaskStates(run: Run | undefined): TaskState[] {
   return useStore(
     chats,
     useShallow((s) =>
-      (run?.tasks ?? []).map((t) =>
-        taskState(t, t.key === undefined ? undefined : s.entries[getPane(t.key)?.conv ?? -1]),
-      ),
+      (run?.tasks ?? []).map((t) => taskState(t, t.conv === undefined ? undefined : s.entries[t.conv])),
     ),
   );
 }
@@ -106,8 +104,16 @@ function TeamEditor({ team, done }: { team: Team; done: () => void }) {
     </div>
   );
   return (
-    <div className="team-editor">
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc from any of its fields
+    <div
+      className="team-editor"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") done();
+      }}
+    >
       <input
+        // biome-ignore lint/a11y/noAutofocus: opened to be typed in
+        autoFocus
         className="team-input"
         aria-label={m("Team name")}
         value={team.name}
@@ -174,7 +180,9 @@ export function TeamView() {
       <header className="team-head">
         <strong>{team.name}</strong>
         <span className="team-goal">{run?.goal}</span>
-        {run && <span className="team-stage">{m(run.error ?? LEAD_STATUS[run.stage])}</span>}
+        <span className="team-stage" role="status">
+          {run && m(run.error ?? LEAD_STATUS[run.stage])}
+        </span>
         <span className="team-crew">
           {crew.map((a) => (
             <Avatar key={a} agent={a} />
@@ -289,6 +297,7 @@ export function TeamView() {
           paneKey={selected}
           agent={who?.agent ?? team.lead}
           title={who ? who.title || who.prompt.slice(0, 60) : lead}
+          back={who ? `.team-card[data-task="${tasks.indexOf(who)}"]` : ".team-head .icon-btn[aria-pressed]"}
         />
       )}
     </div>

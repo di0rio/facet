@@ -9,6 +9,7 @@ import { m, t } from "../lib/i18n";
 import { exportConv, handoff, toggleRemote } from "../state/actions";
 import { useEntry, usePane, useUi } from "../state/hooks";
 import { paneAgent } from "../state/panes";
+import { useTeamState } from "../state/team";
 import { closeSearch, openSearch, setCollapsed, ui } from "../state/ui";
 import { preloadTerm, toggleDock } from "./dock/Dock";
 import { Icon } from "./Icon";
@@ -115,6 +116,7 @@ function PaneTools({ paneKey, drag }: { paneKey: number; drag: boolean }) {
 export function TitleBar() {
   const collapsed = useUi((s) => s.collapsed);
   const searchOpen = useUi((s) => s.searchOpen);
+  const onTeam = useTeamState((s) => s.open !== null);
   const [maxed, setMaxed] = useState(false);
   useEffect(() => {
     const sync = () => appWindow.isMaximized().then(setMaxed);
@@ -150,7 +152,8 @@ export function TitleBar() {
           <Icon id="i-search" />
         </button>
       </div>
-      <PaneTools paneKey={0} drag />
+      {/* A team covers the first pane: tools for it would act on what cannot be seen. */}
+      {onTeam ? <span className="tb-title" data-tauri-drag-region="" /> : <PaneTools paneKey={0} drag />}
       <div className="win-ctl">
         <button className="win-btn" type="button" aria-label={m("Minimize")} onClick={() => appWindow.minimize()}>
           <Icon id="w-min" />

@@ -98,3 +98,5 @@ body:has(> .morph) .team-ask { animation: team-land 240ms var(--ease) 420ms back
 .team-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-dots { display: flex; gap: 3px; }
 .team-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
+/* One place on screen, one row lit: the chat behind the board is not where the user is. */
+.sb-scroll:has(.team-row.active) .conv.active:not(.team-row) { background: none; }

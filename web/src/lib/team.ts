@@ -3,7 +3,7 @@
 import type { Entry } from "../state/chats";
 import { type Agent, isAgent } from "./agents";
 
-export type Task = { agent: Agent; title: string; prompt: string; key?: number };
+export type Task = { agent: Agent; title: string; prompt: string; key?: number; conv?: number };
 export type TaskState = "plan" | "running" | "waiting" | "done" | "failed";
 
 export const MAX_TASKS = 6;

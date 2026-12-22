@@ -7,18 +7,21 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { AGENT_NAMES, type Agent, isAgent } from "../lib/agents";
 import { invoke } from "../lib/api";
+import { m } from "../lib/i18n";
 import { leaveArea } from "../lib/morph";
 import { prefs } from "../lib/storage";
-import { MAX_TASKS, PLAN_OPENING, parsePlan, REVIEW_OPENING, type Task } from "../lib/team";
-import { send, setSendIntercept, stopReply } from "./actions";
+import { MAX_TASKS, PLAN_OPENING, parsePlan, REVIEW_OPENING, type Task, taskState } from "../lib/team";
+import { attachError, send, setSendIntercept, stopConv } from "./actions";
 import { agents, stateOf } from "./agents";
 import { chats, dropEntry, getEntry } from "./chats";
-import { addPane, dropPanes, getPane, layout, leaves, setPane, shownElsewhere } from "./panes";
+import { addPane, dropPanes, getPane, layout, leaves, type Project, setPane, shownElsewhere } from "./panes";
+import { onSignal } from "./signals";
 import { ui } from "./ui";
 
 export type Team = { id: string; name: string; lead: Agent; members: Agent[] };
 export type Stage = "planning" | "review" | "working" | "merging" | "done" | "failed";
-export type Run = { stage: Stage; goal: string; tasks: Task[]; error?: string };
+/** `conv`: the lead's conversation, as each task has its own. A pane can move on to another. */
+export type Run = { stage: Stage; goal: string; tasks: Task[]; conv: number; error?: string };
 
 type State = {
   teams: Team[];
@@ -56,7 +59,7 @@ const saveTeams = (teams: Team[]) => {
   team.setState({ teams });
 };
 
-export { parsePlan, type Task, type TaskState, taskState } from "../lib/team";
+export { type Task, type TaskState, taskState } from "../lib/team";
 
 // ---------- Teams
 export function newTeam(name: string) {
@@ -138,16 +141,18 @@ export const running = (run: Run | undefined) => !!run && run.stage !== "done" &
 // the lead's context.
 const REPORT_CHARS = 4000;
 
-function planPrompt(goal: string, lead: Agent, members: Agent[], code: boolean) {
+function planPrompt(goal: string, lead: Agent, members: Agent[], project: Project | null) {
   return [
-    `${PLAN_OPENING}${code ? " Do not change files yourself in this turn." : ""}`,
+    `${PLAN_OPENING}${project ? " Do not change files yourself in this turn." : ""}`,
     `Goal: ${goal}`,
     "",
     `Team members: ${members.map((a) => `${a} (${AGENT_NAMES[a]})`).join(", ")}. You are ${lead}.`,
     `Split the goal into 1 to ${MAX_TASKS} independent tasks that can run in parallel.`,
-    code
+    project?.git
       ? "Each task runs in its own git worktree of this project."
-      : "There is no project folder: tasks are research, writing or reasoning.",
+      : project
+        ? "All tasks work in this same folder at the same time: no two may touch the same file."
+        : "There is no project folder: tasks are research, writing or reasoning.",
     "Each task prompt must stand alone: the member sees only that prompt, not this conversation.",
     "Explain the plan in two or three lines, then end with exactly one fenced block:",
     "```team",
@@ -161,13 +166,24 @@ const nameChat = (id: string | null | undefined, title: string) => {
   if (id && title) invoke("conv_rename", { id, title: title.slice(0, 60) }).catch(() => {});
 };
 
-/** Resolves once conversation `conv` is not answering, or once the run it belongs to is gone. */
-function idle(conv: number, id: string, run: Run): Promise<void> {
+/** Resolves once conversation `conv` has nothing left to answer, or is not `wanted` any more; true
+ * when the user stopped its last answer. */
+function idle(conv: number, wanted = () => true): Promise<boolean> {
   return new Promise((done) => {
+    let stopped = false;
+    const going = () => {
+      const e = getEntry(conv);
+      if (e?.busy) stopped = e.stopping && !e.sendingNow;
+      return !!e && (e.busy || e.queue.length > 0) && wanted();
+    };
+    // Looked at twice: between a turn and the queued message that follows it, it is idle for an instant.
     const check = () => {
-      if (getEntry(conv)?.busy && alive(id, run)) return;
-      off();
-      done();
+      if (going()) return;
+      queueMicrotask(() => {
+        if (going()) return;
+        off();
+        done(stopped);
+      });
     };
     const off = chats.subscribe(check);
     queueMicrotask(check);
@@ -197,19 +213,18 @@ export async function startTeam(id: string) {
   if (!t || !p) return;
   const goal = p.draft.trim();
   if (!goal || getEntry(p.conv)?.busy || running(team.getState().runs[id])) return;
-  const code = !!p.project;
-  if (!p.chatting) setPane(key, { mode: code ? "code" : "chat" });
+  if (!p.chatting) setPane(key, { mode: p.project ? "code" : "chat" });
   const allowed = members(t);
   const conv = p.conv;
   const from = getEntry(conv)?.items.length ?? 0;
-  const run: Run = { stage: "planning", goal, tasks: [] };
+  const run: Run = { stage: "planning", goal, tasks: [], conv };
   team.setState((s) => ({ runs: { ...s.runs, [id]: run } }));
   setPane(key, { draft: "" });
-  await send(key, planPrompt(goal, t.lead, allowed, code));
-  if (getPane(key)?.conv === conv) nameChat(getPane(key)?.openId, goal);
-  await idle(conv, id, run);
+  await send(key, planPrompt(goal, t.lead, allowed, p.project));
+  nameChat(getEntry(conv)?.id, goal);
+  await idle(conv, () => alive(id, run));
   if (!alive(id, run)) return;
-  const reply = getPane(key)?.conv === conv ? replyAfter(conv, from) : null;
+  const reply = replyAfter(conv, from);
   const tasks = reply && !reply.error ? parsePlan(reply.text, allowed) : [];
   if (team.getState().open === id) leaveArea(".team-mold");
   put(id, tasks.length ? { stage: "review", tasks } : { stage: "failed", error: "Team: no plan came back" });
@@ -252,26 +267,29 @@ export async function approveTeam(id: string) {
         worktree: !!lead.project?.git,
         title: t.title || null,
       });
-      return { ...t, key };
+      return { ...t, key, conv: getPane(key).conv };
     });
   if (!tasks.length) return;
   put(id, { stage: "working", tasks });
   team.setState({ task: null });
   const working = team.getState().runs[id];
-  // Read now: what a member's pane shows may change, the conversation it ran in may not.
-  const convs = tasks.map((t) => getPane(t.key as number)?.conv ?? -1);
+  const convs = tasks.map((t) => t.conv as number);
   await Promise.all(
     tasks.map(async (t, i) => {
       await send(t.key as number, t.prompt);
       nameChat(getEntry(convs[i])?.id, t.title);
     }),
   );
-  await Promise.all(convs.map((c) => idle(c, id, working)));
+  const stopped = await Promise.all(convs.map((c) => idle(c, () => alive(id, working))));
   if (!alive(id, working)) return;
+  // Nothing to review: the lead's turn would only spend the plan to say so.
+  if (!tasks.some((t, i) => !stopped[i] && taskState(t, getEntry(convs[i])) === "done"))
+    return put(id, { stage: "failed", error: "Team: no task finished" });
   put(id, { stage: "merging" });
   showLead(id);
   const merging = team.getState().runs[id];
-  const leadConv = getPane(leadKey)?.conv ?? -1;
+  const leadConv = run.conv;
+  await idle(leadConv, () => alive(id, merging)); // the user may be asking it something
   const from = getEntry(leadConv)?.items.length ?? 0;
   const parts = tasks.map((t, i) => {
     const e = getEntry(convs[i]);
@@ -284,13 +302,13 @@ export async function approveTeam(id: string) {
   await send(
     leadKey,
     [
-      `${REVIEW_OPENING}${lead.project ? " Each task ran in its own worktree, so its changes are not in your folder yet." : ""}`,
+      `${REVIEW_OPENING}${lead.project?.git ? " Each task ran in its own worktree, so its changes are not in your folder yet." : ""}`,
       "Review the reports below: say what looks done, what is missing or risky, and the next step.",
       "",
       ...parts,
     ].join("\n"),
   );
-  await idle(leadConv, id, merging);
+  await idle(leadConv, () => alive(id, merging));
   if (!alive(id, merging)) return;
   put(
     id,
@@ -318,34 +336,61 @@ export function cancelTeam(id: string) {
     const { [id]: _, ...rest } = s.runs;
     return { runs: rest, ...(s.open === id && { selected: null, task: null }) };
   });
-  // The panes go only once every stop is out: it reads the conversation's id from them, and without
-  // it the agent would keep working, and using the plan, with nobody looking.
-  const busy = keys.filter((k) => getEntry(getPane(k)?.conv ?? -1)?.busy);
-  void Promise.all(busy.map(stopReply)).then(() => {
-    for (const k of keys) {
-      const e = getEntry(getPane(k)?.conv ?? -1);
-      if (e && !e.busy && !shownElsewhere(e.conv, k)) dropEntry(e.conv);
-    }
-    dropPanes(keys);
-  });
+  const convs = new Set([run.conv, old.conv, ...run.tasks.flatMap((t) => (t.conv === undefined ? [] : [t.conv]))]);
+  dropPanes(keys);
+  for (const conv of convs) {
+    if (getEntry(conv)?.busy) void stopConv(conv);
+    // Its last events are still to come; no pane is left to let go of it after them.
+    void idle(conv).then(() => {
+      if (!shownElsewhere(conv, -1)) dropEntry(conv);
+    });
+  }
 }
 
-// The lead's Enter turns the typed goal into a plan while the team has no run; once a run exists
-// (going, or finished and not cleared) the lead is a normal chat, for questions about the result.
-const takeGoal = (key: number) => {
-  const s = team.getState();
-  const id = Object.keys(s.leads).find((k) => s.leads[k] === key);
+/** What Enter does in a team's chat, when it is not just a message. The lead's turns the typed goal
+ * into a plan while the team has no run; after that the lead is a normal chat. */
+const onSend = (key: number) => {
+  const { leads, runs } = team.getState();
   const p = getPane(key);
-  if (!id || s.runs[id] || !p?.draft.trim() || getEntry(p.conv)?.busy) return false;
-  void startTeam(id);
+  if (!p || leaves().includes(key)) return false;
+  const id = Object.keys(leads).find((k) => leads[k] === key);
+  if (/^\/clear$/i.test(p.draft.trim())) {
+    setPane(key, { draft: "" });
+    if (id && runs[id] && !running(runs[id])) cancelTeam(id);
+    return true;
+  }
+  if (!id || runs[id]) return false;
+  if (p.attached.length || p.mentions.length || p.skills.length)
+    attachError(key, m("A team's goal is only text: remove what is attached."));
+  else void startTeam(id);
   return true;
 };
 
+/** A chat of a team was deleted from the list. */
+function onGone(conv: string) {
+  const is = (c: number | undefined) => c !== undefined && getEntry(c)?.id === conv;
+  for (const [id, run] of Object.entries(team.getState().runs)) {
+    const task = run.tasks.find((t) => is(t.conv));
+    if (is(run.conv) || (task && running(run))) cancelTeam(id);
+    else if (task) {
+      put(id, { tasks: run.tasks.filter((t) => t !== task) });
+      if (team.getState().selected === task.key) selectMember(null);
+      dropPanes([task.key as number]);
+    }
+  }
+}
+
 /** Called once the app is up: at import time actions.ts may still be loading (they import each other). */
 export function startTeams() {
-  setSendIntercept(takeGoal);
-  // Settings are drawn in the first pane, which the team view hides.
-  return ui.subscribe((s, prev) => {
-    if (s.settings && !prev.settings) closeTeam();
-  });
+  setSendIntercept(onSend);
+  const offs = [
+    onSignal(-1, "convGone", (id) => onGone(String(id))),
+    // Settings are drawn in the first pane, which the team view hides.
+    ui.subscribe((s, prev) => {
+      if (s.settings && !prev.settings) closeTeam();
+    }),
+  ];
+  return () => {
+    for (const off of offs) off();
+  };
 }

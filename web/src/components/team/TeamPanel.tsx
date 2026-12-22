@@ -15,16 +15,21 @@ export const Avatar = ({ agent }: { agent: Agent }) => (
   </span>
 );
 
-function Shell({ agent, title, children }: { agent: Agent; title: string; children: ReactNode }) {
+type Opened = { agent: Agent; title: string /** What opened it. */; back: string };
+
+function Shell({ agent, title, back, children }: Opened & { children: ReactNode }) {
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
-    // From the card that opened it and back, or closing would leave the keyboard nowhere.
-    const from = document.activeElement;
     box.current?.focus({ preventScroll: true });
+    // Back to what opened it, looked up then: its card may have changed lanes. Unless another panel
+    // took its place, or the user is elsewhere already.
     return () => {
-      if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
+      requestAnimationFrame(() => {
+        if (document.activeElement && document.activeElement !== document.body) return;
+        document.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
+      });
     };
-  }, []);
+  }, [back]);
   return (
     <aside
       ref={box}
@@ -52,8 +57,8 @@ function Shell({ agent, title, children }: { agent: Agent; title: string; childr
   );
 }
 
-export const ChatPanel = ({ paneKey, agent, title }: { paneKey: number; agent: Agent; title: string }) => (
-  <Shell agent={agent} title={title}>
+export const ChatPanel = ({ paneKey, ...opened }: Opened & { paneKey: number }) => (
+  <Shell {...opened}>
     <div className="split team-chat">
       <Pane key={paneKey} paneKey={paneKey} />
     </div>
@@ -64,7 +69,7 @@ export function TaskPanel({ team, i, task }: { team: Team; i: number; task: Task
   // The plan's own pick stays listed even when that agent is logged out, or none would be marked.
   const choices = [...new Set([task.agent, ...members(team)])];
   return (
-    <Shell agent={task.agent} title={task.title || m("Instructions")}>
+    <Shell agent={task.agent} title={task.title || m("Instructions")} back={`.team-card[data-task="${i}"]`}>
       <div className="team-form">
         <input
           className="team-input"

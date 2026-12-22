@@ -198,7 +198,8 @@ function onShortcut(e: KeyboardEvent) {
 
 export function App() {
   const collapsed = useUi((s) => s.collapsed);
-  const teamOpen = useTeamState((s) => s.open !== null);
+  const openedTeam = useTeamState((s) => s.open);
+  const teamOpen = openedTeam !== null;
   // The chat breaks into pieces that build the board, and back.
   const first = useRef(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the area on screen changes
@@ -273,7 +274,7 @@ export function App() {
         style={sbWidth ? ({ "--sb-w": `${sbWidth}px` } as CSSProperties) : undefined}
       >
         <Sidebar width={sbWidth} setWidth={setSbWidth} />
-        {teamOpen ? <TeamView /> : <Split />}
+        {teamOpen ? <TeamView key={openedTeam} /> : <Split />}
       </div>
       <CommandPalette commands={paletteCommands} />
       <Toast />

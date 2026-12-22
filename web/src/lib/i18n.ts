@@ -650,6 +650,8 @@ const MARKUP_PT = new Map<string, string>([
   ["Members", "Membros"],
   ["Delete team", "Apagar time"],
   ["What should the team do?", "O que o time deve fazer?"],
+  ["A team's goal is only text: remove what is attached.", "O objetivo do time é só texto: remova o que está anexado."],
+  ["Team: no task finished", "Time: nenhuma tarefa terminou"],
   ["Talk to the lead", "Falar com o líder"],
   ["No tasks", "Nenhuma tarefa"],
   ["Edit team", "Editar time"],

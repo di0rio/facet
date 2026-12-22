@@ -294,10 +294,14 @@ function askOthers(key: number) {
 export async function stopReply(key: number) {
   const p = getPane(key);
   if (!p) return;
-  updateEntry(p.conv, (e) => ({ ...e, stopping: true }));
+  await stopConv(p.conv);
+}
+/** By conversation, so it reaches the agent also when no pane shows it any more. */
+export async function stopConv(conv: number) {
+  updateEntry(conv, (e) => ({ ...e, stopping: true }));
   // The stop must reach the agent after the prompt it stops, not before.
-  await sending[p.conv];
-  const id = getPane(key)?.openId;
+  await sending[conv];
+  const id = getEntry(conv)?.id;
   if (id) invoke("cancel", { id });
 }
 
@@ -737,6 +741,7 @@ export async function deleteConv(id: string) {
   // Leave first: the live session must stop writing into a row that is about to go.
   const shown = paneOf(id);
   if (shown !== null) newChat(shown);
+  signal(-1, "convGone", id); // a team may be waiting for it
   for (const e of Object.values(chats.getState().entries)) if (e.id === id) dropEntry(e.conv);
   signal(-1, "termDrop", id);
   // A dirty worktree stops the delete; the reason is shown and the row comes back.
