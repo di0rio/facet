@@ -104,7 +104,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-22 — A team's board follows the owner's oss-board: lanes over a relief in dots (one per team, drawn once, no loop), compact cards, and one panel floating on the right. It replaces the fixed chat column and the row of pets. Status is told by the shape of a ring, in the lead's accent: no new colours.
 - 2026-12-22 — Going between the chat and a board is the app's one big move: the message box breaks into pixels in the team's colours and they build the lanes, about 0.7 s, and back. An exception to "no entrances", asked by the owner. Never from the keyboard, never with reduced motion, and the board takes clicks meanwhile.
 - 2026-12-22 — Visual refresh: sheet inside a dark frame, one neutral instead of a tinted ground per agent, larger reading text, 18 px message box and bubble. The owner found the app raw and turned down three louder directions (cut planes after the logo, a shell flooded with the agent's colour, a pixel title font): modern and clean, close to their oss-board and to Linear's calmer 2026 sidebar.
-- 2026-12-22 — New pets: a mouse for Cursor (the pointer) and a rubber duck for OpenCode (the one code is explained to), in place of the two boxes, which read as furniture; Grok's cat redrawn with real ears, muzzle and paws. Hats sit on the head, between the ears.
+- 2026-12-22 — New pets: a mouse for Cursor (the pointer) and a rubber duck for OpenCode (the one code is explained to), in place of the two boxes, which read as furniture; Grok's cat redrawn: grey fur lit from above instead of a white outline, big eyes with pupils, white muzzle and paws, a thick tail. Hats sit on the head, between the ears.
 
 ## Open questions
 

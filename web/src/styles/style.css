@@ -481,7 +481,7 @@ textarea:focus-visible { outline: none; }
   cursor: grab; touch-action: none;
   image-rendering: pixelated;
   transform-origin: 50% 100%; /* landing squash and swap pop flatten against the composer */
-  /* No `filter` here: see the rim in mascot.ts. */
+  /* No `filter` here: see draw() in mascot.ts. */
 }
 .mascot.held { cursor: grabbing; }
 /* Swap sparks: moved and faded by mascot.js (Web Animations); only the look lives here. */

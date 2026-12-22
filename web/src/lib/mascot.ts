@@ -22,13 +22,14 @@ type Pet = {
   eyes: XY[];
   eye: string;
   shut: string;
+  /** Colour behind the pupils of a pet with big eyes; closed or happy, they are only lines. */
+  iris?: string;
   arms?: { down: XY[]; up: XY[]; c: string };
   book: number;
   bookX?: number;
   /** The row where the head starts, when ears or a tuft stand over it: hats sit there. */
   crown?: number;
   float?: boolean;
-  rim?: boolean;
   decor?: (t: number) => Cell[];
   work?: (t: number) => Cell[];
   workProp?: (t: number) => Cell[];
@@ -266,45 +267,72 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
         return star.concat(twin);
       },
     },
-    // A black cat: tall ears, white muzzle, chest and paws, and eyes that glow.
+    // A smoky cat: lit from above so it reads on a dark window, with big eyes and white paws.
     grok: {
-      pal: { g: "#2B2B30", k: "#45454D", p: "#E59BB0", w: "#F2F2F2", l: "#C9C9CF", o: "#C6F06A", n: "#E59BB0" },
+      pal: {
+        g: "#4A4A58",
+        k: "#717184",
+        s: "#33333E",
+        p: "#F0A0B8",
+        w: "#F4F2F0",
+        o: "#15151A",
+        n: "#F07F9F",
+        e: "#C9F26B",
+      },
       body: [
-        "..g..........g..",
-        ".ggg........ggg.",
-        ".gpgg......ggpg.",
-        ".gppggkggkggppg.",
-        ".gggggkggkggggg.",
-        ".gggggggggggggg.",
-        ".gggggggggggggg.",
-        ".gggggggggggggg.",
-        ".ggggwwnnwwgggg.",
-        "..gggwwwwwwggg..",
-        "...gggwwwwggg...",
-        "...gggwwwwggg...",
-        "...ggggwwgggg...",
+        "..k..........k..",
+        ".kgk........kgk.",
+        ".kpgk......kgpk.",
+        ".kppgkkkkkkgppk.",
+        ".kggggsggsggggk.",
+        "kgggggsggsgggggk",
+        "gggggggggggggggg",
+        "gggggggggggggggg",
+        "gggggggggggggggg",
+        "ggggggwnnwgggggg",
+        ".ggggwwwwwwgggg.",
+        "..ssggwwwwggss..",
+        "...ggwwwwwwgg...",
+        "...ggwwwwwwgg...",
       ],
       legs: ["...www....www...", "..........www...", "...www.........."],
       eyes: [
-        [4, 6],
-        [11, 6],
+        [3, 6],
+        [12, 6],
       ],
       eye: "o",
-      shut: "l",
+      shut: "w",
+      iris: "e",
       crown: 3,
-      book: 9,
-      // The tail: up along its side, the tip swaying.
+      arms: {
+        down: [
+          [3, 12],
+          [3, 13],
+          [12, 12],
+          [12, 13],
+        ],
+        up: [
+          [1, 11],
+          [2, 12],
+          [14, 11],
+          [13, 12],
+        ],
+        c: "k",
+      },
+      book: 10,
+      // The tail: thick, up along its side, the tip swaying.
       decor: (t) => {
-        const sway = [0, 0, 1, 1, 1, 0, 0, -1][Math.floor(t / 3) % 8];
-        return [
-          [13, 12, "g"],
-          [14, 12, "g"],
-          [15, 11, "g"],
-          [16, 10, "g"],
-          [16, 9, "g"],
-          [16 + sway, 8, "g"],
-          [16 + sway, 7, "w"],
-        ];
+        const sway = [0, 0, 1, 1, 1, 0, 0, 0][Math.floor(t / 3) % 8];
+        const tail: Cell[] = [];
+        const at = (x: number, y: number, c: string) => tail.push([x, y, c], [x + 1, y, c]);
+        at(13, 13, "s");
+        at(15, 13, "g");
+        at(16, 12, "g");
+        at(17, 11, "g");
+        at(17, 10, "g");
+        at(17 + sway, 9, "k");
+        at(17 + sway, 8, "w");
+        return tail;
       },
     },
     // A mouse, for the pointer: it keeps the arrow it works with.
@@ -782,10 +810,14 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
 
     pet.eyes.forEach(([x, y], i) => {
       const side = i === 0 ? -1 : 1;
-      const col = eye === "shut" ? P[pet.shut] : P[pet.eye];
+      const iris = pet.iris && eye !== "shut" && eye !== "happy" ? P[pet.iris] : null;
+      const lines = eye === "shut" || (pet.iris && !iris); // no iris behind them to stand out from
+      const col = lines ? P[pet.shut] : P[pet.eye];
+      if (iris) for (let c = 0; c < 9; c++) cells.push([x - 1 + (c % 3), y + bodyDy + Math.floor(c / 3), iris, 1]);
       eyeCells(eye, x + (eye === "open" ? dx : 0), y + bodyDy, side).forEach(([ex, ey]) => {
         cells.push([ex, ey, col, 1]);
       });
+      if (iris) cells.push([x - 1, y + bodyDy, C.W, 1]); // the light in them
     });
 
     if (o) cells.push(...outfitCells(pet, o, bodyDy));
@@ -838,7 +870,7 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
   let bounds = [0, 0];
   const G = 0.005; // px/ms²
 
-  // PX bitmap pixels per sprite cell (the rim is thinner than a cell), scaled by CSS with
+  // PX bitmap pixels per sprite cell, scaled by CSS with
   // `image-rendering: pixelated`. Always an integer: sizing the bitmap by devicePixelRatio broke
   // at the app zoom (Ctrl +/-), where a fractional dpr*PX left seams between cells, and a dpr read
   // at creation went stale when the zoom changed later.
@@ -862,18 +894,8 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
     const top = ROWS - f.h;
     // A jump never lifts the pet's highest pixel (a tall pet's hat) off the canvas: it jumps lower.
     if (f.oy < 0) f.oy = Math.min(0, Math.max(f.oy, -(top + f.high))); // never pushed down
-    // Grok is dark on a black theme: a 1px white rim keeps it readable. Drawn here, not with a CSS
-    // `filter`: WebKitGTK paints a filtered canvas's empty buffer as a dark block in the window's
-    // top-left corner whenever it repaints that corner (a hover there is enough).
-    if (agent === "grok") {
-      const rim = 1 / PX;
-      ctx.fillStyle = "#f2f2f2";
-      for (const [x, y, col, a] of f.cells) {
-        if (!col) continue;
-        ctx.globalAlpha = a ?? 1;
-        ctx.fillRect(OX + x + f.ox - rim, top + y + f.oy - rim, 1 + 2 * rim, 1 + 2 * rim);
-      }
-    }
+    // No CSS `filter` for an outline or a shadow: WebKitGTK paints a filtered canvas's empty buffer
+    // as a dark block in the window's corner whenever it repaints that corner.
     for (const [x, y, col, a] of f.cells) {
       if (!col) continue;
       ctx.globalAlpha = a ?? 1;
