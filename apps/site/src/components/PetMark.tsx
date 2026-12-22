@@ -74,7 +74,8 @@ export function PetMark() {
       aria-hidden="true"
       className="pointer-events-none relative mt-4 overflow-hidden pt-24 select-none sm:mt-16"
     >
-      <motion.div ref={layer} style={reduced ? undefined : { y }} className="relative">
+      {/* Stopped in CSS: the server can't know the preference, and a style that differs breaks hydration. */}
+      <motion.div ref={layer} style={{ y }} className="relative motion-reduce:transform-none!">
         <p
           ref={word}
           className="bigmark text-center font-semibold text-[clamp(110px,25vw,400px)] leading-[0.78] tracking-[-0.04em]"
