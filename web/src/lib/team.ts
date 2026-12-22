@@ -8,6 +8,11 @@ export type TaskState = "plan" | "running" | "waiting" | "done" | "failed";
 
 export const MAX_TASKS = 6;
 
+/** What Facet writes to the lead around the goal and the reports: shown folded in its chat. */
+export const PLAN_OPENING = "You lead a team of AI agents.";
+export const REVIEW_OPENING = "The team finished.";
+export const isTeamPrompt = (text: string) => text.startsWith(PLAN_OPENING) || text.startsWith(REVIEW_OPENING);
+
 /** The ```team block of a reply, checked: unknown agents and empty tasks are dropped. */
 export function parsePlan(text: string, allowed: Agent[]): Task[] {
   const block = /```team\s*\n([\s\S]*?)```/.exec(text)?.[1];

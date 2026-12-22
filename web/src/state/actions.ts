@@ -60,6 +60,7 @@ import {
   paneOf,
   parentOf,
   setPane,
+  shownElsewhere,
 } from "./panes";
 import { signal } from "./signals";
 import { ensureTrust, UNTRUSTED } from "./trust";
@@ -411,7 +412,7 @@ function leave(key: number) {
   const p = getPane(key);
   if (!p) return;
   const e = getEntry(p.conv);
-  if (e && !e.busy && !e.queue.length) dropEntry(p.conv);
+  if (e && !e.busy && !e.queue.length && !shownElsewhere(p.conv, key)) dropEntry(p.conv);
   if (!p.openId) signal(-1, "termDrop", `draft-${key}`); // a new chat never inherits the last one's shell
 }
 

@@ -10,7 +10,18 @@ import { prefs } from "../lib/storage";
 import { focusPane, openConv } from "../state/actions";
 import { dropEntry, getEntry } from "../state/chats";
 import { useLayout } from "../state/hooks";
-import { type Box, freshPane, getPane, layout, leaves, MAX_PANES, paneOf, parentOf, type Tree } from "../state/panes";
+import {
+  type Box,
+  freshPane,
+  getPane,
+  layout,
+  leaves,
+  MAX_PANES,
+  paneOf,
+  parentOf,
+  shownElsewhere,
+  type Tree,
+} from "../state/panes";
 import { signal } from "../state/signals";
 import { toast } from "../state/ui";
 import { Pane } from "./Pane";
@@ -96,7 +107,7 @@ export function closePane(key: number) {
   const p = getPane(key);
   if (p) {
     const e = getEntry(p.conv);
-    if (e && !e.busy && !e.queue.length) dropEntry(p.conv);
+    if (e && !e.busy && !e.queue.length && !shownElsewhere(p.conv, key)) dropEntry(p.conv);
     signal(-1, "termDrop", p.openId ?? `draft-${key}`);
   }
   const { [key]: _, ...panes } = s.panes;

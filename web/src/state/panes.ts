@@ -159,6 +159,14 @@ const onTree = (s: State) =>
   );
 layout.subscribe((s, prev) => saveDrafts(onTree(s), onTree(prev)));
 
+/** Whether the keyboard goes to this pane: a pane off the split is drawn only as the one on screen. */
+export const hasKeys = (s: Pick<State, "focused" | "tree">, key: number) =>
+  s.focused === key || !leaves(s.tree).includes(key);
+
+/** Another pane shows the same conversation: a member's chat can be open in the split too. */
+export const shownElsewhere = (conv: number, key: number) =>
+  Object.values(layout.getState().panes).some((p) => p.conv === conv && p.key !== key);
+
 /** Drops panes kept off the split (a finished team's members). */
 export function dropPanes(keys: number[]) {
   layout.setState((s) => {
