@@ -11,9 +11,16 @@ import { chats } from "../../state/chats";
 import { STATE_LABEL, useConvStates } from "../../state/convStates";
 import { useLayout, useUi } from "../../state/hooks";
 import { layout } from "../../state/panes";
+import { closeTeam } from "../../state/team";
 import { Icon } from "../Icon";
 import { BotFace } from "./BotFace";
 import { BotMenu } from "./BotMenu";
+
+// The team view hides the split, where the new bot's chat is.
+const startBot = () => {
+  closeTeam();
+  newBot();
+};
 
 export function BotList() {
   const list = useStore(bots, (s) => s.list);
@@ -26,7 +33,7 @@ export function BotList() {
   if (query) return null; // a search looks through every chat, theirs too
   if (!list.length)
     return (
-      <button className="nav-row bot-first" type="button" onClick={newBot}>
+      <button className="nav-row bot-first" type="button" onClick={startBot}>
         <Icon id="i-agent" />
         <span>{t.bots.add}</span>
       </button>
@@ -36,7 +43,7 @@ export function BotList() {
     <div className="conv-group bot-list" role="group" aria-label={t.bots.title}>
       <div className="section-label bot-label">
         {t.bots.title}
-        <button className="icon-btn" type="button" aria-label={t.bots.add} data-tip={t.bots.add} onClick={newBot}>
+        <button className="icon-btn" type="button" aria-label={t.bots.add} data-tip={t.bots.add} onClick={startBot}>
           <Icon id="i-plus" />
         </button>
       </div>
@@ -58,7 +65,11 @@ export function BotList() {
               type="button"
               aria-current={active || undefined}
               disabled={!run} /* its chats were deleted: nowhere to go until it runs again */
-              onClick={() => run && openConv(layout.getState().focused, run)}
+              onClick={() => {
+                if (!run) return;
+                closeTeam();
+                openConv(layout.getState().focused, run);
+              }}
             >
               <BotFace shape={b.shape} size={32} />
               <span className="bot-id">

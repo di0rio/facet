@@ -1,6 +1,6 @@
 // The window: title bar, sidebar, the split panes and what floats over them.
 import { CSPProvider } from "@base-ui/react/csp-provider";
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Command, CommandPalette } from "./components/CommandPalette";
 import { toggleTerminal } from "./components/dock/Dock";
 import { loadSettings, usePaneLook } from "./components/Pane";
@@ -19,6 +19,7 @@ import { copyText } from "./lib/format";
 import { t } from "./lib/i18n";
 import { startLinks } from "./lib/links";
 import { loadHighlight } from "./lib/markdown";
+import { arriveArea } from "./lib/morph";
 import { prefs } from "./lib/storage";
 import { dropTerms, startTerminals } from "./lib/terminals";
 import { syncTray } from "./lib/tray";
@@ -30,7 +31,7 @@ import { getEntry, startChatEvents } from "./state/chats";
 import { useUi } from "./state/hooks";
 import { getPane, layout } from "./state/panes";
 import { onSignal } from "./state/signals";
-import { useTeamState } from "./state/team";
+import { AREA, closeTeam, onScreen, startTeams, useTeamState } from "./state/team";
 import { openSearch, setCollapsed, startConvs, toast, ui } from "./state/ui";
 
 // Ctrl + / Ctrl - / Ctrl 0, like a browser, remembered across launches. The whole webview zooms.
@@ -41,7 +42,7 @@ function setZoom(z: number) {
 }
 
 function copyLastReply() {
-  const p = getPane(layout.getState().focused);
+  const p = getPane(onScreen());
   const last = p && getEntry(p.conv)?.items.findLast((it) => it.k === "assistant" && it.text);
   if (last && last.k === "assistant")
     copyText(last.text).then((ok) => toast(ok ? t.common.copied : t.common.copyFailed));
@@ -58,21 +59,33 @@ function zoomStep(dir: 1 | -1 | 0) {
 function paletteCommands(): Command[] {
   const p = t.palette;
   const focused = layout.getState().focused;
-  const pane = getPane(focused);
+  const seen = onScreen();
+  const pane = getPane(seen);
+  // These change the split, which the team view hides.
+  const onSplit = (f: () => unknown) => () => {
+    closeTeam();
+    f();
+  };
   const list: Command[] = [
-    { id: "new-chat", label: p.newChat, keys: "Ctrl+N", run: () => newChat(focused) },
-    { id: "new-pane", label: p.newPane, keys: "Ctrl+T", run: () => autoSplit() },
-    { id: "split-right", label: p.splitRight, keys: "Ctrl+\\", run: () => splitPane(focused, "row", "after") },
-    { id: "split-down", label: p.splitDown, keys: "Ctrl+Shift+\\", run: () => splitPane(focused, "col", "after") },
+    { id: "new-chat", label: p.newChat, keys: "Ctrl+N", run: onSplit(() => newChat(focused)) },
+    { id: "new-pane", label: p.newPane, keys: "Ctrl+T", run: onSplit(() => autoSplit()) },
+    { id: "split-right", label: p.splitRight, keys: "Ctrl+\\", run: onSplit(() => splitPane(focused, "row", "after")) },
+    {
+      id: "split-down",
+      label: p.splitDown,
+      keys: "Ctrl+Shift+\\",
+      run: onSplit(() => splitPane(focused, "col", "after")),
+    },
   ];
-  if (focused !== 0) list.push({ id: "close-pane", label: p.closePane, keys: "Ctrl+W", run: () => closePane(focused) });
+  if (focused !== 0 && seen === focused)
+    list.push({ id: "close-pane", label: p.closePane, keys: "Ctrl+W", run: () => closePane(focused) });
   if (pane?.chatting)
-    list.push({ id: "find", label: p.find, keys: "Ctrl+F", run: () => ui.setState({ findPane: focused }) });
+    list.push({ id: "find", label: p.find, keys: "Ctrl+F", run: () => ui.setState({ findPane: seen }) });
   list.push(
     { id: "search", label: p.searchChats, keys: "Ctrl+K", run: openSearch },
     { id: "sidebar", label: p.sidebar, keys: "Ctrl+B", run: () => setCollapsed(!ui.getState().collapsed) },
     { id: "settings", label: p.settings, keys: "Ctrl+,", run: () => ui.setState({ settings: true }) },
-    { id: "terminal", label: p.terminal, keys: "Ctrl+`", run: () => toggleTerminal(focused) },
+    { id: "terminal", label: p.terminal, keys: "Ctrl+`", run: onSplit(() => toggleTerminal(focused)) },
   );
   if (pane?.chatting) list.push({ id: "copy", label: p.copyReply, keys: "Ctrl+Shift+C", run: copyLastReply });
   const open = pane?.openId;
@@ -82,7 +95,7 @@ function paletteCommands(): Command[] {
       id: `agent-${a}`,
       label: p.switchAgent({ name: AGENT_NAMES[a] }),
       keys: `Ctrl+${i + 1}`,
-      run: () => setAgent(focused, a),
+      run: onSplit(() => setAgent(focused, a)),
     });
   list.push(
     { id: "zoom-in", label: p.zoomIn, keys: "Ctrl+=", run: () => zoomStep(1) },
@@ -113,6 +126,7 @@ function onShortcut(e: KeyboardEvent) {
   const focused = layout.getState().focused;
   if (e.ctrlKey && !e.shiftKey && !e.metaKey && e.key === "`") {
     e.preventDefault();
+    closeTeam(); // like every shortcut below that changes the split: the team view hides it
     return toggleTerminal(focused);
   }
   const zoom = Number(prefs.get("facet.zoom")) || 1;
@@ -132,6 +146,7 @@ function onShortcut(e: KeyboardEvent) {
   }
   if (isSplitKey(e)) {
     e.preventDefault();
+    closeTeam();
     return splitPane(focused, e.shiftKey ? "col" : "row", "after");
   }
   if (e.shiftKey) {
@@ -146,12 +161,17 @@ function onShortcut(e: KeyboardEvent) {
   }
   if (k === "t") {
     e.preventDefault();
+    closeTeam();
     autoSplit();
+  } else if (k === "w" && onScreen() !== focused) {
+    e.preventDefault();
+    closeTeam(); // it closes what is on screen, not a pane behind it
   } else if (k === "w" && focused !== 0) {
     e.preventDefault();
     closePane(focused);
   } else if (k === "n") {
     e.preventDefault();
+    closeTeam();
     newChat(focused);
   } else if (k === "b") {
     e.preventDefault();
@@ -165,11 +185,13 @@ function onShortcut(e: KeyboardEvent) {
   } else if (k === "f") {
     // The webview has no find of its own; this one searches the focused pane's conversation.
     e.preventDefault();
-    if (focused === 0 && ui.getState().settings) return;
-    if (ui.getState().findPane === focused) dispatchEvent(new Event("facet-find"));
-    else ui.setState({ findPane: focused });
+    const seen = onScreen();
+    if (seen === 0 && ui.getState().settings) return;
+    if (ui.getState().findPane === seen) dispatchEvent(new Event("facet-find"));
+    else ui.setState({ findPane: seen });
   } else if (k >= "1" && k <= String(AGENTS.length)) {
     e.preventDefault();
+    closeTeam();
     setAgent(focused, AGENTS[Number(k) - 1]);
   }
 }
@@ -177,6 +199,13 @@ function onShortcut(e: KeyboardEvent) {
 export function App() {
   const collapsed = useUi((s) => s.collapsed);
   const teamOpen = useTeamState((s) => s.open !== null);
+  // The chat breaks into pieces that build the board, and back.
+  const first = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the area on screen changes
+  useLayoutEffect(() => {
+    if (!first.current) arriveArea(AREA);
+    first.current = false;
+  }, [teamOpen]);
   const [sbWidth, setSbWidth] = useState<number | null>(() => Number(prefs.get("facet.sidebarWidth")) || null);
   // The window's own theme (title bar, sidebar) is the first pane's.
   const look = usePaneLook(0);
@@ -192,6 +221,7 @@ export function App() {
       startAgents(),
       startTerminals(),
       startBots(),
+      startTeams(),
       startLinks(),
       onSignal(-1, "termDrop", (key) => dropTerms(String(key))),
     ];

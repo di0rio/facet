@@ -192,9 +192,9 @@ const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }:
             dragged.current = false;
             return;
           }
+          closeTeam(); // a chat picked in the list shows in the split, which the team view hides
           // Ctrl+click opens the chat in a new pane, like a link in a new tab.
           if ((e.ctrlKey || e.metaKey) && paneOf(c.id) === null) return autoSplit(c.id);
-          closeTeam(); // a chat picked in the list shows in the split, which the team view hides
           openConv(layout.getState().focused, c.id);
         }}
       >
