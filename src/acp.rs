@@ -844,13 +844,20 @@ pub async fn run(
         .await;
 
     if let Err(e) = result {
-        let name = spec.args[0];
-        out.emit(ChatEvent::error(format!(
+        out.emit(start_error(spec.args[0], spec.login, &e.to_string()));
+    }
+}
+
+/// The failure of an agent that never answered. `auth` is judged by `e` alone: the hint names
+/// the login command, which would make every crash look like an expired login.
+fn start_error(name: &str, login: &str, e: &str) -> ChatEvent {
+    ChatEvent::Error {
+        message: format!(
             "`{name}` did not respond: {e}
 
-If you have not signed in yet, run `{}` in a terminal and send again.",
-            spec.login
-        )));
+If you have not signed in yet, run `{login}` in a terminal and send again."
+        ),
+        auth: ChatEvent::looks_like_auth(e),
     }
 }
 
@@ -964,5 +971,15 @@ mod tests {
         let toml = "[mcp_servers.context7]\nurl = \"x\"\n[mcp_servers.context7.http_headers]\n\
                     [mcp_servers.\"my.server\"]\n[other]\n";
         assert_eq!(super::parse_mcp_names(toml), ["context7", "my.server"]);
+    }
+
+    #[test]
+    fn only_a_login_failure_asks_for_login() {
+        let auth = |e| match super::start_error("codex-acp", "codex login", e) {
+            super::ChatEvent::Error { auth, .. } => auth,
+            _ => unreachable!(),
+        };
+        assert!(!auth("Incoming transport closed"));
+        assert!(auth("Authentication required"));
     }
 }

@@ -146,11 +146,15 @@ impl ChatEvent {
     /// `auth` is guessed from the text, for agents that only report failures as prose.
     pub fn error(message: impl Into<String>) -> Self {
         let message = message.into();
-        let low = message.to_lowercase();
-        let auth = ["auth", "login", "log in", "401", "403"]
-            .iter()
-            .any(|k| low.contains(k));
+        let auth = Self::looks_like_auth(&message);
         Self::Error { message, auth }
+    }
+
+    pub fn looks_like_auth(text: &str) -> bool {
+        let low = text.to_lowercase();
+        ["auth", "login", "log in", "401", "403"]
+            .iter()
+            .any(|k| low.contains(k))
     }
 
     pub fn auth_error(message: impl Into<String>) -> Self {
