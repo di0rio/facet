@@ -75,7 +75,7 @@
 .tool-head[aria-expanded="true"] .chev, .act-sum[aria-expanded="true"] .chev { opacity: .7; rotate: 0deg; }
 /* "+12 −3" beside an edit. */
 .t-lines { flex: none; font-variant-numeric: tabular-nums; }
-.t-lines .add { color: var(--text); }
+.t-lines .add { color: var(--ok); }
 .t-lines .del { color: var(--danger); }
 .tool-time { flex: none; font-variant-numeric: tabular-nums; color: var(--muted); }
 .tool-time:empty { display: none; }
@@ -109,8 +109,8 @@
 /* ---------- Permission card */
 .perm {
   width: min(720px, 100%); min-width: 0; margin: var(--s-2) auto var(--s-4); padding: var(--s-3) var(--s-3); border-radius: var(--s-3);
-  background: var(--fill);
-  border: 1px solid var(--accent);
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   outline: none;
 }
 .perm:focus-visible { border-color: var(--accent); }
@@ -130,6 +130,7 @@
   margin-left: var(--s-1); padding: 0 var(--s-1); border-radius: var(--s-1); font: 500 var(--t-sm)/var(--l-sm) var(--mono);
   background: transparent; color: inherit; opacity: .75;
 }
+.perm-actions .btn.primary { background: var(--accent); }
 .perm-actions .btn.deny { color: var(--text); }
 .perm.done { padding: var(--s-2) var(--s-3); border-color: var(--line); background: transparent; }
 .perm.done .perm-head > svg { color: var(--muted); }
@@ -148,7 +149,7 @@
 .diff-head:focus-visible { outline-offset: -2px; }
 .diff-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diff-counts { display: inline-flex; gap: var(--s-2); flex: none; }
-.diff-counts .add, .d-row.add .d-sign { color: var(--text); }
+.diff-counts .add, .d-row.add .d-sign { color: var(--ok); }
 .diff-counts .del, .d-row.del .d-sign { color: var(--danger); }
 .diff-head .chev { flex: none; width: 12px; height: 12px; color: var(--muted); transition: rotate var(--t-fast) var(--ease); }
 .diff-head[aria-expanded="true"] .chev { rotate: 180deg; }
@@ -160,7 +161,7 @@
 .d-row { display: flex; min-width: 0; padding-right: var(--s-3); }
 .d-sign { flex: none; width: 24px; text-align: center; color: var(--muted); user-select: none; }
 .d-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
-.d-row.add { background: var(--fill); }
+.d-row.add { background: color-mix(in srgb, var(--ok) 10%, transparent); }
 
 .d-row .d-text { color: var(--muted); }
 .d-row.add .d-text { color: var(--text); }

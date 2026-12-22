@@ -7,6 +7,9 @@ import type { SegItem } from "./Seg";
 export const agentItems = (states: ReturnType<typeof useAgentStates>): SegItem[] =>
   AGENTS.map((a) => ({
     value: a,
+    // Only the one picked shows its name.
+    name: AGENT_NAMES[a],
+    tip: AGENT_NAMES[a],
     status: states[a] === "login" || states[a] === "missing" ? states[a] : "",
     label: (
       <>

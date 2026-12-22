@@ -337,7 +337,7 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
     },
     // A mouse, for the pointer: it keeps the arrow it works with.
     cursor: {
-      pal: { g: "#A78BFA", q: "#C4B1FF", s: "#7C62D6", p: "#F2A9CF", n: "#E8679F", o: "#1B1530", w: "#F1ECFF" },
+      pal: { g: "#F54E00", q: "#FF7B3D", s: "#B83A00", p: "#FFD0B5", n: "#26251E", o: "#14120B", w: "#F7F7F4" },
       body: [
         "..qqq......qqq..",
         ".qqqqq....qqqqq.",

@@ -146,6 +146,19 @@ body:not(:has(.app.collapsed)) .titlebar:not(.pane-bar) .tb-tools { width: calc(
 }
 
 
+/* The aurora over an empty chat (components/home/Sky.tsx), in the room the centred box leaves above. */
+.sky { position: absolute; inset: 0 0 auto; height: 42%; overflow: hidden; pointer-events: none; }
+.sky canvas { display: block; image-rendering: pixelated; }
+/* There the box is at the bottom and the chats to pick up take the top. */
+@container main (max-width: 720px) { .sky:has(~ .home > .resume) { display: none; } }
+/* Once the chat starts it stays as a strip of its own: no text ever runs over it, it fades out below. */
+.main.chatting > .sky { position: relative; flex: none; height: 64px; overflow: visible; z-index: 2; }
+.main.chatting > .sky::after { content: ""; position: absolute; left: 0; right: var(--sb); top: 100%; height: 24px; background: linear-gradient(var(--bg), transparent); }
+/* A bot's chat opens with the bot's own bar, and a short pane needs the room. */
+.main.chatting > .sky:has(~ .bot-bar) { display: none; }
+@container main (max-height: 520px) { .main.chatting > .sky { display: none; } }
+@container main (max-height: 380px) { .sky { display: none; } }
+
 .home {
   position: relative; z-index: 1; flex: 1;
   display: flex; flex-direction: column; align-items: center;
@@ -225,6 +238,10 @@ textarea:focus-visible { outline: none; }
   border-radius: var(--s-1);
   background: var(--line);
 }
+/* The agents by their logos; only the one picked says its name. */
+#agents button { padding: 0 var(--s-2); }
+#agents button:not([aria-checked="true"]) .lbl { display: none; }
+#agents .seg-thumb { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .seg.ready .seg-thumb { transition: translate 160ms var(--ease), width 160ms var(--ease); }
 
 .send {
@@ -235,7 +252,7 @@ textarea:focus-visible { outline: none; }
   transition: background-color 200ms var(--ease), color 200ms var(--ease);
 }
 .send svg { width: 16px; height: 16px; stroke-width: 2; }
-.composer.has-text .send,
+.composer.has-text .send { background: var(--accent); color: var(--bg); }
 .composer.busy .send { background: var(--text); color: var(--bg); }
 /* Lucide's square fills the box; shrunk and filled it reads as a stop button. */
 .send svg[data-icon="i-stop"] { fill: currentColor; stroke: none; scale: .6; }
@@ -270,7 +287,8 @@ textarea:focus-visible { outline: none; }
 .bubble {
   max-width: 80%;
   padding: 10px var(--s-4); border-radius: 18px;
-  background: var(--fill);
+  /* The user's words carry the colour of who they were said to. */
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 /* While the agent works: Claude Code's spinner under the turn (ui/think.js). The glyph
@@ -316,9 +334,11 @@ textarea:focus-visible { outline: none; }
 .msg > :last-child { margin-bottom: 0; }
 .msg-usage { margin-left: var(--s-2); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .msg ul, .msg ol { padding-left: var(--s-5); }
+.msg li::marker { color: var(--accent); }
 .msg li + li { margin-top: var(--s-1); }
 .msg h1, .msg h2, .msg h3, .msg h4 { margin: var(--s-5) 0 var(--s-2); font-size: var(--t-lg); line-height: var(--l-lg); font-weight: 600; }
-.msg h3, .msg h4 { font-size: var(--t-md); }
+.msg :is(h1, h2) { font-size: var(--t-xl); line-height: var(--l-xl); letter-spacing: -.01em; }
+.msg h4 { font-size: var(--t-read); }
 .msg > :first-child { margin-top: 0; }
 .msg code {
   font: var(--t-ui)/var(--l-md) var(--mono);
@@ -326,8 +346,10 @@ textarea:focus-visible { outline: none; }
   background: var(--fill);
 }
 .msg pre {
-  margin: 0; padding: var(--s-3) var(--s-3); border-radius: var(--s-3); overflow-x: auto;
-  background: var(--shell);
+  margin: 0; padding: var(--s-3) var(--s-4); border-radius: var(--s-3); overflow-x: auto;
+  /* The code's own line: the reply's, taller, left it loose. */
+  line-height: var(--l-md);
+  background: var(--surface); border: 1px solid var(--line);
 }
 .msg pre code { padding: 0; background: none; }
 .msg a, .msg-notice a { color: var(--accent); text-decoration: none; }
@@ -336,7 +358,8 @@ textarea:focus-visible { outline: none; }
    horizontal bar shows up above the composer. */
 .msg .table-wrap { max-width: 100%; overflow-x: auto; }
 .msg table { border-collapse: collapse; }
-.msg th, .msg td { padding: var(--s-1) var(--s-2); border: 1px solid var(--line); text-align: left; }
+.msg th, .msg td { padding: var(--s-2) var(--s-4) var(--s-2) 0; border-bottom: 1px solid var(--line); text-align: left; }
+.msg th { font-size: var(--t-ui); font-weight: 500; color: var(--muted); }
 .msg hr { border: 0; border-top: 1px solid var(--line); margin: var(--s-4) 0; }
 
 /* ---------- Conversation list */
@@ -877,13 +900,10 @@ button.acct-name { cursor: text; }
 
 /* ---------- Narrow windows: labels fold into icons, nothing overflows the composer. */
 @container composer (max-width: 660px) {
-  #agents .lbl { display: none; }
-  #agents button { padding: 0 var(--s-2); }
   .usage { padding: 0 var(--s-1); }
 }
 @container composer (max-width: 420px) {
   .seg button { height: 24px; }
-  #agents button { padding: 0 var(--s-2); }
   .composer-bar { gap: var(--s-1); }
 }
 @container composer (max-width: 500px) {

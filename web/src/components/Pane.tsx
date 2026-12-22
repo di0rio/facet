@@ -18,6 +18,7 @@ import { Dock } from "./dock/Dock";
 import { Queue } from "./home/Queue";
 import { Resume } from "./home/Resume";
 import { SetupCard } from "./home/Setup";
+import { Sky } from "./home/Sky";
 import { Tasks } from "./home/Tasks";
 import { PaneBar } from "./TitleBar";
 import { FindBar } from "./thread/FindBar";
@@ -81,6 +82,7 @@ function Main({ paneKey }: { paneKey: number }) {
   const chatting = usePane(paneKey, (p) => p.chatting);
   const settings = useUi((s) => s.settings) && paneKey === 0;
   const making = usePane(paneKey, (p) => !!p.making);
+  const look = usePaneLook(paneKey);
   const main = useRef<HTMLElement>(null);
   const [drop, setDrop] = useState(false);
 
@@ -121,6 +123,7 @@ function Main({ paneKey }: { paneKey: number }) {
         addFiles(paneKey, files);
       }}
     >
+      {!settings && !making && <Sky look={look} strip={chatting} />}
       {settings && <SettingsView />}
       {!settings && <BotBar paneKey={paneKey} />}
       <FindBar paneKey={paneKey} />

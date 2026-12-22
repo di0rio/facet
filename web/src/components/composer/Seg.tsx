@@ -17,6 +17,7 @@ export function Seg(props: {
   const { id, label, className, items, value, onPick } = props;
   const seg = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLSpanElement>(null);
+  const width = useRef(0);
 
   useLayoutEffect(() => {
     const el = seg.current;
@@ -41,11 +42,9 @@ export function Seg(props: {
         }),
       );
     };
-    let width = 0;
-    const ro = new ResizeObserver(([e]) => {
-      const w = Math.round(e.contentRect.width);
-      if (w === width) return;
-      width = w;
+    const ro = new ResizeObserver(() => {
+      if (el.offsetWidth === width.current) return;
+      width.current = el.offsetWidth;
       snap();
     });
     document.fonts.ready.then(() => {
@@ -56,12 +55,14 @@ export function Seg(props: {
     return () => ro.disconnect();
   }, []);
 
-  // A new pick slides; the observer above handles size changes.
+  // A new pick slides; the observer above handles size changes, but for the one the pick itself makes
+  // (only the agent picked shows its name).
   // biome-ignore lint/correctness/useExhaustiveDependencies: the thumb moves when the pick does
   useLayoutEffect(() => {
     const el = seg.current;
     const active = el?.querySelector<HTMLElement>('[aria-checked="true"]');
-    if (!active || !thumb.current) return;
+    if (!el || !active || !thumb.current) return;
+    if (el.classList.contains("ready")) width.current = el.offsetWidth;
     thumb.current.style.width = `${active.offsetWidth}px`;
     thumb.current.style.translate = `${active.offsetLeft}px 0`;
   }, [value]);

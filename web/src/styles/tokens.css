@@ -1,28 +1,23 @@
 /* The design tokens. Everything else in styles/ uses only these: no other size, gap or colour. */
 
-/* The colours. Registered so a switch of agent cross-fades; each agent only sets their values. */
-@property --bg { syntax: "<color>"; inherits: true; initial-value: #151517; }
+/* The colours. Registered so a switch of agent cross-fades; each agent only sets its own. */
+@property --bg { syntax: "<color>"; inherits: true; initial-value: #121316; }
 /* The window around the sheet: title bar and sidebar. */
-@property --shell { syntax: "<color>"; inherits: true; initial-value: #0C0C0D; }
-@property --surface { syntax: "<color>"; inherits: true; initial-value: #1D1D20; }
-@property --text { syntax: "<color>"; inherits: true; initial-value: #EDEDEF; }
+@property --shell { syntax: "<color>"; inherits: true; initial-value: #08090A; }
+@property --surface { syntax: "<color>"; inherits: true; initial-value: #1D1E23; }
+@property --text { syntax: "<color>"; inherits: true; initial-value: #F1F2F4; }
 @property --accent { syntax: "<color>"; inherits: true; initial-value: #D97757; }
-@property --danger { syntax: "<color>"; inherits: true; initial-value: #F0626A; }
+@property --danger { syntax: "<color>"; inherits: true; initial-value: #FF6B74; }
 
-/* The same three darks for everyone, each with a little of its pet's colour in them (`--pet`), so the
-   pet belongs to the window it sits in. The accent is the agent's own. */
-:root, [data-agent="claude"] { --pet: #D77757; --accent: #D97757; }
-[data-agent="gemini"] { --pet: #5B7BEF; --accent: #5B95F7; }
-[data-agent="codex"] { --pet: #4668F0; --accent: #D4D4D8; }
-[data-agent="grok"] { --pet: #6E6EA6; --accent: #FFFFFF; }
-[data-agent="cursor"] { --pet: #9B78FA; --accent: #A78BFA; }
-[data-agent="opencode"] { --pet: #E0B23C; --accent: #F5C451; }
-:root, [data-agent] {
-  --shell: color-mix(in oklab, #0C0C0D 94%, var(--pet));
-  --bg: color-mix(in oklab, #131315 92%, var(--pet));
-  --surface: color-mix(in oklab, #1B1B1E 90%, var(--pet));
-  --text: #EDEDEF;
-}
+/* The darks are the same for everyone and carry no agent's colour: a dark grey with orange in it is
+   brown. `--accent` is the company's own colour, read from its logo, site or theme; `--sky` lists the
+   ones of the aurora over a new chat (six-digit hex, left to right). Grok's brand is black and white. */
+:root, [data-agent="claude"] { --accent: #D97757; --sky: #D97757, #E8A07F, #E8E6DC; }
+[data-agent="gemini"] { --accent: #3186FF; --sky: #3186FF, #F94543, #FABC12, #08B962; }
+[data-agent="codex"] { --accent: #B1A7FF; --sky: #B1A7FF, #7A9DFF, #3941FF; }
+[data-agent="grok"] { --accent: #F1F2F4; --sky: #F1F2F4, #7D8187; }
+[data-agent="cursor"] { --accent: #F54E00; --sky: #F54E00, #F7F7F4; }
+[data-agent="opencode"] { --accent: #DCDE8D; --sky: #DCDE8D, #FAB283; }
 
 /* Not more colours: `--text` at three strengths. Set on every [data-agent] so a split pane mixes
    from its own agent's text. */
@@ -37,7 +32,9 @@
 
 :root {
   color-scheme: dark;
-  --danger: #F0626A;
+  --danger: #FF6B74;
+  /* What was added or went well, and the strings in code. */
+  --ok: #7FD6A4;
   --r-sheet: 14px;
   /* Spacing (also radii: 4 small, 8 controls, 12 containers). */
   --sb: 8px; /* the scrollbars' width */
@@ -47,6 +44,7 @@
   --t-md: 14px; --l-md: 20px;
   --t-ui: 13px; /* the sidebar, which steps back */
   --t-read: 15px; --l-read: 26px; /* replies: the one text read at length */
+  --t-xl: 20px; --l-xl: 28px; /* the titles inside a reply */
   --t-lg: 16px; --l-lg: 24px;
   --sans: "Geist", system-ui, sans-serif;
   --mono: "Geist Mono", ui-monospace, monospace;
