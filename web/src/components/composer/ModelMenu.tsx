@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { AGENT_NAMES } from "../../lib/agents";
 import { t } from "../../lib/i18n";
 import { addNotice, pickAccount, pickAccountEverywhere, pickedAccount } from "../../state/actions";
-import { effortName, type Option, pickedModel, setPick } from "../../state/catalog";
+import { effortName, loadClaudeCatalog, type Option, pickedModel, setPick } from "../../state/catalog";
 import { ctxById, getEntry, updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { getPane, paneAgent } from "../../state/panes";
@@ -101,7 +101,10 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
     <Pop
       paneKey={paneKey}
       open={open}
-      setOpen={(o) => setOpen(o && !empty)}
+      setOpen={(o) => {
+        setOpen(o && !empty);
+        if (o && agent === "claude") loadClaudeCatalog(picked.account); // a model that came out meanwhile
+      }}
       label={t.app.model}
       className="model-menu"
       align="end"

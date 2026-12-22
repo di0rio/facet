@@ -9,12 +9,12 @@ Resumo: Synara e Orca viraram IDEs completas. Não vale correr atrás de tudo. O
 | Falta no Facet | Quem tem | Por quê |
 |---|---|---|
 | ~~Buscar dentro da conversa (Ctrl+F)~~ | Synara (`ThreadFindBar`, `chat.find`), Orca | Feito: `thread/FindBar.tsx` |
-| ~~Fixar e arquivar~~; marcar como não lida | Synara (`ThreadPinToggleButton`, `thread.archive` com desfazer, `thread.markUnread`) | Fixar e arquivar feitos (menu da conversa). Falta marcar como não lida |
+| ~~Fixar, arquivar e marcar como não lida~~ | Synara (`ThreadPinToggleButton`, `thread.archive` com desfazer, `thread.markUnread`) | Feito: menu da conversa |
 | Card de pergunta do agente (opções para escolher) | Synara (`UserInputQuestionForm`), Claude desktop | Não há tratamento de `AskUserQuestion`; a pergunta chega como texto |
-| Lista de tarefas do agente (TodoWrite como checklist) | Synara (`TaskListCard`, `TaskProgressSteps`), Claude desktop | Mostra em que passo o agente está numa tarefa longa |
-| Modo plano, com card para aprovar o plano | Synara (`ProposedPlanCard`), Claude desktop | O modo Código só roda em `--permission-mode auto` |
+| Lista de tarefas do agente (TodoWrite como checklist) | Synara (`TaskListCard`, `TaskProgressSteps`), Claude desktop | Feito para os agentes ACP que mandam `plan` (`home/Tasks.tsx`). Falta no Claude: a ferramenta entraria em todo pedido, então só com o bench |
+| Modo plano, com card para aprovar o plano | Synara (`ProposedPlanCard`), Claude desktop | Injeta instruções extras no turno. As permissões já têm três opções (ações seguras, edições, sempre perguntar) |
 | Ditado por voz | Orca (`dictation/`, modelo local), Synara (`ComposerVoiceButton`) | Não existe no Facet |
-| Paleta de comandos | Orca (`cmd-j`), Synara | Ctrl+K hoje só busca conversas |
+| ~~Paleta de comandos~~ | Orca (`cmd-j`), Synara | Feito: `CommandPalette.tsx` (Ctrl+Shift+P) |
 | ~~Arrastar arquivo para o composer~~ | Orca, Synara | Já existia: o `Main` aceita o drop no chat inteiro |
 | Atalhos configuráveis | Synara (`KEYBINDINGS.md`, ~60 comandos), Orca | O Facet tem uns 8 atalhos fixos |
 
@@ -22,19 +22,23 @@ Resumo: Synara e Orca viraram IDEs completas. Não vale correr atrás de tudo. O
 
 | Falta | Quem tem |
 |---|---|
-| Comentar numa linha do diff e mandar de volta ao agente | Orca (`diff-comments`), Claude desktop, Synara (`FileLineCommentBox`) |
-| Commit, push e PR com mensagem gerada do diff | Synara (`GitCommitDialog`, `GitCreatePrDialog`), Orca (`source-control`), Claude desktop |
-| Status do CI na sessão e correção automática de falha | Claude desktop, Synara (`pullRequestAutoFix`), Orca |
+| ~~Comentar numa linha do diff e mandar de volta ao agente~~ (feito) | Orca (`diff-comments`), Claude desktop, Synara (`FileLineCommentBox`) |
+| ~~Commit, push e PR~~ (feito: `src/forge.rs`, `dock/Ship.tsx`; título e descrição saem dos commits). Mensagem gerada do diff fica de fora: gasta tokens | Synara (`GitCommitDialog`, `GitCreatePrDialog`), Orca (`source-control`), Claude desktop |
+| ~~Status do CI~~ (feito, com o log da falha indo para a mensagem). Correção automática fica de fora: gasta tokens sem ninguém pedir | Claude desktop, Synara (`pullRequestAutoFix`), Orca |
 | Preview do app (navegador embutido, clicar num elemento e colar no chat) | Os três |
 | Scripts do projeto (rodar teste ou build num botão) | Synara (`ProjectScriptsControl`) |
-| Abrir no editor (VS Code, Zed...) | Synara (`editor.openFavorite`), Orca |
+| ~~Abrir no editor (VS Code, Zed...)~~ (feito) | Synara (`editor.openFavorite`), Orca |
 
 ## Prioridade 3: grandes, pensar antes
 
-- Automações agendadas (prompt diário, ou quando o CI falha): os três.
+- ~~Automações agendadas~~ (feito: bots, por horário). Disparo por evento (CI, webhook, Slack) falta: os três.
 - Tema claro e densidade: Synara. Encaixa no redesign.
 - SSH, máquina remota e app de celular: Orca e Synara. O Remote Control do Claude já cobre parte.
 - Orquestração (um agente divide a tarefa entre outros, cada um numa worktree): Orca e Synara.
+
+## Revisão de 21/12/2026
+
+Comparado também com o T3 Code e o app do Codex. Ainda faltam, sem custo de token: preview do app, ditado, atalhos configuráveis, scripts do projeto, editar arquivo no painel, começar de uma issue, Mermaid e LaTeX. Com custo de token: pergunta lateral (`/btw`), tarefas agendadas, card de pergunta, modo plano e orquestração.
 
 ## Fora de propósito
 
@@ -46,6 +50,8 @@ Economia de tokens medida (−42% a −60% no modo Código), aviso de cache ao t
 
 ## Fontes
 
+- T3 Code: https://github.com/pingdotgg/t3code
+- Codex: https://learn.chatgpt.com/docs/features
 - Synara: https://github.com/Emanuele-web04/synara
 - Orca: https://github.com/stablyai/orca e https://betterstack.com/community/guides/ai/orca-ai/
 - Claude Code desktop: https://code.claude.com/docs/en/desktop e https://code.claude.com/docs/en/desktop-changelog.md

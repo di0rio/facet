@@ -24,6 +24,7 @@ import { dropTerms, startTerminals } from "./lib/terminals";
 import { syncTray } from "./lib/tray";
 import { exportConv, newChat, setAgent } from "./state/actions";
 import { startAgents } from "./state/agents";
+import { startBots } from "./state/bots";
 import { startCatalog } from "./state/catalog";
 import { getEntry, startChatEvents } from "./state/chats";
 import { useUi } from "./state/hooks";
@@ -190,6 +191,7 @@ export function App() {
       startConvs(),
       startAgents(),
       startTerminals(),
+      startBots(),
       startLinks(),
       onSignal(-1, "termDrop", (key) => dropTerms(String(key))),
     ];

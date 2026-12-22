@@ -123,6 +123,11 @@ pub enum ChatEvent {
         ms: Option<u64>,
         status: Option<String>,
     },
+    /// The agent's own task list, whole each time (ACP `plan`). Shown while the turn runs, never
+    /// saved. Claude has none: its task tool would add to every request.
+    Plan {
+        steps: Vec<PlanStep>,
+    },
     /// Código mode: the setup script of a new worktree. `text` is output, `status` is
     /// `running`, `done` or `failed`. Never saved and never sent to the agent.
     Setup {
@@ -154,6 +159,13 @@ impl ChatEvent {
             auth: true,
         }
     }
+}
+
+#[derive(Clone, Serialize, Debug, PartialEq)]
+pub struct PlanStep {
+    pub text: String,
+    /// `pending`, `running` or `done`.
+    pub status: &'static str,
 }
 
 #[derive(Clone, Serialize)]
@@ -330,6 +342,13 @@ impl Out {
     pub fn compacted(&self, post: u64) {
         self.context.store(post, Ordering::Relaxed);
         log_err(self.app.state::<Store>().set_context(&self.db, post));
+        self.skills_gone();
+    }
+
+    /// The session was summarized, which keeps what a skill said at best loosely: an ask after
+    /// it sends the skill's text again.
+    pub fn skills_gone(&self) {
+        log_err(self.app.state::<Store>().forget_skills(&self.db));
     }
 
     /// The resume point is not in the agent's session (compacted away, or from an older one):
@@ -410,8 +429,8 @@ pub struct Setup {
     pub mcps: Vec<String>,
     /// The "Subagentes" switch off (Código enxuto): no `Task` tool and no `--agents`.
     pub no_subagents: bool,
-    /// Código mode: Claude's auto mode (a classifier approves safe actions, so fewer asks).
-    pub auto: bool,
+    /// Código mode: Claude's `--permission-mode`; `None` asks before every action that needs it.
+    pub permission: Option<&'static str>,
     /// "Web e instruções no Chat": see `claude::chat_args`.
     pub web: bool,
 }
@@ -427,7 +446,7 @@ impl Setup {
             lean: opts.lean,
             mcps: opts.mcps.clone(),
             no_subagents: opts.no_subagents,
-            auto: opts.auto,
+            permission: claude::permission_mode(&opts.permission),
             web: opts.web,
         }
     }
@@ -645,8 +664,9 @@ pub struct SendOpts {
     #[serde(default)]
     skills: Vec<String>,
     code: Option<CodeStart>,
+    /// `auto`, `edits` or `ask`: see `claude::permission_mode`.
     #[serde(default)]
-    auto: bool,
+    permission: String,
     /// "Enxugar depois de 1h parado": see `Store::cold_context`.
     #[serde(default = "yes")]
     lighten_idle: bool,
@@ -767,11 +787,19 @@ pub async fn send(
             .map_err(|e| e.to_string())?;
     }
 
-    // A skill's text goes to the agent once per conversation: after that it is in its context.
     // Read before saving, so an uninstalled skill fails the send instead of being half-done.
     let seed = store.seed_of(&db);
+    // Only Claude reports when it compacts (`Out::compacted`); for the others a skill asked again
+    // always goes whole, since its earlier text may have been summarized away.
+    let fresh = if agent == "claude" && !seed {
+        store.skills_used(&db, true)
+    } else {
+        Vec::new()
+    };
+    let (send_now, again) =
+        skills_to_send(&opts.skills, &store.skills_used(&db, false), &fresh, seed);
     let mut injected = Vec::new();
-    for (name, asked) in skills_to_send(&opts.skills, &store.skills_used(&db), seed) {
+    for (name, asked) in send_now {
         match skills::skill_get(&name) {
             Ok(body) => injected.push((name, body)),
             Err(e) if asked => return Err(e),
@@ -815,7 +843,7 @@ pub async fn send(
         chat.sessions
             .insert(db.clone(), start(&app, &agent, conv, &db)?);
     }
-    let prompt = skills::with_skills(&injected, &prompt);
+    let prompt = skills::with_skills(&injected, &again, &prompt);
     let s = chat.sessions.get_mut(&db).expect("session was just set");
     // A conversation the user came back to has a new view on screen.
     s.out.conv.store(conv, Ordering::Relaxed);
@@ -983,13 +1011,24 @@ fn seeded(store: &Store, db: &str, text: String) -> String {
 }
 
 /// The skills to put in this prompt, each with whether the user asked for it now (`true`: a
-/// missing one fails the send). A skill goes to the agent once per conversation, then it is in its
-/// context; a session started from the transcript (`seed`) has only the text, so the ones sent
-/// before go again.
-fn skills_to_send(asked: &[String], used: &[String], seed: bool) -> Vec<(String, bool)> {
+/// missing one fails the send), and the asked ones still in the agent's context (`fresh`), which
+/// only get a pointer. A session started from the transcript (`seed`) has only the text, so the
+/// ones sent before go again too.
+fn skills_to_send(
+    asked: &[String],
+    used: &[String],
+    fresh: &[String],
+    seed: bool,
+) -> (Vec<(String, bool)>, Vec<String>) {
     let mut out: Vec<(String, bool)> = Vec::new();
+    let mut again: Vec<String> = Vec::new();
     for name in asked {
-        if (seed || !used.contains(name)) && !out.iter().any(|(n, _)| n == name) {
+        if out.iter().any(|(n, _)| n == name) || again.contains(name) {
+            continue;
+        }
+        if fresh.contains(name) {
+            again.push(name.clone());
+        } else {
             out.push((name.clone(), true));
         }
     }
@@ -1000,7 +1039,7 @@ fn skills_to_send(asked: &[String], used: &[String], seed: bool) -> Vec<(String,
             }
         }
     }
-    out
+    (out, again)
 }
 
 fn with_transcript(prior: &[(bool, &str)], text: String) -> String {
@@ -1337,19 +1376,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn skills_go_once_and_again_after_a_seed() {
+    fn skills_go_whole_unless_still_in_context() {
         let v = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-        // Normal session: only what was not sent yet, once.
+        // Still in context: a pointer. Compacted away or never sent: the whole text, once.
         assert_eq!(
-            skills_to_send(&v(&["a", "b", "b"]), &v(&["a"]), false),
-            [("b".to_owned(), true)]
+            skills_to_send(
+                &v(&["a", "b", "b", "c"]),
+                &v(&["a", "c"]),
+                &v(&["a"]),
+                false
+            ),
+            (
+                vec![("b".to_owned(), true), ("c".to_owned(), true)],
+                v(&["a"])
+            )
         );
         // From the transcript: the asked ones first (required), then the earlier ones (optional).
         assert_eq!(
-            skills_to_send(&v(&["a"]), &v(&["a", "c", "c"]), true),
-            [("a".to_owned(), true), ("c".to_owned(), false)]
+            skills_to_send(&v(&["a"]), &v(&["a", "c", "c"]), &[], true),
+            (
+                vec![("a".to_owned(), true), ("c".to_owned(), false)],
+                vec![]
+            )
         );
-        assert!(skills_to_send(&[], &v(&["a"]), false).is_empty());
+        assert_eq!(
+            skills_to_send(&[], &v(&["a"]), &v(&["a"]), false),
+            (vec![], vec![])
+        );
     }
 
     #[test]

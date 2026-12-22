@@ -1,4 +1,5 @@
 // The conversation list (Rust writes it, see src/store.rs), search, and the way to Settings.
+
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
   memo,
@@ -7,9 +8,11 @@ import {
   type PointerEvent as RPointerEvent,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
+import { useStore } from "zustand";
 import { isAgent } from "../lib/agents";
 import { invoke } from "../lib/api";
 import { moveProject, orderProjects, splitConvs } from "../lib/convs";
@@ -18,12 +21,15 @@ import { composing, cx } from "../lib/format";
 import { m, t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
 import { deleteConv, exportConv, newChat, openConv, removeWorktree, syncTitle } from "../state/actions";
+import { botOf, bots } from "../state/bots";
 import { chats, updateEntry } from "../state/chats";
 import { STATE_LABEL, useConvStates } from "../state/convStates";
 import { useLayout, useUi } from "../state/hooks";
 import { layout, paneOf } from "../state/panes";
 import { closeTeam } from "../state/team";
 import { type Conv, closeSearch, loadConvs, setUnread, toast, ui } from "../state/ui";
+import { BotFace } from "./bots/BotFace";
+import { BotList } from "./bots/BotList";
 import { Icon } from "./Icon";
 import { loadSettings } from "./Pane";
 import { autoSplit, dropConv, dropTarget, Ghost, type Hit, showDrop } from "./Split";
@@ -128,6 +134,7 @@ const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }:
     el.addEventListener("pointercancel", end);
   };
 
+  const face = useStore(bots, (s) => botOf(s.list, c.id)?.shape);
   const onKey = (e: RKeyboardEvent) => {
     if (e.key === "F2") {
       e.preventDefault();
@@ -191,7 +198,7 @@ const Row = memo(function Row({ c, active, state, editing, setEditing, onMenu }:
           openConv(layout.getState().focused, c.id);
         }}
       >
-        <Icon id={`g-${agent}`} className="glyph" />
+        {face ? <BotFace shape={face} size={16} /> : <Icon id={`g-${agent}`} className="glyph" />}
         <span className="conv-title">{c.title}</span>
         {c.pinned && <Icon id="i-pin" className="conv-pin" />}
         {/* No state, no image: an unnamed role="img" would be read as an empty image. */}
@@ -420,9 +427,15 @@ function ProjectGroup({
 }
 
 function ConvList() {
-  const convs = useUi((s) => s.convs);
+  const all = useUi((s) => s.convs);
+  const list = useStore(bots, (s) => s.list);
   const loaded = useUi((s) => s.convsLoaded);
   const query = useUi((s) => s.query);
+  // A bot's runs are reached through the bot; only a search, a pin or the archive shows one here.
+  const convs = useMemo(
+    () => (query ? all : all.filter((c) => c.pinned || c.archived || !botOf(list, c.id))),
+    [all, list, query],
+  );
   // Which chat each pane shows (for the active row), as a string: the draft and the rest of a pane
   // change on every keystroke and must not re-render the list.
   useLayout((s) =>
@@ -460,6 +473,8 @@ function ConvList() {
 
   // Nothing said before the list is read: "No chats yet" flashed and then became the list.
   if (!loaded) return <div id="conv-list" />;
+  // With bots above, their chats are what there is: nothing is missing.
+  if (!convs.length && !query && list.length) return <div id="conv-list" />;
   if (!convs.length) {
     return (
       // biome-ignore lint/a11y/useSemanticElements: a labelled list of chat rows, not a form
@@ -734,6 +749,7 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
       </button>
       <Search />
       <div className="sb-scroll">
+        <BotList />
         <TeamList />
         <ConvList />
       </div>

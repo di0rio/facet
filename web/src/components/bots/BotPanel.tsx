@@ -1,0 +1,160 @@
+// A bot's own panel, on the right of its chat: everything about it, changed where it is read. There
+// is no Save: what is typed is kept as it is typed, and the next run uses it.
+import { useEffect, useState } from "react";
+import { useStore } from "zustand";
+import { type Bot, nextSlot } from "../../lib/bots";
+import { focusIfLost, paneHome } from "../../lib/focus";
+import { fmtWhen } from "../../lib/format";
+import { m, t } from "../../lib/i18n";
+import { openConv } from "../../state/actions";
+import {
+  bots,
+  editBot,
+  instruct,
+  isRunning,
+  nameChats,
+  paneBot,
+  pauseBot,
+  removeBot,
+  togglePanel,
+  when,
+} from "../../state/bots";
+import { STATE_LABEL, useConvStates } from "../../state/convStates";
+import { usePane, useUi } from "../../state/hooks";
+import { Icon } from "../Icon";
+import { nextShape } from "./BotHero";
+import { BotPortrait } from "./BotPortrait";
+
+export function BotPanel({ paneKey }: { paneKey: number }) {
+  const openId = usePane(paneKey, (p) => p.openId);
+  const made = usePane(paneKey, (p) => p.bot);
+  const open = usePane(paneKey, (p) => p.botPanel);
+  const settings = useUi((s) => s.settings) && paneKey === 0;
+  const bot = useStore(bots, (s) => paneBot(s.list, { openId, bot: made }));
+  if (!open || !bot || settings) return null;
+  return <Panel key={bot.id} bot={bot} paneKey={paneKey} openId={openId} />;
+}
+
+function Panel({ bot, paneKey, openId }: { bot: Bot; paneKey: number; openId: string | null }) {
+  const convs = useUi((s) => s.convs);
+  const states = useConvStates();
+  const runs = bot.runs.flatMap((id) => convs.find((c) => c.id === id) ?? []);
+  // Only what a bot can live with is kept: emptied, a field shows empty and the bot keeps the last.
+  const [name, setName] = useState(bot.name);
+  const [text, setText] = useState(bot.instructions);
+  const [asking, setAsking] = useState(false);
+  useEffect(() => () => focusIfLost(() => paneHome(paneKey)), [paneKey]);
+  useEffect(() => () => nameChats(bot.id), [bot.id]); // closed with Esc, the name field gets no blur
+
+  return (
+    <aside
+      className="dock bot-panel"
+      aria-label={t.bots.details}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        togglePanel(paneKey);
+      }}
+    >
+      <div className="bot-panel-top">
+        {bot.slot && (
+          <button
+            type="button"
+            role="switch"
+            className="switch"
+            aria-checked={bot.on}
+            aria-label={t.bots.active}
+            onClick={() => pauseBot(bot)}
+          />
+        )}
+        <span>{when(bot)}</span>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={m("Close")}
+          data-tip={m("Close (Esc)")}
+          onClick={() => togglePanel(paneKey)}
+        >
+          <Icon id="w-close" />
+        </button>
+      </div>
+
+      <BotPortrait
+        shape={bot.shape}
+        busy={isRunning(bot)}
+        open
+        size={96}
+        within=".bot-panel"
+        label={t.bots.nextFace}
+        onPress={() => editBot(bot.id, { shape: nextShape(bot.shape) })}
+      />
+
+      <label className="bot-field">
+        {t.bots.name}
+        <input
+          value={name}
+          maxLength={60}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => {
+            setName(e.target.value);
+            if (e.target.value.trim()) editBot(bot.id, { name: e.target.value.trim() });
+          }}
+          onBlur={() => {
+            setName(bot.name);
+            nameChats(bot.id);
+          }}
+        />
+      </label>
+
+      <label className="bot-field">
+        {t.bots.brief}
+        <textarea
+          rows={7}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (e.target.value.trim()) instruct(bot, e.target.value.trim());
+          }}
+          onBlur={() => !text.trim() && setText(bot.instructions)}
+        />
+        {bot.slot && bot.on && (
+          <span className="bot-meta">
+            {t.bots.next({ when: fmtWhen(nextSlot(bot.slot, Date.now())) })}
+            <br />
+            {t.bots.onlyOpen}
+          </span>
+        )}
+      </label>
+
+      <section className="bot-field" aria-label={t.bots.runs}>
+        {t.bots.runs}
+        <div>
+          {runs.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className="menu-item"
+              aria-current={c.id === openId || undefined}
+              onClick={() => openConv(paneKey, c.id)}
+            >
+              <span className="conv-title">{fmtWhen(c.updatedAt)}</span>
+              <span className="bot-meta">{STATE_LABEL[states.get(c.id) ?? ""]}</span>
+            </button>
+          ))}
+          {!runs.length && <span className="bot-meta">—</span>}
+        </div>
+      </section>
+
+      {/* Deleting asks in place; leaving the button withdraws the question. */}
+      <button
+        type="button"
+        className="btn danger bot-delete"
+        onBlur={() => setAsking(false)}
+        onClick={() => (asking ? removeBot(bot.id) : setAsking(true))}
+      >
+        {asking ? t.bots.deleteAsk : t.bots.delete}
+      </button>
+    </aside>
+  );
+}

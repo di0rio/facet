@@ -130,6 +130,37 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - Linhas de ferramenta viraram pílulas (decisões em `DESIGN.md`): ícone por ação (olho, pena para o Write do Claude, lápis para editar, lixeira, setas, lupa, terminal, globo, balão, ferramenta), colorido só enquanto roda, e o tempo medido pelos próprios eventos da ferramenta. Ferramenta ainda rodando no fim do turno vira "parada". Cartões de subagente e a pílula acima do campo seguem o mesmo padrão de cor. Conferido com um quadro de todos os estados no app real.
   - Com dois painéis, o pedido de permissão de um puxava o teclado de quem digitava no outro: cada painel é um documento (iframe), e o cartão só olhava o campo do próprio painel. Agora só pega o foco quando o próprio painel já tem o teclado (`document.hasFocus()` e foco que não está num iframe). Conferido no app: com split o foco fica; sozinho o cartão ainda pega o Enter.
   - Cartão de permissão: Enter num botão focado (por exemplo "Permitir sempre") respondia "Permitir uma vez", porque o teste olhava `t` (as traduções) em vez do elemento em foco.
+- **v0.10.1 a v0.12.0 (2026-12-08 e 12-09): interface em React.** Plano e testes de paridade em `docs/PLANO-REACT.md`.
+  - A interface saiu do HTML puro (`ui/`) para React + Vite + Base UI + Zustand em `web/`. Os painéis do split viraram componentes no mesmo documento, não iframes; o estado do chat fica fora do React (`web/src/state/chats.ts`).
+  - Links abrem no navegador. Cada painel do split tem o próprio pet. Markdown em streaming é lido aos poucos pelo próprio `marked`, e listas são desenhadas item a item.
+  - Pets com animações aleatórias (trabalhando, parado, fim do turno, arrastado) e roupas por data do ano.
+  - Bandeja do sistema e instância única (`src/tray.rs`); fechar a janela pode deixar o Facet rodando. Notificação do sistema quando um agente espera permissão com a janela fora de foco.
+  - Configurações em seções com lista lateral, textos curtos; cada agente é uma linha que abre contas e ações.
+  - Atualização verificada logo depois de abrir, a cada meia hora e ao voltar o foco (no máximo a cada dez minutos), com download em segundo plano. CLI do Tauri fixada no lockfile.
+  - Correções de acessibilidade e teclado: Enter respeita composição de IME, Esc vai primeiro para o popover aberto, toasts e banner de update em regiões `aria-live` sempre montadas, tooltip só no foco por teclado.
+- **v0.14.0 a v0.14.2 (2026-12-10): linha de atividade e rascunhos.**
+  - Sequências de ferramentas e raciocínio viram uma linha de atividade só, em texto com o verbo destacado; o raciocínio ao vivo fica visível e o terminado começa recolhido. Edições do Claude mostram linhas acrescentadas e removidas.
+  - Ícones da interface trocados por Lucide; Chat e Código viraram ícones.
+  - O rascunho não enviado de cada conversa sobrevive à troca de conversa e ao reinício; some quando a conversa é apagada. Painéis novos começam com o campo vazio.
+  - Sidebar e linhas de atividade só renderizam de novo quando o que mostram muda.
+- **v0.15.0 (2026-12-12): segurança e landing page.**
+  - Pasta só roda depois de confiada (`TrustDialog`, `state/trust.ts`): antes da primeira execução, o Facet lista hooks, ações liberadas sem perguntar, script de setup da worktree e configurações de outros agentes na pasta. As CLIs pulam o próprio aviso em modo headless, então sem isso tudo rodava sem perguntar.
+  - CLIs e `git` iniciados pelo caminho absoluto, nunca por `cmd /C`, que procura primeiro na pasta atual e rodaria um `claude.bat` plantado no projeto. Caminho que o modelo cita só é lido antes da aprovação se for absoluto, dentro da pasta da sessão e não for caminho de rede (no Windows, abrir `\\host\share` vaza o hash NTLM). Comando longo demais para o cartão de permissão é negado, não mostrado cortado.
+  - Landing page em `apps/site/` (Next.js), reaproveitando o `mascot.ts` do app. Bot de revisão de PR (Bruinar) no CI, com actions fixadas por SHA.
+- **v0.16.0 (2026-12-14): redesign.** Saiu o visual do prism (vidro, borda brilhante, fundo de caracteres): superfícies sólidas e fonte Geist, regras em `DESIGN.md`. O tom por agente e os pets ficaram. Também: buscar texto na conversa (`Ctrl+F`, `thread/FindBar.tsx`), fixar e arquivar conversas (migração com `pinned` e `archived`), `/clear` abre conversa nova, tabela larga de markdown rola dentro da própria caixa.
+- **v0.17.0 e v0.17.1 (2026-12-14): o que faltava perto do Synara e do Orca** (lista em `docs/LACUNAS.md`).
+  - Marcar como não lida ou lida pelo menu da conversa. Paleta de comandos (`Ctrl+Shift+P`, `CommandPalette.tsx`).
+  - Modo Código: comentar uma linha do diff e pôr na mensagem, commit de tudo em Mudanças (`ws_commit`, mensagem escrita pelo usuário) e abrir a pasta num editor instalado (`workspace::editors`, `open_in_editor`).
+  - Aviso quando uma janela do plano passa de 80% e de 95%: toast e notificação do sistema, uma vez por janela e ciclo.
+  - A primeira mensagem de uma conversa nova pode ir também para outros agentes, cada um num painel.
+  - Continuar a partir de qualquer resposta numa conversa nova com o mesmo agente (`conv_branch`, `Store::branch`): copia as mensagens até ali e começa como o handoff (`seed` 2), com a transcrição curta; a original mantém a sessão dela.
+  - Pastas de projeto reordenadas por arraste na sidebar. O bot de revisão roda com `--setting-sources user`, sem ler as configurações do repositório revisado.
+- **v0.17.3 e v0.18.0 (2026-12-15): foco, layout estável e menos enfeite.**
+  - Foco volta para o lugar certo depois de editar, voltar, buscar, dividir, apagar e arquivar; anel de foco visível em todo controle; diálogos prendem e devolvem o foco. `Ctrl+Tab` sai do terminal.
+  - Espaço reservado para dado que chega depois (campo de mensagem, conversa, barra de título, Configurações), para nada pular de lugar. Menus do campo de mensagem em Base UI e presos ao painel; esforço foi para dentro do menu de modelo. Painéis estreitos não cortam mensagens nem cabeçalhos; o dock flutua em janela estreita.
+  - Estilos refeitos sobre tokens de espaço, tipo e cor; saíram elementos decorativos, animações e textos de apoio.
+  - Conversa vazia lista, embaixo do campo, as conversas para retomar: primeiro as que esperam o usuário; no Código, só as da pasta escolhida, com o que ainda não foi commitado.
+  - Resposta terminada não aparece mais de novo como erro.
 - **2026-12-16, desempenho e fontes (0.18.1):**
   - Digitar numa conversa longa custava 15 ms de recálculo de estilo por tecla no Chromium (WebView2, Windows); agora 0,25 ms. Causa: o painel único era item flex, e o contêiner da `.pane-body` refazia a conversa inteira. Com `position: absolute`, como no split, some. Medido com 200 mensagens e Tauri simulado no Chromium; no WebKitGTK não havia o problema e os números não mudaram. Não testado num Windows real.
   - JS inicial do app: 377 KB para 221 KB (gzip), com xterm, highlight.js e Configurações em chunks próprios. Nada de `React.lazy`: o Suspense segurava a tela de Configurações por até 300 ms, mesmo com o chunk já carregado.
@@ -140,4 +171,19 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - Lê de novo quando uma ferramenta ou o turno termina (sinal `dockRefresh`, com 400 ms de espera) e quando a janela ganha foco. Não vigia o `.git`: um checkout feito por fora, com o Facet em foco, só aparece na próxima dessas leituras.
   - Pasta ainda não confiável fica sem branch até a primeira mensagem, porque `known_dir` recusa a leitura.
   - Conferido no app real (Linux) com um repositório de teste: troca feita por fora, nome longo, "nova worktree" e campo estreito. Não testado no Windows nem no macOS.
+- **2026-12-21, depois do commit (0.20.0):**
+  - Aba Mudanças: enviar a branch, criar o pull request e ver o CI (`src/forge.rs`, `dock/Ship.tsx`), pelo `git` e pelo `gh` do usuário. Nada chama modelo; o log de um check que falhou (fim, até 80 linhas) só gasta tokens se o usuário mandar a mensagem.
+  - O push vai sempre para a branch de mesmo nome, nunca para o upstream: uma branch criada de `origin/main` pode seguir `origin/main`. Nunca é forçado. O hook `pre-push` roda, como o do commit.
+  - O CI é relido a cada 20 s enquanto há check rodando e a cada 2 min depois, só com a aba aberta.
+  - Lista de tarefas dos agentes ACP (`plan`), que antes era descartada. Conferida com um plano simulado, não com um agente real.
+  - Permissões do Claude em três opções, na mesma preferência `facet.autoMode` (`on`, `edits`, `off`).
+  - Conferido no app real (Linux): PR e CI do #85, formulário de criação e, com um `gh` simulado, CI com falha. Criar PR e enviar para o GitHub não foram exercitados; o push foi testado contra um repositório local.
+- **2026-12-21, bots (0.21.0):**
+  - Instruções salvas que rodam sozinhas pela CLI oficial, no plano do usuário (grupo Bots na sidebar). Guardados em `facet.bots`; a agenda confere a cada 30 s.
+  - Cada execução é uma conversa nova com o fim da resposta anterior (até 2.000 caracteres). Continuar a mesma conversa regravaria o contexto todo com o cache já vencido.
+  - Cada bot tem um rosto tirado da marca do Facet (`lib/portrait.ts`): uma forma arredondada cortada em facetas, com dois olhos, em seis formas. Parado é uma foto de perfil; com o cursor, o teclado ou uma execução, as facetas se separam em 2.5D, só com polígonos num canvas (0,8 ms por quadro no Linux). Aparece na lista, no formulário e na sidebar. Antes houve seis personagens de anime em pixel art, descartados: não pareciam do Facet. Os pets seguem sendo dos agentes.
+  - Um bot é um contato, no molde do Grok Bot: na sidebar, rosto, nome, hora e a última coisa que disse; sobre a conversa, a barra dele (`BotBar`); clicando no nome, o painel (`BotPanel`) com o bot em 2.5D (clicar troca a forma), ativo, nome, instruções, execuções e apagar, salvo enquanto se digita. Criar é mandar uma mensagem: "Novo bot" põe o próprio bot, grande e em peças, sobre a caixa normal (`BotHero`); ele se monta quando o texto diz o que fazer, e enviar já roda, com o rosto voando para a barra. O pet do agente some nas conversas de bot. Não há controle de agenda: o horário escrito nas instruções ("todo dia às 9h, ...") é lido por `lib/when.ts`, sem gastar token, aparece na barra enquanto se digita e sai do texto que vai para o agente; sem horário, só roda quando pedirem. Se o envio falha, o bot não fica. Agente, modelo, esforço e pasta são os da primeira mensagem. Cada execução continua sendo uma conversa própria (o Grok Bot usa uma só, que cresceria a cada execução); passando de 50, ou ao apagar o bot, vão para Arquivadas. Antes houve formulário em Configurações, página e tela com o rosto no centro: rejeitados.
+  - Horário perdido com o app fechado vira uma execução só. Acima de 90% de uma janela do plano, a execução agendada espera.
+  - Termos: as páginas oficiais da Anthropic (legal e headless, lidas em 21/12/2026) não liberam nem proíbem um app de terceiros que agenda o `claude -p` no plano; falam em uso "ordinary, individual". Por isso só roda na máquina do usuário, com o login dele, no mínimo a cada 1 h, como as tarefas agendadas do Claude Desktop. Releia os termos antes de ampliar.
+  - Conferido no app real (Linux): bot agendado com Haiku rodou sozinho (2,9 mil tokens). Também com pasta (Claude), Codex e OpenCode. Não testado com Gemini, Grok e Cursor nem com a janela na bandeja por horas.
 - **Próximo passo:** veja `CLAUDE.md`.

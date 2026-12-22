@@ -26,6 +26,8 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 - `src/acp.rs`: agentes ACP (`acp::spec(id)`), `session/load` para retomar.
 - `src/store.rs`: SQLite, migrações por `PRAGMA user_version` (só acrescentar no fim de `MIGRATIONS`).
 - `src/code.rs`, `snapshot.rs`, `workspace.rs`: modo Código (pasta, worktree, permissões, "Voltar até aqui").
+- `src/forge.rs`: push, pull request e CI pela aba Mudanças (`Ship.tsx`), com o `git` e o `gh` do usuário; não gasta token.
+- `web/src/state/bots.ts`, `lib/bots.ts`, `components/bots/`: bots agendados (`BotList` na sidebar, `BotBar` sobre a conversa, `BotPanel` à direita, `BotHero` em "Novo bot"; criar é enviar a primeira mensagem, `bornBot`; o horário é lido do texto por `lib/when.ts`). A agenda vive na interface e usa o mesmo `send` do chat; mínimo de 1 h, só com o app aberto.
 - `src/lean.rs`, `rtk.rs`, `skills.rs`: economia de tokens (setup enxuto, saída de comando comprimida, skills só com `/nome`).
 - `src/usage.rs`, `accounts.rs`, `import.rs`, `term.rs`, `setup.rs`, `tray.rs`: uso dos planos, contas extras, importação, terminal, script da worktree, bandeja (fechar sem sair; instância única).
 - `web/src/state/` (lógica: `actions.ts` envia/abre/refaz, `chats.ts` eventos → itens, `panes.ts` painéis e split, `catalog.ts` modelos/contas/uso), `web/src/components/` (telas), `web/src/lib/api.ts` (única porta para o Rust), `web/src/lib/i18n.ts` (inglês padrão, pt-BR em `MESSAGES`; texto fixo via `m("...")` e `MARKUP_PT`). `mascot.ts` é canvas portado do JS antigo (`@ts-nocheck`, fora do Biome).
@@ -42,6 +44,7 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 
 - No Linux o webview é o **WebKitGTK**, não o Chromium. `color-mix`, `backdrop-filter` e `mask-composite` funcionam na versão instalada (2.52), mas teste efeitos novos no app de verdade, não só no navegador.
 - A CSP do `tauri.conf.json` é `default-src 'self'`: nada de `<style>` nem script inline. A prop `style` do React passa (vira `element.style`); `setAttribute("style")` não. Base UI roda dentro de `CSPProvider disableStyleElements`.
+- Foco: menu, popover e tooltip novos saem do Base UI; modal é `<dialog>` com `showModal`; lista de sugestões ligada a um campo é combobox (`aria-activedescendant`, opções com `tabIndex={-1}`). Controle que some devolve o foco com `focusIfLost` (`web/src/lib/focus.ts`). Os fixes de foco de dez/2026 vieram de exceções a isso.
 - O `seg-thumb` só ganha transição depois da primeira posição (`.seg.ready`, em `Seg.tsx`); sem isso ele desliza a partir de 0 ao abrir o app. A posição é medida depois de `document.fonts.ready`, senão a largura sai com a fonte de fallback.
 - Para conferir o visual, capture a janela real no XWayland: `GDK_BACKEND=x11 env -u WAYLAND_DISPLAY target/release/facet`, depois `xwininfo -name Facet` e `import -window <id>`. Compare com as capturas do prism.
 - A ponte JS↔Rust é `@tauri-apps/api` (npm), sempre por `web/src/lib/api.ts`; `capabilities/default.json` com `core:default` e `connect-src ipc: http://ipc.localhost` na CSP.

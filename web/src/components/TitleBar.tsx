@@ -61,6 +61,7 @@ function MoreMenu({ paneKey }: { paneKey: number }) {
 function PaneTools({ paneKey, drag }: { paneKey: number; drag: boolean }) {
   const title = usePane(paneKey, (p) => p.title);
   const settings = useUi((s) => s.settings) && paneKey === 0;
+  const making = usePane(paneKey, (p) => !!p.making);
   const agent = usePane(paneKey, paneAgent);
   const conv = usePane(paneKey, (p) => p.conv);
   const totals = useEntry(conv, (e) => e?.totals ?? null);
@@ -71,7 +72,7 @@ function PaneTools({ paneKey, drag }: { paneKey: number; drag: boolean }) {
     <>
       {/* The settings view owns the title bar while it is open. */}
       <span className="tb-title" {...region}>
-        {settings ? t.common.settings : (title ?? t.common.newChat)}
+        {settings ? t.common.settings : (title ?? (making ? t.bots.add : t.common.newChat))}
       </span>
       {project && (
         <span className="tb-project" id="tb-project" data-tip={project.path}>

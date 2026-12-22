@@ -203,8 +203,8 @@ struct Pick<'a> {
     autocompact: Option<&'a str>,
     effort: Option<&'a str>,
     terse: bool,
-    /// Código mode: `--permission-mode auto`.
-    auto: bool,
+    /// Código mode: `--permission-mode`.
+    permission: Option<&'static str>,
     /// "Código enxuto": the ticked MCP servers, whether subagents stay, and the folder for the
     /// files handed to `claude`.
     lean: Option<(&'a [String], bool, &'a Path)>,
@@ -212,6 +212,16 @@ struct Pick<'a> {
     compacting: bool,
     /// Chat: web tools and the user's instructions (see `chat_args`).
     web: bool,
+}
+
+/// The user's choice in Settings as a `--permission-mode`. `auto`: a classifier approves the safe
+/// actions. `edits`: file edits in the folder go through, commands still ask. Anything else asks.
+pub fn permission_mode(pick: &str) -> Option<&'static str> {
+    match pick {
+        "auto" => Some("auto"),
+        "edits" => Some("acceptEdits"),
+        _ => None,
+    }
 }
 
 /// Every start goes through here (first prompt, new model, restart after a crash, a conversation
@@ -230,7 +240,7 @@ fn spawn(
         autocompact,
         effort,
         terse,
-        auto,
+        permission,
         lean,
         compacting,
         web,
@@ -257,8 +267,8 @@ fn spawn(
         // Permission requests come to Facet as `can_use_tool` control requests on stdout, and
         // the answer goes back on stdin, instead of being decided by the CLI alone.
         cmd.args(["--permission-prompt-tool", "stdio"]);
-        if auto {
-            cmd.args(["--permission-mode", "auto"]);
+        if let Some(mode) = permission {
+            cmd.args(["--permission-mode", mode]);
         }
         if let Some((mcps, subagents, dir)) = lean {
             cmd.args(
@@ -642,6 +652,15 @@ fn handle(
     {
         *session_id = Some(id.to_owned());
         out.session(id);
+    }
+    // Claude Code compacting by itself mid-turn (`--autocompact`).
+    if v["type"] == "system" && v["subtype"] == "compact_boundary" {
+        match v["compact_metadata"]["post_tokens"].as_u64() {
+            Some(post) => out.compacted(post),
+            // The size is not always there; the skills are gone all the same.
+            None => out.skills_gone(),
+        }
+        return Line::Continue;
     }
     if v["type"] == "system"
         && let Some(ev) = agent_event(&v)
@@ -1187,7 +1206,7 @@ struct Flags {
     effort: Option<String>,
     terse: bool,
     rtk: bool,
-    auto: bool,
+    permission: Option<&'static str>,
     web: bool,
     /// Fixed at the first pick: a mid-conversation change would rewrite the cached prefix.
     lean: Option<(Vec<String>, bool)>,
@@ -1205,7 +1224,7 @@ impl Flags {
         }
         let rtk = s.rtk && has_rtk;
         // Chat has no tools to approve: the switch must not restart its process.
-        let auto = s.auto && code;
+        let permission = s.permission.filter(|_| code);
         // Código has its own tools and instructions.
         let web = s.web && !code;
         let changed = s.model != self.model
@@ -1213,7 +1232,7 @@ impl Flags {
             || s.effort != self.effort
             || s.terse != self.terse
             || rtk != self.rtk
-            || auto != self.auto
+            || permission != self.permission
             || web != self.web;
         if changed {
             self.model = s.model;
@@ -1221,7 +1240,7 @@ impl Flags {
             self.effort = s.effort;
             self.terse = s.terse;
             self.rtk = rtk;
-            self.auto = auto;
+            self.permission = permission;
             self.web = web;
         }
         changed
@@ -1267,7 +1286,7 @@ pub async fn run(
                 autocompact: flags.autocompact.as_deref(),
                 effort: flags.effort.as_deref(),
                 terse: flags.terse,
-                auto: flags.auto,
+                permission: flags.permission,
                 lean: flags
                     .lean
                     .as_ref()
@@ -1777,7 +1796,7 @@ mod tests {
         // Auto mode means nothing in Chat, and the web switch nothing in Código.
         assert!(!flags.apply(
             Setup {
-                auto: true,
+                permission: Some("auto"),
                 ..setup.clone()
             },
             false,
@@ -1807,6 +1826,15 @@ mod tests {
         assert_eq!(result_image(&svg), None);
         let bad = json!([{ "type": "image", "source": { "type": "base64", "data": "a\"><b", "media_type": "image/png" } }]);
         assert_eq!(result_image(&bad), None);
+    }
+
+    #[test]
+    fn only_known_permission_picks_loosen_the_asking() {
+        assert_eq!(permission_mode("auto"), Some("auto"));
+        assert_eq!(permission_mode("edits"), Some("acceptEdits"));
+        for other in ["ask", "", "bypassPermissions"] {
+            assert_eq!(permission_mode(other), None);
+        }
     }
 
     #[test]

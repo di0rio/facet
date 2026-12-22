@@ -41,6 +41,7 @@ import { type DockTab, getPane, setPane } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
 import { toast } from "../../state/ui";
 import { Icon } from "../Icon";
+import { Ship } from "./Ship";
 
 export const preloadTerm = () => {
   loadTerminals().catch(() => {}); // opening the tab tries again
@@ -50,7 +51,7 @@ export function toggleDock(paneKey: number) {
   const p = getPane(paneKey);
   if (!p) return;
   if (paneKey === 0) prefs.set("facet.dock", p.dockWanted ? "closed" : "open"); // what the next launch opens
-  setPane(paneKey, { dockWanted: !p.dockWanted });
+  setPane(paneKey, { dockWanted: !p.dockWanted, botPanel: false });
 }
 
 /** Ctrl+`: opens the terminal, or closes the panel when the terminal is what it shows. */
@@ -59,7 +60,7 @@ export function toggleTerminal(paneKey: number) {
   if (!p) return;
   const wanted = !(p.dockWanted && p.dockTab === "term");
   if (paneKey === 0) prefs.set("facet.dock", wanted ? "open" : "closed");
-  setPane(paneKey, wanted ? { dockWanted: true, dockTab: "term" } : { dockWanted: false });
+  setPane(paneKey, wanted ? { dockWanted: true, dockTab: "term", botPanel: false } : { dockWanted: false });
   if (wanted) requestAnimationFrame(() => focusShell(p.openId ?? `draft-${paneKey}`));
 }
 
@@ -698,6 +699,8 @@ export function Dock({ paneKey }: { paneKey: number }) {
       )}
       {wanted && shown === "changes" && (
         <div className="dock-pane" role="tabpanel">
+          {/* Outside the list: with everything committed there are no changes, but there is a push. */}
+          {dir && <Ship key={dir} dir={dir} paneKey={paneKey} stamp={stamp} />}
           <Changes dir={dir} list={changes.list} error={changes.error} paneKey={paneKey} onCommitted={refresh} />
         </div>
       )}

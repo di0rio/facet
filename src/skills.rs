@@ -153,11 +153,18 @@ pub fn skill_get(name: &str) -> Result<String, String> {
     read_in(&skill_dirs(&home), name).ok_or_else(|| format!("the skill {name} is not installed"))
 }
 
-/// `<skill name="x">…</skill>` blocks followed by the user's text.
-pub fn with_skills(skills: &[(String, String)], text: &str) -> String {
+/// `<skill name="x">…</skill>` blocks followed by the user's text. A skill in `again` is still
+/// in the agent's context, so it gets a pointer instead of its text: a bare `/name` read as an
+/// unknown command (slash commands are off) and the agent said the skill was not installed.
+pub fn with_skills(skills: &[(String, String)], again: &[String], text: &str) -> String {
     let mut out = String::new();
     for (name, body) in skills {
         out.push_str(&format!("<skill name=\"{name}\">\n{body}\n</skill>\n\n"));
+    }
+    for name in again {
+        out.push_str(&format!(
+            "<skill name=\"{name}\">Sent earlier in this conversation: follow it again.</skill>\n\n"
+        ));
     }
     out.push_str(text);
     out
@@ -199,10 +206,14 @@ mod tests {
     fn injection_wraps_each_skill_before_the_text() {
         let s = [("caveman".to_owned(), "Fale curto.".to_owned())];
         assert_eq!(
-            with_skills(&s, "oi"),
+            with_skills(&s, &[], "oi"),
             "<skill name=\"caveman\">\nFale curto.\n</skill>\n\noi"
         );
-        assert_eq!(with_skills(&[], "oi"), "oi");
+        assert_eq!(with_skills(&[], &[], "oi"), "oi");
+        assert_eq!(
+            with_skills(&[], &["pdf".to_owned()], "oi"),
+            "<skill name=\"pdf\">Sent earlier in this conversation: follow it again.</skill>\n\noi"
+        );
     }
 
     #[test]

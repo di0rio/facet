@@ -4,6 +4,7 @@
 import { createStore } from "zustand/vanilla";
 import { type Agent, isAgent } from "../lib/agents";
 import { saveDrafts, savedDraft } from "../lib/drafts";
+import type { BotShape } from "../lib/portrait";
 import { prefs } from "../lib/storage";
 import { nextConv } from "./chats";
 
@@ -41,6 +42,12 @@ export type Pane = {
   dockTab: DockTab;
   /** Other agents the first message also goes to, each in a new pane (Chat only). */
   alsoAsk: Agent[];
+  /** Set, the first message makes a bot (state/bots.ts). */
+  making: { shape: BotShape } | null;
+  /** The bot just made here, until the chat has an id and is found among its runs. */
+  bot: string | null;
+  /** The bot's panel, open on the right of its chat. */
+  botPanel: boolean;
 };
 
 export type Tree = { leaf: number } | { dir: "row" | "col"; ratio: number; a: Tree; b: Tree };
@@ -84,6 +91,9 @@ export function freshPane(key: number, agent: Agent = savedAgent()): Pane {
     dockWanted: key === 0 && prefs.get("facet.dock") === "open" && innerWidth > 860,
     dockTab: (prefs.get("facet.dockTab") as DockTab | null) ?? "files",
     alsoAsk: [],
+    making: null,
+    bot: null,
+    botPanel: false,
   };
 }
 

@@ -95,6 +95,11 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE conversations ADD COLUMN pinned   INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
 ",
+    // The last message whose skills left the agent's context (compacted, or the session restarted
+    // from the chat's text): only skills asked for after it are still there to point at.
+    "
+    ALTER TABLE conversations ADD COLUMN skills_gone INTEGER NOT NULL DEFAULT 0;
+",
 ];
 
 /// Claude Code's prompt cache lives one hour (subscription default); past it, every token of
@@ -334,16 +339,17 @@ impl Store {
         self.insert_message(conv_id, "user", content, None, json, skills)
     }
 
-    /// Skills already sent in this conversation: they are in the agent's context, so they are
-    /// not injected again.
-    pub fn skills_used(&self, conv_id: &str) -> Vec<String> {
+    /// Skills asked for in this conversation, all of them (`fresh` false) or only those still in
+    /// the agent's context (`fresh` true, see `forget_skills`).
+    pub fn skills_used(&self, conv_id: &str, fresh: bool) -> Vec<String> {
         let db = self.db();
-        let Ok(mut q) =
-            db.prepare("SELECT skills FROM messages WHERE conv_id = ?1 AND skills IS NOT NULL")
-        else {
+        let Ok(mut q) = db.prepare(
+            "SELECT m.skills FROM messages m JOIN conversations c ON c.id = m.conv_id
+             WHERE m.conv_id = ?1 AND m.skills IS NOT NULL AND (NOT ?2 OR m.id > c.skills_gone)",
+        ) else {
             return Vec::new();
         };
-        let rows = q.query_map([conv_id], |r| r.get::<_, String>(0));
+        let rows = q.query_map(params![conv_id, fresh], |r| r.get::<_, String>(0));
         rows.into_iter()
             .flatten()
             .flatten()
@@ -436,7 +442,9 @@ impl Store {
     /// old account's home, so the new one starts fresh (and is caught up from the history).
     pub fn set_account(&self, conv_id: &str, account: Option<&str>) -> rusqlite::Result<()> {
         self.db().execute(
-            "UPDATE conversations SET account = ?2, agent_session = NULL, resume_at = NULL
+            "UPDATE conversations SET account = ?2, agent_session = NULL,
+                 skills_gone = (SELECT COALESCE(MAX(id), 0) FROM messages WHERE conv_id = conversations.id),
+                 resume_at = NULL
              WHERE id = ?1",
             params![conv_id, account],
         )?;
@@ -459,6 +467,7 @@ impl Store {
         self.db().execute(
             "UPDATE conversations
              SET worktree_dir = NULL, worktree_branch = NULL, agent_session = NULL,
+                 skills_gone = (SELECT COALESCE(MAX(id), 0) FROM messages WHERE conv_id = conversations.id),
                  resume_at = NULL, seed = 1
              WHERE id = ?1",
             [conv_id],
@@ -517,6 +526,23 @@ impl Store {
             "UPDATE conversations SET seed = CASE WHEN ?2 THEN MAX(seed, 1) ELSE 0 END
              WHERE id = ?1",
             params![conv_id, seed],
+        )?;
+        // A session from the text holds no skill text sent before it.
+        if seed {
+            self.forget_skills(conv_id)?;
+        }
+        Ok(())
+    }
+
+    /// The skills sent so far are no longer in the agent's context: the next ask sends the whole
+    /// text again instead of pointing at it.
+    /// Every query that drops `agent_session` does the same, since a new session starts empty.
+    pub fn forget_skills(&self, conv_id: &str) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations SET skills_gone =
+               (SELECT COALESCE(MAX(id), 0) FROM messages WHERE conv_id = ?1)
+             WHERE id = ?1",
+            [conv_id],
         )?;
         Ok(())
     }
@@ -611,7 +637,9 @@ impl Store {
 
     pub fn clear_agent_session(&self, conv_id: &str) -> rusqlite::Result<()> {
         self.db().execute(
-            "UPDATE conversations SET agent_session = NULL, resume_at = NULL WHERE id = ?1",
+            "UPDATE conversations SET agent_session = NULL,
+                 skills_gone = (SELECT COALESCE(MAX(id), 0) FROM messages WHERE conv_id = conversations.id),
+                 resume_at = NULL WHERE id = ?1",
             [conv_id],
         )?;
         Ok(())
@@ -635,7 +663,9 @@ impl Store {
     /// after the cut, so in practice only a rewind gets here. Answers whether it went.
     pub fn expire_resume(&self, conv_id: &str) -> rusqlite::Result<bool> {
         let n = self.db().execute(
-            "UPDATE conversations SET agent_session = NULL, resume_at = NULL
+            "UPDATE conversations SET agent_session = NULL,
+                 skills_gone = (SELECT COALESCE(MAX(id), 0) FROM messages WHERE conv_id = conversations.id),
+                 resume_at = NULL
              WHERE id = ?1 AND resume_at IS NOT NULL AND resume_by <= ?2",
             params![conv_id, now_ms()],
         )?;
@@ -924,7 +954,9 @@ impl Store {
             )?;
         } else {
             tx.execute(
-                "UPDATE conversations SET agent_session = NULL, resume_at = NULL WHERE id = ?1",
+                "UPDATE conversations SET agent_session = NULL,
+                 skills_gone = (SELECT COALESCE(MAX(id), 0) FROM messages WHERE conv_id = conversations.id),
+                 resume_at = NULL WHERE id = ?1",
                 [conv_id],
             )?;
         }
@@ -1511,11 +1543,21 @@ mod tests {
     fn skills_roundtrip_and_are_listed_once_used() {
         let s = mem();
         let a = s.create_conv("claude", None, "t").unwrap();
-        assert!(s.skills_used(&a).is_empty());
+        assert!(s.skills_used(&a, false).is_empty());
         s.add_user_message(&a, "oi", &[], &["caveman".to_owned()])
             .unwrap();
         s.add_user_message(&a, "de novo", &[], &[]).unwrap();
-        assert_eq!(s.skills_used(&a), ["caveman"]);
+        assert_eq!(s.skills_used(&a, false), ["caveman"]);
+        assert_eq!(s.skills_used(&a, true), ["caveman"]);
+        s.forget_skills(&a).unwrap();
+        assert!(s.skills_used(&a, true).is_empty(), "compacted away");
+        assert_eq!(s.skills_used(&a, false), ["caveman"]);
+        s.add_user_message(&a, "outra", &[], &["pdf".to_owned()])
+            .unwrap();
+        assert_eq!(s.skills_used(&a, true), ["pdf"]);
+        // A dropped session starts empty too.
+        s.clear_agent_session(&a).unwrap();
+        assert!(s.skills_used(&a, true).is_empty());
         let got = s.get(&a).unwrap().unwrap();
         assert_eq!(got.messages[0].skills, ["caveman"]);
         assert!(got.messages[1].skills.is_empty());
