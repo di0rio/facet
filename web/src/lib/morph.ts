@@ -1,8 +1,10 @@
 // Going between the chat and a team's board: what is on screen breaks into pixels, and the same
 // pixels build what takes its place. One short canvas over the window, gone when they land.
-import { reduceMotion } from "./format";
 
 type Dot = { x0: number; y0: number; x1: number; y1: number; wait: number; bow: number; ink: string };
+
+// Not from format.ts: it brings the translations along, which need a page, and the tests have none.
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const CELL = 6;
 const MOST = 1400;
