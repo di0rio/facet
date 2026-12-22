@@ -18,24 +18,23 @@
   size-adjust: 134.59%;
 }
 
-/* Agent themes, copied from the app. The page wears Claude's and stays there; a pane, row or section
-   takes its own agent's. The palette values come
-   from obsidian-prism (GPL-3.0); the rules are Facet's own. Plain [data-agent] selectors, so a pane
-   or a table row can carry its own agent's colours. */
+/* The app's colours (web/src/styles/tokens.css): the darks are the same for every agent, and each one only
+   brings its company's own accent, plus the colours of its aurora (--sky, six-digit hex, left to right).
+   Plain [data-agent] selectors, so a pane or a section can carry its own agent's. */
 @property --bg {
   syntax: "<color>";
   inherits: true;
-  initial-value: #141413;
+  initial-value: #121316;
 }
 @property --card {
   syntax: "<color>";
   inherits: true;
-  initial-value: #1b1a18;
+  initial-value: #1d1e23;
 }
 @property --fg {
   syntax: "<color>";
   inherits: true;
-  initial-value: #f2efe9;
+  initial-value: #f1f2f4;
 }
 @property --primary {
   syntax: "<color>";
@@ -46,52 +45,32 @@
 :root,
 [data-agent="claude"] {
   color-scheme: dark;
-  --bg: #141413;
-  --card: #1b1a18;
-  --fg: #f2efe9;
   --primary: #d97757;
-}
-[data-agent="gemini"] {
-  --bg: #0a0d16;
-  --card: #111522;
-  --fg: #eef1fa;
-  --primary: #4285f4;
+  --sky: #d97757, #e8a07f, #e8e6dc;
 }
 [data-agent="codex"] {
-  --bg: #0c0c0d;
-  --card: #151516;
-  --fg: #f1f1f2;
-  --primary: #d4d4d8;
+  --primary: #b1a7ff;
+  --sky: #b1a7ff, #7a9dff, #3941ff;
+}
+[data-agent="gemini"] {
+  --primary: #3186ff;
+  --sky: #3186ff, #f94543, #fabc12, #08b962;
 }
 [data-agent="grok"] {
-  --bg: #000000;
-  --card: #0d0d0e;
-  --fg: #ffffff;
-  --primary: #ffffff;
+  --primary: #f1f2f4;
+  --sky: #f1f2f4, #7d8187;
 }
 [data-agent="cursor"] {
-  --bg: #0b0a10;
-  --card: #13111b;
-  --fg: #f1eff8;
-  --primary: #a78bfa;
+  --primary: #f54e00;
+  --sky: #f54e00, #f7f7f4;
 }
 [data-agent="opencode"] {
-  --bg: #0d0c09;
-  --card: #16140f;
-  --fg: #f4f1e8;
-  --primary: #f5c451;
+  --primary: #dcde8d;
+  --sky: #dcde8d, #fab283;
 }
 
 :root {
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
-}
-/* A pane clicked over to another agent cross-fades; one switched from the keyboard just changes. */
-.stage:not([data-instant]) [data-agent] {
-  transition:
-    --bg 200ms ease,
-    --card 200ms ease,
-    --fg 200ms ease,
-    --primary 200ms ease;
 }
 
 @theme inline {
@@ -125,6 +104,13 @@ body {
   outline: 2px solid var(--primary);
   outline-offset: 3px;
 }
+::selection {
+  background: var(--primary);
+  color: #121316;
+}
+input {
+  caret-color: var(--primary);
+}
 /* Tailwind 4 gives buttons the default cursor; everything clickable here shows the hand. */
 button:not(:disabled),
 summary {
@@ -151,128 +137,9 @@ summary {
   pointer-events: none;
 }
 
-/* The top of the page settles in once, one line after another. No script, so it never waits for one. */
-@keyframes enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-.enter {
-  animation: enter 400ms var(--ease) backwards;
-  animation-delay: calc(var(--i) * 50ms);
-}
-/* The page's main text only rises: faded in, it counted as painted when the fade ended, and it was
-   readable that much later. */
-.enter.solid {
-  animation-name: rise;
-}
-@keyframes rise {
-  from {
-    transform: translateY(8px);
-  }
-}
-
-/* The title's lines come up from behind their own baseline. */
-.line {
-  display: block;
-  overflow: clip;
-  overflow-clip-margin: 0.02em;
-  padding-bottom: 0.14em;
-  margin-bottom: -0.14em;
-}
-.line > span {
-  display: block;
-  animation: line-up 700ms var(--ease) backwards;
-  animation-delay: calc(var(--i) * 60ms);
-}
-@keyframes line-up {
-  from {
-    transform: translateY(115%);
-  }
-}
-
-/* Pets drop onto the window's edge one by one and squash as they land. */
-.percher {
-  transform-origin: 50% 100%;
-  animation: perch 560ms calc(250ms + var(--i) * 50ms) backwards;
-}
-@keyframes perch {
-  0% {
-    opacity: 0;
-    transform: translateY(-150px);
-    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.5);
-  }
-  20% {
-    opacity: 1;
-  }
-  52% {
-    transform: none;
-  }
-  64% {
-    transform: scale(1.16, 0.8);
-  }
-  80% {
-    transform: translateY(-9px) scale(0.96, 1.05);
-  }
-}
-.percher-name {
-  opacity: 0;
-  transform: translateY(4px);
-  transition:
-    opacity 120ms ease,
-    transform 120ms var(--ease);
-}
-.percher:focus-visible .percher-name {
-  opacity: 1;
-  transform: none;
-}
-.percher > span:last-child > div {
-  transition: scale 320ms var(--ease);
-  transform-origin: 50% 100%;
-}
-.percher:active > span:last-child > div {
-  transition-duration: 80ms;
-  scale: 1.06 0.9;
-}
-@media (hover: hover) and (pointer: fine) {
-  .percher:hover .percher-name {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* A pet called up by pointing at its row. Leaving is instant, so sweeping the list stays calm. */
-.pop {
-  transition:
-    opacity 150ms ease,
-    transform 150ms var(--ease);
-  @starting-style {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-/* The header is a sheet of the page's own colour the content blurs under. It thins out at the bottom
-   instead of ending in a line. */
-.nav::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 -20px;
-  z-index: -1;
-  pointer-events: none;
-  background: color-mix(in srgb, var(--bg) 72%, transparent);
-  backdrop-filter: blur(20px) saturate(160%);
-  mask-image: linear-gradient(to bottom, #000 58%, transparent);
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .nav::before {
-    inset: 0;
-    background: var(--bg);
-    backdrop-filter: none;
-    mask-image: none;
-    border-bottom: 1px solid var(--color-line);
-  }
+/* Solid: blurred, it turned to mud over the light sections. */
+.nav {
+  background: var(--bg);
 }
 @media (prefers-contrast: more) {
   :root {
@@ -284,7 +151,8 @@ summary {
 /* Buttons give the moment they are pressed and ease back when let go. */
 .press {
   transition:
-    transform 320ms var(--ease),
+    transform 160ms var(--ease),
+    background-color 150ms ease,
     color 150ms ease,
     opacity 160ms ease;
 }
@@ -293,168 +161,15 @@ summary {
   transform: scale(0.97);
 }
 
-/* The hero's window leans back until the page scrolls or the visitor touches it (--flat goes 0 to 1). Phones get it upright from
-   the start: leaning, its text would be too small to read. */
-.stage {
-  margin-top: 48px;
-  padding-inline: 20px;
-}
-.stage-carry {
-  transform-style: preserve-3d;
-}
-.stage-bar {
-  user-select: none;
-}
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .stage-bar {
-    cursor: grab;
-  }
-  .stage-bar:active {
-    cursor: grabbing;
-  }
-}
-.stage-plane {
-  max-width: 1176px;
-  margin-inline: auto;
-}
-/* Nothing spins for a window nobody is looking at. */
-.stage:not([data-seen]) .animate-spin {
-  animation-play-state: paused;
-}
-@media (min-width: 768px) {
-  .stage {
-    padding-inline: 32px;
-    perspective: 2000px;
-    perspective-origin: 50% 30%;
-  }
-  .stage-plane {
-    transform-origin: 50% 0;
-    transform: rotateX(calc((1 - var(--flat)) * 20deg)) rotateY(calc((1 - var(--flat)) * -8deg))
-      rotateZ(calc((1 - var(--flat)) * 2deg));
-    animation: stage-in 600ms var(--ease) 100ms backwards;
-  }
-}
-@keyframes stage-in {
-  from {
-    opacity: 0;
-  }
-}
-
-/* Six strips side by side, as wide as the column (stacked and edge to edge on phones). --open, a spring from 0 to 1, moves everything in one;
-   what is inside keeps its own width, so nothing rewraps on the way. */
-.strips {
-  display: flex;
-  flex-direction: column;
-  --gutter: 20px;
-}
-@media (min-width: 640px) {
-  .strips {
-    --gutter: 32px;
-  }
-}
-.strip {
-  --open: 0;
-  position: relative;
-  overflow: hidden;
-  height: calc(84px + var(--open) * 180px);
-  text-align: left;
-}
-.strip:focus-visible {
-  outline-offset: -3px;
-}
-.strip-name {
-  position: absolute;
-  top: 26px;
-  left: var(--gutter);
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.strip-word {
-  font-size: 1.75rem;
-  line-height: 1.1;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  white-space: nowrap;
-}
-/* The words wait for half the room, and are gone by then on the way out. */
-.strip-facts {
-  position: absolute;
-  top: 84px;
-  left: var(--gutter);
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 4px 20px;
-  white-space: nowrap;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  opacity: calc(var(--open) * 2 - 1);
-}
-.strip-pet {
-  position: absolute;
-  right: var(--gutter);
-  bottom: 0;
-  transform: scale(calc(0.5 + var(--open) * 0.5));
-  transform-origin: 100% 100%;
-}
-@media (min-width: 1024px) {
-  .strips {
-    flex-direction: row;
-    width: min(1176px, 100% - 64px);
-    margin-inline: auto;
-    height: min(600px, 72vh);
-    overflow: hidden;
-    border: 1px solid var(--color-line);
-    border-radius: 12px;
-  }
-  .strip {
-    flex: calc(1 + var(--open) * 3.2) 1 0;
-    height: auto;
-  }
-  .strip-name {
-    top: 28px;
-    left: 32px;
-  }
-  .strip-word {
-    font-size: 4.5rem;
-    letter-spacing: -0.05em;
-    opacity: calc(var(--open) * 2 - 1);
-    transform: translateX(calc((1 - var(--open)) * -24px));
-  }
-  .strip-facts {
-    top: 136px;
-    left: 32px;
-    font-size: 1rem;
-  }
-  .strip-pet {
-    right: 50%;
-    margin-right: -65px;
-    transform: scale(calc(0.72 + var(--open) * 1.6));
-    transform-origin: 50% 100%;
-  }
-}
-
-/* The recording's track thickens under the pointer, and takes hold of it from a wider area than it shows. */
-.scrub {
-  cursor: pointer;
-  touch-action: pan-y;
-  user-select: none;
-}
-.scrub-bar {
-  height: 4px;
-  margin-block: 2px;
+/* A line that changes in place: the new one settles in, so the change is seen and not taken for a glitch. */
+.swap {
+  display: inline-block;
   transition:
-    height 200ms var(--ease),
-    margin 200ms var(--ease);
-}
-.scrub:active .scrub-bar {
-  height: 8px;
-  margin-block: 0;
-}
-@media (hover: hover) and (pointer: fine) {
-  .scrub:hover .scrub-bar {
-    height: 8px;
-    margin-block: 0;
+    opacity 160ms ease,
+    transform 160ms var(--ease);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(4px);
   }
 }
 
@@ -508,47 +223,457 @@ details[open] summary svg {
   mask-image: linear-gradient(to bottom, #000 35%, transparent 92%);
 }
 
-/* Reduced motion drops movement and keeps the fades that explain a change. */
-@keyframes fade {
-  from {
-    opacity: 0;
+[data-agent="all"] {
+  --sky: #d97757, #b1a7ff, #3186ff, #f1f2f4, #f54e00, #dcde8d;
+}
+
+/* The hero: the aurora behind the title, and the pets on the edge of the recording. */
+.hero {
+  margin-top: -56px;
+  padding-top: min(46svh, 440px);
+}
+.hero-sky {
+  top: 0;
+  height: min(54svh, 520px);
+}
+.hero-pet {
+  position: relative;
+  width: 78px;
+  height: 66px;
+}
+.hero-pet > span {
+  position: absolute;
+  inset: auto 0 100%;
+  text-align: center;
+  font-size: 0.75rem;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.hero-pet:is(:focus-visible, [aria-pressed="true"]) > span {
+  opacity: 1;
+}
+/* A finger leaves :hover behind on what it touched. */
+@media (hover: hover) and (pointer: fine) {
+  .hero-pet:hover > span {
+    opacity: 1;
   }
 }
+@media (max-width: 639px) {
+  .hero-pet {
+    width: 52px;
+    height: 44px;
+  }
+  .hero-pet > div {
+    transform: scale(0.667);
+    transform-origin: 0 0;
+  }
+}
+
+/* Six of them are wider than the smallest phones. */
+@media (max-width: 359px) {
+  .hero-pet {
+    width: 46px;
+  }
+  .hero-pet > div {
+    margin-left: -3px;
+  }
+}
+
+/* Whoever holds the chat paints the ground: its company's second colour, so the pet stands out from it. */
+.ground {
+  --bg: #e8e6dc;
+  --fg: #121316;
+  --muted-share: 74%;
+  background: var(--bg);
+  color: var(--fg);
+  transition:
+    --bg 500ms var(--ease),
+    --fg 500ms var(--ease);
+}
+.ground[data-agent="codex"] {
+  --bg: #b1a7ff;
+}
+.ground[data-agent="gemini"] {
+  --bg: #fabc12;
+}
+.ground[data-agent="grok"] {
+  --bg: #000;
+  --fg: #f1f2f4;
+}
+.ground[data-agent="cursor"] {
+  --bg: #f7f7f4;
+}
+.ground[data-agent="opencode"] {
+  --bg: #fab283;
+}
+/* The accent is the ground itself here, and a ring in it could not be seen. */
+.ground :focus-visible {
+  outline-color: var(--fg);
+}
+.pass-chat {
+  width: min(400px, 100%);
+  padding: 16px 18px;
+  border-radius: 16px;
+  /* The app itself is dark, whoever holds the chat. */
+  --bg: #121316;
+  --fg: #f1f2f4;
+  --muted-share: 66%;
+  background: #121316;
+  color: #f1f2f4;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+.pass-chat:active {
+  cursor: grabbing;
+}
+.pass-ask {
+  width: fit-content;
+  max-width: 88%;
+  margin: 14px 0 14px auto;
+  padding: 8px 13px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--primary) 26%, #121316);
+  font-size: 0.9375rem;
+}
+.pass-pet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-weight: 600;
+}
+.pass-pet > span {
+  margin-bottom: 10px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.pass-pet:is(:focus-visible, [aria-pressed="true"], [data-over]) > span {
+  opacity: 1;
+}
+/* Inside, or the floor would cover its lower side. */
+.pass-pet:focus-visible {
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pass-pet:hover > span {
+    opacity: 1;
+  }
+}
+.pass-body {
+  transform-origin: 50% 100%;
+  transition: scale 240ms var(--ease);
+}
+.pass-pet:is([aria-pressed="true"], [data-over]) .pass-body {
+  scale: 1.2;
+}
+.pass-floor {
+  padding: 18px 20px;
+  background: var(--fg);
+  color: var(--bg);
+  text-align: center;
+  font-weight: 500;
+}
+@media (max-width: 767px) {
+  .pass-pet > span {
+    font-size: 0.75rem;
+  }
+  .pass-body {
+    width: 52px;
+    height: 44px;
+  }
+  .pass-pet canvas {
+    zoom: 0.4;
+  }
+}
+
+.crew-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.crew-lead {
+  flex: none;
+  margin-right: 24px;
+}
+.crew-words {
+  padding-bottom: 40px;
+}
+.crew {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  background: #08090a;
+}
+.crew-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  min-height: 64px;
+  padding: 12px 16px 12px 20px;
+}
+.crew-go {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.crew-go.quiet {
+  background: var(--color-fill);
+  color: var(--fg);
+}
+.crew-lanes {
+  display: grid;
+  grid-template: 48px repeat(3, 146px) 12px / repeat(4, minmax(0, 1fr));
+  gap: 0 8px;
+  padding: 0 8px 8px;
+}
+.crew-lane {
+  grid-area: 1 / calc(var(--lane) + 1) / -1 / auto;
+  display: flex;
+  padding: 13px 16px;
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.crew-card {
+  grid-area: calc(var(--row) + 2) / calc(var(--lane) + 1);
+  align-self: end;
+  min-width: 0;
+  padding-inline: 10px;
+}
+.crew-pet {
+  display: block;
+  height: 66px;
+  margin-left: 6px;
+}
+.crew-pet:disabled {
+  cursor: default;
+}
+.crew-task {
+  min-height: 70px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 0.9375rem;
+}
+.crew-allow {
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+@media (max-width: 767px) {
+  .crew-words {
+    padding-bottom: 24px;
+  }
+  .crew-lead {
+    display: none;
+  }
+  .crew-lanes {
+    grid-template: 44px repeat(3, 112px) 8px 44px repeat(3, 112px) 8px / repeat(2, minmax(0, 1fr));
+  }
+  .crew-lane {
+    grid-area: calc(var(--tier) * 5 + 1) / calc(var(--half) + 1) / span 5 / auto;
+    margin-bottom: 8px;
+    padding: 12px;
+    font-size: 0.875rem;
+  }
+  .crew-card {
+    grid-area: calc(var(--tier) * 5 + var(--row) + 2) / calc(var(--half) + 1);
+    padding-inline: 6px;
+  }
+  /* The goal has the first line to itself, so a longer status never pushes the board down. */
+  .crew-bar {
+    min-height: 122px;
+  }
+  .crew-goal {
+    width: 100%;
+  }
+  .crew-status {
+    flex: 1;
+  }
+  .crew-pet,
+  .crew-body {
+    width: 52px;
+    height: 44px;
+  }
+  .crew-pet canvas {
+    zoom: 0.667;
+  }
+  .crew-task {
+    min-height: 62px;
+    padding: 9px 10px;
+    font-size: 0.8125rem;
+  }
+  .crew-task code {
+    display: none;
+  }
+  .crew-allow {
+    margin: 4px 0 0;
+    padding: 6px 14px;
+  }
+}
+
+.dots-switch {
+  position: relative;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--card);
+}
+/* The white behind the one chosen slides between the two. */
+.dots-switch::before {
+  content: "";
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: 140px;
+  border-radius: 10px;
+  background: var(--fg);
+  transition: transform 240ms var(--ease);
+}
+.dots-switch[data-facet]::before {
+  transform: translateX(144px);
+}
+.dots-switch button {
+  position: relative;
+  width: 140px;
+  padding: 9px 16px 11px;
+  border-radius: 10px;
+  text-align: left;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.dots-switch b {
+  display: block;
+  font-size: 1.625rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.dots-switch button[aria-pressed="true"] {
+  color: var(--bg);
+}
+.dots-under {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 900px;
+  /* Unseen until the dots go, or it would read through the gaps between them. */
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.dots-under[data-shown] {
+  opacity: 1;
+  transition: opacity 400ms ease var(--wait);
+}
+
+.day {
+  position: relative;
+  overflow: hidden;
+  min-height: min(100svh, 860px);
+  display: flex;
+}
+.day-in {
+  min-height: inherit;
+}
+/* The words follow the light behind them. */
+.day-ink {
+  color: #f1f2f4;
+  transition: color 600ms ease 400ms;
+}
+.day[data-day] .day-ink {
+  color: #0a0b0d;
+}
+.day-bottom {
+  margin-top: auto;
+  padding: 48px 0 40px;
+}
+.day-sample {
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: #121316;
+  text-align: left;
+  font-size: 0.9375rem;
+}
+.day-sample[aria-pressed="true"] {
+  background: #f1f2f4;
+  color: #121316;
+}
+.day-box {
+  position: relative;
+  padding: 18px 22px;
+  border-radius: 18px;
+  background: #121316;
+}
+.day-box input {
+  display: block;
+  width: 100%;
+  padding: 6px 0 10px;
+  background: transparent;
+  font-size: clamp(1.125rem, 2.4vw, 1.875rem);
+  letter-spacing: -0.02em;
+}
+.day-box input:focus-visible {
+  outline: none;
+}
+.day-box:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+}
+.day-note {
+  width: fit-content;
+  margin-top: 12px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #121316;
+  font-size: 0.875rem;
+}
+@media (max-width: 1023px) {
+  .duck canvas {
+    zoom: 0.6;
+  }
+  .duck {
+    width: 172px;
+    height: 145px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  .enter:not(.solid) {
-    animation-name: fade;
-  }
-  .enter.solid {
-    animation: none;
-  }
-  .line > span,
-  .percher {
-    animation: fade 300ms ease backwards;
-  }
-  .stage-plane {
-    transform: none;
-  }
   .flame {
     animation: none;
   }
-  .scrub-bar,
-  summary svg {
+  summary svg,
+  .ground,
+  .pass-body,
+  .day-ink,
+  .dots-switch::before {
     transition: none;
   }
-  .press,
-  .pop {
+  .swap {
+    transition: opacity 160ms ease;
+  }
+  .press {
     transition: opacity 150ms ease;
   }
   .press:active:not(:disabled) {
     transform: none;
-  }
-  .pop {
-    @starting-style {
-      transform: none;
-    }
   }
   details::details-content {
     transition-property: opacity, content-visibility;
