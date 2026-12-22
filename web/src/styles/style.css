@@ -146,6 +146,19 @@ body:not(:has(.app.collapsed)) .titlebar:not(.pane-bar) .tb-tools { width: calc(
 }
 
 
+/* The aurora over an empty chat (components/home/Sky.tsx), in the room the centred box leaves above. */
+.sky { position: absolute; inset: 0 0 auto; height: 42%; overflow: hidden; pointer-events: none; }
+.sky canvas { display: block; image-rendering: pixelated; }
+/* There the box is at the bottom and the chats to pick up take the top. */
+@container main (max-width: 720px) { .sky:has(~ .home > .resume) { display: none; } }
+/* Once the chat starts it stays as a strip of its own: no text ever runs over it, it fades out below. */
+.main.chatting > .sky { position: relative; flex: none; height: 64px; overflow: visible; z-index: 2; }
+.main.chatting > .sky::after { content: ""; position: absolute; left: 0; right: var(--sb); top: 100%; height: 24px; background: linear-gradient(var(--bg), transparent); }
+/* A bot's chat opens with the bot's own bar, and a short pane needs the room. */
+.main.chatting > .sky:has(~ .bot-bar) { display: none; }
+@container main (max-height: 520px) { .main.chatting > .sky { display: none; } }
+@container main (max-height: 380px) { .sky { display: none; } }
+
 .home {
   position: relative; z-index: 1; flex: 1;
   display: flex; flex-direction: column; align-items: center;
