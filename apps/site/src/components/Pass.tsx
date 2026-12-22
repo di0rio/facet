@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, FileText, Folder, GripHorizontal } from "lucide-react";
-import { animate, motion, useMotionValue, useReducedMotion } from "motion/react";
+import { animate, motion, type PanInfo, useMotionValue, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "@/i18n/generated";
 import { AGENT_NAMES, AGENTS, type Agent } from "@/lib/agents";
@@ -9,6 +9,9 @@ import { TITLE } from "@/lib/layout";
 import { AgentLogo } from "./AgentLogo";
 import { Pet } from "./Pet";
 import { Wrap } from "./Section";
+
+// A finger scrolling the page may start on the chat, and a click may slip a little: neither passes it on.
+const meant = ({ offset }: PanInfo) => Math.abs(offset.x) > 24 && Math.abs(offset.x) > Math.abs(offset.y);
 
 /** Drag a chat from one agent to another: whoever holds it paints the whole section in its colour. */
 export function Pass() {
@@ -71,9 +74,11 @@ export function Pass() {
             dragMomentum={false}
             style={{ x }}
             whileDrag={{ rotate: -1.5, scale: 1.02 }}
-            onDrag={(_, i) => setOver(under(i.point.x - scrollX))}
+            onDrag={(_, i) => setOver(meant(i) ? under(i.point.x - scrollX) : null)}
             // Thrown, it goes to whoever it was heading for, at the speed it left the hand.
-            onDragEnd={(_, i) => give(under(i.point.x - scrollX + i.velocity.x * 0.15), { velocity: i.velocity.x })}
+            onDragEnd={(_, i) =>
+              give(meant(i) ? under(i.point.x - scrollX + i.velocity.x * 0.15) : who.now, { velocity: i.velocity.x })
+            }
             className="pass-chat"
           >
             <p className="flex items-center gap-2 text-sm font-medium">
