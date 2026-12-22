@@ -235,9 +235,13 @@ textarea:focus-visible { outline: none; }
   transition: background-color 200ms var(--ease), color 200ms var(--ease);
 }
 .send svg { width: 16px; height: 16px; stroke-width: 2; }
-.composer.has-text .send,
+.composer.has-text .send { background: var(--accent); color: var(--bg); }
 .composer.busy .send { background: var(--text); color: var(--bg); }
 /* Lucide's square fills the box; shrunk and filled it reads as a stop button. */
+/* The agents by their logos; only the one picked says its name. */
+#agents button { padding: 0 var(--s-2); }
+#agents button:not([aria-checked="true"]) .lbl { display: none; }
+#agents .seg-thumb { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .send svg[data-icon="i-stop"] { fill: currentColor; stroke: none; scale: .6; }
 
 /* ---------- Chat: the thread shows up above the composer once the first message is sent. */
@@ -877,13 +881,10 @@ button.acct-name { cursor: text; }
 
 /* ---------- Narrow windows: labels fold into icons, nothing overflows the composer. */
 @container composer (max-width: 660px) {
-  #agents .lbl { display: none; }
-  #agents button { padding: 0 var(--s-2); }
   .usage { padding: 0 var(--s-1); }
 }
 @container composer (max-width: 420px) {
   .seg button { height: 24px; }
-  #agents button { padding: 0 var(--s-2); }
   .composer-bar { gap: var(--s-1); }
 }
 @container composer (max-width: 500px) {
