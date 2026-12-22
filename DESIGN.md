@@ -20,12 +20,12 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 
 ## Brand
 
-- Look: a quiet, modern dev tool. Solid surfaces, one border for elevation, no glass, no glowing rims, no gradient text. Left obsidian-prism in Dec 2026; the per-agent palette values still come from it (GPL-3.0, values only).
+- Look: a quiet, modern dev tool. Solid surfaces, one border for elevation, no glass, no glowing rims, no gradient text. Left obsidian-prism in Dec 2026.
 - Logo: "CD" mark (`icons/`).
-- Colour: dark only. Three darks (`--shell` around, `--bg` for the sheet, `--surface` for what lies on it), the same for every agent but for 6 to 10% of its pet's colour (`--pet`), and one `--accent` per agent, in details only: its logo, the open chat, the message box while typing, links. `--muted`, `--line` and `--fill` are `--text` at 62, 9 and 7%. Exempt: the pets' artwork and what programs print in the terminal.
+- Colour: dark only. Three neutral darks (`--shell` around, `--bg` for the sheet, `--surface` for what lies on it), the same for every agent and with none of its colour in them. One `--accent` per agent, the company's own: Claude `#D97757`, Codex `#B1A7FF`, Gemini `#3186FF`, Grok white, Cursor `#F54E00`, OpenCode `#DCDE8D`. It marks the agent picked, Send, focus, links and keywords in code. `--sky` lists the brand's colours for the aurora over a new chat, and nothing else. `--ok` is what was added and strings in code; `--danger` what failed or went. `--muted`, `--line` and `--fill` are `--text` at 62, 9 and 7%. Exempt: the pets' artwork, the bots' faces and what programs print in the terminal.
 - Layout: the window is a dark frame (title bar and sidebar, no lines between them) and the content is a rounded sheet inside it. In a split each pane is a sheet of its own. The sidebar steps back: 13 px, dimmed, only the open chat and the ones waiting stand out.
 - Spacing: 4, 8, 12, 16, 24 (`--s-1` to `--s-5`), also the radii (4 small, 8 controls, 12 containers). Controls are 24 or 32 px tall. Surfaces are solid with a 1 px `--line`; no shadows.
-- Type: Geist, 12/16 metadata, 13 the sidebar, 14/20 everything, 15/26 replies, 16/24 headings and page titles. Geist Mono for code and numbers. Self-hosted in `web/public/fonts/`; the site loads the same faces.
+- Type: Geist, 12/16 metadata, 13 the sidebar, 14/20 everything, 15/26 replies, 16/24 headings and page titles, 20/28 the titles inside a reply. Geist Mono for code and numbers. Self-hosted in `web/public/fonts/`; the site loads the same faces.
 - Motion: one exponential ease-out (`--ease`), no overshoot. Motion only answers the user (menus, tooltips, toggles) or marks work in progress (spinner glyph, sidebar dot): no entrances, no press shrink.
 - Character: one pixel-art mascot per agent (`web/src/lib/mascot.ts`). The glyph field background is gone.
 
@@ -105,6 +105,9 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-22 — Going between the chat and a board is the app's one big move: the message box breaks into pixels in the team's colours and they build the lanes, about 0.7 s, and back. An exception to "no entrances", asked by the owner. Never from the keyboard, never with reduced motion, and the board takes clicks meanwhile.
 - 2026-12-22 — Visual refresh: sheet inside a dark frame, a faint tint of the pet instead of a ground per agent, larger reading text, 18 px message box and bubble. The owner found the app raw and turned down three louder directions (cut planes after the logo, a shell flooded with the agent's colour, a pixel title font): modern and clean, close to their oss-board and to Linear's calmer 2026 sidebar.
 - 2026-12-22 — New pets: a mouse for Cursor (the pointer) and a rubber duck for OpenCode (the one code is explained to), in place of the two boxes, which read as furniture; Grok's cat redrawn: grey fur lit from above instead of a white outline, big eyes with pupils, white muzzle and paws, a thick tail. Hats sit on the head, between the ears.
+- 2026-12-22 — The darks lost the pet's tint and the accents are the companies' own colours — orange in a dark grey is brown, and the owner found the colours dull and asked for the ones the companies use. Sources: Codex and Gemini from their logos' gradients, Cursor from cursor.com's stylesheet, OpenCode from its `oc-2` theme (its logo has no colour), Grok black and white. Cursor's mouse went from violet to orange with it.
+- 2026-12-22 — An aurora in dithered pixels over a new chat, in the brand's colours: the one showpiece, in the pets' own pixels, in room that was empty. Drawn once; it moves only when another agent is picked, its pixels turning into the new one's. Once the chat starts, a 64 px strip of it stays over the thread, where no text runs, and the bubble, list marks, code and permission card take the accent: without them the chat looked like another app (the owner).
+- 2026-12-22 — In the agent switch only the one picked says its name; the others are logos with a tooltip. Additions in a diff are green now that `--ok` is a token.
 
 ## Open questions
 

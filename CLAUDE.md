@@ -14,7 +14,7 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 - Por isso Projects, Artifacts, conectores, memória na nuvem e voz do claude.ai ficam de fora.
 - **Backend em Rust, interface em React + TypeScript em `web/`**: Vite (Bun como gerenciador), Base UI, Tailwind sem Preflight, Zustand, Biome. Build em `dist/` (`build.frontendDist`). Saiu do HTML puro para os painéis virarem componentes (bots e mobile reaproveitam); saiu do egui porque não fazia os efeitos do prism.
 - Estado do chat fora do React (`web/src/state/chats.ts`): `listen("chat")` alimenta um store por conversa (`conv`), aplicado uma vez por frame; componente assina só a fatia dele. Painéis do split são componentes no mesmo documento, não iframes.
-- Cores vêm do `style.css` do prism (GPL-3.0): só valores. Código do prism no repo tornaria tudo GPL-3.0.
+- Cor de cada agente é a oficial da empresa (`tokens.css`, fontes no `DESIGN.md`); os fundos são neutros, sem tom do agente. Código do prism no repo tornaria tudo GPL-3.0.
 - **Nunca exibir dado inventado**: sem dado, estado vazio ou "—".
 - Preferências do usuário (modelo, esforço, resumo automático) não são mudadas pelo Facet.
 - Mudança de custo de tokens só entra se `scripts/bench-tokens.sh` mostrar queda (ruído ~10%).
