@@ -15,7 +15,8 @@ export const isTeamPrompt = (text: string) => text.startsWith(PLAN_OPENING) || t
 
 /** The ```team block of a reply, checked: unknown agents and empty tasks are dropped. */
 export function parsePlan(text: string, allowed: Agent[]): Task[] {
-  const block = /```team\s*\n([\s\S]*?)```/.exec(text)?.[1];
+  // Closed by a fence alone on its line: a task's prompt may carry code fences of its own.
+  const block = /```team\s*\n([\s\S]*?)\n[ \t]*```[ \t]*(?:\r?\n|$)/.exec(text)?.[1];
   if (!block) return [];
   let raw: unknown;
   try {

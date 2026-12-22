@@ -18,6 +18,12 @@ test("a plan block becomes tasks", () => {
   ]);
 });
 
+test("a code fence inside a prompt does not end the plan", () => {
+  const prompt = "Add this:\n```ts\nconst a = 1;\n```\nand test it";
+  const text = `${plan(JSON.stringify([{ agent: "codex", title: "Code", prompt }]))}\nShall I go on?`;
+  expect(parsePlan(text, ["codex"])).toEqual([{ agent: "codex", title: "Code", prompt }]);
+});
+
 test("agents outside the team, unknown agents and empty prompts are dropped", () => {
   const tasks = parsePlan(
     plan(
