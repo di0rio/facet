@@ -99,3 +99,4 @@ body:has(> .morph) .team-ask { animation: team-land 240ms var(--ease) 420ms back
 .team-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
 /* One place on screen, one row lit: the chat behind the board is not where the user is. */
 .sb-scroll:has(.team-row.active) .conv.active:not(.team-row) { background: none; }
+.sb-scroll:has(.team-row.active) .conv.active:not(.team-row) .glyph { color: inherit; opacity: .6; }
