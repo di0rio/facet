@@ -1,20 +1,28 @@
 /* The design tokens. Everything else in styles/ uses only these: no other size, gap or colour. */
 
-/* Five colours. Registered so a switch of agent cross-fades; each agent only sets their values. */
+/* The colours. Registered so a switch of agent cross-fades; each agent only sets their values. */
 @property --bg { syntax: "<color>"; inherits: true; initial-value: #151517; }
+/* The window around the sheet: title bar and sidebar. */
+@property --shell { syntax: "<color>"; inherits: true; initial-value: #0C0C0D; }
 @property --surface { syntax: "<color>"; inherits: true; initial-value: #1D1D20; }
 @property --text { syntax: "<color>"; inherits: true; initial-value: #EDEDEF; }
 @property --accent { syntax: "<color>"; inherits: true; initial-value: #D97757; }
 @property --danger { syntax: "<color>"; inherits: true; initial-value: #F0626A; }
 
-/* One neutral for the whole window; an agent is told by its accent, not by tinting everything. */
-:root, [data-agent] { --bg: #151517; --surface: #1D1D20; --text: #EDEDEF; }
-:root, [data-agent="claude"] { --accent: #D97757; }
-[data-agent="gemini"] { --accent: #5B95F7; }
-[data-agent="codex"] { --accent: #D4D4D8; }
-[data-agent="grok"] { --accent: #FFFFFF; }
-[data-agent="cursor"] { --accent: #A78BFA; }
-[data-agent="opencode"] { --accent: #F5C451; }
+/* The same three darks for everyone, each with a little of its pet's colour in them (`--pet`), so the
+   pet belongs to the window it sits in. The accent is the agent's own. */
+:root, [data-agent="claude"] { --pet: #D77757; --accent: #D97757; }
+[data-agent="gemini"] { --pet: #5B7BEF; --accent: #5B95F7; }
+[data-agent="codex"] { --pet: #4668F0; --accent: #D4D4D8; }
+[data-agent="grok"] { --pet: #6E6EA6; --accent: #FFFFFF; }
+[data-agent="cursor"] { --pet: #9B78FA; --accent: #A78BFA; }
+[data-agent="opencode"] { --pet: #E0B23C; --accent: #F5C451; }
+:root, [data-agent] {
+  --shell: color-mix(in oklab, #0C0C0D 94%, var(--pet));
+  --bg: color-mix(in oklab, #131315 92%, var(--pet));
+  --surface: color-mix(in oklab, #1B1B1E 90%, var(--pet));
+  --text: #EDEDEF;
+}
 
 /* Not more colours: `--text` at three strengths. Set on every [data-agent] so a split pane mixes
    from its own agent's text. */
@@ -30,7 +38,6 @@
 :root {
   color-scheme: dark;
   --danger: #F0626A;
-  --shell: #0D0D0E; /* the window around the sheet: title bar and sidebar */
   --r-sheet: 14px;
   /* Spacing (also radii: 4 small, 8 controls, 12 containers). */
   --sb: 8px; /* the scrollbars' width */
@@ -46,6 +53,6 @@
   --ease: cubic-bezier(.22, 1, .36, 1);
   --t-fast: 160ms; --t-menu-in: 220ms; --t-menu-out: 120ms; --t-theme: 400ms;
   transition:
-    --bg var(--t-theme) var(--ease), --surface var(--t-theme) var(--ease),
+    --shell var(--t-theme) var(--ease), --bg var(--t-theme) var(--ease), --surface var(--t-theme) var(--ease),
     --text var(--t-theme) var(--ease), --accent var(--t-theme) var(--ease);
 }
