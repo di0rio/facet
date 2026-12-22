@@ -186,4 +186,8 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - Horário perdido com o app fechado vira uma execução só. Acima de 90% de uma janela do plano, a execução agendada espera.
   - Termos: as páginas oficiais da Anthropic (legal e headless, lidas em 21/12/2026) não liberam nem proíbem um app de terceiros que agenda o `claude -p` no plano; falam em uso "ordinary, individual". Por isso só roda na máquina do usuário, com o login dele, no mínimo a cada 1 h, como as tarefas agendadas do Claude Desktop. Releia os termos antes de ampliar.
   - Conferido no app real (Linux): bot agendado com Haiku rodou sozinho (2,9 mil tokens). Também com pasta (Claude), Codex e OpenCode. Não testado com Gemini, Grok e Cursor nem com a janela na bandeja por horas.
+- **2026-12-22, PATH no Linux (0.23.1):**
+  - Aberto pelo ícone, o Facet não recebia o PATH do `.zshrc`/`.bashrc`: achava o `codex-acp` (o `resolve` olha `~/.local/bin`), mas o script morria com `env: 'node': No such file or directory`, no chat e no "Entrar". A leitura do PATH pelo shell de login, que só existia no macOS, vale agora para o Linux.
+  - Custa a partida do shell a cada abertura (0,7 s aqui, com nvm e Oh My Zsh), com limite de 5 s. Aberto de um terminal, não lê nada: já herdou o PATH.
+  - Toda falha ao iniciar um agente ACP aparecia como "pediu login de novo", porque a dica do próprio erro contém "login". Agora só o erro original é avaliado.
 - **Próximo passo:** veja `CLAUDE.md`.
