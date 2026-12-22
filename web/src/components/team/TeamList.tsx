@@ -4,6 +4,7 @@ import { cx } from "../../lib/format";
 import { m } from "../../lib/i18n";
 import { useUi } from "../../state/hooks";
 import { newTeam, openTeam, running, useTeamState } from "../../state/team";
+import { Icon } from "../Icon";
 
 export function TeamList() {
   const teams = useTeamState((s) => s.teams);
@@ -14,10 +15,16 @@ export function TeamList() {
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows, like the chat groups
     <div className="conv-group team-list" role="group" aria-label={m("Teams")}>
-      <div className="section-label team-list-head">
+      <div className="section-label bot-label">
         <span>{m("Teams")}</span>
-        <button className="btn sm link" type="button" onClick={() => newTeam(`${m("Team")} ${teams.length + 1}`)}>
-          {m("New")}
+        <button
+          className="icon-btn"
+          type="button"
+          aria-label={m("New team")}
+          data-tip={m("New team")}
+          onClick={() => newTeam(`${m("Team")} ${teams.length + 1}`)}
+        >
+          <Icon id="i-plus" />
         </button>
       </div>
       {teams.map((t) => (

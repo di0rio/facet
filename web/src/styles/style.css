@@ -5,7 +5,7 @@
 html, body { height: 100%; margin: 0; }
 body {
   display: flex; flex-direction: column;
-  background: var(--bg);
+  background: var(--shell);
   color: var(--text);
   font: 400 var(--t-md)/var(--l-md) var(--sans);
   -webkit-font-smoothing: antialiased;
@@ -36,10 +36,15 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .titlebar {
   display: flex; align-items: center; flex: none; height: 40px;
   padding-left: var(--s-2);
-  background: var(--bg);
-  border-bottom: 1px solid var(--line);
 }
 .tb-tools { display: flex; gap: var(--s-1); }
+/* The sheet everything is read on. The window shows around it, so nothing needs a dividing line. */
+#split, .team-view { margin: 0 var(--s-2) var(--s-2) 0; border-radius: var(--r-sheet); overflow: hidden; }
+.app.collapsed > :is(#split, .team-view) { margin-left: var(--s-2); }
+#split:not(.on), .team-view { box-shadow: inset 0 0 0 1px var(--line); }
+#split:not(.on)::after, .team-view::after { content: ""; position: absolute; inset: 0; z-index: 5; border-radius: inherit; border: 1px solid var(--line); pointer-events: none; }
+/* Over the sheet it names. */
+body:not(:has(.app.collapsed)) .titlebar:not(.pane-bar) .tb-tools { width: calc(var(--sb-w, 264px) - var(--s-2)); }
 .tb-title { flex: 1; min-width: 0; margin-left: var(--s-2); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb-usage { flex: none; margin: 0 var(--s-2); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .win-ctl { display: flex; align-self: stretch; }
@@ -59,9 +64,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   flex-direction: column;
   width: var(--sb-w);
   overflow: hidden;
-  background: var(--bg);
-  border-right: 1px solid var(--line);
-  padding: var(--s-2);
+  padding: 0 var(--s-2) var(--s-2);
+  font-size: var(--t-ui);
   position: relative; z-index: 2;
 }
 /* Drag handle on the sidebar's right edge; the line lights up on hover and while dragging. */
@@ -88,6 +92,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   color: var(--text);
   white-space: nowrap;
 }
+.sidebar .nav-row svg { color: var(--muted); }
 .nav-row[aria-expanded="true"] { background: var(--fill); color: var(--text); }
 
 /* No scrollbar on the chat list: only the bar is hidden, `overflow: auto` stays, so the wheel,
@@ -96,9 +101,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .sb-scroll { flex: 1; overflow: auto; margin-top: var(--s-4); scrollbar-width: none; }
 .sb-scroll::-webkit-scrollbar { display: none; }
 /* Settings sits apart from the chat list: the list's last row ran into it. */
-#open-settings { margin-top: var(--s-2); position: relative; }
-#open-settings::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; height: 1px; background: var(--line); pointer-events: none; }
-.section-label { font-size: var(--t-sm); line-height: var(--l-sm); font-weight: 500; color: var(--muted); padding: 0 var(--s-2) var(--s-2); }
+#open-settings { margin-top: var(--s-2); color: var(--muted); }
+.section-label { font-size: var(--t-sm); line-height: var(--l-sm); font-weight: 500; color: color-mix(in srgb, var(--text) 50%, transparent); padding: 0 var(--s-2) 6px; }
 .empty-row { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-2); color: var(--muted); font-size: var(--t-md); line-height: var(--l-md); white-space: nowrap; }
 .empty-row svg { width: 16px; height: 16px; }
 
@@ -151,7 +155,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 }
 
 /* Chats to pick up, under the box: plain rows on the composer's column. */
-.resume { width: min(780px, 100%); padding-top: var(--s-4); flex: 1 1 0; }
+.resume { width: min(720px, 100%); padding-top: var(--s-4); flex: 1 1 0; }
 /* As much room above as the rows take below: the box stays centred, and does not jump when a row
    shows up late (the changed files are read from git). */
 .home:has(> .resume)::before { content: ""; flex: 1 1 0; }
@@ -164,9 +168,9 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 /* ---------- Composer */
 .composer {
   position: relative;
-  width: min(780px, 100%);
-  padding: var(--s-2);
-  border-radius: var(--s-3);
+  width: min(720px, 100%);
+  padding: 10px;
+  border-radius: 18px;
   background: var(--surface);
   border: 1px solid var(--line);
   cursor: text;
@@ -174,7 +178,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   transition: border-color 200ms var(--ease);
 }
 /* Focus is the agent's colour on the border, so you always know which pane is typing. */
-.composer:focus-within { border-color: var(--accent); }
+.composer:focus-within { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 
 textarea {
   display: block; width: 100%;
@@ -182,7 +186,7 @@ textarea {
   resize: none; border: 0; outline: 0; padding: 0 var(--s-2);
   background: transparent; color: var(--text);
   caret-color: var(--accent);
-  font: 400 var(--t-md)/var(--l-md) var(--sans);
+  font: 400 var(--t-read)/24px var(--sans);
   user-select: text;
 }
 textarea::placeholder { color: var(--muted); }
@@ -223,7 +227,7 @@ textarea:focus-visible { outline: none; }
 
 .send {
   display: grid; place-items: center;
-  width: 32px; height: 32px; border-radius: var(--s-2);
+  width: 32px; height: 32px; border-radius: 50%;
   background: var(--line);
   color: var(--muted);
   transition: background-color 200ms var(--ease), color 200ms var(--ease);
@@ -241,13 +245,13 @@ textarea:focus-visible { outline: none; }
   /* The scrollbar always has its place, taken from the right padding, or the column sits off the
      composer's. By hand: WebKitGTK reserved nothing for scrollbar-gutter. */
   flex: 1; overflow-y: scroll;
-  padding: var(--s-4) calc(var(--s-5) - var(--sb)) var(--s-5) var(--s-5);
+  padding: var(--s-5) calc(var(--s-5) - var(--sb)) var(--s-5) var(--s-5);
 }
 .main.chatting .home { flex: none; justify-content: flex-end; padding: 0 var(--s-5) var(--s-4); }
 
 .msg {
-  width: min(780px, 100%); margin: 0 auto var(--s-4);
-  font-size: var(--t-md); line-height: var(--l-lg);
+  width: min(720px, 100%); margin: 0 auto var(--s-4);
+  font-size: var(--t-read); line-height: var(--l-read);
   user-select: text; cursor: text;
   /* A long path or URL in inline code has no break point; without this it widens the thread
      and a horizontal scrollbar shows in a narrow pane. Code blocks keep their own scroll. */
@@ -258,7 +262,7 @@ textarea:focus-visible { outline: none; }
 .thread > .msg.user:not(:first-child) { margin-top: var(--s-3); }
 .bubble {
   max-width: 80%;
-  padding: var(--s-2) var(--s-3); border-radius: var(--s-3);
+  padding: 10px var(--s-4); border-radius: 18px;
   background: var(--fill);
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
@@ -267,7 +271,7 @@ textarea:focus-visible { outline: none; }
 .spinner {
   display: flex; align-items: baseline; gap: var(--s-2);
   /* As tall as the buttons row that replaces it when the turn ends, or the chat jumped by the difference. */
-  width: min(780px, 100%); min-height: 24px; margin: var(--s-1) auto var(--s-2);
+  width: min(720px, 100%); min-height: 24px; margin: var(--s-1) auto var(--s-2);
   font-size: var(--t-md); line-height: var(--l-md); color: var(--muted); user-select: none;
 }
 .spin-glyph { width: 1em; text-align: center; color: var(--accent); font-size: var(--t-lg); line-height: var(--l-lg); }
@@ -275,7 +279,7 @@ textarea:focus-visible { outline: none; }
 .spin-meta { font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* The reasoning, as it streams: open and capped while live, folded once the answer starts. */
-.think { width: min(780px, 100%); margin: 0 auto var(--s-2); font-size: var(--t-md); line-height: var(--l-md); color: var(--muted); }
+.think { width: min(720px, 100%); margin: 0 auto var(--s-2); font-size: var(--t-md); line-height: var(--l-md); color: var(--muted); }
 .think-sum {
   display: inline-flex; align-items: baseline; gap: var(--s-2); cursor: pointer; user-select: none;
   list-style: none; transition: color 150ms var(--ease);
@@ -301,7 +305,7 @@ textarea:focus-visible { outline: none; }
 }
 
 /* Markdown from the agent. */
-.msg p, .msg ul, .msg ol, .msg .code, .msg blockquote, .msg table { margin: 0 0 var(--s-3); }
+.msg p, .msg ul, .msg ol, .msg .code, .msg blockquote, .msg table { margin: 0 0 var(--s-4); }
 .msg > :last-child { margin-bottom: 0; }
 .msg-usage { margin-left: var(--s-2); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .msg ul, .msg ol { padding-left: var(--s-5); }
@@ -310,14 +314,13 @@ textarea:focus-visible { outline: none; }
 .msg h3, .msg h4 { font-size: var(--t-md); }
 .msg > :first-child { margin-top: 0; }
 .msg code {
-  font: var(--t-md)/var(--l-md) var(--mono);
-  padding: 0 var(--s-1); border-radius: var(--s-1);
+  font: var(--t-ui)/var(--l-md) var(--mono);
+  padding: 1px 5px; border-radius: var(--s-1);
   background: var(--fill);
 }
 .msg pre {
   margin: 0; padding: var(--s-3) var(--s-3); border-radius: var(--s-3); overflow-x: auto;
-  background: var(--fill);
-  border: 1px solid var(--line);
+  background: var(--shell);
 }
 .msg pre code { padding: 0; background: none; }
 .msg a, .msg-notice a { color: var(--accent); text-decoration: none; }
@@ -339,10 +342,10 @@ textarea:focus-visible { outline: none; }
 .sb-search input::placeholder { color: var(--muted); }
 .sb-search input:focus-visible { outline: none; border-color: var(--accent); }
 
-.conv-group + .conv-group { margin-top: var(--s-3); }
+.conv-group + .conv-group { margin-top: var(--s-5); }
 /* Projects sit close together under one label; each folds to its header. */
 .conv-group.project + .conv-group.project { margin-top: var(--s-1); }
-.conv-group.project + .conv-group:not(.project) { margin-top: var(--s-3); }
+.conv-group.project + .conv-group:not(.project) { margin-top: var(--s-5); }
 .project-head {
   display: flex; align-items: center; gap: var(--s-2); width: 100%; height: 32px; padding: 0 var(--s-2);
   border-radius: var(--s-2); font-size: var(--t-sm); line-height: var(--l-sm); font-weight: 500; color: var(--muted); text-align: left;
@@ -354,9 +357,13 @@ textarea:focus-visible { outline: none; }
 .conv-group.project .conv { padding-left: var(--s-3); }
 .conv-group.project.folded .conv { display: none; }
 .conv {
-  display: flex; align-items: center; height: 32px; border-radius: var(--s-2);
-  color: var(--text);
+  display: flex; align-items: center; height: 30px; border-radius: var(--s-2);
+  color: color-mix(in srgb, var(--text) 72%, transparent);
 }
+/* The list is there to be left: only the open chat, and one that wants you, stand out. */
+.conv .glyph { opacity: .6; }
+.conv:is(.active, [data-state="needs"], [data-state="unread"]) { color: var(--text); }
+.conv.active .glyph { opacity: 1; color: var(--accent); }
 .conv.active { background: var(--fill); color: var(--text); }
 .conv-main {
   display: flex; align-items: center; gap: var(--s-2); flex: 1; min-width: 0;
@@ -403,7 +410,7 @@ textarea:focus-visible { outline: none; }
 /* "Turn off Remote Control" is longer than the 168px the chat list's menu fits in. */
 #tb-menu { width: max-content; min-width: 168px; }
 .msg-notice {
-  width: min(780px, 100%); margin: 0 auto var(--s-5);
+  width: min(720px, 100%); margin: 0 auto var(--s-5);
   font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted);
 }
 
@@ -487,7 +494,7 @@ textarea:focus-visible { outline: none; }
 .to-end svg { rotate: 180deg; }
 .queue {
   display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-2);
-  width: min(780px, 100%); margin-bottom: var(--s-2);
+  width: min(720px, 100%); margin-bottom: var(--s-2);
 }
 .queued-item {
   max-width: 80%; padding: var(--s-2) var(--s-3); border-radius: var(--s-2);
@@ -584,7 +591,7 @@ textarea:focus-visible { outline: none; }
 /* ---------- Setup card above the composer: the selected agent is not ready */
 /* The pet's height, not a spacing step: it clears the mascot (22 rows x 3px = 66px) perched on the composer's top edge;
    with 10px the pet covered the card's right-hand button and took its clicks. */
-.setup { width: min(780px, 100%); margin-bottom: 64px; padding: var(--s-2) var(--s-3); }
+.setup { width: min(720px, 100%); margin-bottom: 64px; padding: var(--s-2) var(--s-3); }
 .setup[hidden] { display: none; }
 .setup-row { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
 .setup-text { font-size: var(--t-md); line-height: var(--l-md); color: var(--text); }
@@ -675,7 +682,7 @@ html[data-mascot="off"] .mascot { display: none; }
    patches the message's own children, so nothing can live inside it) */
 .msg:has(+ .msg-actions) { margin-bottom: 0; }
 .msg-actions {
-  display: flex; align-items: center; gap: var(--s-1); width: min(780px, 100%); height: 24px; margin: var(--s-1) auto var(--s-2);
+  display: flex; align-items: center; gap: var(--s-1); width: min(720px, 100%); height: 24px; margin: var(--s-1) auto var(--s-2);
   opacity: 0; transition: opacity var(--t-fast) var(--ease);
 }
 .msg-actions.user { justify-content: flex-end; }
@@ -688,7 +695,7 @@ html[data-mascot="off"] .mascot { display: none; }
 .msg-actions:has(+ :is(.activity, .tool, .think, .perm)):not(:focus-within) { height: 0; margin: 0 auto var(--s-2); overflow: hidden; }
 .msg-ask {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2);
-  width: min(780px, 100%); margin: 0 auto var(--s-5); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted);
+  width: min(720px, 100%); margin: 0 auto var(--s-5); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted);
 }
 .msg-ask span { flex: 1 1 260px; text-align: right; }
 .msg-edit { width: 100%; max-width: 100%; }
@@ -1074,7 +1081,7 @@ button.acct-name { cursor: text; }
 
 /* Over its chat, on the thread's own column. */
 .main > .bot-bar { position: relative; z-index: 2; flex: none; padding: var(--s-2) var(--s-5); border-bottom: 1px solid var(--line); }
-.bot-bar-in { display: flex; align-items: center; gap: var(--s-3); width: min(780px, 100%); margin: 0 auto; }
+.bot-bar-in { display: flex; align-items: center; gap: var(--s-3); width: min(720px, 100%); margin: 0 auto; }
 @container main (max-width: 720px) { .main > .bot-bar { padding-inline: var(--s-4); } }
 .bot-bar .s-name { font-weight: 500; }
 /* A bare icon lines up by its strokes, not by its box. */
@@ -1090,7 +1097,7 @@ button.acct-name { cursor: text; }
 @container main (max-height: 460px) { .bot-hero { display: none; } }
 
 /* The run's instructions, folded. */
-.bot-brief { width: min(780px, 100%); margin: 0 auto var(--s-4); color: var(--muted); font-size: var(--t-sm); line-height: var(--l-sm); }
+.bot-brief { width: min(720px, 100%); margin: 0 auto var(--s-4); color: var(--muted); font-size: var(--t-sm); line-height: var(--l-sm); }
 .bot-brief summary { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 24px; list-style: none; cursor: pointer; }
 .bot-brief summary::-webkit-details-marker { display: none; }
 .bot-brief summary:hover { color: var(--text); }

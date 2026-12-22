@@ -93,7 +93,6 @@ body:has(> .morph) .team-ask { animation: team-land 240ms var(--ease) 420ms back
 }
 
 /* Sidebar */
-.team-list-head { display: flex; align-items: center; justify-content: space-between; }
 .team-row { width: 100%; gap: var(--s-2); padding: 0 var(--s-2); text-align: left; }
 .team-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-dots { display: flex; gap: 3px; }

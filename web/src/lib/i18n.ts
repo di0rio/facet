@@ -625,6 +625,7 @@ const MARKUP_PT = new Map<string, string>([
   ["Team: no plan came back", "Time: o líder não devolveu um plano"],
   ["Approve and run", "Aprovar e rodar"],
   ["Teams", "Times"],
+  ["New team", "Novo time"],
   ["New", "Novo"],
   ["Plan", "Plano"],
   ["Running", "Rodando"],

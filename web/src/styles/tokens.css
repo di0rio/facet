@@ -1,25 +1,27 @@
 /* The design tokens. Everything else in styles/ uses only these: no other size, gap or colour. */
 
 /* Five colours. Registered so a switch of agent cross-fades; each agent only sets their values. */
-@property --bg { syntax: "<color>"; inherits: true; initial-value: #141413; }
-@property --surface { syntax: "<color>"; inherits: true; initial-value: #1F1E1B; }
-@property --text { syntax: "<color>"; inherits: true; initial-value: #F2EFE9; }
+@property --bg { syntax: "<color>"; inherits: true; initial-value: #151517; }
+@property --surface { syntax: "<color>"; inherits: true; initial-value: #1D1D20; }
+@property --text { syntax: "<color>"; inherits: true; initial-value: #EDEDEF; }
 @property --accent { syntax: "<color>"; inherits: true; initial-value: #D97757; }
 @property --danger { syntax: "<color>"; inherits: true; initial-value: #F0626A; }
 
-:root, [data-agent="claude"] { --bg: #141413; --surface: #1F1E1B; --text: #F2EFE9; --accent: #D97757; }
-[data-agent="gemini"] { --bg: #0A0D16; --surface: #141926; --text: #EEF1FA; --accent: #4285F4; }
-[data-agent="codex"] { --bg: #0C0C0D; --surface: #18181A; --text: #F1F1F2; --accent: #D4D4D8; }
-[data-agent="grok"] { --bg: #000000; --surface: #111112; --text: #FFFFFF; --accent: #FFFFFF; }
-[data-agent="cursor"] { --bg: #0B0A10; --surface: #16141F; --text: #F1EFF8; --accent: #A78BFA; }
-[data-agent="opencode"] { --bg: #0D0C09; --surface: #191712; --text: #F4F1E8; --accent: #F5C451; }
+/* One neutral for the whole window; an agent is told by its accent, not by tinting everything. */
+:root, [data-agent] { --bg: #151517; --surface: #1D1D20; --text: #EDEDEF; }
+:root, [data-agent="claude"] { --accent: #D97757; }
+[data-agent="gemini"] { --accent: #5B95F7; }
+[data-agent="codex"] { --accent: #D4D4D8; }
+[data-agent="grok"] { --accent: #FFFFFF; }
+[data-agent="cursor"] { --accent: #A78BFA; }
+[data-agent="opencode"] { --accent: #F5C451; }
 
 /* Not more colours: `--text` at three strengths. Set on every [data-agent] so a split pane mixes
    from its own agent's text. */
 :root, [data-agent] {
   --muted: color-mix(in srgb, var(--text) 62%, transparent);
-  --line: color-mix(in srgb, var(--text) 12%, transparent);
-  --fill: color-mix(in srgb, var(--text) 8%, transparent);
+  --line: color-mix(in srgb, var(--text) 9%, transparent);
+  --fill: color-mix(in srgb, var(--text) 7%, transparent);
 }
 @media (prefers-contrast: more) {
   :root, [data-agent] { --muted: color-mix(in srgb, var(--text) 80%, transparent); --line: color-mix(in srgb, var(--text) 24%, transparent); }
@@ -28,12 +30,16 @@
 :root {
   color-scheme: dark;
   --danger: #F0626A;
+  --shell: #0D0D0E; /* the window around the sheet: title bar and sidebar */
+  --r-sheet: 14px;
   /* Spacing (also radii: 4 small, 8 controls, 12 containers). */
   --sb: 8px; /* the scrollbars' width */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px;
   /* Type: size and line height. sm: metadata; md: everything; lg: headings. */
   --t-sm: 12px; --l-sm: 16px;
   --t-md: 14px; --l-md: 20px;
+  --t-ui: 13px; /* the sidebar, which steps back */
+  --t-read: 15px; --l-read: 26px; /* replies: the one text read at length */
   --t-lg: 16px; --l-lg: 24px;
   --sans: "Geist", system-ui, sans-serif;
   --mono: "Geist Mono", ui-monospace, monospace;
