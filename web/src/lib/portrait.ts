@@ -26,7 +26,7 @@ export type Pose = {
   wave: number | null;
 };
 
-// The mark's greys and the agents' accents: the bots bring no new colour.
+// The mark's greys and a few brights. Not the agents' accents: a bot is nobody's pet.
 const GREY = "#8A8F98";
 const LIGHT = "#D9DAE0";
 const ORANGE = "#D97757";

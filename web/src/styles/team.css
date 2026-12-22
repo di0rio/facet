@@ -41,7 +41,7 @@
 .team-card-top { display: flex; align-items: center; gap: 6px; width: 100%; }
 .team-card-top .team-avatar { margin-left: auto; }
 .team-card-title { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.team-tag { padding: 0 var(--s-2); border-radius: 8px; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.team-tag { padding: 0 var(--s-2); border-radius: 8px; font-size: var(--t-sm); line-height: var(--l-sm); color: color-mix(in srgb, var(--accent) 70%, var(--text)); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .team-card .team-status { animation: team-pop 280ms var(--ease); }
 @keyframes team-pop { from { scale: .4; opacity: 0; } 60% { scale: 1.2; } }
 

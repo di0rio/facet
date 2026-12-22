@@ -28,7 +28,7 @@ export function BoardField({ id }: { id: string }) {
           const slope = Math.hypot(height(i + 1, j, seed) * 1.1 - v, height(i, j + 1, seed) * 1.1 - v);
           const line = Math.abs(v - Math.round(v)) < Math.min(0.07, slope * 1.1);
           if (line) {
-            ctx.globalAlpha = 0.07;
+            ctx.globalAlpha = 0.035;
             ctx.fillRect(i * CELL, j * CELL, CELL, CELL);
           } else if (i % 4 === 0 && j % 4 === 0) {
             ctx.globalAlpha = 0.13;

@@ -1,8 +1,11 @@
 /* Syntax colors for highlight.js (11.x, BSD-3-Clause), from the app's own tokens: the keyword in
-   the agent's colour, strings and comments quiet, a removal in red, the rest plain text. */
+   the agent's colour, strings in green, comments quiet, a removal in red, the rest plain text. */
 .hljs { color: var(--text); }
 .hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-meta .hljs-keyword, .hljs-name, .hljs-tag { color: var(--accent); }
-.hljs-string, .hljs-regexp, .hljs-attr, .hljs-attribute, .hljs-meta, .hljs-link, .hljs-comment, .hljs-quote { color: var(--muted); }
+.hljs-string, .hljs-regexp { color: var(--ok); }
+.hljs-attr, .hljs-attribute, .hljs-meta, .hljs-link, .hljs-comment, .hljs-quote { color: var(--muted); }
 .hljs-comment, .hljs-quote, .hljs-emphasis { font-style: italic; }
-.hljs-title, .hljs-section, .hljs-strong { font-weight: 600; }
+/* Names and types in a paler tone of the agent's colour: bold ones shouted over the text around. */
+.hljs-title, .hljs-section, .hljs-type, .hljs-built_in, .hljs-number, .hljs-literal { color: color-mix(in srgb, var(--accent) 45%, var(--text)); }
+.hljs-strong { font-weight: 600; }
 .hljs-deletion { color: var(--danger); }
