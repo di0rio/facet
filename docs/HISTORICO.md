@@ -190,4 +190,9 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - Aberto pelo ícone, o Facet não recebia o PATH do `.zshrc`/`.bashrc`: achava o `codex-acp` (o `resolve` olha `~/.local/bin`), mas o script morria com `env: 'node': No such file or directory`, no chat e no "Entrar". A leitura do PATH pelo shell de login, que só existia no macOS, vale agora para o Linux.
   - Custa a partida do shell a cada abertura (0,7 s aqui, com nvm e Oh My Zsh), com limite de 5 s. Aberto de um terminal, não lê nada: já herdou o PATH.
   - Toda falha ao iniciar um agente ACP aparecia como "pediu login de novo", porque a dica do próprio erro contém "login". Agora só o erro original é avaliado.
+- **2026-12-23, moldura nova, no molde do n8n Werk:**
+  - Trilho de projetos, conversas penduradas na branch, abas sobre a folha, linha de status sob o campo e uso dos planos no pé da lista. Só entrou o que o Facet já sabe: custo em dólar e marca de pull request por branch ficaram de fora (a segunda pediria uma chamada do `gh` por branch).
+  - A branch da árvore é lida ao vivo na pasta (`ws_branch`), não a gravada na criação: `conv_list` passou a devolver a pasta da worktree. As conversas da pasta do projeto ficam sob a branch em que ela está agora, não sob a de quando aconteceram.
+  - Ícone do projeto: o primeiro de uma lista de lugares comuns no repositório (`project_icon`), resolvido antes de ler, porque um link pode apontar para fora.
+  - O `git status` roda também com o painel fechado, para o número na aba. Por isso todo `git` do Facet leva `GIT_OPTIONAL_LOCKS=0`: sem isso ele pegaria a trava do índice no meio de um commit do agente.
 - **Próximo passo:** veja `CLAUDE.md`.
