@@ -166,7 +166,7 @@ Every new piece has all of these before it is done:
 
 ### Motion
 
-One curve, `--ease`, with no overshoot. `--t-fast` 160 ms for colour and small moves, `--t-menu-in` 220 ms and `--t-menu-out` 120 ms for what opens and closes: out is faster than in.
+One curve, `--ease`, with no overshoot. `--t-fast` 120 ms for colour and small moves, `--t-menu-in` 160 ms and `--t-menu-out` 100 ms for what opens and closes: out is faster than in. `--t-theme` 200 ms when the agent, and so the colours, change.
 
 - What comes from the keyboard shows up at once: palette, find bar, sidebar.
 - The more often it is seen, the less it moves.

@@ -55,7 +55,7 @@
   --sans: "Geist", system-ui, sans-serif;
   --mono: "Geist Mono", ui-monospace, monospace;
   --ease: cubic-bezier(.22, 1, .36, 1);
-  --t-fast: 160ms; --t-menu-in: 220ms; --t-menu-out: 120ms; --t-theme: 400ms;
+  --t-fast: 120ms; --t-menu-in: 160ms; --t-menu-out: 100ms; --t-theme: 200ms;
   transition:
     --shell var(--t-theme) var(--ease), --bg var(--t-theme) var(--ease), --surface var(--t-theme) var(--ease),
     --text var(--t-theme) var(--ease), --accent var(--t-theme) var(--ease);

@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { elapsed, tipText } from "./usage";
+
+// i18n sets <html lang> when it loads; which test file loads it first is up to the machine.
+const g = globalThis as Record<string, unknown>;
+g.document ??= { documentElement: {} };
+const { elapsed, tipText } = await import("./usage");
 
 test("how much of a window has gone by", () => {
   const now = 1_000_000;
