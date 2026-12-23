@@ -85,7 +85,14 @@ const Block = memo(function Block({ html }: { html: string }) {
   return <div className="md-block" dangerouslySetInnerHTML={{ __html: html }} />;
 });
 
-type Bar = { paneKey: number; busy: boolean; last: boolean; openId: string | null };
+type Bar = {
+  paneKey: number;
+  busy: boolean;
+  last: boolean;
+  openId: string | null;
+  /** A tool, reasoning or a question comes right after: text and activity read as one flow. */
+  midTurn: boolean;
+};
 
 function Actions({
   kind,
@@ -126,7 +133,13 @@ function Actions({
   // go with the turn sit last, so they never move the others.
   return (
     <div
-      className={cx("msg-actions", kind, asking && "asking", kind === "assistant" && bar.last && !bar.busy && "last")}
+      className={cx(
+        "msg-actions",
+        kind,
+        asking && "asking",
+        kind === "assistant" && bar.last && !bar.busy && "last",
+        bar.midTurn && !asking && "mid-turn",
+      )}
       role="toolbar"
       aria-label={t.app.messageActions}
     >
@@ -151,7 +164,13 @@ function Actions({
 // Primitive props only: a message redraws when it or its own buttons change, not every frame.
 const UserMsg = memo(function UserMsg(props: { it: Item & { k: "user" }; code: boolean } & Bar) {
   const { it, code } = props;
-  const bar: Bar = { paneKey: props.paneKey, busy: props.busy, last: props.last, openId: props.openId };
+  const bar: Bar = {
+    paneKey: props.paneKey,
+    busy: props.busy,
+    last: props.last,
+    openId: props.openId,
+    midTurn: props.midTurn,
+  };
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [value, setValue] = useState(it.text);
@@ -175,7 +194,7 @@ const UserMsg = memo(function UserMsg(props: { it: Item & { k: "user" }; code: b
   };
   return (
     <>
-      <div ref={row} className={cx("msg user", it.restored && "restored", editing && "editing")}>
+      <div ref={row} className={cx("msg user acted", it.restored && "restored", editing && "editing")}>
         <div className="bubble" hidden={editing}>
           {(it.skills.length > 0 || it.files.length > 0) && (
             <div className="chips">
@@ -318,15 +337,21 @@ function ErrorNote({ message, bar }: { message: string; bar: Bar }) {
 
 const AssistantMsg = memo(function AssistantMsg(props: { it: Item & { k: "assistant" }; agent: string } & Bar) {
   const { it, agent } = props;
-  const bar: Bar = { paneKey: props.paneKey, busy: props.busy, last: props.last, openId: props.openId };
-  const done = !it.streaming;
+  const bar: Bar = {
+    paneKey: props.paneKey,
+    busy: props.busy,
+    last: props.last,
+    openId: props.openId,
+    midTurn: props.midTurn,
+  };
+  const acted = !it.streaming && !!(it.text || it.error);
   return (
     <>
-      <div className={cx("msg assistant", it.restored && "restored", it.streaming && "streaming")}>
+      <div className={cx("msg assistant", it.restored && "restored", it.streaming && "streaming", acted && "acted")}>
         <Blocks text={it.text} streaming={it.streaming} />
         {it.error && <ErrorNote message={it.error} bar={bar} />}
       </div>
-      {done && (it.text || it.error) && (
+      {acted && (
         <Actions
           kind="assistant"
           text={it.text}
@@ -528,7 +553,12 @@ export function Thread({ paneKey }: { paneKey: number }) {
     return () => document.removeEventListener("keydown", onKey, true);
   }, [focused, pending.length, conv, paneKey]);
 
-  const bar = (isLast: boolean): Bar => ({ paneKey, busy, last: isLast, openId });
+  const rows = group(items);
+  const bar = (isLast: boolean, i: number): Bar => {
+    const next = rows[i + 1];
+    const midTurn = Array.isArray(next) || next?.k === "tool" || next?.k === "think" || next?.k === "perm";
+    return { paneKey, busy, last: isLast, openId, midTurn };
+  };
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: delegation for the code-copy buttons and links inside
     <section
@@ -549,7 +579,11 @@ export function Thread({ paneKey }: { paneKey: number }) {
       onClick={async (e) => {
         const target = e.target as Element;
         const wrap = target.closest<HTMLButtonElement>(".code-wrap");
-        if (wrap) return wrap.setAttribute("aria-pressed", String(wrap.getAttribute("aria-pressed") !== "true"));
+        if (wrap) {
+          const on = wrap.getAttribute("aria-pressed") !== "true";
+          wrap.setAttribute("aria-pressed", String(on));
+          return wrap.closest(".code")?.classList.toggle("wrapped", on);
+        }
         const copy = target.closest<HTMLButtonElement>(".code-copy");
         if (!copy) return;
         const ok = await copyText(copy.closest(".code")?.querySelector("pre")?.textContent ?? "");
@@ -558,7 +592,7 @@ export function Thread({ paneKey }: { paneKey: number }) {
         setTimeout(() => delete copy.dataset.done, 1200);
       }}
     >
-      {group(items).map((it) => {
+      {rows.map((it, i) => {
         if (Array.isArray(it)) return <Activity key={it[0].key} steps={it} />;
         switch (it.k) {
           case "user":
@@ -566,11 +600,11 @@ export function Thread({ paneKey }: { paneKey: number }) {
             // Not under the eyes of who just sent them.
             if (it.key === brief && (it.restored || !firstRun)) return <BotBrief key={it.key} text={it.text} />;
             if (isTeamPrompt(it.text)) return <BotBrief key={it.key} text={it.text} />;
-            return <UserMsg key={it.key} it={it} {...bar(it.key === lastUser)} code={code} />;
+            return <UserMsg key={it.key} it={it} {...bar(it.key === lastUser, i)} code={code} />;
           case "assistant":
             return (
               <Fragment key={it.key}>
-                <AssistantMsg it={it} {...bar(it.key === lastAgent)} agent={agent} />
+                <AssistantMsg it={it} {...bar(it.key === lastAgent, i)} agent={agent} />
                 {it.key === entry?.reply && entry.spin && (
                   <Spinner from={entry.spin.from} thinking={!!think && think.k === "think" && !think.done} />
                 )}

@@ -10,7 +10,7 @@
 /* Side by side, each chat is a sheet of its own, with the window showing between them. */
 #split.on { margin: -3px 5px 5px 5px; border-radius: 0; overflow: visible; }
 .app.collapsed > #split.on { margin-left: -3px; }
-.app:has(> #split.on) > .sidebar { border-right: 1px solid var(--line); border-radius: var(--r-sheet); }
+.app.split-on > .sidebar { border-right: 1px solid var(--line); border-radius: var(--r-sheet); }
 #split.on > .pane { border: 3px solid transparent; border-radius: calc(var(--r-sheet) + 3px); background-clip: padding-box; overflow: hidden; }
 /* A pane is its chat and its own side panel. */
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); color: var(--text); }

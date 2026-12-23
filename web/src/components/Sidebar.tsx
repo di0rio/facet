@@ -28,7 +28,7 @@ import { useBranches } from "../state/git";
 import { useLayout, useUi } from "../state/hooks";
 import { layout, paneOf } from "../state/panes";
 import { startChat } from "../state/project";
-import { closeTeam } from "../state/team";
+import { closeTeam, useTeamState } from "../state/team";
 import { type Conv, loadConvs, setUnread, toast, ui } from "../state/ui";
 import { BotFace } from "./bots/BotFace";
 import { BotList } from "./bots/BotList";
@@ -683,9 +683,15 @@ const SB_MAX = 420;
 const SB_DEFAULT = 248; // the CSS width before any drag
 const clampWidth = (px: number) => Math.round(Math.min(SB_MAX, Math.max(SB_MIN, px)));
 
+const markKeyboard = ({ target }: { target: EventTarget }) => {
+  if (target instanceof Element)
+    target.closest(".conv")?.toggleAttribute("data-keyboard", target.matches(":focus-visible"));
+};
+
 export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (w: number | null) => void }) {
   const collapsed = useUi((s) => s.collapsed);
   const scope = useUi((s) => s.scope);
+  const onTeam = useTeamState((s) => s.open !== null);
   const aside = useRef<HTMLElement>(null);
   // Hiding the sidebar with the focus inside would lose it: the button that brings it back takes it.
   useLayoutEffect(() => {
@@ -727,7 +733,18 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
   };
 
   return (
-    <aside className="sidebar" id="sidebar" ref={aside} inert={collapsed}>
+    <aside
+      className={cx("sidebar", onTeam && "on-team")}
+      id="sidebar"
+      ref={aside}
+      inert={collapsed}
+      // A row reached by keyboard shows its buttons. Marked here, for chats and bots alike: as `:has(:focus-visible)`
+      // in the CSS it cost a restyle on every streamed frame.
+      onFocus={markKeyboard}
+      // A row clicked turns :focus-visible at the first key, with no focus event.
+      onKeyDown={markKeyboard}
+      onBlur={(e) => e.target.closest(".conv")?.removeAttribute("data-keyboard")}
+    >
       {/* biome-ignore lint/a11y/useSemanticElements: a draggable separator */}
       <div
         className="sb-resize"
