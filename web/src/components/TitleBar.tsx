@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useStore } from "zustand";
 import { AGENT_NAMES, AGENTS } from "../lib/agents";
 import { appWindow } from "../lib/api";
+import { cx } from "../lib/format";
 import { m, t } from "../lib/i18n";
 import { exportConv, handoff, toggleRemote } from "../state/actions";
 import { git } from "../state/git";
@@ -135,7 +136,7 @@ export function TitleBar() {
   const label = collapsed ? t.app.openSidebar : t.app.collapseSidebar;
   return (
     <header className="titlebar" data-tauri-drag-region="">
-      <div className="tb-tools">
+      <div className={cx("tb-tools", !collapsed && "over-list")}>
         <button
           className="icon-btn"
           type="button"

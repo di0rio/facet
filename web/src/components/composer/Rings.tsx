@@ -4,13 +4,14 @@ import { invoke } from "../../lib/api";
 import { cx, fmtReset, tokenFmt } from "../../lib/format";
 import { LOCALE_TAG, t } from "../../lib/i18n";
 import { pickedAccount } from "../../state/actions";
-import { forgetUsageFetch, lastUsageFetch, refreshUsage, type Spend, type Window } from "../../state/catalog";
+import { forgetUsageFetch, lastUsageFetch, refreshUsage, type Spend } from "../../state/catalog";
 import { ctxById, updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { getPane, paneAgent } from "../../state/panes";
 import { signal } from "../../state/signals";
 import { toast } from "../../state/ui";
 import { Pop } from "./Pop";
+import { UsageHabits, UsageHead, UsageRows } from "./UsageBody";
 
 function Ring({ fill }: { fill: number }) {
   return (
@@ -35,25 +36,6 @@ const fmtSpend = (s: Spend) =>
     days: s.days,
   });
 
-const WINDOW_LABEL: Record<string, () => string> = { "5h": () => t.app.windowSession, "7d": () => t.app.windowWeek };
-
-export const UsageRows = ({ windows }: { windows: Window[] }) =>
-  windows.map((w) => {
-    const p = Math.round(w.used * 100);
-    return (
-      <div key={w.name} className={cx("upop-row", w.used >= 0.9 && "high")}>
-        <span className="upop-name">{WINDOW_LABEL[w.name]?.() ?? w.name}</span>
-        <span className="upop-pct">{t.app.pctUsed({ pct: p })}</span>
-        <div className="upop-bar">
-          <i style={{ width: `${Math.min(100, p)}%` }} />
-        </div>
-        <span className="upop-reset">
-          {t.app.resetsWhen({ when: w.resetsAt ? fmtReset(w.resetsAt) : (w.resetsText ?? "—") })}
-        </span>
-      </div>
-    );
-  });
-
 /** The picked account's windows for the pane's agent. */
 function usePaneUsage(paneKey: number) {
   const agent = usePane(paneKey, paneAgent);
@@ -62,12 +44,12 @@ function usePaneUsage(paneKey: number) {
   const account = pick ?? pickedAccount(getPane(paneKey), agent);
   const windows = useCatalog((s) => s.usage[`${agent}:${account}`]);
   const spend = useCatalog((s) => s.spend[agent]);
-  const notes = useCatalog((s) => s.notes[agent]);
-  return { agent, account, windows, spend, notes };
+  const details = useCatalog((s) => s.details[`${agent}:${account}`]);
+  return { agent, account, windows, spend, details };
 }
 
 export function UsageRing({ paneKey, composer }: { paneKey: number; composer: RefObject<HTMLDivElement | null> }) {
-  const { agent, account, windows, spend, notes } = usePaneUsage(paneKey);
+  const { agent, account, windows, spend, details } = usePaneUsage(paneKey);
   const [open, setOpen] = useState(false);
 
   // Fresh numbers when the agent changes, at most once per 2 minutes.
@@ -121,14 +103,10 @@ export function UsageRing({ paneKey, composer }: { paneKey: number; composer: Re
         </button>
       }
     >
-      <UsageRows windows={windows ?? []} />
+      <UsageHead details={details} />
+      <UsageRows windows={windows ?? []} details={details} />
       {!windows?.length && <p className="upop-empty">{spend ? fmtSpend(spend) : t.app.planNoData}</p>}
-      {notes && (
-        <details className="upop-notes">
-          <summary>{t.app.usageWhy}</summary>
-          <pre>{notes}</pre>
-        </details>
-      )}
+      {details && <UsageHabits details={details} />}
     </Pop>
   );
 }

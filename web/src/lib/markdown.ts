@@ -163,6 +163,13 @@ export function renderBlocks(text: string, streaming = false): Block[] {
 }
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** One line of a file, coloured by its extension. Safe as HTML: hljs escapes, and so do we without it. */
+export function highlightLine(text: string, path: string) {
+  const lang = /\.([\w+]+)$/.exec(path)?.[1]?.toLowerCase() ?? "";
+  return hljs?.getLanguage(lang)
+    ? hljs.highlight(text, { language: lang, ignoreIllegals: true }).value
+    : escapeHtml(text);
+}
 export function highlightDiff(text: string) {
   return hljs ? hljs.highlight(text, { language: "diff", ignoreIllegals: true }).value : escapeHtml(text);
 }

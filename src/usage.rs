@@ -7,8 +7,9 @@
 //! - Claude: the stream-json `rate_limit_event` (see `claude.rs`), no file involved.
 //!
 //! On demand, with zero model tokens (Claude and Codex verified live):
-//! - Claude: `claude -p /usage --output-format json` answers locally (0 tokens in the JSON);
-//!   the lines "Current session: N% used · resets ..." are parsed.
+//! - Claude: the `get_usage` control request of `claude -p`, which the Agent SDK uses: windows,
+//!   plan, credits and what weighed on the usage. Experimental, so when it gives no window
+//!   `claude -p /usage` is read instead (0 tokens): "Current session: N% used · resets ...".
 //! - Codex: `/status` sent through codex-acp is a local command; its reply has
 //!   "<name> limit:** N% left (resets ...)".
 //! - Grok: not asked. `/usage` over ACP was never verified to be a local command; if Grok
@@ -35,6 +36,7 @@ use agent_client_protocol::v1::schema::{
 use agent_client_protocol::{Agent, Client};
 use serde::Serialize;
 use serde_json::Value;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command as Process;
 
 use crate::chat::UsageWindow;
@@ -46,9 +48,9 @@ pub struct PlanUsage {
     /// What was spent, for an agent with no limit to fill (OpenCode).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spend: Option<Spend>,
-    /// Claude: what `/usage` says weighs on the usage (sessions, skills, subagents, MCPs).
+    /// Claude: the rest of its report.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub notes: Option<String>,
+    pub details: Option<Details>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -218,7 +220,7 @@ fn codex(root: &Path, now: i64) -> Option<PlanUsage> {
                 windows,
                 source: "Codex",
                 spend: None,
-                notes: None,
+                details: None,
             });
         }
     }
@@ -297,48 +299,205 @@ fn parse_percent_lines(text: &str) -> Vec<UsageWindow> {
     out
 }
 
-/// The part of `/usage` after the windows: "What's contributing to your usage?" and below.
-fn usage_notes(text: &str) -> Option<String> {
-    let at = text.find("What's contributing")?;
-    let notes = text[at..].trim();
-    (!notes.is_empty()).then(|| notes.to_owned())
+/// What Claude's own report has besides the plan's windows. Shapes in the Agent SDK's
+/// `SDKControlGetUsageResponse`, which is marked experimental: whatever is missing is left out.
+#[derive(Serialize, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Details {
+    /// "pro", "max"...
+    pub plan: Option<String>,
+    /// Weekly limits of a single model, named by the server ("Fable").
+    pub models: Vec<UsageWindow>,
+    pub credits: Option<Credits>,
+    pub day: Option<Habits>,
+    pub week: Option<Habits>,
+}
+
+/// Paid usage past the plan's limits, in whole units of `currency`.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Credits {
+    pub used: f64,
+    pub limit: Option<f64>,
+    pub currency: String,
+}
+
+/// What weighed on the usage, from the transcripts on this computer. Shares overlap.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Habits {
+    pub requests: u64,
+    pub sessions: u64,
+    pub tips: Vec<Tip>,
+    pub agents: Vec<Share>,
+    pub skills: Vec<Share>,
+    pub plugins: Vec<Share>,
+    pub mcps: Vec<Share>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Tip {
+    pub pct: f64,
+    pub title: String,
+    pub detail: Option<String>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Share {
+    pub name: String,
+    pub pct: f64,
+}
+
+fn report_window(name: &str, w: &Value) -> Option<UsageWindow> {
+    let whole = w["utilization"].as_f64()?;
+    // The precise one can read just under 100 on an account that is already blocked.
+    let pct = match w["utilization_precise"].as_f64() {
+        Some(p) if whole < 100.0 => p,
+        _ => whole,
+    };
+    Some(UsageWindow {
+        name: name.to_owned(),
+        used: (pct / 100.0).clamp(0.0, 1.0),
+        resets_at: None,
+        resets_text: w["resets_at"].as_str().map(str::to_owned),
+    })
+}
+
+fn habits(v: &Value) -> Option<Habits> {
+    let list = |key: &str| v[key].as_array().map(Vec::as_slice).unwrap_or_default();
+    let shares = |key: &str| {
+        list(key)
+            .iter()
+            .filter_map(|s| {
+                Some(Share {
+                    name: s["name"].as_str()?.to_owned(),
+                    pct: s["pct"].as_f64()?,
+                })
+            })
+            .take(3)
+            .collect()
+    };
+    Some(Habits {
+        requests: v["request_count"].as_u64()?,
+        sessions: v["session_count"].as_u64()?,
+        tips: list("recommendations")
+            .iter()
+            .filter_map(|r| {
+                Some(Tip {
+                    pct: r["pct"].as_f64()?,
+                    title: r["title"].as_str()?.to_owned(),
+                    detail: r["detail"].as_str().map(str::to_owned),
+                })
+            })
+            .collect(),
+        agents: shares("agents"),
+        skills: shares("skills"),
+        plugins: shares("plugins"),
+        mcps: shares("mcp_servers"),
+    })
+}
+
+/// The answer to `get_usage`. `None` when it has no window: the caller then asks the old way.
+fn parse_report(v: &Value) -> Option<(Vec<UsageWindow>, Details)> {
+    let limits = &v["rate_limits"];
+    let windows: Vec<_> = [("5h", "five_hour"), ("7d", "seven_day")]
+        .iter()
+        .filter_map(|(name, key)| report_window(name, &limits[key]))
+        .collect();
+    if windows.is_empty() {
+        return None;
+    }
+    let extra = &limits["extra_usage"];
+    let digits = extra["decimal_places"].as_i64().unwrap_or(2);
+    let whole = |minor: &Value| Some(minor.as_f64()? / 10f64.powi(i32::try_from(digits).ok()?));
+    let used = whole(&extra["used_credits"]).unwrap_or(0.0);
+    // Off and never spent: nothing to say about it.
+    let credits = (extra["is_enabled"] == true || used > 0.0).then(|| Credits {
+        used,
+        limit: whole(&extra["monthly_limit"]),
+        currency: extra["currency"].as_str().unwrap_or("USD").to_owned(),
+    });
+    let details = Details {
+        plan: v["subscription_type"].as_str().map(str::to_owned),
+        models: limits["model_scoped"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|m| report_window(m["display_name"].as_str()?, m))
+            .collect(),
+        credits,
+        day: habits(&v["behaviors"]["day"]),
+        week: habits(&v["behaviors"]["week"]),
+    };
+    Some((windows, details))
+}
+
+/// Claude's structured report, asked of the CLI itself as the Agent SDK does (`get_usage`): no
+/// prompt is sent, so no model turn and no tokens.
+async fn claude_report(home: Option<&Path>) -> Option<(Vec<UsageWindow>, Details)> {
+    let mut child = claude_cmd(home)
+        .args(["--input-format", "stream-json"])
+        .args(["--output-format", "stream-json", "--verbose"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let ask = serde_json::json!({
+        "type": "control_request",
+        "request_id": "facet-usage",
+        "request": { "subtype": "get_usage" },
+    });
+    // Kept open until the answer: at the end of its input the CLI leaves.
+    let mut stdin = child.stdin.take()?;
+    stdin.write_all(format!("{ask}\n").as_bytes()).await.ok()?;
+    let mut lines = BufReader::new(child.stdout.take()?).lines();
+    let answer = async {
+        while let Ok(Some(line)) = lines.next_line().await {
+            let Ok(v) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            if v["type"] == "control_response" {
+                return parse_report(&v["response"]["response"]);
+            }
+        }
+        None
+    };
+    tokio::time::timeout(Duration::from_secs(15), answer)
+        .await
+        .ok()?
+}
+
+/// A `claude -p` that loads nothing of the user's: it only answers about itself.
+fn claude_cmd(home: Option<&Path>) -> Process {
+    let argv = crate::acp::argv(&["claude"]);
+    let mut cmd = Process::new(&argv[0]);
+    cmd.args(&argv[1..]);
+    cmd.args(["-p", "--strict-mcp-config"]);
+    cmd.args(["--setting-sources", "project", "--tools", ""]);
+    cmd.envs(crate::accounts::env("claude", home));
+    #[cfg(windows)]
+    cmd.creation_flags(crate::claude::CREATE_NO_WINDOW);
+    cmd.current_dir(std::env::temp_dir()).kill_on_drop(true);
+    cmd
 }
 
 /// `claude -p /usage`: a local command, so no model turn and no tokens (checked: cost 0, 0 in,
 /// 0 out). Run it from PowerShell or cmd when testing by hand: Git Bash turns `/usage` into a
 /// path and it becomes a paid prompt.
-async fn claude_usage(home: Option<&Path>) -> Option<(Vec<UsageWindow>, Option<String>)> {
-    let argv = crate::acp::argv(&["claude"]);
-    let mut cmd = Process::new(&argv[0]);
-    cmd.args(&argv[1..]);
-    cmd.args([
-        "-p",
-        "/usage",
-        "--output-format",
-        "json",
-        "--strict-mcp-config",
-        "--setting-sources",
-        "project",
-        "--tools",
-        "",
-    ]);
-    cmd.envs(crate::accounts::env("claude", home));
-    #[cfg(windows)]
-    cmd.creation_flags(crate::claude::CREATE_NO_WINDOW);
+async fn claude_usage(home: Option<&Path>) -> Option<Vec<UsageWindow>> {
     let out = tokio::time::timeout(
         Duration::from_secs(25),
-        cmd.current_dir(std::env::temp_dir())
+        claude_cmd(home)
+            .args(["--output-format", "json", "/usage"])
             .stdin(std::process::Stdio::null())
-            .kill_on_drop(true)
             .output(),
     )
     .await
     .ok()?
     .ok()?;
     let v: Value = serde_json::from_slice(&out.stdout).ok()?;
-    let text = v["result"].as_str()?;
-    let windows = parse_percent_lines(text);
-    (!windows.is_empty()).then(|| (windows, usage_notes(text)))
+    let windows = parse_percent_lines(v["result"].as_str()?);
+    (!windows.is_empty()).then_some(windows)
 }
 
 /// One local slash command through an ACP agent, in a throwaway session: the reply text,
@@ -422,12 +581,16 @@ pub async fn plan_usage(
     let home = home.as_deref();
     let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()?;
     if agent == "claude" {
-        let (windows, notes) = claude_usage(home).await?;
+        let (windows, details) = match claude_report(home).await {
+            Some((windows, details)) => (windows, Some(details)),
+            // A CLI from before `get_usage`, or one that changed its shape.
+            None => (claude_usage(home).await?, None),
+        };
         return Some(PlanUsage {
             windows,
             source: "Claude",
             spend: None,
-            notes,
+            details,
         });
     }
     let (windows, source) = match agent.as_str() {
@@ -446,7 +609,7 @@ pub async fn plan_usage(
                 windows: Vec::new(),
                 source: "OpenCode",
                 spend: Some(spend),
-                notes: None,
+                details: None,
             });
         }
         _ => (None, ""),
@@ -455,7 +618,7 @@ pub async fn plan_usage(
         windows,
         source,
         spend: None,
-        notes: None,
+        details: None,
     })
 }
 
@@ -517,6 +680,66 @@ mod tests {
         assert_eq!(w[0].resets_text.as_deref(), Some("Nov 29, 4:19pm"));
         assert_eq!((w[1].name.as_str(), w[1].used), ("7d", 0.24));
         assert_eq!(w[1].resets_text.as_deref(), Some("Dec 5, 6:59am"));
+    }
+
+    #[test]
+    fn reads_claudes_report() {
+        // Trimmed from a real answer of claude 2.1.357; the model row follows the SDK's type.
+        let mut v = serde_json::json!({
+            "subscription_type": "pro",
+            "rate_limits": {
+                "five_hour": { "utilization": 95, "utilization_precise": 94.4, "resets_at": "2026-12-23T16:10:00+00:00" },
+                "seven_day": { "utilization": 100, "utilization_precise": 99.7, "resets_at": null },
+                "seven_day_opus": null,
+                "model_scoped": [{ "display_name": "Fable", "utilization": 12, "resets_at": "2026-12-26T10:00:00+00:00" }],
+                "extra_usage": { "is_enabled": true, "monthly_limit": 1000, "used_credits": 363, "currency": "USD", "decimal_places": 2 }
+            },
+            "behaviors": { "day": {
+                "request_count": 837, "session_count": 25,
+                "recommendations": [{ "key": "high_parallel", "pct": 16, "title": "Run fewer sessions at once", "detail": "up to 5 at once" }],
+                "agents": [{ "name": "revisor", "pct": 6 }], "skills": []
+            }, "week": null }
+        });
+        let (w, d) = parse_report(&v).unwrap();
+        assert_eq!(w[0].name, "5h");
+        assert!((w[0].used - 0.944).abs() < 1e-9);
+        assert_eq!(
+            w[0].resets_text.as_deref(),
+            Some("2026-12-23T16:10:00+00:00")
+        );
+        // Blocked is blocked, whatever the decimals say.
+        assert_eq!((w[1].name.as_str(), w[1].used), ("7d", 1.0));
+        assert_eq!(
+            (d.models[0].name.as_str(), d.models[0].used),
+            ("Fable", 0.12)
+        );
+        let c = d.credits.unwrap();
+        assert_eq!(
+            (c.used, c.limit, c.currency.as_str()),
+            (3.63, Some(10.0), "USD")
+        );
+        let day = d.day.unwrap();
+        assert_eq!((day.requests, day.sessions), (837, 25));
+        assert_eq!(day.tips[0].detail.as_deref(), Some("up to 5 at once"));
+        assert_eq!(day.agents[0].name, "revisor");
+        assert!(d.week.is_none());
+
+        // Credits off and never spent are not shown; no windows at all means asking the old way.
+        v["rate_limits"]["extra_usage"] =
+            serde_json::json!({ "is_enabled": false, "monthly_limit": 1000, "used_credits": 0 });
+        assert!(parse_report(&v).unwrap().1.credits.is_none());
+        assert!(parse_report(&serde_json::json!({ "rate_limits": null })).is_none());
+    }
+
+    /// Against the installed CLI and its login: `cargo test -- --ignored claude_usage_live`.
+    #[tokio::test]
+    #[ignore = "needs a logged-in claude"]
+    async fn claude_usage_live() {
+        let (w, d) = claude_report(None).await.expect("get_usage");
+        println!("{w:?}\n{d:?}");
+        let old = claude_usage(None).await.expect("/usage");
+        println!("{old:?}");
+        assert_eq!(w.len(), old.len());
     }
 
     #[test]

@@ -522,6 +522,16 @@ fn existing(path: &str, cwd: &Path) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
+/// The line `part` starts at, if it is in `text` once: with two places, either would be a guess.
+fn line_of(text: &str, part: &str) -> Option<usize> {
+    let mut found = text.match_indices(part);
+    let (at, _) = found.next().filter(|_| !part.is_empty())?;
+    found
+        .next()
+        .is_none()
+        .then(|| text[..at].matches('\n').count() + 1)
+}
+
 /// The longest command the permission card shows; past it the request is denied.
 const MAX_SHOWN: usize = 50_000;
 
@@ -541,6 +551,8 @@ fn permission_prompt(tool: &str, input: &Value, suggestions: &Value, cwd: &Path)
                 path: rel(cwd, file),
                 old: Some(input["old_string"].as_str().unwrap_or("").to_owned()),
                 new: input["new_string"].as_str().unwrap_or("").to_owned(),
+                line: existing(file, cwd)
+                    .and_then(|text| line_of(&text, input["old_string"].as_str()?)),
             }),
         ),
         "MultiEdit" => {
@@ -560,6 +572,7 @@ fn permission_prompt(tool: &str, input: &Value, suggestions: &Value, cwd: &Path)
                     path: rel(cwd, file),
                     old: Some(join("old_string")),
                     new: join("new_string"),
+                    line: None,
                 }),
             )
         }
@@ -577,6 +590,7 @@ fn permission_prompt(tool: &str, input: &Value, suggestions: &Value, cwd: &Path)
                 None,
                 Some(DiffView {
                     path: rel(cwd, file),
+                    line: (old.is_some() || inside(file, cwd)).then_some(1),
                     old,
                     new: input["content"].as_str().unwrap_or("").to_owned(),
                 }),
@@ -621,7 +635,8 @@ fn permission_prompt(tool: &str, input: &Value, suggestions: &Value, cwd: &Path)
     }
 }
 
-/// The control response for the user's choice. Anything but an allow is a refusal.
+/// The control response for the user's choice. Anything but an allow is a refusal, and
+/// `deny:<text>` one that says what to do instead: Claude reads it as the tool's answer.
 fn permission_reply(
     request_id: &str,
     choice: Option<&str>,
@@ -635,7 +650,16 @@ fn permission_reply(
             "updatedInput": input,
             "updatedPermissions": suggestions,
         }),
-        _ => json!({ "behavior": "deny", "message": "The user did not allow this action." }),
+        other => {
+            let note = other.and_then(|c| c.strip_prefix("deny:")).map(str::trim);
+            let message = match note {
+                Some(note) if !note.is_empty() => {
+                    format!("The user did not allow this action and said: {note}")
+                }
+                _ => "The user did not allow this action.".to_owned(),
+            };
+            json!({ "behavior": "deny", "message": message })
+        }
     };
     json!({
         "type": "control_response",
@@ -1891,6 +1915,30 @@ mod tests {
             assert_eq!(r["response"]["response"]["behavior"], "deny");
             assert!(r["response"]["response"]["message"].is_string());
         }
+    }
+
+    #[test]
+    fn a_refusal_carries_what_the_user_wrote() {
+        let said = |choice| {
+            let r = permission_reply("r", Some(choice), &input(), &json!([]));
+            assert_eq!(r["response"]["response"]["behavior"], "deny");
+            r["response"]["response"]["message"].clone()
+        };
+        assert_eq!(
+            said("deny: use bun: not npm "),
+            "The user did not allow this action and said: use bun: not npm"
+        );
+        assert_eq!(said("deny:  "), "The user did not allow this action.");
+    }
+
+    #[test]
+    fn a_change_is_numbered_only_where_it_is_certain() {
+        let text = "a\nb\nc\nb\n";
+        assert_eq!(line_of(text, "a\nb"), Some(1));
+        assert_eq!(line_of(text, "c"), Some(3));
+        assert_eq!(line_of(text, "b"), None);
+        assert_eq!(line_of(text, "x"), None);
+        assert_eq!(line_of(text, ""), None);
     }
 
     #[test]

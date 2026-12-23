@@ -29,7 +29,7 @@ import { toast } from "../../state/ui";
 import { FileChips, SkillChip } from "../composer/Chips";
 import { Icon } from "../Icon";
 import { Activity } from "./Activity";
-import { AgentCard, answerPerm, PermCard, permChoices, Think, ToolRow } from "./Blocks";
+import { AgentCards, answerPerm, PermCard, permChoices, Think, ToolRow } from "./Blocks";
 
 // One number for what the turn cost the plan: cache reads weigh what they are priced at, a
 // twentieth of fresh input on Claude's Opus and Sonnet 5.5, a fortieth on Fable 5.2, a tenth
@@ -85,7 +85,14 @@ const Block = memo(function Block({ html }: { html: string }) {
   return <div className="md-block" dangerouslySetInnerHTML={{ __html: html }} />;
 });
 
-type Bar = { paneKey: number; busy: boolean; last: boolean; openId: string | null };
+type Bar = {
+  paneKey: number;
+  busy: boolean;
+  last: boolean;
+  openId: string | null;
+  /** A tool, reasoning or a question comes right after: text and activity read as one flow. */
+  midTurn: boolean;
+};
 
 function Actions({
   kind,
@@ -126,7 +133,13 @@ function Actions({
   // go with the turn sit last, so they never move the others.
   return (
     <div
-      className={cx("msg-actions", kind, asking && "asking", kind === "assistant" && bar.last && !bar.busy && "last")}
+      className={cx(
+        "msg-actions",
+        kind,
+        asking && "asking",
+        kind === "assistant" && bar.last && !bar.busy && "last",
+        bar.midTurn && !asking && "mid-turn",
+      )}
       role="toolbar"
       aria-label={t.app.messageActions}
     >
@@ -151,7 +164,13 @@ function Actions({
 // Primitive props only: a message redraws when it or its own buttons change, not every frame.
 const UserMsg = memo(function UserMsg(props: { it: Item & { k: "user" }; code: boolean } & Bar) {
   const { it, code } = props;
-  const bar: Bar = { paneKey: props.paneKey, busy: props.busy, last: props.last, openId: props.openId };
+  const bar: Bar = {
+    paneKey: props.paneKey,
+    busy: props.busy,
+    last: props.last,
+    openId: props.openId,
+    midTurn: props.midTurn,
+  };
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [value, setValue] = useState(it.text);
@@ -175,7 +194,7 @@ const UserMsg = memo(function UserMsg(props: { it: Item & { k: "user" }; code: b
   };
   return (
     <>
-      <div ref={row} className={cx("msg user", it.restored && "restored", editing && "editing")}>
+      <div ref={row} className={cx("msg user acted", it.restored && "restored", editing && "editing")}>
         <div className="bubble" hidden={editing}>
           {(it.skills.length > 0 || it.files.length > 0) && (
             <div className="chips">
@@ -318,15 +337,21 @@ function ErrorNote({ message, bar }: { message: string; bar: Bar }) {
 
 const AssistantMsg = memo(function AssistantMsg(props: { it: Item & { k: "assistant" }; agent: string } & Bar) {
   const { it, agent } = props;
-  const bar: Bar = { paneKey: props.paneKey, busy: props.busy, last: props.last, openId: props.openId };
-  const done = !it.streaming;
+  const bar: Bar = {
+    paneKey: props.paneKey,
+    busy: props.busy,
+    last: props.last,
+    openId: props.openId,
+    midTurn: props.midTurn,
+  };
+  const acted = !it.streaming && !!(it.text || it.error);
   return (
     <>
-      <div className={cx("msg assistant", it.restored && "restored", it.streaming && "streaming")}>
+      <div className={cx("msg assistant", it.restored && "restored", it.streaming && "streaming", acted && "acted")}>
         <Blocks text={it.text} streaming={it.streaming} />
         {it.error && <ErrorNote message={it.error} bar={bar} />}
       </div>
-      {done && (it.text || it.error) && (
+      {acted && (
         <Actions
           kind="assistant"
           text={it.text}
@@ -400,9 +425,11 @@ function Spinner({ from, thinking }: { from: number; thinking: boolean }) {
 }
 
 // Two or more tools and reasoning blocks in a row fold into one activity line; a lone one keeps
-// its own row, since a summary of one step says nothing the step doesn't.
-function group(items: Item[]): (Item | Step[])[] {
-  const out: (Item | Step[])[] = [];
+// its own row, since a summary of one step says nothing the step doesn't. Subagents started together
+// are one list.
+type Agents = { k: "agents"; key: number; agents: (Item & { k: "agent" })[] };
+function group(items: Item[]): (Item | Agents | Step[])[] {
+  const out: (Item | Agents | Step[])[] = [];
   let run: Step[] = [];
   const flush = () => {
     if (run.length > 1) out.push(run);
@@ -414,7 +441,10 @@ function group(items: Item[]): (Item | Step[])[] {
     if (it.k === "tool" || (it.k === "think" && it.done)) run.push(it);
     else {
       flush();
-      out.push(it);
+      const last = out.at(-1);
+      if (it.k !== "agent") out.push(it);
+      else if (last && !Array.isArray(last) && last.k === "agents") last.agents.push(it);
+      else out.push({ k: "agents", key: it.key, agents: [it] });
     }
   }
   flush();
@@ -510,6 +540,7 @@ export function Thread({ paneKey }: { paneKey: number }) {
       if (!it || (e.key !== "Enter" && e.key !== "Escape") || composing(e)) return;
       if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
       const focus = document.activeElement;
+      if (focus instanceof HTMLInputElement) return; // the words of a refusal: the card reads its own keys
       // Enter on a focused button is that button's own click, whichever it is.
       if (e.key === "Enter" && focus instanceof HTMLButtonElement) return;
       const card = el.current?.querySelector(`[data-perm="${it.key}"]`);
@@ -528,7 +559,12 @@ export function Thread({ paneKey }: { paneKey: number }) {
     return () => document.removeEventListener("keydown", onKey, true);
   }, [focused, pending.length, conv, paneKey]);
 
-  const bar = (isLast: boolean): Bar => ({ paneKey, busy, last: isLast, openId });
+  const rows = group(items);
+  const bar = (isLast: boolean, i: number): Bar => {
+    const next = rows[i + 1];
+    const midTurn = Array.isArray(next) || ["tool", "think", "perm", "agents"].includes(next?.k ?? "");
+    return { paneKey, busy, last: isLast, openId, midTurn };
+  };
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: delegation for the code-copy buttons and links inside
     <section
@@ -549,7 +585,11 @@ export function Thread({ paneKey }: { paneKey: number }) {
       onClick={async (e) => {
         const target = e.target as Element;
         const wrap = target.closest<HTMLButtonElement>(".code-wrap");
-        if (wrap) return wrap.setAttribute("aria-pressed", String(wrap.getAttribute("aria-pressed") !== "true"));
+        if (wrap) {
+          const on = wrap.getAttribute("aria-pressed") !== "true";
+          wrap.setAttribute("aria-pressed", String(on));
+          return wrap.closest(".code")?.classList.toggle("wrapped", on);
+        }
         const copy = target.closest<HTMLButtonElement>(".code-copy");
         if (!copy) return;
         const ok = await copyText(copy.closest(".code")?.querySelector("pre")?.textContent ?? "");
@@ -558,7 +598,7 @@ export function Thread({ paneKey }: { paneKey: number }) {
         setTimeout(() => delete copy.dataset.done, 1200);
       }}
     >
-      {group(items).map((it) => {
+      {rows.map((it, i) => {
         if (Array.isArray(it)) return <Activity key={it[0].key} steps={it} />;
         switch (it.k) {
           case "user":
@@ -566,11 +606,11 @@ export function Thread({ paneKey }: { paneKey: number }) {
             // Not under the eyes of who just sent them.
             if (it.key === brief && (it.restored || !firstRun)) return <BotBrief key={it.key} text={it.text} />;
             if (isTeamPrompt(it.text)) return <BotBrief key={it.key} text={it.text} />;
-            return <UserMsg key={it.key} it={it} {...bar(it.key === lastUser)} code={code} />;
+            return <UserMsg key={it.key} it={it} {...bar(it.key === lastUser, i)} code={code} />;
           case "assistant":
             return (
               <Fragment key={it.key}>
-                <AssistantMsg it={it} {...bar(it.key === lastAgent)} agent={agent} />
+                <AssistantMsg it={it} {...bar(it.key === lastAgent, i)} agent={agent} />
                 {it.key === entry?.reply && entry.spin && (
                   <Spinner from={entry.spin.from} thinking={!!think && think.k === "think" && !think.done} />
                 )}
@@ -596,8 +636,8 @@ export function Thread({ paneKey }: { paneKey: number }) {
             return <ToolRow key={it.key} it={it} />;
           case "perm":
             return <PermCard key={it.key} it={it} paneKey={paneKey} conv={conv} />;
-          case "agent":
-            return <AgentCard key={it.key} it={it} />;
+          case "agents":
+            return <AgentCards key={it.key} agents={it.agents} />;
           case "think":
             return <Think key={it.key} it={it} />;
         }
@@ -614,22 +654,20 @@ export function Thread({ paneKey }: { paneKey: number }) {
 export function AgentsPill({ paneKey }: { paneKey: number }) {
   const conv = usePane(paneKey, (p) => p.conv);
   const items = useEntry(conv, (e) => e?.items);
-  const cards = (items ?? []).filter((it): it is Item & { k: "agent" } => it.k === "agent");
-  const running = cards.filter((a) => a.status === "running");
-  if (!cards.length || !running.length) return <button className="agents-pill" type="button" hidden />;
+  const running = (items ?? []).filter((it) => it.k === "agent" && it.status === "running");
+  if (!running.length) return <button className="agents-pill" type="button" hidden />;
   return (
     <button
       className="agents-pill"
       type="button"
       onClick={() => {
-        const first = running[0] ?? cards.at(-1);
         document
-          .querySelector(`[data-agent-card="${first?.key}"]`)
+          .querySelector(`[data-agent-card="${running[0].key}"]`)
           ?.scrollIntoView({ behavior: "smooth", block: "center" });
       }}
     >
-      <Icon id="i-agent" />
-      <span>{t.code.agentsRunning({ n: running.length, total: cards.length })}</span>
+      <i className="agent-mark" />
+      {running.length === 1 ? t.code.agentRunning : t.code.agentsRunning({ n: running.length })}
     </button>
   );
 }

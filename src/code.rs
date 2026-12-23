@@ -31,6 +31,8 @@ pub struct DiffView {
     /// `None` for a new file.
     pub old: Option<String>,
     pub new: String,
+    /// The line of the file `old` starts at, when it is known for sure.
+    pub line: Option<usize>,
 }
 
 /// What the user is asked. `tool` is the tool's category (`edit`, `execute`, `read`...).

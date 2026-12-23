@@ -12,6 +12,25 @@ export type Option = { value: string; name: string; chip?: string; tip?: string;
 export type Account = { id: string; label: string; principal: boolean; active: boolean };
 export type Window = { name: string; used: number; resetsAt?: number; resetsText?: string };
 export type Spend = { tokens: number; costUsd: number; days: number };
+type Share = { name: string; pct: number };
+/** What weighed on the usage, from the transcripts on this computer. */
+export type Habits = {
+  requests: number;
+  sessions: number;
+  tips: { pct: number; title: string; detail: string | null }[];
+  agents: Share[];
+  skills: Share[];
+  plugins: Share[];
+  mcps: Share[];
+};
+export type PlanDetails = {
+  plan: string | null;
+  /** Weekly limits of a single model. */
+  models: Window[];
+  credits: { used: number; limit: number | null; currency: string } | null;
+  day: Habits | null;
+  week: Habits | null;
+};
 
 type State = {
   models: Record<Agent, Option[]>;
@@ -23,7 +42,8 @@ type State = {
   usage: Record<string, Window[]>;
   usageAt: Record<string, number>;
   spend: Partial<Record<Agent, Spend>>;
-  notes: Partial<Record<Agent, string>>;
+  /** The rest of Claude's own report, per "agent:account". */
+  details: Record<string, PlanDetails>;
   /** Bumped when a pick in localStorage changes, so everything that reads one redraws. */
   picks: number;
 };
@@ -70,7 +90,7 @@ export const catalog = createStore<State>(() => ({
   usage: {},
   usageAt: {},
   spend: {},
-  notes: {},
+  details: {},
   picks: 0,
 }));
 
@@ -190,8 +210,10 @@ export async function loadAccounts() {
 }
 
 // ---------- Plan usage
-// "Nov 29, 4:20pm" (as `claude /usage` prints it) to unix seconds, or undefined for any other text.
+// "2026-12-23T16:10:00+00:00" (Claude's report) or "Nov 29, 4:20pm" (its `/usage` text) to unix
+// seconds, or undefined for any other text.
 function parseResetText(text?: string) {
+  if (/^\d{4}-\d\d-\d\dT/.test(text ?? "")) return Math.floor(Date.parse(text as string) / 1000) || undefined;
   const m = /^([A-Za-z]{3}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i.exec(text ?? "");
   if (!m) return undefined;
   const month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(
@@ -267,14 +289,17 @@ export async function refreshUsage(agent: Agent, account: string, maxAge = 12e4)
   if (Date.now() - (lastFetch[k] ?? 0) < maxAge) return;
   lastFetch[k] = Date.now();
   try {
-    const found = await invoke<{ windows?: Window[]; spend?: Spend; notes?: string } | null>("plan_usage", {
+    const found = await invoke<{ windows?: Window[]; spend?: Spend; details?: PlanDetails } | null>("plan_usage", {
       agent,
       account,
     });
     if (found?.windows?.length) setUsage(agent, account, normWindows(found.windows));
-    const { spend, notes } = found ?? {};
+    const { spend, details } = found ?? {};
     if (spend) catalog.setState((s) => ({ spend: { ...s.spend, [agent]: spend } }));
-    if (notes) catalog.setState((s) => ({ notes: { ...s.notes, [agent]: notes } }));
+    if (details)
+      catalog.setState((s) => ({
+        details: { ...s.details, [k]: { ...details, models: normWindows(details.models) } },
+      }));
   } catch {
     /* keep what we had */
   }

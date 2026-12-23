@@ -18,7 +18,7 @@ import { AGENT_NAMES, AGENTS } from "./lib/agents";
 import { appWindow, webview } from "./lib/api";
 import type { Command } from "./lib/commands";
 import { focusIfLost } from "./lib/focus";
-import { copyText } from "./lib/format";
+import { copyText, cx } from "./lib/format";
 import { t } from "./lib/i18n";
 import { startLinks } from "./lib/links";
 import { loadHighlight } from "./lib/markdown";
@@ -31,7 +31,7 @@ import { startAgents } from "./state/agents";
 import { startBots } from "./state/bots";
 import { startCatalog } from "./state/catalog";
 import { getEntry, startChatEvents } from "./state/chats";
-import { useUi } from "./state/hooks";
+import { useLayout, useUi } from "./state/hooks";
 import { getPane, layout, uncover } from "./state/panes";
 import { startChat } from "./state/project";
 import { onSignal, signal } from "./state/signals";
@@ -260,6 +260,7 @@ export function App() {
   const collapsed = useUi((s) => s.collapsed);
   const openedTeam = useTeamState((s) => s.open);
   const teamOpen = openedTeam !== null;
+  const split = useLayout((s) => !("leaf" in s.tree));
   // The chat breaks into pieces that build the board, and back.
   const first = useRef(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the area on screen changes
@@ -334,7 +335,7 @@ export function App() {
       <TitleBar />
       <UpdateBanner />
       <TrustDialog />
-      <div className={`app${collapsed ? " collapsed" : ""}`} id="app">
+      <div className={cx("app", collapsed && "collapsed", split && !teamOpen && "split-on")} id="app">
         <Rail />
         <Sidebar width={sbWidth} setWidth={setSbWidth} />
         {teamOpen ? <TeamView key={openedTeam} /> : <Split />}

@@ -5,7 +5,7 @@
 .bu-pos > .menu { position: relative; inset: auto; max-height: min(360px, var(--available-height)); transform-origin: var(--transform-origin); }
 /* The list scrolls; the effort under it stays. */
 .bu-pos > .model-menu { display: flex; flex-direction: column; overflow: hidden; padding: 0; max-height: min(440px, var(--available-height)); }
-.bu-pos > .usage-pop { max-height: min(420px, var(--available-height)); }
+.bu-pos > .usage-pop { max-height: min(560px, var(--available-height)); }
 .bu-pos > .plans-pop { max-height: min(560px, var(--available-height)); }
 .menu-item[data-highlighted] { background: var(--fill); color: var(--text); outline: none; }
 /* Inside the row: the menu scrolls, so an outer ring would be cut off. */
