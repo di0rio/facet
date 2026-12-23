@@ -30,6 +30,8 @@ export function Pop(props: {
           align={props.align}
           sideOffset={10}
           anchor={props.anchor}
+          // Short of height it scrolls; it does not go and stand beside its button.
+          collisionAvoidance={{ fallbackAxisSide: "none" }}
         >
           <Popover.Popup className={cx("menu glass", props.className)} aria-label={props.label} {...props.popup}>
             {props.children}
