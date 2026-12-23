@@ -1,9 +1,11 @@
 // The window: title bar, sidebar, the split panes and what floats over them.
 import { CSPProvider } from "@base-ui/react/csp-provider";
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Command, CommandPalette } from "./components/CommandPalette";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CommandPalette } from "./components/CommandPalette";
 import { toggleTerminal } from "./components/dock/Dock";
+import { Icon } from "./components/Icon";
 import { loadSettings, usePaneLook } from "./components/Pane";
+import { Rail } from "./components/Rail";
 import { Sidebar } from "./components/Sidebar";
 import { autoSplit, closePane, restoreLayout, Split, splitPane } from "./components/Split";
 import { TitleBar } from "./components/TitleBar";
@@ -14,6 +16,7 @@ import { TeamView } from "./components/team/TeamView";
 import { UpdateBanner } from "./components/Updater";
 import { AGENT_NAMES, AGENTS } from "./lib/agents";
 import { appWindow, webview } from "./lib/api";
+import type { Command } from "./lib/commands";
 import { focusIfLost } from "./lib/focus";
 import { copyText } from "./lib/format";
 import { t } from "./lib/i18n";
@@ -23,16 +26,17 @@ import { arriveArea } from "./lib/morph";
 import { prefs } from "./lib/storage";
 import { dropTerms, startTerminals } from "./lib/terminals";
 import { syncTray } from "./lib/tray";
-import { exportConv, newChat, setAgent } from "./state/actions";
+import { exportConv, setAgent } from "./state/actions";
 import { startAgents } from "./state/agents";
 import { startBots } from "./state/bots";
 import { startCatalog } from "./state/catalog";
 import { getEntry, startChatEvents } from "./state/chats";
 import { useUi } from "./state/hooks";
-import { getPane, layout } from "./state/panes";
-import { onSignal } from "./state/signals";
+import { getPane, layout, uncover } from "./state/panes";
+import { startChat } from "./state/project";
+import { onSignal, signal } from "./state/signals";
 import { AREA, closeTeam, onScreen, startTeams, useTeamState } from "./state/team";
-import { openSearch, setCollapsed, startConvs, toast, ui } from "./state/ui";
+import { setCollapsed, startConvs, toast, togglePalette, ui } from "./state/ui";
 
 // Ctrl + / Ctrl - / Ctrl 0, like a browser, remembered across launches. The whole webview zooms.
 const ZOOMS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5];
@@ -57,6 +61,7 @@ function zoomStep(dir: 1 | -1 | 0) {
 // The same actions as the shortcuts below, for the palette; built each time it opens, so only
 // what applies to the focused pane is listed.
 function paletteCommands(): Command[] {
+  const icon = (id: string) => <Icon id={id} />;
   const p = t.palette;
   const focused = layout.getState().focused;
   const seen = onScreen();
@@ -67,42 +72,90 @@ function paletteCommands(): Command[] {
     f();
   };
   const list: Command[] = [
-    { id: "new-chat", label: p.newChat, keys: "Ctrl+N", run: onSplit(() => newChat(focused)) },
-    { id: "new-pane", label: p.newPane, keys: "Ctrl+T", run: onSplit(() => autoSplit()) },
-    { id: "split-right", label: p.splitRight, keys: "Ctrl+\\", run: onSplit(() => splitPane(focused, "row", "after")) },
+    {
+      id: "new-chat",
+      icon: icon("i-compose"),
+      label: p.newChat,
+      keys: "Ctrl+N",
+      run: onSplit(() => startChat(focused)),
+    },
+    { id: "new-pane", icon: icon("i-split"), label: p.newPane, keys: "Ctrl+T", run: onSplit(() => autoSplit()) },
+    {
+      id: "split-right",
+      icon: icon("i-split"),
+      label: p.splitRight,
+      keys: "Ctrl+\\",
+      run: onSplit(() => splitPane(focused, "row", "after")),
+    },
     {
       id: "split-down",
+      icon: icon("i-split"),
       label: p.splitDown,
       keys: "Ctrl+Shift+\\",
       run: onSplit(() => splitPane(focused, "col", "after")),
     },
   ];
   if (focused !== 0 && seen === focused)
-    list.push({ id: "close-pane", label: p.closePane, keys: "Ctrl+W", run: () => closePane(focused) });
+    list.push({
+      id: "close-pane",
+      icon: icon("w-close"),
+      label: p.closePane,
+      keys: "Ctrl+W",
+      run: () => closePane(focused),
+    });
   if (pane?.chatting)
-    list.push({ id: "find", label: p.find, keys: "Ctrl+F", run: () => ui.setState({ findPane: seen }) });
+    list.push({
+      id: "find",
+      icon: icon("i-search"),
+      label: p.find,
+      keys: "Ctrl+F",
+      run: () => {
+        uncover(seen);
+        ui.setState({ findPane: seen });
+      },
+    });
   list.push(
-    { id: "search", label: p.searchChats, keys: "Ctrl+K", run: openSearch },
-    { id: "sidebar", label: p.sidebar, keys: "Ctrl+B", run: () => setCollapsed(!ui.getState().collapsed) },
-    { id: "settings", label: p.settings, keys: "Ctrl+,", run: () => ui.setState({ settings: true }) },
-    { id: "terminal", label: p.terminal, keys: "Ctrl+`", run: onSplit(() => toggleTerminal(focused)) },
+    {
+      id: "sidebar",
+      icon: icon("i-sidebar"),
+      label: p.sidebar,
+      keys: "Ctrl+B",
+      run: () => setCollapsed(!ui.getState().collapsed),
+    },
+    {
+      id: "settings",
+      icon: icon("i-settings"),
+      label: p.settings,
+      keys: "Ctrl+,",
+      run: () => ui.setState({ settings: true }),
+    },
+    {
+      id: "terminal",
+      icon: icon("i-terminal"),
+      label: p.terminal,
+      keys: "Ctrl+`",
+      run: onSplit(() => toggleTerminal(focused)),
+    },
   );
-  if (pane?.chatting) list.push({ id: "copy", label: p.copyReply, keys: "Ctrl+Shift+C", run: copyLastReply });
+  if (pane?.chatting)
+    list.push({ id: "copy", icon: icon("i-copy"), label: p.copyReply, keys: "Ctrl+Shift+C", run: copyLastReply });
   const open = pane?.openId;
-  if (open) list.push({ id: "export", label: p.exportChat, run: () => exportConv(open) });
+  if (open) list.push({ id: "export", icon: icon("i-download"), label: p.exportChat, run: () => exportConv(open) });
   for (const [i, a] of AGENTS.entries())
     list.push({
       id: `agent-${a}`,
+      icon: <Icon id={`g-${a}`} className="glyph" />,
       label: p.switchAgent({ name: AGENT_NAMES[a] }),
       keys: `Ctrl+${i + 1}`,
       run: onSplit(() => setAgent(focused, a)),
     });
   list.push(
-    { id: "zoom-in", label: p.zoomIn, keys: "Ctrl+=", run: () => zoomStep(1) },
-    { id: "zoom-out", label: p.zoomOut, keys: "Ctrl+-", run: () => zoomStep(-1) },
-    { id: "zoom-reset", label: p.zoomReset, keys: "Ctrl+0", run: () => zoomStep(0) },
+    { id: "zoom-in", icon: icon("i-plus"), label: p.zoomIn, keys: "Ctrl+=", run: () => zoomStep(1) },
+    { id: "zoom-out", icon: icon("w-min"), label: p.zoomOut, keys: "Ctrl+-", run: () => zoomStep(-1) },
+    { id: "zoom-reset", icon: icon("i-undo"), label: p.zoomReset, keys: "Ctrl+0", run: () => zoomStep(0) },
     {
       id: "fullscreen",
+      icon: icon("i-external"),
       label: p.fullscreen,
       keys: "F11",
       run: () => appWindow.isFullscreen().then((f) => appWindow.setFullscreen(!f)),
@@ -155,7 +208,13 @@ function onShortcut(e: KeyboardEvent) {
       copyLastReply();
     } else if (k === "p") {
       e.preventDefault();
-      ui.setState({ paletteOpen: !ui.getState().paletteOpen });
+      togglePalette("commands");
+    } else if (k === "m" || k === "e") {
+      e.preventDefault();
+      const seen = onScreen();
+      if (seen === 0 && ui.getState().settings) return;
+      uncover(seen);
+      signal(seen, k === "m" ? "openModes" : "openEffort");
     }
     return;
   }
@@ -172,7 +231,7 @@ function onShortcut(e: KeyboardEvent) {
   } else if (k === "n") {
     e.preventDefault();
     closeTeam();
-    newChat(focused);
+    startChat(focused);
   } else if (k === "b") {
     e.preventDefault();
     setCollapsed(!ui.getState().collapsed);
@@ -181,12 +240,13 @@ function onShortcut(e: KeyboardEvent) {
     ui.setState({ settings: true });
   } else if (k === "k") {
     e.preventDefault();
-    openSearch();
+    togglePalette("all");
   } else if (k === "f") {
     // The webview has no find of its own; this one searches the focused pane's conversation.
     e.preventDefault();
     const seen = onScreen();
     if (seen === 0 && ui.getState().settings) return;
+    uncover(seen);
     if (ui.getState().findPane === seen) dispatchEvent(new Event("facet-find"));
     else ui.setState({ findPane: seen });
   } else if (k >= "1" && k <= String(AGENTS.length)) {
@@ -208,6 +268,12 @@ export function App() {
     first.current = false;
   }, [teamOpen]);
   const [sbWidth, setSbWidth] = useState<number | null>(() => Number(prefs.get("facet.sidebarWidth")) || null);
+  // On the root: the title bar, over the sidebar, follows it too.
+  useLayoutEffect(() => {
+    const { style } = document.documentElement;
+    if (sbWidth) style.setProperty("--sb-w", `${sbWidth}px`);
+    else style.removeProperty("--sb-w");
+  }, [sbWidth]);
   // The window's own theme (title bar, sidebar) is the first pane's.
   const look = usePaneLook(0);
   useEffect(() => {
@@ -268,11 +334,8 @@ export function App() {
       <TitleBar />
       <UpdateBanner />
       <TrustDialog />
-      <div
-        className={`app${collapsed ? " collapsed" : ""}`}
-        id="app"
-        style={sbWidth ? ({ "--sb-w": `${sbWidth}px` } as CSSProperties) : undefined}
-      >
+      <div className={`app${collapsed ? " collapsed" : ""}`} id="app">
+        <Rail />
         <Sidebar width={sbWidth} setWidth={setSbWidth} />
         {teamOpen ? <TeamView key={openedTeam} /> : <Split />}
       </div>

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Conv } from "../state/ui";
-import { moveProject, orderProjects, resumable, splitConvs } from "./convs";
+import { byFolder, initials, moveProject, orderProjects, resumable, splitConvs } from "./convs";
 
 const conv = (id: string, flags: Partial<Conv> = {}): Conv => ({
   id,
@@ -18,18 +18,10 @@ test("pinned go on top, archived leave the list", () => {
     conv("x", { archived: true }),
     conv("px", { pinned: true, archived: true }),
   ];
-  const s = splitConvs(list, "");
+  const s = splitConvs(list);
   expect(ids(s.pinned)).toEqual(["p"]);
   expect(ids(s.rest)).toEqual(["a"]);
   expect(ids(s.archived)).toEqual(["x", "px"]);
-});
-
-test("a search finds archived chats in their usual place", () => {
-  const list = [conv("a"), conv("x", { archived: true }), conv("p", { pinned: true })];
-  const s = splitConvs(list, "bolo");
-  expect(s.archived).toEqual([]);
-  expect(ids(s.rest)).toEqual(["a", "x"]);
-  expect(ids(s.pinned)).toEqual(["p"]);
 });
 
 test("projects keep the order they were dragged into; new ones come first", () => {
@@ -45,6 +37,19 @@ test("moving a project lands it before or after the target", () => {
   expect(moveProject(["a", "b", "c"], "c", "a", false)).toEqual(["c", "a", "b"]);
   expect(moveProject(["a", "b", "c"], "b", "b", true)).toEqual(["a", "b", "c"]);
   expect(moveProject(["a", "b"], "a", "missing", true)).toEqual(["a", "b"]);
+});
+
+test("a project's chats go by folder, the project's own first", () => {
+  const list = [conv("w", { worktree: "/p-wt" }), conv("a"), conv("w2", { worktree: "/p-wt" }), conv("b")];
+  expect(byFolder(list, "/p").map((g) => [g.dir, ids(g.list)])).toEqual([
+    ["/p", ["a", "b"]],
+    ["/p-wt", ["w", "w2"]],
+  ]);
+  expect(byFolder([conv("w", { worktree: "/x" })], "/p").map((g) => g.dir)).toEqual(["/x"]);
+});
+
+test("a project with no icon goes by its initials", () => {
+  expect(["facet", "oss-board", "q", "", "ação"].map(initials)).toEqual(["Fa", "OB", "Q", "", "Aç"]);
 });
 
 test("the home lists what waits for the user first, then the latest", () => {

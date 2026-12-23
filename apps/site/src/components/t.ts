@@ -17,8 +17,8 @@ export default {
   },
   clip: {
     app: {
-      en: "A recording of Facet: the agent changes six times, then four chats answer side by side",
-      pt: "Gravação do Facet: o agente muda seis vezes, depois quatro conversas respondem lado a lado",
+      en: "A recording of Facet: the agent changes, Claude plans a change and carries it out, showing each diff, then four chats sit side by side",
+      pt: "Gravação do Facet: o agente muda, o Claude planeja uma mudança e a executa, mostrando cada diff, e quatro conversas ficam lado a lado",
     },
     real: { en: "Real recording, with the waiting sped up.", pt: "Gravação real do app, com a espera acelerada." },
     play: { en: "Play the recording", pt: "Tocar a gravação" },
@@ -158,8 +158,8 @@ export default {
     usage: {
       q: { en: "Can I see how much of my plan is left?", pt: "Dá para ver quanto resta do meu plano?" },
       a: {
-        en: "For Claude and Codex, yes: the 5-hour and weekly windows, as their CLIs report them. OpenCode shows the week's tokens and cost.",
-        pt: "Do Claude e do Codex, sim: as janelas de 5 horas e semanal, como as CLIs informam. O OpenCode mostra os tokens e o custo da semana.",
+        en: "For Claude and Codex, yes: the 5-hour and weekly windows, as their CLIs report them, always in sight at the foot of the chat list. OpenCode shows the week's tokens and cost.",
+        pt: "Do Claude e do Codex, sim: as janelas de 5 horas e semanal, como as CLIs informam, sempre à vista no pé da lista de conversas. O OpenCode mostra os tokens e o custo da semana.",
       },
     },
     phone: {

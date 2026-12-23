@@ -8,8 +8,9 @@
 .split:not(.on) > .pane { position: absolute; inset: 0; }
 .split.on > .pane { position: absolute; container: pane / inline-size; }
 /* Side by side, each chat is a sheet of its own, with the window showing between them. */
-#split.on { margin: -3px 5px 5px -3px; border-radius: 0; overflow: visible; }
-.app.collapsed > #split.on { margin-left: 5px; }
+#split.on { margin: -3px 5px 5px 5px; border-radius: 0; overflow: visible; }
+.app.collapsed > #split.on { margin-left: -3px; }
+.app:has(> #split.on) > .sidebar { border-right: 1px solid var(--line); border-radius: var(--r-sheet); }
 #split.on > .pane { border: 3px solid transparent; border-radius: calc(var(--r-sheet) + 3px); background-clip: padding-box; overflow: hidden; }
 /* A pane is its chat and its own side panel. */
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); color: var(--text); }
@@ -40,19 +41,6 @@
 }
 .pane-ring[hidden] { display: none; }
 
-/* The main pane's own header, only in a split (the window title bar is shared). */
-.pane-head { display: none; }
-.split.on .pane-head {
-  display: flex; align-items: center; gap: var(--s-2); flex: none; position: relative; z-index: 2;
-  height: 32px; padding: 0 var(--s-3);
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
-  font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted);
-}
-.ph-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ph-project { flex: none; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
-.ph-project:empty { display: none; }
-
 /* Dropping a chat dragged from the sidebar. */
 .split-drop { position: absolute; inset: 0; z-index: 6; }
 .split-zone {
@@ -75,14 +63,12 @@
   .pane-ring, .split-zone { transition: none; }
 }
 
-/* ---------- Every pane but the first: its own header (the window title bar belongs to the first),
-   and the text is a little denser. */
-.pane-bar.titlebar { height: 32px; padding: 0 var(--s-1) 0 0; }
-.pane-bar .tb-title { margin-left: var(--s-3); }
-.pane-bar .icon-btn { width: 32px; height: 32px; }
+/* ---------- A pane's own header. */
+.pane-bar.titlebar { height: var(--ctl); padding: 0 var(--s-1) 0 0; border-bottom: 1px solid var(--line); background: var(--side); }
+.pane-bar .icon-btn { width: var(--ctl); height: var(--ctl); }
 #pane-close svg, .pane-close svg { width: 10px; height: 10px; stroke-width: 1.2; }
 
 /* A narrow pane drops the extras of its header, least useful first, instead of letting them run
    into the pane beside it (they do not shrink: the title gives way first). */
-@container pane (max-width: 440px) { .pane-bar .tb-usage { display: none; } }
-@container pane (max-width: 320px) { .pane-bar .tb-project, .ph-project { display: none; } }
+@container pane (max-width: 560px) { .pane-bar .tb-branch { display: none; } }
+@container pane (max-width: 380px) { .pane-bar .tb-place { display: none; } }

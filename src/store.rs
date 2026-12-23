@@ -129,8 +129,9 @@ pub struct ConvSummary {
     pub agent: String,
     pub title: String,
     pub updated_at: i64,
-    /// Has a worktree that still exists, so the menu can offer to remove it.
-    pub worktree: bool,
+    /// Its worktree's folder while it still exists: the sidebar reads the branch there, and the menu
+    /// offers to remove it.
+    pub worktree: Option<String>,
     /// The Código project folder; the sidebar groups conversations by it.
     pub project: Option<String>,
     pub pinned: bool,
@@ -824,7 +825,7 @@ impl Store {
                 updated_at: r.get(3)?,
                 worktree: r
                     .get::<_, Option<String>>(4)?
-                    .is_some_and(|w| Path::new(&w).is_dir()),
+                    .filter(|w| Path::new(w).is_dir()),
                 project: r.get(5)?,
                 pinned: r.get(6)?,
                 archived: r.get(7)?,

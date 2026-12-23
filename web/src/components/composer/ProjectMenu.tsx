@@ -1,64 +1,21 @@
 // Código mode: the folder chip and its menu (recent folders, open another, worktree option and
 // the worktree's setup script). src/code.rs does the work: folder picker, git, permissions.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "../../lib/api";
 import { focusIfLost } from "../../lib/focus";
 import { copyText, cx } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
-import { prefs } from "../../lib/storage";
 import { addNotice } from "../../state/actions";
+import { readBranch, useBranches } from "../../state/git";
 import { usePane } from "../../state/hooks";
 import { type Project, recents, setPane } from "../../state/panes";
+import { folder, pickFolder } from "../../state/project";
 import { useSignal } from "../../state/signals";
-import { ensureTrust } from "../../state/trust";
 import { toast } from "../../state/ui";
 import { Icon } from "../Icon";
 import { Pop } from "./Pop";
 
-const MAX_PROJECTS = 8;
-function remember(p: Project) {
-  prefs.set(
-    "facet.projects",
-    JSON.stringify([p, ...recents().filter((r) => r.path !== p.path)].slice(0, MAX_PROJECTS)),
-  );
-}
-function forget(path: string) {
-  prefs.set("facet.projects", JSON.stringify(recents().filter((r) => r.path !== path)));
-}
-
 type Setup = { project: string; script: string; enabled: boolean; detected: boolean };
-
-/** The branch of the folder the agent works in, read from git: it changes under the app's feet. */
-function useBranch(paneKey: number) {
-  const dir = usePane(paneKey, (p) => (p.mode === "code" ? p.dir : null));
-  // The first message is when a new folder gets trusted, and only then can it be read.
-  const chatting = usePane(paneKey, (p) => p.chatting);
-  const [branch, setBranch] = useState<string | null>(null);
-  const timer = useRef(0);
-  const last = useRef(0); // only the newest read counts
-  const read = useCallback(() => {
-    const seq = ++last.current;
-    const show = (b: string | null) => seq === last.current && setBranch(b);
-    if (!dir) return show(null);
-    invoke<string | null>("ws_branch", { dir }).then(show, () => show(null));
-  }, [dir]);
-  // Tools finish in bursts: one read after the burst.
-  useSignal(paneKey, "dockRefresh", () => {
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(read, 400);
-  });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again once the chat starts
-  useEffect(() => {
-    read();
-    addEventListener("focus", read); // checkouts made outside the app
-    return () => {
-      last.current++;
-      clearTimeout(timer.current);
-      removeEventListener("focus", read);
-    };
-  }, [read, chatting]);
-  return branch;
-}
 
 export function ProjectMenu({ paneKey }: { paneKey: number }) {
   const project = usePane(paneKey, (p) => p.project);
@@ -88,45 +45,27 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
     );
   };
 
-  // The question can open before the menu gives the focus back, and then has nowhere to return it.
-  const trusted = async (path: string) => {
-    const ok = await ensureTrust(path);
+  const use = async (get: Promise<Project | null>) => {
+    setOpen(false);
+    const info = await get;
+    // The trust question can open before the menu gives the focus back, and then has nowhere to return it.
     focusIfLost(() => chip.current);
-    return ok;
-  };
-  const use = async (path: string) => {
-    setOpen(false);
-    try {
-      const info = await invoke<Project>("project_info", { path });
-      if (!(await trusted(info.path))) return;
-      remember(info);
-      setPane(paneKey, (p) => ({ project: info, dir: info.path, worktree: info.git ? p.worktree : false }));
-    } catch (e) {
-      forget(path);
-      addNotice(paneKey, String(e));
-    }
-  };
-  const pick = async () => {
-    setOpen(false);
-    let info: Project | null;
-    try {
-      info = await invoke<Project | null>("project_pick");
-    } catch (e) {
-      return addNotice(paneKey, String(e));
-    }
-    if (!info) return;
-    try {
-      if (!(await trusted(info.path))) return;
-    } catch (e) {
-      return addNotice(paneKey, String(e));
-    }
-    remember(info);
-    const picked = info;
-    setPane(paneKey, (p) => ({ project: picked, dir: picked.path, worktree: picked.git ? p.worktree : false }));
+    if (info) setPane(paneKey, (p) => ({ project: info, dir: info.path, worktree: info.git ? p.worktree : false }));
   };
 
-  const head = useBranch(paneKey);
-  const branch = !locked && worktree && project?.git ? t.code.newWorktree : head;
+  const dir = usePane(paneKey, (p) => (p.mode === "code" ? p.dir : null));
+  // Read again once the chat starts: only then is a new folder trusted, and can be read.
+  const branches = useBranches(dir ? [dir] : [], chatting);
+  // Tools finish in bursts: one read after the burst.
+  const timer = useRef(0);
+  useSignal(paneKey, "dockRefresh", () => {
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => dir && readBranch(dir), 400);
+  });
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const head = dir ? branches[dir] : null;
+  // Until the first message makes it and the chat moves into it.
+  const branch = !locked && worktree && project?.git && dir === project.path ? t.code.newWorktree : head;
   const tip = project && (branch ? `${project.path} · ${branch}` : project.path);
   const git = project?.git === true;
   // In the menu for any git folder, dimmed until it applies: shown only with the box ticked, it grew the
@@ -175,7 +114,7 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
             type="button"
             aria-pressed={r.path === project?.path}
             data-tip={r.path}
-            onClick={() => use(r.path)}
+            onClick={() => use(folder(paneKey, r.path))}
           >
             <span className="pi-name">{r.name}</span>
             <span className="grow" />
@@ -183,7 +122,7 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
           </button>
         ))}
         {recents().length > 0 && <div className="menu-sep" />}
-        <button className="menu-item" type="button" onClick={pick}>
+        <button className="menu-item" type="button" onClick={() => use(pickFolder(paneKey))}>
           <Icon id="i-folder" />
           {t.code.openFolder}
         </button>

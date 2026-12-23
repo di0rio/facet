@@ -15,7 +15,7 @@ Rust e Tauri · as CLIs oficiais, nunca as APIs dos modelos · menos tokens que 
 
 <br>
 
-<img src=".github/assets/facet-agents.webp" alt="Gravação do Facet: a tela de conversa nova muda de cor e de mascote com Claude, Codex, Gemini, Grok, Cursor e OpenCode, depois se divide em quatro e cada agente responde a uma pergunta" width="100%">
+<img src=".github/assets/facet-agents.webp" alt="Gravação do Facet: a tela de conversa nova muda de cor e de pet com cada agente, as barras de esforço ficam roxas no Ultracode, o Claude planeja uma mudança, executa e mostra o diff antes de cada edição, e o Ctrl+K abre mais três conversas lado a lado" width="100%">
 
 </div>
 
@@ -37,7 +37,7 @@ Projeto pessoal e de código aberto (licença MIT, veja [LICENSE](LICENSE)). O F
 <td width="50%"><img src="docs/screenshots/code.webp" alt="Cartão de permissão com o diff da edição que o Claude quer fazer"></td>
 </tr>
 <tr>
-<td><b>Chat que gasta pouco.</b> Essa conversa inteira usou cerca de 1,3 mil tokens: a barra de título soma o total.</td>
+<td><b>Chat que gasta pouco.</b> Essa conversa inteira usou cerca de 1,3 mil tokens: o total fica embaixo do campo de mensagem.</td>
 <td><b>A última palavra é sua.</b> Com "sempre perguntar", o modo Código mostra o diff antes de tocar no arquivo.</td>
 </tr>
 <tr>
@@ -49,16 +49,16 @@ Projeto pessoal e de código aberto (licença MIT, veja [LICENSE](LICENSE)). O F
 <td><b>Um bot é uma frase.</b> Diga o que ele faz e quando; o Facet lê o horário no texto.</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/models.webp" alt="Menu de modelos do Claude, com o controle de esforço no topo"></td>
+<td width="50%"><img src="docs/screenshots/models.webp" alt="Menu de modelos do Claude, com as barras de esforço no pé, no Ultracode"></td>
 <td width="50%"><img src="docs/screenshots/settings.webp" alt="Configurações: os agentes, o modelo padrão e as contas"></td>
 </tr>
 <tr>
-<td><b>Nome real dos modelos.</b> Lidos do catálogo local do Claude Code, sem gastar token. O controle acima deles vai até o Ultracode.</td>
+<td><b>Nome real dos modelos.</b> Lidos do catálogo local do Claude Code, sem gastar token. As barras de esforço embaixo deles vão até o Ultracode.</td>
 <td><b>Configurações.</b> Quais CLIs faltam e como instalar, várias contas por agente e o idioma.</td>
 </tr>
 </table>
 
-<sub>Gravações e capturas reais do Facet 0.23, com respostas reais. As gravações têm cortes e estão aceleradas. A interface aparece em inglês, que é o padrão; o português fica em Configurações → Geral → Idioma.</sub>
+<sub>Gravações e capturas reais do Facet 0.24, com respostas reais; a gravação do time é da 0.23. As gravações têm cortes e estão aceleradas. A interface aparece em inglês, que é o padrão; o português fica em Configurações → Geral → Idioma.</sub>
 
 ## Como funciona
 
@@ -85,11 +85,12 @@ As Configurações mostram quais CLIs estão instaladas e com login, e o comando
 ## O que ele faz
 
 - **Chat** enxuto: no modo Chat os agentes rodam sem os seus servidores MCP, plugins e arquivos de projeto, então cada turno gasta uma fração dos tokens.
-- **Modo Código**: o agente trabalha numa pasta que você escolhe, opcionalmente numa worktree git própria, e pede permissão antes de usar ferramentas (com diff nas edições). A branch atual da pasta aparece ao lado do nome dela, no campo de mensagem. Painel lateral com arquivos, mudanças e terminal. Antes de um agente rodar pela primeira vez numa pasta, o Facet lista o que nela rodaria sozinho (hooks, ações liberadas sem perguntar, script de setup da worktree) e pergunta se você confia nela.
+- **Projetos**: um trilho à esquerda tem um bloco por pasta em que você trabalha, com o ícone do próprio projeto. Escolha um e a lista mostra as conversas dele, penduradas na branch git em que cada uma trabalha; o primeiro bloco mostra todas.
+- **Modo Código**: o agente trabalha numa pasta que você escolhe, opcionalmente numa worktree git própria, e pede permissão antes de usar ferramentas (com diff nas edições). A barra de título e a linha embaixo do campo de mensagem mostram o projeto e a branch dele. Arquivos, mudanças e terminal são abas ao lado da conversa, ou por cima dela. Antes de um agente rodar pela primeira vez numa pasta, o Facet lista o que nela rodaria sozinho (hooks, ações liberadas sem perguntar, script de setup da worktree) e pergunta se você confia nela.
 - **Depois que o agente termina** (modo Código): comente uma linha do diff e ponha na mensagem, faça o commit de tudo em Mudanças, envie a branch, crie o pull request e acompanhe o CI (com a CLI do GitHub, `gh`), ponha na mensagem o log de um check que falhou ou abra a pasta no seu editor. Nada disso chama um modelo.
-- **Bots**: instruções salvas que um agente roda sozinho, a cada hora, todo dia, em dias úteis ou quando você pedir, com ou sem pasta. Cada um tem um rosto cortado da própria marca do Facet, em seis formas, e as facetas se separam quando você aponta para ele. Criar um é mandar uma mensagem: clique em Novo bot e escreva o que ele faz e quando ("todo dia às 9h, ..."). Sem horário no texto, ele roda quando você pedir. Cada bot é um contato no topo da sidebar, com a última coisa que disse, e clicar no nome abre as instruções e as execuções. Gastam do seu plano como uma conversa e rodam com o Facet aberto (na bandeja também vale). Cada execução é uma conversa nova que só recebe o fim da resposta anterior, então o bot não encarece com o tempo, e a execução agendada espera enquanto mais de 90% de um limite do plano estiver usado.
+- **Bots**: instruções salvas que um agente roda sozinho, a cada hora, todo dia, em dias úteis ou quando você pedir, com ou sem pasta. Cada um tem um rosto cortado da própria marca do Facet, em seis formas, e as facetas se separam quando você aponta para ele. Criar um é mandar uma mensagem: clique em Novo bot e escreva o que ele faz e quando ("todo dia às 9h, ..."). Sem horário no texto, ele roda quando você pedir. Cada bot é um contato no pé da lista, com a última coisa que disse, e clicar no nome abre as instruções e as execuções. Gastam do seu plano como uma conversa e rodam com o Facet aberto (na bandeja também vale). Cada execução é uma conversa nova que só recebe o fim da resposta anterior, então o bot não encarece com o tempo, e a execução agendada espera enquanto mais de 90% de um limite do plano estiver usado.
 - **Times**: dê um objetivo a um líder e ele divide em tarefas para os outros agentes. Você edita e aprova o plano, cada tarefa roda na própria conversa (e na própria worktree, quando o time tem uma pasta git), e um quadro mostra o que está rodando, o que precisa de você e o que terminou. No fim o líder revisa o que voltou. Cada passo é um turno normal nos seus planos.
-- **Permissões** do Claude no modo Código: aprovar ações seguras, aprovar só edições de arquivo ou sempre perguntar. **Lista de tarefas**: quando um agente ACP informa o plano dele, o passo atual aparece acima do campo de mensagem.
+- **Modos de permissão** do Claude no modo Código, ao lado do modelo (`Ctrl+Shift+M`): sempre perguntar, aceitar edições, automático (ações seguras passam) e **Planejar**, em que ele lê e escreve um plano sem mudar arquivo, e um botão executa o plano. **Lista de tarefas**: quando um agente ACP informa o plano dele, o passo atual aparece acima do campo de mensagem.
 - **Código enxuto** (ligado por padrão, só no Claude): mantém as ferramentas, os seus `CLAUDE.md` e os seus subagentes, e deixa de fora o que pesa em todo turno:
   - plugins e hooks saem;
   - os servidores MCP só entram se você marcar em Configurações → Comportamento → Servidores MCP mantidos no ambiente enxuto;
@@ -104,10 +105,10 @@ As Configurações mostram quais CLIs estão instaladas e com login, e o comando
 - **Continuar com outro agente** ("…" da barra de título → Continuar com): copia a conversa para outro agente, com a mesma pasta e worktree, levando uma transcrição curta das mensagens recentes. Serve para quando um plano bate o limite. Qualquer resposta também pode continuar numa conversa nova com o mesmo agente, daquele ponto.
 - **Remote Control** nas conversas do Claude ("…" da barra de título → Remote Control): continue a conversa pelo app do Claude no celular ou em claude.ai/code, no mesmo processo do Claude, então uma mensagem de lá custa o mesmo que uma mandada daqui.
 - **Claude atento ao cache**: trocar o modelo com muito contexto em cache avisa que a próxima mensagem regrava tudo, e a contagem de tokens pesa a leitura de cache pelo preço de cada modelo. Duas opções, desligadas por padrão: resumir conversas de 200 mil tokens ou mais antes de o cache expirar, e busca na web mais o seu `CLAUDE.md` global no Chat.
-- **Uso do plano** do Claude e do Codex (janelas de 5h e 7d; clique no anel para ver os detalhes e, no Claude, o que pesa no seu uso) e os tokens e o custo da semana do OpenCode, lidos do que as CLIs informam localmente, com aviso quando uma janela passa de 80% e de 95%. O Facet nunca lê os seus tokens de login.
+- **Uso do plano** do Claude e do Codex (janelas de 5h e 7d): uma barra por agente no pé da lista, e o anel do campo de mensagem com os detalhes e, no Claude, o que pesa no seu uso. Os tokens e o custo da semana do OpenCode também aparecem no anel. Tudo é lido do que as CLIs informam localmente, com aviso quando uma janela passa de 80% e de 95%. O Facet nunca lê os seus tokens de login.
 - **Pet e tema**: por padrão o mascote e as cores seguem o agente. Em Configurações → Aparência → Pet e tema dá para fixar um pet e as cores dele (o Claude com o gato, por exemplo) com qualquer agente. Em algumas datas do ano os pets se fantasiam.
-- **Modelo e esforço de raciocínio** por agente. O nível mais alto do Claude é o **Ultracode** (`--effort max`).
-- **Paleta de comandos** (`Ctrl+Shift+P`) com todas as ações: painéis, busca, exportar, trocar de agente, zoom.
+- **Modelo e esforço de raciocínio** por agente, num menu só (`Ctrl+Shift+E` vai direto ao esforço). O nível mais alto do Claude é o **Ultracode** (`--effort max`).
+- **Paleta de comandos** (`Ctrl+K`): conversas pelo título ou pelo que foi dito nelas, projetos e todas as ações. `Ctrl+Enter` abre a conversa num painel novo, e `Ctrl+Shift+P` mostra só as ações.
 - **Bandeja e notificações**: fechar a janela pode deixar o Facet rodando na bandeja (uma instância só), e uma notificação do sistema avisa quando um agente espera permissão enquanto você está em outra janela.
 - Interface em **inglês ou português do Brasil** (Configurações → Geral → Idioma), com zoom em `Ctrl +` / `Ctrl −` / `Ctrl 0`.
 - **Atualização automática** pelos GitHub Releases no Windows, no Linux e no macOS, verificada a cada meia hora e baixada em segundo plano (veja [docs/RELEASE.md](docs/RELEASE.md)).

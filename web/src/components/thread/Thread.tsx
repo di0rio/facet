@@ -11,6 +11,8 @@ import { isTeamPrompt } from "../../lib/team";
 import {
   addNotice,
   branch,
+  carryOutPlan,
+  permissionPick,
   pickAccount,
   pickAccountEverywhere,
   pickedAccount,
@@ -20,7 +22,7 @@ import {
 import { botOf, bots } from "../../state/bots";
 import { catalog, pickedModel } from "../../state/catalog";
 import { getEntry, type Item, type Usage } from "../../state/chats";
-import { useEntry, useLayout, usePane } from "../../state/hooks";
+import { useCatalog, useEntry, useLayout, usePane } from "../../state/hooks";
 import { getPane, hasKeys, layout } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
 import { toast } from "../../state/ui";
@@ -123,7 +125,11 @@ function Actions({
   // From the anchored edge (right for the user, left for the agent) outwards: the ones that come and
   // go with the turn sit last, so they never move the others.
   return (
-    <div className={cx("msg-actions", kind, asking && "asking")} role="toolbar" aria-label={t.app.messageActions}>
+    <div
+      className={cx("msg-actions", kind, asking && "asking", kind === "assistant" && bar.last && !bar.busy && "last")}
+      role="toolbar"
+      aria-label={t.app.messageActions}
+    >
       {kind === "user" ? (
         <>
           {btn("edit", t.common.edit, "i-edit", bar.busy || !bar.last, () => onEdit?.())}
@@ -351,6 +357,24 @@ function BotBrief({ text }: { text: string }) {
   );
 }
 
+/** Under a plan: it starts with a click, or goes on being talked about. */
+function PlanGo({ paneKey }: { paneKey: number }) {
+  useCatalog((s) => s.picks);
+  return (
+    <div className="plan-go">
+      <button
+        className="btn primary"
+        type="button"
+        data-tip={t.modes.carryOutIn({ name: t.modes[permissionPick()] })}
+        onClick={() => carryOutPlan(paneKey)}
+      >
+        {t.modes.carryOut}
+      </button>
+      <span>{t.modes.orChange}</span>
+    </div>
+  );
+}
+
 const SPIN_GLYPHS = ["·", "✢", "✳", "✶", "✻", "✽"];
 // While an agent works: Claude Code's spinner (a glyph that blooms back and forth, and the
 // seconds so far).
@@ -401,6 +425,7 @@ export function Thread({ paneKey }: { paneKey: number }) {
   const conv = usePane(paneKey, (p) => p.conv);
   const openId = usePane(paneKey, (p) => p.openId);
   const code = usePane(paneKey, (p) => p.mode === "code");
+  const planning = usePane(paneKey, (p) => p.planning);
   const entry = useEntry(conv, (e) => e);
   const focused = useLayout((s) => hasKeys(s, paneKey));
   const el = useRef<HTMLElement>(null);
@@ -419,6 +444,8 @@ export function Thread({ paneKey }: { paneKey: number }) {
   // Follows the end while the user is there; a new message of theirs always brings it back.
   const lastKey = items.at(-1)?.key;
   const lastKind = items.at(-1)?.k;
+  // A notice under a plan (a model switched to carry it out) does not take its button.
+  const end = items.findLast((it) => it.k !== "notice");
   // Tells the composer when the view is away from the end, for its "jump to latest" button.
   // Checked on scroll and after every render: growth below the fold fires no scroll event.
   const away = useRef(false);
@@ -521,9 +548,11 @@ export function Thread({ paneKey }: { paneKey: number }) {
       }}
       onClick={async (e) => {
         const target = e.target as Element;
+        const wrap = target.closest<HTMLButtonElement>(".code-wrap");
+        if (wrap) return wrap.setAttribute("aria-pressed", String(wrap.getAttribute("aria-pressed") !== "true"));
         const copy = target.closest<HTMLButtonElement>(".code-copy");
         if (!copy) return;
-        const ok = await copyText(copy.parentElement?.querySelector("pre")?.textContent ?? "");
+        const ok = await copyText(copy.closest(".code")?.querySelector("pre")?.textContent ?? "");
         if (!ok) return toast(t.common.copyFailed);
         copy.dataset.done = "";
         setTimeout(() => delete copy.dataset.done, 1200);
@@ -574,6 +603,9 @@ export function Thread({ paneKey }: { paneKey: number }) {
         }
         return null;
       })}
+      {entry?.planned && planning && !busy && end?.k === "assistant" && end.text && !end.error && (
+        <PlanGo paneKey={paneKey} />
+      )}
     </section>
   );
 }

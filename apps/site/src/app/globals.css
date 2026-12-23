@@ -24,12 +24,12 @@
 @property --bg {
   syntax: "<color>";
   inherits: true;
-  initial-value: #121316;
+  initial-value: #141416;
 }
 @property --card {
   syntax: "<color>";
   inherits: true;
-  initial-value: #1d1e23;
+  initial-value: #222224;
 }
 @property --fg {
   syntax: "<color>";
@@ -106,7 +106,7 @@ body {
 }
 ::selection {
   background: var(--primary);
-  color: #121316;
+  color: #141416;
 }
 input {
   caret-color: var(--primary);
@@ -282,7 +282,7 @@ details[open] summary svg {
 /* Whoever holds the chat paints the ground: its company's second colour, so the pet stands out from it. */
 .ground {
   --bg: #e8e6dc;
-  --fg: #121316;
+  --fg: #141416;
   --muted-share: 74%;
   background: var(--bg);
   color: var(--fg);
@@ -315,10 +315,10 @@ details[open] summary svg {
   padding: 16px 18px;
   border-radius: 16px;
   /* The app itself is dark, whoever holds the chat. */
-  --bg: #121316;
+  --bg: #222224;
   --fg: #f1f2f4;
   --muted-share: 66%;
-  background: #121316;
+  background: #222224;
   color: #f1f2f4;
   cursor: grab;
   touch-action: pan-y;
@@ -333,7 +333,7 @@ details[open] summary svg {
   margin: 14px 0 14px auto;
   padding: 8px 13px;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--primary) 26%, #121316);
+  background: #333336;
   font-size: 0.9375rem;
 }
 .pass-pet {
@@ -403,7 +403,7 @@ details[open] summary svg {
   overflow: hidden;
   border: 1px solid var(--color-line);
   border-radius: 14px;
-  background: #08090a;
+  background: #0b0b0d;
 }
 .crew-bar {
   display: flex;
@@ -606,19 +606,19 @@ details[open] summary svg {
 .day-sample {
   padding: 9px 14px;
   border-radius: 10px;
-  background: #121316;
+  background: #141416;
   text-align: left;
   font-size: 0.9375rem;
 }
 .day-sample[aria-pressed="true"] {
   background: #f1f2f4;
-  color: #121316;
+  color: #141416;
 }
 .day-box {
   position: relative;
   padding: 18px 22px;
   border-radius: 18px;
-  background: #121316;
+  background: #141416;
 }
 .day-box input {
   display: block;
@@ -639,7 +639,7 @@ details[open] summary svg {
   margin-top: 12px;
   padding: 5px 10px;
   border-radius: 8px;
-  background: #121316;
+  background: #141416;
   font-size: 0.875rem;
 }
 @media (max-width: 1023px) {

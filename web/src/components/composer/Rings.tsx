@@ -4,7 +4,7 @@ import { invoke } from "../../lib/api";
 import { cx, fmtReset, tokenFmt } from "../../lib/format";
 import { LOCALE_TAG, t } from "../../lib/i18n";
 import { pickedAccount } from "../../state/actions";
-import { forgetUsageFetch, lastUsageFetch, refreshUsage, type Spend } from "../../state/catalog";
+import { forgetUsageFetch, lastUsageFetch, refreshUsage, type Spend, type Window } from "../../state/catalog";
 import { ctxById, updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { getPane, paneAgent } from "../../state/panes";
@@ -36,6 +36,23 @@ const fmtSpend = (s: Spend) =>
   });
 
 const WINDOW_LABEL: Record<string, () => string> = { "5h": () => t.app.windowSession, "7d": () => t.app.windowWeek };
+
+export const UsageRows = ({ windows }: { windows: Window[] }) =>
+  windows.map((w) => {
+    const p = Math.round(w.used * 100);
+    return (
+      <div key={w.name} className={cx("upop-row", w.used >= 0.9 && "high")}>
+        <span className="upop-name">{WINDOW_LABEL[w.name]?.() ?? w.name}</span>
+        <span className="upop-pct">{t.app.pctUsed({ pct: p })}</span>
+        <div className="upop-bar">
+          <i style={{ width: `${Math.min(100, p)}%` }} />
+        </div>
+        <span className="upop-reset">
+          {t.app.resetsWhen({ when: w.resetsAt ? fmtReset(w.resetsAt) : (w.resetsText ?? "—") })}
+        </span>
+      </div>
+    );
+  });
 
 /** The picked account's windows for the pane's agent. */
 function usePaneUsage(paneKey: number) {
@@ -104,21 +121,7 @@ export function UsageRing({ paneKey, composer }: { paneKey: number; composer: Re
         </button>
       }
     >
-      {(windows ?? []).map((w) => {
-        const p = Math.round(w.used * 100);
-        return (
-          <div key={w.name} className={cx("upop-row", w.used >= 0.9 && "high")}>
-            <span className="upop-name">{WINDOW_LABEL[w.name]?.() ?? w.name}</span>
-            <span className="upop-pct">{t.app.pctUsed({ pct: p })}</span>
-            <div className="upop-bar">
-              <i style={{ width: `${Math.min(100, p)}%` }} />
-            </div>
-            <span className="upop-reset">
-              {t.app.resetsWhen({ when: w.resetsAt ? fmtReset(w.resetsAt) : (w.resetsText ?? "—") })}
-            </span>
-          </div>
-        );
-      })}
+      <UsageRows windows={windows ?? []} />
       {!windows?.length && <p className="upop-empty">{spend ? fmtSpend(spend) : t.app.planNoData}</p>}
       {notes && (
         <details className="upop-notes">

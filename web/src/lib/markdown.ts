@@ -52,8 +52,18 @@ function highlight(code: Element) {
   }
 }
 
-// Each code block gets its copy button (handled by delegation in the thread) and, unless it may
-// still be unfinished, its colors.
+const codeButton = (cls: string, label: string, inner: string) => {
+  const btn = document.createElement("button");
+  btn.className = `code-btn ${cls}`;
+  btn.type = "button";
+  btn.setAttribute("aria-label", label);
+  btn.dataset.tip = label;
+  btn.innerHTML = inner;
+  return btn;
+};
+
+// Each code block gets a header, as in Claude and Grok: the language, then line wrap and copy
+// (handled by delegation in the thread). Colours only once it cannot be unfinished.
 function decorate(html: string, open: boolean) {
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
@@ -62,14 +72,24 @@ function decorate(html: string, open: boolean) {
     if (code && !open) highlight(code);
     const box = document.createElement("div");
     box.className = "code";
-    const btn = document.createElement("button");
-    btn.className = "code-copy";
-    btn.type = "button";
-    btn.setAttribute("aria-label", t.app.copyCode);
-    btn.innerHTML =
-      '<svg><use href="#i-copy"/></svg><svg class="tick" viewBox="0 0 24 24"><path pathLength="1" d="m4 12 5 5L20 6"/></svg>';
+    const head = document.createElement("div");
+    head.className = "code-head";
+    const lang = document.createElement("span");
+    const id = /(?:^|\s)language-([\w+#.-]+)/.exec(code?.className ?? "")?.[1] ?? "";
+    lang.textContent = hljs?.getLanguage(id)?.name ?? id;
+    const wrap = codeButton("code-wrap", t.app.wrapCode, '<svg><use href="#i-wrap"/></svg>');
+    wrap.setAttribute("aria-pressed", "false");
+    head.append(
+      lang,
+      wrap,
+      codeButton(
+        "code-copy",
+        t.app.copyCode,
+        '<svg><use href="#i-copy"/></svg><svg class="tick" viewBox="0 0 24 24"><path pathLength="1" d="m4 12 5 5L20 6"/></svg>',
+      ),
+    );
     pre.replaceWith(box);
-    box.append(pre, btn);
+    box.append(head, pre);
   }
   // A wide table scrolls inside this box; the table itself keeps display: table, so screen
   // readers still navigate it by cell.

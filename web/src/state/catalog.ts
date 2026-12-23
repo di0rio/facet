@@ -8,7 +8,7 @@ import { limitAlerts, type Warned } from "../lib/limits";
 import { prefs } from "../lib/storage";
 import { toast } from "./ui";
 
-export type Option = { value: string; name: string; chip?: string; tip?: string; older?: boolean };
+export type Option = { value: string; name: string; chip?: string; tip?: string; desc?: string; older?: boolean };
 export type Account = { id: string; label: string; principal: boolean; active: boolean };
 export type Window = { name: string; used: number; resetsAt?: number; resetsText?: string };
 export type Spend = { tokens: number; costUsd: number; days: number };
@@ -105,11 +105,11 @@ function claudeOptions(c: ClaudeCatalog | null): Option[] {
   const def = byId.get(c.default);
   return [
     def
-      ? { value: "", name: t.app.defaultIs({ name: def.name }), chip: def.name, tip: def.id }
+      ? { value: "", name: t.app.defaultIs({ name: def.name }), chip: def.name, tip: def.id, desc: def.description }
       : { value: "", name: t.common.default },
     ...c.models
       .filter((m) => m.main)
-      .map((m) => ({ value: aliasOf.get(m.id) ?? m.id, name: m.name, tip: m.description || m.id })),
+      .map((m) => ({ value: aliasOf.get(m.id) ?? m.id, name: m.name, tip: m.id, desc: m.description })),
     ...c.models.filter((m) => !m.main).map((m) => ({ value: m.id, name: m.name, older: true, tip: m.id })),
   ];
 }

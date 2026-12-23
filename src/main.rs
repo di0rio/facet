@@ -140,6 +140,7 @@ fn main() {
             workspace::ws_dir,
             workspace::ws_files,
             workspace::ws_branch,
+            workspace::project_icon,
             workspace::ws_status,
             workspace::ws_diff,
             workspace::ws_stat,

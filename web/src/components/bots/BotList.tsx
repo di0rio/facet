@@ -1,8 +1,9 @@
-// The bots at the top of the sidebar, one row each: a bot is someone to go back to, and its runs
+// The bots at the foot of the sidebar, one row each: a bot is someone to go back to, and its runs
 // stay behind that row instead of filling the list of chats.
 import { useEffect, useState } from "react";
 import { useStore } from "zustand";
 import type { Bot } from "../../lib/bots";
+import { RANK } from "../../lib/convs";
 import { cx, fmtWhen } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { openConv } from "../../state/actions";
@@ -12,6 +13,7 @@ import { STATE_LABEL, useConvStates } from "../../state/convStates";
 import { useLayout, useUi } from "../../state/hooks";
 import { layout } from "../../state/panes";
 import { closeTeam } from "../../state/team";
+import { Fold } from "../Fold";
 import { Icon } from "../Icon";
 import { BotFace } from "./BotFace";
 import { BotMenu } from "./BotMenu";
@@ -24,32 +26,28 @@ const startBot = () => {
 
 export function BotList() {
   const list = useStore(bots, (s) => s.list);
-  const query = useUi((s) => s.query);
   const convs = useUi((s) => s.convs);
   const shown = useLayout((s) => s.panes[s.focused]?.openId ?? null);
   const made = useLayout((s) => s.panes[s.focused]?.bot);
   const states = useConvStates();
   useStore(chats, () => list.map((b) => `${isRunning(b)}${!!failure(b)}`).join());
-  if (query) return null; // a search looks through every chat, theirs too
-  if (!list.length)
-    return (
-      <button className="nav-row bot-first" type="button" onClick={startBot}>
-        <Icon id="i-agent" />
-        <span>{t.bots.add}</span>
-      </button>
-    );
+  const stateOf = (b: Bot) =>
+    isRunning(b) && states.get(b.last ?? "") !== "needs" ? "running" : (states.get(b.last ?? "") ?? "");
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows
-    <div className="conv-group bot-list" role="group" aria-label={t.bots.title}>
-      <div className="section-label bot-label">
-        {t.bots.title}
+    <Fold
+      id="bots"
+      name={t.bots.title}
+      count={list.length}
+      state={RANK.find((s) => list.some((b) => stateOf(b) === s)) ?? (list.some(failure) ? "failed" : undefined)}
+      className="bot-list"
+      action={
         <button className="icon-btn" type="button" aria-label={t.bots.add} data-tip={t.bots.add} onClick={startBot}>
           <Icon id="i-plus" />
         </button>
-      </div>
+      }
+    >
       {list.map((b) => {
-        const state =
-          isRunning(b) && states.get(b.last ?? "") !== "needs" ? "running" : (states.get(b.last ?? "") ?? "");
+        const state = stateOf(b);
         const run = latestRun(b);
         const at = convs.find((c) => c.id === run)?.updatedAt;
         const label = STATE_LABEL[state] ?? (failure(b) ? t.bots.failed : "");
@@ -91,7 +89,7 @@ export function BotList() {
           </div>
         );
       })}
-    </div>
+    </Fold>
   );
 }
 

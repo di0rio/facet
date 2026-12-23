@@ -12,7 +12,7 @@ Resumo: Synara e Orca viraram IDEs completas. Não vale correr atrás de tudo. O
 | ~~Fixar, arquivar e marcar como não lida~~ | Synara (`ThreadPinToggleButton`, `thread.archive` com desfazer, `thread.markUnread`) | Feito: menu da conversa |
 | Card de pergunta do agente (opções para escolher) | Synara (`UserInputQuestionForm`), Claude desktop | Não há tratamento de `AskUserQuestion`; a pergunta chega como texto |
 | Lista de tarefas do agente (TodoWrite como checklist) | Synara (`TaskListCard`, `TaskProgressSteps`), Claude desktop | Feito para os agentes ACP que mandam `plan` (`home/Tasks.tsx`). Falta no Claude: a ferramenta entraria em todo pedido, então só com o bench |
-| Modo plano, com card para aprovar o plano | Synara (`ProposedPlanCard`), Claude desktop | Injeta instruções extras no turno. As permissões já têm três opções (ações seguras, edições, sempre perguntar) |
+| ~~Modo plano, com card para aprovar o plano~~ | Synara (`ProposedPlanCard`), Claude desktop | Feito no Claude: `composer/PermMenu.tsx`, com botão para executar embaixo do plano |
 | Ditado por voz | Orca (`dictation/`, modelo local), Synara (`ComposerVoiceButton`) | Não existe no Facet |
 | ~~Paleta de comandos~~ | Orca (`cmd-j`), Synara | Feito: `CommandPalette.tsx` (Ctrl+Shift+P) |
 | ~~Arrastar arquivo para o composer~~ | Orca, Synara | Já existia: o `Main` aceita o drop no chat inteiro |
@@ -38,7 +38,7 @@ Resumo: Synara e Orca viraram IDEs completas. Não vale correr atrás de tudo. O
 
 ## Revisão de 21/12/2026
 
-Comparado também com o T3 Code e o app do Codex. Ainda faltam, sem custo de token: preview do app, ditado, atalhos configuráveis, scripts do projeto, editar arquivo no painel, começar de uma issue, Mermaid e LaTeX. Com custo de token: pergunta lateral (`/btw`), tarefas agendadas, card de pergunta, modo plano e orquestração.
+Comparado também com o T3 Code e o app do Codex. Ainda faltam, sem custo de token: preview do app, ditado, atalhos configuráveis, scripts do projeto, editar arquivo no painel, começar de uma issue, Mermaid e LaTeX. Com custo de token: pergunta lateral (`/btw`), tarefas agendadas, card de pergunta e orquestração.
 
 ## Fora de propósito
 

@@ -1,16 +1,17 @@
-// The model chip and its menu: the reasoning effort, the agent's models and, when there are
-// several, its accounts.
+// The model chip and its menu: the agent's models, its accounts when there are several and, always
+// in sight at the foot, the reasoning effort.
 import { useRef, useState } from "react";
 import { AGENT_NAMES } from "../../lib/agents";
+import { cx } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { addNotice, pickAccount, pickAccountEverywhere, pickedAccount } from "../../state/actions";
-import { effortName, loadClaudeCatalog, type Option, pickedModel, setPick } from "../../state/catalog";
+import { loadClaudeCatalog, type Option, pickedModel, setPick } from "../../state/catalog";
 import { ctxById, getEntry, updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { getPane, paneAgent } from "../../state/panes";
-import { Fit } from "../Fit";
+import { useSignal } from "../../state/signals";
 import { Icon } from "../Icon";
-import { EffortSlider, useEffort } from "./Effort";
+import { EffortBars, useEffort } from "./Effort";
 import { Pop } from "./Pop";
 
 /** The chip's label: what the agent says it runs, else the pick. */
@@ -39,6 +40,7 @@ function warnModelSwitch(paneKey: number, pick: string) {
 
 export function ModelMenu({ paneKey }: { paneKey: number }) {
   const [open, setOpen] = useState(false);
+  const byEffort = useRef(false);
   const agent = usePane(paneKey, paneAgent);
   const conv = usePane(paneKey, (p) => p.conv);
   const accountPick = usePane(paneKey, (p) => p.accountPick[agent]);
@@ -54,6 +56,15 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
 
   const empty = options.length === 0 && accounts.length <= 1 && !level;
   const picked = { model: pickedModel(agent), account: accountPick ?? pickedAccount(getPane(paneKey), agent) };
+
+  const toggle = (o: boolean) => {
+    setOpen(o && !empty);
+    if (o && agent === "claude") loadClaudeCatalog(picked.account); // a model that came out meanwhile
+  };
+  useSignal(paneKey, "openEffort", () => {
+    byEffort.current = !!level && !open;
+    toggle(!open);
+  });
 
   const pickModel = (value: string) => {
     warnModelSwitch(paneKey, value);
@@ -86,6 +97,7 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
             {/* One line, cut with an ellipsis: ACP model names can be long. */}
             <span className="mi-label" title={o.tip ? undefined : o.name}>
               {o.name}
+              {o.desc && <small>{o.desc}</small>}
             </span>
             <Icon id="i-check" className="tick" />
           </button>
@@ -94,25 +106,27 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
     ) : null;
 
   const current = options.filter((o) => !o.older);
-  // The widest level next to each model, so picking another never moves the rings beside the chip.
-  const widest = effort.opts.map(effortName).reduce((a, b) => (b.length > a.length ? b : a), level);
-
+  const older = options.filter((o) => o.older);
+  const [old, setOld] = useState<boolean | null>(null);
+  // Folded, unless the model in use is one of them.
+  const showOld = old ?? older.some((o) => o.value === picked.model);
   return (
     <Pop
       paneKey={paneKey}
       open={open}
-      setOpen={(o) => {
-        setOpen(o && !empty);
-        if (o && agent === "claude") loadClaudeCatalog(picked.account); // a model that came out meanwhile
-      }}
+      setOpen={toggle}
       label={t.app.model}
       className="model-menu"
-      align="end"
+      align="start"
       // Opens on the model in use, like the folder menu.
       popup={{
         ref: menu,
-        initialFocus: () =>
-          menu.current?.querySelector<HTMLElement>('[data-kind="model"][aria-pressed="true"]') ?? true,
+        initialFocus: () => {
+          // Ctrl+Shift+E goes straight to the bars.
+          const at = byEffort.current ? ".effort-bars" : '[data-kind="model"][aria-pressed="true"]';
+          byEffort.current = false;
+          return menu.current?.querySelector<HTMLElement>(at) ?? true;
+        },
       }}
       trigger={
         <button
@@ -126,45 +140,48 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
           data-tip={empty ? t.app.modelsAfterFirst({ agent: AGENT_NAMES[agent] }) : tip}
         >
           <Icon id={`g-${agent}`} className="glyph" />
-          <Fit
-            id="model-name"
-            text={
-              <>
-                {label}
-                {level && <span id="effort-name"> {level}</span>}
-              </>
-            }
-            all={current.map((o) => `${o.chip ?? o.name} ${widest}`)}
-          />
+          <span id="model-name">
+            {label}
+            {level && (
+              <span id="effort-name" className={cx(effort.ultra && "ultra")}>
+                {" "}
+                {level}
+              </span>
+            )}
+          </span>
           <Icon id="i-chevron" className="chev" />
         </button>
       }
     >
-      {level && <EffortSlider {...effort} />}
-      {section("model", t.app.model, current, !level)}
-      {section(
-        "model",
-        t.app.olderVersions,
-        options.filter((o) => o.older),
-      )}
-      {/* Only worth a section when there is a choice. */}
-      {section(
-        "account",
-        t.app.account,
-        accounts.length > 1 ? accounts.map((a) => ({ value: a.id, name: a.label })) : [],
-      )}
-      {accounts.length > 1 && (
-        <button
-          className="menu-item all-panes"
-          type="button"
-          onClick={() => {
-            setOpen(false);
-            pickAccountEverywhere(agent, picked.account);
-          }}
-        >
-          {t.app.accountEverywhere}
-        </button>
-      )}
+      <div className="model-list">
+        {section("model", t.app.model, current, true)}
+        {older.length > 0 && (
+          <button className="menu-item" type="button" aria-expanded={showOld} onClick={() => setOld(!showOld)}>
+            <span className="mi-label">{t.app.olderVersions}</span>
+            <Icon id="i-chevron" className="chev" />
+          </button>
+        )}
+        {showOld && section("model", t.app.olderVersions, older, true)}
+        {/* Only worth a section when there is a choice. */}
+        {section(
+          "account",
+          t.app.account,
+          accounts.length > 1 ? accounts.map((a) => ({ value: a.id, name: a.label })) : [],
+        )}
+        {accounts.length > 1 && (
+          <button
+            className="menu-item all-panes"
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              pickAccountEverywhere(agent, picked.account);
+            }}
+          >
+            {t.app.accountEverywhere}
+          </button>
+        )}
+      </div>
+      {level && <EffortBars {...effort} open={open} />}
     </Pop>
   );
 }

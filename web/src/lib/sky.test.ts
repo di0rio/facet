@@ -8,11 +8,9 @@ test("the sky never reaches the canvas's bottom edge", () => {
   const w = 120;
   const h = 60;
   for (const seed of [0, 1, 2, 3, 4, 5]) {
-    for (const strip of [false, true]) {
-      const px = paintSky(w, h, seed, [A, B], strip);
-      expect(px.some((v) => v > 0)).toBe(true);
-      expect(px.subarray((h - 1) * w * 4).every((v) => v === 0)).toBe(true);
-    }
+    const px = paintSky(w, h, seed, [A, B]);
+    expect(px.some((v) => v > 0)).toBe(true);
+    expect(px.subarray((h - 1) * w * 4).every((v) => v === 0)).toBe(true);
   }
 });
 

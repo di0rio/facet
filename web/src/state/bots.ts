@@ -54,6 +54,7 @@ export function newBot() {
   setPane(key, (p) => ({
     making: p.making ?? { shape: freshShape() },
     alsoAsk: [],
+    planning: false,
     worktree: false,
   }));
   signal(key, "focusDraft");
@@ -193,7 +194,7 @@ export async function runBot(b: Bot): Promise<string | null> {
   try {
     const text = botPrompt(b.instructions, await lastAnswer(b.last));
     await loadSkills();
-    const { opts } = picks({ accountPick: {} }, b.agent);
+    const { opts } = picks({ accountPick: {}, planning: false }, b.agent);
     putEntry(beginReply({ ...newEntry(conv, b.agent), items: [userItem(text)] }));
     const id = await invoke<string>("send", {
       conv,

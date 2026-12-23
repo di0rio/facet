@@ -15,7 +15,7 @@ Rust and Tauri · the official CLIs, never the model APIs · fewer tokens than t
 
 <br>
 
-<img src=".github/assets/facet-agents.webp" alt="A recording of Facet: the new chat screen changes color and mascot with Claude, Codex, Gemini, Grok, Cursor and OpenCode, then splits in four and each agent answers its own question" width="100%">
+<img src=".github/assets/facet-agents.webp" alt="A recording of Facet: the new chat screen changes color and pet with each agent, the effort bars turn violet on Ultracode, Claude plans a change, carries it out and shows the diff before each edit, and Ctrl+K opens three more chats side by side" width="100%">
 
 </div>
 
@@ -37,7 +37,7 @@ Personal, open-source project (MIT, see [LICENSE](LICENSE)). Facet is not affili
 <td width="50%"><img src="docs/screenshots/code.webp" alt="A permission card with the diff of the edit Claude wants to make"></td>
 </tr>
 <tr>
-<td><b>Chat that costs little.</b> This whole exchange used about 1.3K tokens: the title bar keeps the total.</td>
+<td><b>Chat that costs little.</b> This whole exchange used about 1.3K tokens: the total stays under the message box.</td>
 <td><b>You have the last word.</b> With "always ask", Code mode shows the diff before it touches the file.</td>
 </tr>
 <tr>
@@ -49,16 +49,16 @@ Personal, open-source project (MIT, see [LICENSE](LICENSE)). Facet is not affili
 <td><b>A bot is one sentence.</b> Say what it does and when; Facet reads the schedule from the text.</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/models.webp" alt="Claude's model menu, with the effort slider on top"></td>
+<td width="50%"><img src="docs/screenshots/models.webp" alt="Claude's model menu, with the effort bars at its foot, on Ultracode"></td>
 <td width="50%"><img src="docs/screenshots/settings.webp" alt="Settings: the agents, their default models and accounts"></td>
 </tr>
 <tr>
-<td><b>Real model names.</b> Read from Claude Code's local catalog, no tokens spent. The slider above them goes up to Ultracode.</td>
+<td><b>Real model names.</b> Read from Claude Code's local catalog, no tokens spent. The effort bars under them go up to Ultracode.</td>
 <td><b>Settings.</b> Which CLIs are missing and how to install them, several accounts per agent, and the language.</td>
 </tr>
 </table>
 
-<sub>Real recordings and screenshots of Facet 0.23, with real answers. The recordings are cut and sped up.</sub>
+<sub>Real recordings and screenshots of Facet 0.24, with real answers; the team's recording is from 0.23. The recordings are cut and sped up.</sub>
 
 ## How it works
 
@@ -85,11 +85,12 @@ Settings shows which CLIs are installed and signed in, with the install command 
 ## What it does
 
 - **Chat** with lean defaults: in Chat mode the agents run without your MCP servers, plugins and project files, so each turn costs a fraction of the tokens.
-- **Code mode**: the agent works in a folder you pick, optionally in its own git worktree, and asks before running tools (with a diff for edits). The folder's current branch shows next to its name in the message box. Side panel with files, changes and a terminal. Before an agent first runs in a folder, Facet lists what in it would run on its own (hooks, actions allowed without asking, the worktree setup script) and asks whether to trust it.
+- **Projects**: a rail on the left holds a tile per folder you work in, with the project's own icon. Pick one and the list shows its chats, hung from the git branch each one works on; the first tile shows every chat.
+- **Code mode**: the agent works in a folder you pick, optionally in its own git worktree, and asks before running tools (with a diff for edits). The title bar and the line under the message box show the project and its branch. Files, changes and a terminal are tabs beside the chat, or over it. Before an agent first runs in a folder, Facet lists what in it would run on its own (hooks, actions allowed without asking, the worktree setup script) and asks whether to trust it.
 - **After the agent finishes** (Code mode): comment on a line of the diff and add it to your message, commit everything from Changes, push, create the pull request and follow its CI checks (with the GitHub CLI, `gh`), add the log of a failed check to your message, or open the folder in your editor. None of it calls a model.
-- **Bots**: saved instructions an agent runs by itself, every hour, every day or on weekdays, or when you ask, with or without a folder. Each one has a face cut from Facet's own mark, in six shapes, whose facets come apart when you point at it. Making one is sending a message: click New bot and write what it does and when ("every day at 9am, ..."). With no time in it, it runs when you ask. Each bot is a contact at the top of the sidebar, with the last thing it said, and clicking its name opens its instructions and runs. They use your plan like a chat does and run while Facet is open (the tray counts). Each run is a new chat that only gets the end of the previous answer, so a bot does not grow more expensive over time, and a scheduled run waits while over 90% of a plan limit is used.
+- **Bots**: saved instructions an agent runs by itself, every hour, every day or on weekdays, or when you ask, with or without a folder. Each one has a face cut from Facet's own mark, in six shapes, whose facets come apart when you point at it. Making one is sending a message: click New bot and write what it does and when ("every day at 9am, ..."). With no time in it, it runs when you ask. Each bot is a contact at the foot of the list, with the last thing it said, and clicking its name opens its instructions and runs. They use your plan like a chat does and run while Facet is open (the tray counts). Each run is a new chat that only gets the end of the previous answer, so a bot does not grow more expensive over time, and a scheduled run waits while over 90% of a plan limit is used.
 - **Teams**: give a goal to a lead and it splits it into tasks for the other agents. You edit and approve the plan, each task runs in its own chat (and its own git worktree, when the team has a git folder), and a board shows what is running, what needs you and what is done. At the end the lead reviews what came back. Every step is a normal turn on your plans.
-- **Permissions** for Claude in Code mode: approve safe actions, approve only file edits, or always ask. **Task list**: when an ACP agent reports its plan, the step it is on shows above the message box.
+- **Permission modes** for Claude in Code mode, beside the model (`Ctrl+Shift+M`): always ask, accept edits, auto (safe actions go through) and **Plan**, where it reads and writes a plan without changing a file, and one button carries it out. **Task list**: when an ACP agent reports its plan, the step it is on shows above the message box.
 - **Lean code** (on by default, Claude only): keeps the tools, your `CLAUDE.md` files and your subagents, and leaves out what weighs on every turn:
   - plugins and hooks are left out;
   - MCP servers come in only if you tick them in Settings → Behavior → MCP servers kept in the lean setup;
@@ -104,10 +105,10 @@ Settings shows which CLIs are installed and signed in, with the install command 
 - **Continue with another agent** (title bar "…" → Continue with): copies the chat to another agent, same folder and worktree, with a short transcript of the recent messages. Useful when one plan hits its limit. Any reply can also continue in a new chat with the same agent, from that point.
 - **Remote Control** on Claude chats (title bar "…" → Remote Control): continue the chat from the Claude app on your phone or at claude.ai/code, in the same Claude process, so a message from there costs the same as one sent here.
 - **Cache-aware Claude**: switching the model with a big cached context warns that the next message rewrites it, and token counts weigh cache reads at each model's price. Two opt-in settings: summarize chats of 200k+ tokens before their cache expires, and web search plus your global `CLAUDE.md` in Chat.
-- **Plan usage** for Claude and Codex (5h and 7d windows; click the ring for details and, on Claude, what weighs on your usage), and OpenCode's weekly tokens and cost, read from what the CLIs report locally, with a notice when a window passes 80% and 95%. Facet never reads your auth tokens.
+- **Plan usage** for Claude and Codex (5h and 7d windows): a bar per agent at the foot of the list, and the ring in the message box for details and, on Claude, what weighs on your usage. OpenCode's weekly tokens and cost show in the ring too. All of it is read from what the CLIs report locally, with a notice when a window passes 80% and 95%. Facet never reads your auth tokens.
 - **Pet and theme**: by default the mascot and the colors follow the agent. Settings → Appearance → Pet and theme pins one pet and its colors (say, Claude with the cat) whatever agent you chat with. Pets dress up on some dates of the year.
-- **Model and reasoning effort** per agent. Claude's top level is **Ultracode** (`--effort max`).
-- **Command palette** (`Ctrl+Shift+P`) with every action: panes, find, export, switch agent, zoom.
+- **Model and reasoning effort** per agent, in one menu (`Ctrl+Shift+E` goes to the effort). Claude's top level is **Ultracode** (`--effort max`).
+- **Command palette** (`Ctrl+K`): chats by title or by what was said in them, projects and every action. `Ctrl+Enter` opens a chat in a new pane, and `Ctrl+Shift+P` lists the actions alone.
 - **Tray and notifications**: closing the window can keep Facet running in the tray (one instance only), and a system notification tells you when an agent waits for permission while you are elsewhere.
 - **English or Brazilian Portuguese** UI (Settings → General → Language), with zoom on `Ctrl +` / `Ctrl −` / `Ctrl 0`.
 - **Auto-update** from GitHub Releases on Windows, Linux and macOS, checked every half hour and downloaded in the background (see [docs/RELEASE.md](docs/RELEASE.md)).

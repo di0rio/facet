@@ -2,7 +2,6 @@
 // own header. Pane 0 also holds the settings view: one per window.
 import { type ComponentType, type CSSProperties, useEffect, useRef, useState } from "react";
 import { cx } from "../lib/format";
-import { t } from "../lib/i18n";
 import { prefs } from "../lib/storage";
 import { focusPane, stopReply } from "../state/actions";
 import { addFiles } from "../state/attach";
@@ -13,8 +12,9 @@ import { ui } from "../state/ui";
 import { BotBar } from "./bots/BotBar";
 import { BotHero } from "./bots/BotHero";
 import { BotPanel } from "./bots/BotPanel";
-import { Composer } from "./composer/Composer";
+import { Composer, ComposerFoot } from "./composer/Composer";
 import { Dock } from "./dock/Dock";
+import { ViewTabs } from "./dock/ViewTabs";
 import { Queue } from "./home/Queue";
 import { Resume } from "./home/Resume";
 import { SetupCard } from "./home/Setup";
@@ -123,7 +123,7 @@ function Main({ paneKey }: { paneKey: number }) {
         addFiles(paneKey, files);
       }}
     >
-      {!settings && !making && <Sky look={look} strip={chatting} />}
+      {!settings && !making && !chatting && <Sky look={look} />}
       {settings && <SettingsView />}
       {!settings && <BotBar paneKey={paneKey} />}
       <FindBar paneKey={paneKey} />
@@ -135,6 +135,7 @@ function Main({ paneKey }: { paneKey: number }) {
         <Queue paneKey={paneKey} />
         <AgentsPill paneKey={paneKey} />
         <Composer paneKey={paneKey} drop={drop} />
+        <ComposerFoot paneKey={paneKey} />
         {!chatting && !making && <Resume paneKey={paneKey} />}
       </section>
     </main>
@@ -144,8 +145,10 @@ function Main({ paneKey }: { paneKey: number }) {
 export function Pane({ paneKey, style }: { paneKey: number; style?: CSSProperties }) {
   const look = usePaneLook(paneKey);
   const split = useLayout((s) => !("leaf" in s.tree));
-  const title = usePane(paneKey, (p) => p.title);
-  const project = usePane(paneKey, (p) => (p.mode === "code" && p.project ? p.project.name : ""));
+  const settings = useUi((s) => s.settings) && paneKey === 0;
+  // The panel takes the whole sheet (dock.css); the chat stays laid out under it, scroll and all.
+  const wide = useUi((s) => s.dockWide) && paneKey === 0 && !split && !settings;
+  const covered = usePane(paneKey, (p) => p.dockWanted) && wide;
 
   // Esc stops a streaming reply, but only when it has nothing else to close first: the menus
   // take their Esc in the capture phase and stop it there.
@@ -159,7 +162,7 @@ export function Pane({ paneKey, style }: { paneKey: number; style?: CSSPropertie
       // An open <dialog> (the image viewer) closes itself on Esc; the reply keeps going.
       if (document.querySelector("dialog[open]")) return;
       if (p?.making && !p.chatting && !p.draft) return setPane(paneKey, { making: null });
-      if (!p || !getEntry(p.conv)?.busy || (paneKey === 0 && s.settings) || s.searchOpen) return;
+      if (!p || !getEntry(p.conv)?.busy || (paneKey === 0 && s.settings)) return;
       stopReply(paneKey);
     };
     document.addEventListener("keydown", onKey);
@@ -168,15 +171,8 @@ export function Pane({ paneKey, style }: { paneKey: number; style?: CSSPropertie
 
   return (
     <div className="pane" data-key={paneKey} data-agent={look} data-pane={paneKey || undefined} style={style}>
-      {paneKey !== 0 && <PaneBar paneKey={paneKey} />}
-      {/* In a split the window's title bar is shared, so the first pane gets its own header. */}
-      {paneKey === 0 && split && (
-        <div className="pane-head" aria-hidden="true">
-          <span className="ph-title">{title ?? t.common.newChat}</span>
-          <span className="ph-project">{project}</span>
-        </div>
-      )}
-      <div className="pane-body">
+      {split || paneKey !== 0 ? <PaneBar paneKey={paneKey} /> : !settings && <ViewTabs paneKey={0} chat />}
+      <div className={cx("pane-body", covered && "covered")}>
         <Main paneKey={paneKey} />
         <BotPanel paneKey={paneKey} />
         <Dock paneKey={paneKey} />

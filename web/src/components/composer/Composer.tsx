@@ -12,7 +12,7 @@ import {
 import { useStore } from "zustand";
 import { AGENT_NAMES, type Agent } from "../../lib/agents";
 import { invoke } from "../../lib/api";
-import { composing, cx } from "../../lib/format";
+import { composing, cx, tokenFmt } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { createMascot, type Mascot } from "../../lib/mascot";
 import { placeMenu } from "../../lib/place";
@@ -37,10 +37,12 @@ import { signal, useSignal } from "../../state/signals";
 import { useTeamState } from "../../state/team";
 import { Icon } from "../Icon";
 import { usePaneLook } from "../Pane";
+import { usageTip, usageTotal } from "../thread/Thread";
 import { AlsoAsk } from "./AlsoAsk";
 import { agentItems } from "./agentItems";
 import { Tray } from "./Chips";
 import { ModelMenu } from "./ModelMenu";
+import { PermMenu } from "./PermMenu";
 import { ProjectMenu } from "./ProjectMenu";
 import { CtxRing, UsageRing } from "./Rings";
 import { Seg } from "./Seg";
@@ -95,7 +97,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const pet = useRef<Mascot | null>(null);
   const look = usePaneLook(paneKey);
   useEffect(() => {
-    const p = createMascot();
+    const p = createMascot({ px: 2 }); // small: it keeps the box company, it is not the subject
     pet.current = p;
     if (box.current) p.mount(box.current);
     return () => {
@@ -240,7 +242,6 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
       )}`,
     },
   ];
-  const project = mode === "code" ? <ProjectMenu paneKey={paneKey} /> : null;
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the whole card is the input target
@@ -317,7 +318,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           e.target.value = ""; // so picking the same file again still fires `change`
         }}
       />
-      {/* Fixed once the conversation starts, so there only the folder stays, in the bar. */}
+      {/* Fixed once the conversation starts. */}
       {!chatting && (
         <div className="composer-top">
           <Seg
@@ -339,7 +340,6 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
               setPane(paneKey, { mode: v as Mode });
             }}
           />
-          {project}
         </div>
       )}
       <textarea
@@ -386,12 +386,12 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
         >
           <Icon id="i-plus" />
         </button>
-        {chatting && project}
+        <ModelMenu paneKey={paneKey} />
+        {agent === "claude" && mode === "code" && <PermMenu paneKey={paneKey} making={making} />}
         {!chatting && mode === "chat" && !making && <AlsoAsk paneKey={paneKey} />}
         <div className="bar-right">
           <CtxRing paneKey={paneKey} />
           <UsageRing paneKey={paneKey} composer={box as RefObject<HTMLDivElement>} />
-          <ModelMenu paneKey={paneKey} />
           {/* While busy the button stops the reply, unless there is text: then it queues it. */}
           <button
             className="send"
@@ -406,6 +406,24 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Under the box: where the agent works, and what the chat has spent. */
+export function ComposerFoot({ paneKey }: { paneKey: number }) {
+  const mode = usePane(paneKey, (p) => p.mode);
+  const agent = usePane(paneKey, paneAgent);
+  const conv = usePane(paneKey, (p) => p.conv);
+  const totals = useEntry(conv, (e) => e?.totals ?? null);
+  return (
+    <div className="composer-foot">
+      {mode === "code" && <ProjectMenu paneKey={paneKey} />}
+      {totals && (
+        <span className="foot-usage" title={usageTip(totals)}>
+          {t.app.chatTokens({ n: tokenFmt.format(usageTotal(totals, agent)) })}
+        </span>
+      )}
     </div>
   );
 }

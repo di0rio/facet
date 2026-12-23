@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import { useStore } from "zustand";
 import { isAgent } from "../../lib/agents";
-import { invoke } from "../../lib/api";
 import { resumable } from "../../lib/convs";
 import { baseName, fmtAgo } from "../../lib/format";
 import { m } from "../../lib/i18n";
 import { openConv } from "../../state/actions";
 import { botOf, bots } from "../../state/bots";
 import { STATE_LABEL, useConvStates } from "../../state/convStates";
+import { useChanges } from "../../state/git";
 import { useLayout, usePane, useUi } from "../../state/hooks";
 import { setPane } from "../../state/panes";
 import { BotFace } from "../bots/BotFace";
@@ -38,7 +38,7 @@ export function Resume({ paneKey }: { paneKey: number }) {
     const id = setInterval(() => tick((n) => n + 1), 60_000); // "5 min. ago" keeps up
     return () => clearInterval(id);
   }, []);
-  const changed = useChangedFiles(project);
+  const changed = useChanges(project).list?.length ?? 0;
   if (!rows.length && !changed) return null;
 
   return (
@@ -74,28 +74,4 @@ export function Resume({ paneKey }: { paneKey: number }) {
       })}
     </div>
   );
-}
-
-function useChangedFiles(dir: string | null) {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    let last = 0; // only the newest read counts: focus can start one before another ends
-    setN(0);
-    const read = () => {
-      if (!dir) return;
-      const seq = ++last;
-      // Not a git repository, or not a trusted folder yet: nothing to say about it.
-      invoke<unknown[]>("ws_status", { dir }).then(
-        (list) => seq === last && setN(list.length),
-        () => seq === last && setN(0),
-      );
-    };
-    read();
-    addEventListener("focus", read); // edits made outside the app
-    return () => {
-      last = -1;
-      removeEventListener("focus", read);
-    };
-  }, [dir]);
-  return n;
 }

@@ -190,4 +190,16 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - Aberto pelo ícone, o Facet não recebia o PATH do `.zshrc`/`.bashrc`: achava o `codex-acp` (o `resolve` olha `~/.local/bin`), mas o script morria com `env: 'node': No such file or directory`, no chat e no "Entrar". A leitura do PATH pelo shell de login, que só existia no macOS, vale agora para o Linux.
   - Custa a partida do shell a cada abertura (0,7 s aqui, com nvm e Oh My Zsh), com limite de 5 s. Aberto de um terminal, não lê nada: já herdou o PATH.
   - Toda falha ao iniciar um agente ACP aparecia como "pediu login de novo", porque a dica do próprio erro contém "login". Agora só o erro original é avaliado.
+- **2026-12-23, moldura nova, no molde do n8n Werk:**
+  - Trilho de projetos, conversas penduradas na branch, abas sobre a folha, linha de status sob o campo e uso dos planos no pé da lista. Só entrou o que o Facet já sabe: custo em dólar e marca de pull request por branch ficaram de fora (a segunda pediria uma chamada do `gh` por branch).
+  - A branch da árvore é lida ao vivo na pasta (`ws_branch`), não a gravada na criação: `conv_list` passou a devolver a pasta da worktree. As conversas da pasta do projeto ficam sob a branch em que ela está agora, não sob a de quando aconteceram.
+  - Ícone do projeto: o primeiro de uma lista de lugares comuns no repositório (`project_icon`), resolvido antes de ler, porque um link pode apontar para fora.
+  - O `git status` roda também com o painel fechado, para o número na aba. Por isso todo `git` do Facet leva `GIT_OPTIONAL_LOCKS=0`: sem isso ele pegaria a trava do índice no meio de um commit do agente.
+- **Um tamanho abaixo e modos de permissão** (2026-12-23, 0.24.0):
+  - Tudo encolheu cerca de um décimo junto (texto 14→13, respostas 16→14, controles 32→28, barras 40→36, coluna 720→660), para as proporções e os eixos de alinhamento ficarem. Medidas em `tokens.css` (`--ctl`, `--bar`, `--col`).
+  - Seletor de modo ao lado do modelo, só no Claude em modo Código: sempre perguntar, aceitar edições, automático e Planejar. Os três primeiros são a mesma preferência das Configurações; Planejar é da conversa e fica em `facet.planChats`, para ela não voltar editando arquivos depois de fechar o app.
+  - Plano sem `ExitPlanMode`: medido com o Haiku na mesma tarefa, sem a ferramenta o plano chega como texto e grava 5,4 mil tokens de cache; com ela, 11 mil, e o prefixo mudaria ao sair do plano. O ambiente enxuto já não a tem; fora dele, vai em `--disallowedTools`. Executar é mandar a confirmação na mesma sessão, com `--resume` e o modo de antes.
+  - Ctrl+K abre uma paleta só, com conversas (as que esperam por você primeiro), projetos e comandos; Ctrl+Enter abre a conversa num painel novo. A busca nas mensagens é a mesma do backend (`conv_list`), num grupo no fim. A busca da sidebar saiu. Ctrl+Shift+P continua só com os comandos.
+  - Pets de 3 para 2 px por célula.
+  - Do que o Claude Code ganhou em dezembro, ficou de fora: modo rápido (cobra créditos à parte do plano), `--fallback-model` (troca o modelo sem o usuário escolher) e o cartão de perguntas (`AskUserQuestion` entraria em todo pedido; só com o bench).
 - **Próximo passo:** veja `CLAUDE.md`.

@@ -9,6 +9,7 @@ export type Conv = {
   agent: string;
   updatedAt: number;
   project?: string | null;
+  /** Its worktree's folder, while it exists. */
   worktree?: string | null;
   pinned?: boolean;
   archived?: boolean;
@@ -19,28 +20,37 @@ type State = {
   settings: boolean;
   /** The settings section to open on (a card that sends the user to log in opens on Agents). */
   settingsAt?: string;
-  searchOpen: boolean;
-  query: string;
   /** The pane whose find bar (Ctrl+F) is open. */
   findPane: number | null;
-  paletteOpen: boolean;
+  /** Everything, or only the actions. */
+  palette: "all" | "commands" | null;
   /** Chats the user marked unread by hand; opening one clears its mark. */
   markedUnread: string[];
   convs: Conv[];
   convsLoaded: boolean;
+  /** Folders with chats, the latest first. Kept apart from `convs`, which a search narrows. */
+  projects: string[];
+  /** The order the user dragged them into. */
+  projectOrder: string[];
+  /** The project the sidebar shows; null shows every chat. */
+  scope: string | null;
+  /** The side panel's tabs take the whole sheet instead of a column beside the chat. */
+  dockWide: boolean;
   toast: { text: string; seq: number } | null;
 };
 
 export const ui = createStore<State>(() => ({
   collapsed: prefs.get("facet.sidebar") === "closed" || innerWidth < 720,
   settings: false,
-  searchOpen: false,
-  query: "",
   findPane: null,
-  paletteOpen: false,
+  palette: null,
   markedUnread: prefs.json<string[]>("facet.unread", []),
   convs: [],
   convsLoaded: false,
+  projects: [],
+  projectOrder: prefs.json<string[]>("facet.projectOrder", []),
+  scope: prefs.get("facet.scope") || null,
+  dockWide: prefs.get("facet.dockWide") === "1",
   toast: null,
 }));
 
@@ -71,13 +81,15 @@ export async function loadConvs() {
   const seq = ++listSeq;
   let list: Conv[];
   try {
-    list = await invoke<Conv[]>("conv_list", { query: ui.getState().query || null });
+    list = await invoke<Conv[]>("conv_list", { query: null });
   } catch {
     ui.setState({ convsLoaded: true }); // the sidebar must not wait forever for a list that failed
     return;
   }
   if (seq !== listSeq) return; // a newer request is on its way
   ui.setState({ convs: list, convsLoaded: true });
+  const projects = [...new Set(list.flatMap((c) => (c.project && !c.archived ? [c.project] : [])))];
+  if (projects.join("\n") !== ui.getState().projects.join("\n")) ui.setState({ projects });
 }
 
 export function startConvs() {
@@ -85,14 +97,6 @@ export function startConvs() {
   return listen("conversations", () => loadConvs());
 }
 
-// ---------- Search (title bar button or Ctrl+K)
-export function openSearch() {
-  setCollapsed(false);
-  ui.setState({ searchOpen: true });
-}
-export function closeSearch() {
-  const { searchOpen, query } = ui.getState();
-  if (!searchOpen) return;
-  ui.setState({ searchOpen: false, query: "" });
-  if (query) loadConvs();
-}
+/** The palette (Ctrl+K, the magnifier): the same key closes it. */
+export const togglePalette = (which: "all" | "commands") =>
+  ui.setState((s) => ({ palette: s.palette === which ? null : which }));

@@ -1,22 +1,23 @@
-// The saved teams, in the sidebar above the chats: a click opens one in place of the split.
+// The saved teams, in the sidebar under the chats: a click opens one in place of the split.
 import { AGENT_NAMES } from "../../lib/agents";
 import { cx } from "../../lib/format";
 import { m } from "../../lib/i18n";
-import { useUi } from "../../state/hooks";
 import { newTeam, openTeam, running, useTeamState } from "../../state/team";
+import { Fold } from "../Fold";
 import { Icon } from "../Icon";
 
 export function TeamList() {
   const teams = useTeamState((s) => s.teams);
   const open = useTeamState((s) => s.open);
   const runs = useTeamState((s) => s.runs);
-  const query = useUi((s) => s.query);
-  if (query) return null; // a search looks through the chats
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a labelled group of rows, like the chat groups
-    <div className="conv-group team-list" role="group" aria-label={m("Teams")}>
-      <div className="section-label bot-label">
-        <span>{m("Teams")}</span>
+    <Fold
+      id="teams"
+      name={m("Teams")}
+      count={teams.length}
+      state={teams.some((t) => running(runs[t.id])) ? "running" : undefined}
+      held={teams.some((t) => t.id === open)}
+      action={
         <button
           className="icon-btn"
           type="button"
@@ -26,7 +27,8 @@ export function TeamList() {
         >
           <Icon id="i-plus" />
         </button>
-      </div>
+      }
+    >
       {teams.map((t) => (
         <button
           key={t.id}
@@ -46,6 +48,6 @@ export function TeamList() {
           <span className="conv-dot" />
         </button>
       ))}
-    </div>
+    </Fold>
   );
 }
