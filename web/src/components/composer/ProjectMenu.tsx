@@ -64,7 +64,8 @@ export function ProjectMenu({ paneKey }: { paneKey: number }) {
   });
   useEffect(() => () => clearTimeout(timer.current), []);
   const head = dir ? branches[dir] : null;
-  const branch = !locked && worktree && project?.git ? t.code.newWorktree : head;
+  // Until the first message makes it and the chat moves into it.
+  const branch = !locked && worktree && project?.git && dir === project.path ? t.code.newWorktree : head;
   const tip = project && (branch ? `${project.path} · ${branch}` : project.path);
   const git = project?.git === true;
   // In the menu for any git folder, dimmed until it applies: shown only with the box ticked, it grew the
