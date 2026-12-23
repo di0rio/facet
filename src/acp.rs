@@ -419,6 +419,8 @@ fn permission_prompt(req: &RequestPermissionRequest) -> Prompt {
     let diff = f.content.iter().flatten().find_map(|c| match c {
         ToolCallContent::Diff(d) => Some(DiffView {
             path: d.path.display().to_string(),
+            // A new file starts at 1; how much of an old one an agent sends is up to the agent.
+            line: d.old_text.is_none().then_some(1),
             old: d.old_text.clone(),
             new: d.new_text.clone(),
         }),

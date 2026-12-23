@@ -138,7 +138,7 @@ pub enum ChatEvent {
     Permission {
         id: String,
         #[serde(flatten)]
-        prompt: Prompt,
+        prompt: Box<Prompt>,
     },
 }
 
@@ -295,7 +295,10 @@ impl Out {
         let perms = self.app.state::<Permissions>();
         let (id, answer) = perms.register(&self.db);
         perms.set_prompt(&id, prompt.clone());
-        self.emit(ChatEvent::Permission { id, prompt });
+        self.emit(ChatEvent::Permission {
+            id,
+            prompt: Box::new(prompt),
+        });
         answer.await.ok().flatten()
     }
 
@@ -968,8 +971,11 @@ pub async fn conv_open(
         .waiting(&id)
         .into_iter()
         .map(|(pid, prompt)| {
-            let mut v =
-                serde_json::to_value(ChatEvent::Permission { id: pid, prompt }).unwrap_or_default();
+            let mut v = serde_json::to_value(ChatEvent::Permission {
+                id: pid,
+                prompt: Box::new(prompt),
+            })
+            .unwrap_or_default();
             v["conv"] = serde_json::json!(conv.unwrap_or(0));
             v
         })
