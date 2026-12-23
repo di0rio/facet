@@ -123,7 +123,11 @@ function Actions({
   // From the anchored edge (right for the user, left for the agent) outwards: the ones that come and
   // go with the turn sit last, so they never move the others.
   return (
-    <div className={cx("msg-actions", kind, asking && "asking")} role="toolbar" aria-label={t.app.messageActions}>
+    <div
+      className={cx("msg-actions", kind, asking && "asking", kind === "assistant" && bar.last && !bar.busy && "last")}
+      role="toolbar"
+      aria-label={t.app.messageActions}
+    >
       {kind === "user" ? (
         <>
           {btn("edit", t.common.edit, "i-edit", bar.busy || !bar.last, () => onEdit?.())}
@@ -521,9 +525,11 @@ export function Thread({ paneKey }: { paneKey: number }) {
       }}
       onClick={async (e) => {
         const target = e.target as Element;
+        const wrap = target.closest<HTMLButtonElement>(".code-wrap");
+        if (wrap) return wrap.setAttribute("aria-pressed", String(wrap.getAttribute("aria-pressed") !== "true"));
         const copy = target.closest<HTMLButtonElement>(".code-copy");
         if (!copy) return;
-        const ok = await copyText(copy.parentElement?.querySelector("pre")?.textContent ?? "");
+        const ok = await copyText(copy.closest(".code")?.querySelector("pre")?.textContent ?? "");
         if (!ok) return toast(t.common.copyFailed);
         copy.dataset.done = "";
         setTimeout(() => delete copy.dataset.done, 1200);
