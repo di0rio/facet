@@ -97,7 +97,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const pet = useRef<Mascot | null>(null);
   const look = usePaneLook(paneKey);
   useEffect(() => {
-    const p = createMascot();
+    const p = createMascot({ px: 2 }); // small: it keeps the box company, it is not the subject
     pet.current = p;
     if (box.current) p.mount(box.current);
     return () => {

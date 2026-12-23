@@ -578,8 +578,8 @@ textarea:focus-visible { outline: none; }
 
 /* ---------- Mascot: sits on the composer's top edge; dragged, it falls back with a bounce. */
 .mascot {
-  /* The canvas is wider than the pet (room for props): 55px puts the body where it always was. */
-  position: absolute; right: 55px; bottom: calc(100% - 1px); z-index: 2;
+  /* The canvas is wider than the pet (room for props), so the body stands further in than this. */
+  position: absolute; right: var(--s-4); bottom: calc(100% - 1px); z-index: 2;
   cursor: grab; touch-action: none;
   image-rendering: pixelated;
   transform-origin: 50% 100%; /* landing squash and swap pop flatten against the composer */
@@ -702,9 +702,9 @@ textarea:focus-visible { outline: none; }
 .login-code pre { flex: 1; min-width: 0; margin: 0; font: var(--t-sm)/var(--l-sm) var(--mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
 /* ---------- Setup card above the composer: the selected agent is not ready */
-/* The pet's height, not a spacing step: it clears the mascot (22 rows x 3px = 66px) perched on the composer's top edge;
+/* The pet's height, not a spacing step: it clears the mascot (22 rows x 2px = 44px) perched on the composer's top edge;
    with 10px the pet covered the card's right-hand button and took its clicks. */
-.setup { width: min(var(--col), 100%); margin-bottom: 64px; padding: var(--s-2) var(--s-3); }
+.setup { width: min(var(--col), 100%); margin-bottom: 44px; padding: var(--s-2) var(--s-3); }
 .setup[hidden] { display: none; }
 .setup-row { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
 .setup-text { font-size: var(--t-md); line-height: var(--l-md); color: var(--text); }
