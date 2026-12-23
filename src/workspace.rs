@@ -35,7 +35,10 @@ pub fn git_command(dir: &Path) -> Command {
     ])
     .arg("-C")
     .arg(dir)
-    .env("GIT_LITERAL_PATHSPECS", "1");
+    .env("GIT_LITERAL_PATHSPECS", "1")
+    // `status` would take the index lock to save its cache, and the agent's own commit, running at
+    // the same time, would fail on it.
+    .env("GIT_OPTIONAL_LOCKS", "0");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -275,6 +278,65 @@ pub async fn ws_files(
     blocking(move || Ok(list_files(Path::new(&dir)))).await
 }
 
+/// Where projects keep their icon, best first.
+const ICONS: [&str; 24] = [
+    "icons/icon.png",
+    "src-tauri/icons/icon.png",
+    "app/icon.svg",
+    "app/icon.png",
+    "src/app/icon.svg",
+    "src/app/icon.png",
+    "public/favicon.svg",
+    "public/icon.svg",
+    "public/logo.svg",
+    "public/apple-touch-icon.png",
+    "public/icon.png",
+    "public/logo.png",
+    "public/favicon.png",
+    "public/favicon.ico",
+    "app/favicon.ico",
+    "src/app/favicon.ico",
+    "static/favicon.svg",
+    "static/favicon.png",
+    "assets/icon.png",
+    "assets/logo.svg",
+    "favicon.svg",
+    "favicon.ico",
+    "logo.svg",
+    "logo.png",
+];
+const ICON_MAX: u64 = 512 * 1024;
+
+/// The project's own icon as a `data:` URL.
+fn icon_of(dir: &Path) -> Option<String> {
+    let root = dir.canonicalize().ok()?;
+    ICONS.iter().find_map(|rel| {
+        // Resolved first: a link in a downloaded repository may point outside of it.
+        let path = root.join(rel).canonicalize().ok()?;
+        let meta = path.metadata().ok()?;
+        if !path.starts_with(&root) || !meta.is_file() || meta.len() > ICON_MAX {
+            return None;
+        }
+        let mime = match Path::new(rel).extension()?.to_str()? {
+            "svg" => "image/svg+xml",
+            "ico" => "image/x-icon",
+            _ => "image/png",
+        };
+        let bytes = std::fs::read(path).ok()?;
+        Some(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
+    })
+}
+
+#[tauri::command]
+pub async fn project_icon(
+    store: State<'_, Store>,
+    setups: State<'_, Setups>,
+    dir: String,
+) -> Result<Option<String>, String> {
+    known_dir(&store, &setups, &dir)?;
+    blocking(move || Ok(icon_of(Path::new(&dir)))).await
+}
+
 /// The branch checked out in `dir`, or the short commit when HEAD is detached. `None` outside git.
 fn branch_of(dir: &Path) -> Option<String> {
     // symbolic-ref first: it also names the branch of a repository with no commits yet.
@@ -466,6 +528,27 @@ mod tests {
         // Nothing left to commit is git's own error, passed through.
         assert!(commit_all(&d, "again").is_err());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn project_icon_stays_inside_the_project() {
+        let tmp = std::env::temp_dir().join(format!("facet-icon-{}", crate::store::short_id()));
+        let dir = tmp.join("p");
+        std::fs::create_dir_all(dir.join("public")).unwrap();
+        assert_eq!(icon_of(&dir), None);
+        std::fs::write(dir.join("logo.svg"), "<svg/>").unwrap();
+        let logo = icon_of(&dir).unwrap();
+        assert!(logo.starts_with("data:image/svg+xml;base64,"));
+        // A better place wins, unless it is a link to a file outside.
+        #[cfg(unix)]
+        {
+            std::fs::write(tmp.join("secret"), "x").unwrap();
+            std::os::unix::fs::symlink(tmp.join("secret"), dir.join("public/icon.png")).unwrap();
+            assert_eq!(icon_of(&dir).as_ref(), Some(&logo));
+        }
+        std::fs::write(dir.join("public/favicon.svg"), "<svg></svg>").unwrap();
+        assert_ne!(icon_of(&dir).unwrap(), logo);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
