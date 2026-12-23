@@ -1,13 +1,16 @@
 //! "Código enxuto": Claude's Código mode without the user's whole Claude Code setup (plugins,
 //! hooks, every MCP server, skill listings), which otherwise rides in the prompt of every turn.
 //! What is useful is brought back on purpose: the user's subagents and global instructions
-//! (read, never written), the `env` of their settings, and the MCP servers the user ticked.
+//! (read here; only `roles.rs` writes an agent, when the user saves one), the `env` of their
+//! settings, and the MCP servers the user ticked.
 //! Everything is read from `~/.claude` (MCP servers from the account's own state) and written
 //! as files in Facet's own folder.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
+
+use crate::roles::Role;
 
 /// Where the user's own setup lives (instructions, agents, settings): always `~/.claude`. An
 /// extra account's folder only holds that account's login and sessions, so reading from it left
@@ -69,21 +72,86 @@ pub fn mcp_names(home: Option<&Path>) -> Vec<String> {
     v
 }
 
-/// Splits `---` frontmatter from the body; only flat `key: value` lines are understood.
-fn frontmatter(text: &str) -> (Vec<(String, String)>, String) {
-    let text = text.replace("\r\n", "\n");
+/// Splits `---` frontmatter from the body. Understands flat `key: value` lines, and a value that
+/// goes on in the indented lines below: a `-` list (joined with commas) or a `>`/`|` text.
+pub(crate) fn frontmatter(text: &str) -> (Vec<(String, String)>, String) {
+    let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
     let Some(rest) = text.strip_prefix("---\n") else {
         return (Vec::new(), text);
     };
     let Some((head, body)) = rest.split_once("\n---") else {
         return (Vec::new(), text);
     };
-    let pairs = head
-        .lines()
-        .filter_map(|l| l.split_once(':'))
-        .map(|(k, v)| (k.trim().to_owned(), v.trim().trim_matches('"').to_owned()))
-        .collect();
+    // As in YAML, a comment ends a value that is not quoted.
+    let bare = |v: &str| {
+        let v = v.trim();
+        let cut = if v.starts_with(['"', '\'']) {
+            v
+        } else {
+            v.split(" #").next().unwrap_or(v)
+        };
+        cut.trim_end().to_owned()
+    };
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    let mut block = false; // inside a `>` or `|` text, where a `#` is only a `#`
+    for l in head.lines() {
+        let item = l.trim_start().strip_prefix("- ").filter(|_| !block);
+        if item.is_some() || l.starts_with([' ', '\t']) {
+            if let Some((_, v)) = pairs.last_mut() {
+                if !v.is_empty() {
+                    v.push_str(if item.is_some() { ", " } else { " " });
+                }
+                match item {
+                    Some(i) => v.push_str(&unquote(&bare(i))),
+                    None if block => v.push_str(l.trim()),
+                    None => v.push_str(&bare(l)),
+                }
+            }
+        } else if let Some((k, v)) = l.split_once(':') {
+            block = matches!(v.trim(), ">" | ">-" | "|" | "|-");
+            let v = if block { String::new() } else { bare(v) };
+            pairs.push((k.trim().to_owned(), v));
+        }
+    }
+    for (_, v) in &mut pairs {
+        *v = unquote(v);
+    }
     (pairs, body.trim().to_owned())
+}
+
+/// A YAML value without the pair of quotes around all of it; quotes inside it are its own.
+fn unquote(v: &str) -> String {
+    // How Facet writes its own (roles.rs), what is escaped included.
+    if let Ok(s) = serde_json::from_str::<String>(v) {
+        return s;
+    }
+    for q in ['"', '\''] {
+        if let Some(rest) = v.strip_prefix(q)
+            && let Some((inner, after)) = rest.rsplit_once(q)
+            && (after.is_empty() || after.starts_with(" #"))
+        {
+            return if q == '"' {
+                inner.to_owned()
+            } else {
+                inner.replace("''", "'")
+            };
+        }
+    }
+    v.to_owned()
+}
+
+/// The names in a `tools:` value: `Read, Grep`, also written `[Read, Grep]`. A comma inside
+/// brackets is part of the name: `Agent(worker, researcher)`.
+pub(crate) fn names(v: &str) -> Vec<String> {
+    let mut depth = 0;
+    v.trim_matches(['[', ']'])
+        .split(|c| {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+            c == ',' && depth <= 0
+        })
+        .map(|s| s.trim().trim_matches(['"', '\'']).to_owned())
+        .filter(|s| !s.is_empty())
+        .collect()
 }
 
 fn md_files(dir: &Path) -> Vec<PathBuf> {
@@ -115,12 +183,7 @@ fn agents(dir: &Path) -> Map<String, Value> {
         };
         let mut a = json!({ "description": get("description").unwrap_or(&name), "prompt": body });
         if let Some(t) = get("tools") {
-            let tools: Vec<&str> = t
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .collect();
-            a["tools"] = json!(tools);
+            a["tools"] = json!(names(t));
         }
         if let Some(m) = get("model") {
             a["model"] = json!(m);
@@ -128,6 +191,25 @@ fn agents(dir: &Path) -> Map<String, Value> {
         out.insert(name, a);
     }
     out
+}
+
+/// Writes the `--agents` file: the user's subagents when they are wanted, and the role the
+/// conversation runs as. `None` when there is nothing to list, or it could not be written.
+pub fn agents_file(out: &Path, subagents: bool, role: Option<&Role>) -> Option<String> {
+    let mut all = match user_dir() {
+        Some(d) if subagents => agents(&d),
+        _ => Map::new(),
+    };
+    if let Some(r) = role {
+        all.insert(r.name.clone(), r.definition());
+    }
+    if all.is_empty() {
+        return None;
+    }
+    std::fs::create_dir_all(out).ok()?;
+    let f = out.join("agents.json");
+    std::fs::write(&f, Value::Object(all).to_string()).ok()?;
+    Some(f.to_string_lossy().into_owned())
 }
 
 /// The user's global instructions (see `instructions`), for Chat's "Web e instruções".
@@ -215,16 +297,7 @@ pub fn args(
     }
     // MCP tools are not affected by `--tools`: the picked servers keep all of theirs.
     a.extend(["--tools".into(), tools(subagents, !chosen.is_empty())]);
-    let dir = user_dir();
-    if subagents && let Some(dir) = &dir {
-        let ag = agents(dir);
-        if !ag.is_empty()
-            && let Some(f) = put("agents.json", &Value::Object(ag).to_string())
-        {
-            a.extend(["--agents".into(), f]);
-        }
-    }
-    let mut text = dir.as_deref().map(instructions).unwrap_or_default();
+    let mut text = user_dir().as_deref().map(instructions).unwrap_or_default();
     if let Some(t) = terse {
         if !text.is_empty() {
             text.push_str("\n\n");
@@ -271,6 +344,24 @@ mod tests {
         assert_eq!(e, want);
         assert!(settings_env("not json").is_empty());
         assert!(settings_env(r#"{ "model": "opus" }"#).is_empty());
+    }
+
+    #[test]
+    fn frontmatter_keeps_the_quotes_that_belong_to_the_text() {
+        let (p, _) = frontmatter(
+            "---\na: Use when they say \"ship\"\nb: 'it''s # fine'\nc: \"x\" # note\nd: |\n  one # two\n\n  - three\ne: \"long\n  text\"\n---\nB",
+        );
+        let v: Vec<_> = p.iter().map(|(_, v)| v.as_str()).collect();
+        assert_eq!(
+            v,
+            [
+                "Use when they say \"ship\"",
+                "it's # fine",
+                "x",
+                "one # two - three",
+                "long text"
+            ]
+        );
     }
 
     #[test]

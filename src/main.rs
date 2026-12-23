@@ -15,6 +15,7 @@ mod forge;
 mod import;
 mod lean;
 mod open;
+mod roles;
 mod rtk;
 mod setup;
 mod skills;
@@ -175,6 +176,9 @@ fn main() {
             clip::clipboard_image,
             rtk::rtk_available,
             lean::lean_mcps,
+            roles::roles_list,
+            roles::role_save,
+            roles::role_delete,
             store::conv_export,
             agents::agent_status,
             agents::agent_login,
