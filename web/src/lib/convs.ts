@@ -28,7 +28,24 @@ export function moveProject(order: string[], dir: string, target: string, after:
   return rest;
 }
 
-const RANK = ["needs", "unread", "running"];
+/** One project's chats by the folder they work in: the project itself first, then its worktrees by
+ * recency. A chat whose worktree is gone works in the project. */
+export function byFolder(convs: Conv[], project: string) {
+  const dirs = new Map<string, Conv[]>([[project, []]]);
+  for (const c of convs) {
+    const dir = c.worktree || project;
+    dirs.set(dir, [...(dirs.get(dir) ?? []), c]);
+  }
+  return [...dirs].filter(([, list]) => list.length).map(([dir, list]) => ({ dir, list }));
+}
+
+/** What stands for a project with no icon: "oss-board" is OB, "facet" is Fa. */
+export function initials(name: string) {
+  const [a = "", b] = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return b ? (a[0] + b[0]).toUpperCase() : a.slice(0, 1).toUpperCase() + a.slice(1, 2).toLowerCase();
+}
+
+export const RANK = ["needs", "unread", "running"];
 /** What to pick up from an empty chat: the ones waiting for the user first, then the latest. */
 export function resumable(convs: Conv[], states: Map<string, string>, project: string | null, max: number) {
   const rank = (c: Conv) => {

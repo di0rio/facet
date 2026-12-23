@@ -61,6 +61,7 @@ import {
   parentOf,
   setPane,
   shownElsewhere,
+  uncover,
 } from "./panes";
 import { signal } from "./signals";
 import { ensureTrust, UNTRUSTED } from "./trust";
@@ -423,6 +424,7 @@ function leave(key: number) {
 export function newChat(key: number) {
   const p = getPane(key);
   if (!p) return;
+  uncover(key);
   leave(key);
   if (key === 0) ui.setState({ settings: false });
   setPane(key, {
@@ -494,6 +496,7 @@ export async function openConv(key: number, id: string) {
   setUnread(id, false);
   const shown = paneOf(id);
   if (shown !== null) {
+    uncover(shown);
     focusPane(shown);
     return;
   }
@@ -516,6 +519,7 @@ export async function openConv(key: number, id: string) {
     return;
   }
   if (key === 0) ui.setState({ settings: false });
+  uncover(key);
   leave(key);
   const c = data.conv;
   // The agent is fixed per conversation, and so is the model it was last using.

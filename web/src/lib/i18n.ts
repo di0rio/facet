@@ -54,6 +54,9 @@ const MESSAGES = {
     collapseSidebar: { en: "Collapse sidebar", pt: "Recolher barra lateral" },
     restore: { en: "Restore", pt: "Restaurar" },
     maximize: { en: "Maximize", pt: "Maximizar" },
+    now: { en: "now", pt: "agora" },
+    weeks: { en: "{n}w", pt: "{n}sem" },
+    showMore: { en: "{n} more", pt: "Mais {n}" },
     askAnything: { en: "Ask anything…", pt: "Pergunte qualquer coisa…" },
     askAgent: { en: "Ask {agent}…", pt: "Pergunte ao {agent}…" },
     modelsAfterFirst: {
@@ -97,6 +100,7 @@ const MESSAGES = {
     tooBig: { en: "{name}: over {mb} MB.", pt: "{name}: passa de {mb} MB." },
     readFailed: { en: "{name}: couldn't read the file.", pt: "{name}: não consegui ler o arquivo." },
     pasted: { en: "pasted", pt: "colado" },
+    wrapCode: { en: "Wrap lines", pt: "Quebrar linhas" },
     copyCode: { en: "Copy code", pt: "Copiar código" },
     stop: { en: "Stop", pt: "Parar" },
     queue: { en: "Queue", pt: "Pôr na fila" },
@@ -553,6 +557,13 @@ const MESSAGES = {
 
 // Static markup in index.html is English; these are its Portuguese texts and labels.
 const MARKUP_PT = new Map<string, string>([
+  ["All chats", "Todas as conversas"],
+  ["Projects", "Projetos"],
+  ["Open a project folder", "Abrir pasta de projeto"],
+  ["Views", "Visões"],
+  ["Beside the chat", "Ao lado da conversa"],
+  ["Usage", "Uso"],
+  ["Added to the message", "Adicionado à mensagem"],
   ["Collapse sidebar", "Recolher barra lateral"],
   ["New pane", "Nova janela"],
   ["Import chats", "Importar conversas"],

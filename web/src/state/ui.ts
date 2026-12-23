@@ -9,6 +9,7 @@ export type Conv = {
   agent: string;
   updatedAt: number;
   project?: string | null;
+  /** Its worktree's folder, while it exists. */
   worktree?: string | null;
   pinned?: boolean;
   archived?: boolean;
@@ -28,6 +29,14 @@ type State = {
   markedUnread: string[];
   convs: Conv[];
   convsLoaded: boolean;
+  /** Folders with chats, the latest first. Kept apart from `convs`, which a search narrows. */
+  projects: string[];
+  /** The order the user dragged them into. */
+  projectOrder: string[];
+  /** The project the sidebar shows; null shows every chat. */
+  scope: string | null;
+  /** The side panel's tabs take the whole sheet instead of a column beside the chat. */
+  dockWide: boolean;
   toast: { text: string; seq: number } | null;
 };
 
@@ -41,6 +50,10 @@ export const ui = createStore<State>(() => ({
   markedUnread: prefs.json<string[]>("facet.unread", []),
   convs: [],
   convsLoaded: false,
+  projects: [],
+  projectOrder: prefs.json<string[]>("facet.projectOrder", []),
+  scope: prefs.get("facet.scope") || null,
+  dockWide: prefs.get("facet.dockWide") === "1",
   toast: null,
 }));
 
@@ -78,6 +91,9 @@ export async function loadConvs() {
   }
   if (seq !== listSeq) return; // a newer request is on its way
   ui.setState({ convs: list, convsLoaded: true });
+  if (ui.getState().query) return;
+  const projects = [...new Set(list.flatMap((c) => (c.project && !c.archived ? [c.project] : [])))];
+  if (projects.join("\n") !== ui.getState().projects.join("\n")) ui.setState({ projects });
 }
 
 export function startConvs() {

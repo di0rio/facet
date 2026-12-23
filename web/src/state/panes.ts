@@ -7,6 +7,7 @@ import { saveDrafts, savedDraft } from "../lib/drafts";
 import type { BotShape } from "../lib/portrait";
 import { prefs } from "../lib/storage";
 import { nextConv } from "./chats";
+import { ui } from "./ui";
 
 export type Mode = "chat" | "code";
 export type Project = { path: string; name: string; git: boolean };
@@ -87,8 +88,9 @@ export function freshPane(key: number, agent: Agent = savedAgent()): Pane {
     skills: [],
     mentions: [],
     // It floats over the chat on narrow windows (see dock.css), so it does not start open there.
+    // Nor over the whole sheet: the app opens on the message box.
     // Only the first pane remembers it: a new split pane opening a terminal of its own crowded it.
-    dockWanted: key === 0 && prefs.get("facet.dock") === "open" && innerWidth > 860,
+    dockWanted: key === 0 && prefs.get("facet.dock") === "open" && !ui.getState().dockWide && innerWidth > 860,
     dockTab: (prefs.get("facet.dockTab") as DockTab | null) ?? "files",
     alsoAsk: [],
     making: null,
@@ -129,6 +131,13 @@ export function parentOf(
   if ("leaf" in n) return n.leaf === key ? { node: n, up } : null;
   return parentOf(key, n.a, n) ?? parentOf(key, n.b, n);
 }
+
+/** Whether an open side panel covers this pane's chat instead of standing beside it: the user's pick,
+ * and only for a pane with the window to itself. */
+export const coversChat = (key: number) => ui.getState().dockWide && key === 0 && "leaf" in layout.getState().tree;
+
+/** Brings the chat back when a tab covers it: what is about to happen is in the chat. */
+export const uncover = (key: number) => coversChat(key) && setPane(key, { dockWanted: false });
 
 /** The agent a pane's chat runs: fixed once the chat started, else the pick. */
 export const paneAgent = (p: Pane): Agent => p.convAgent ?? p.agent;

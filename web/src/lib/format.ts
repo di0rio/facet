@@ -35,6 +35,16 @@ export function fmtAgo(ms: number) {
   return h < 24 ? ago.format(-h, "hour") : ago.format(-Math.round(h / 24), "day");
 }
 
+/** "now", "12m", "3h", "5d", "8w": beside a title, where the unit must not cost it room. */
+export function fmtShort(ms: number, now = Date.now()) {
+  const min = Math.max(0, Math.floor((now - ms) / 60_000));
+  if (min < 1) return t.app.now;
+  if (min < 60) return `${min}m`;
+  if (min < 1440) return `${Math.floor(min / 60)}h`;
+  const d = Math.floor(min / 1440);
+  return d < 14 ? `${d}d` : t.app.weeks({ n: Math.floor(d / 7) });
+}
+
 const clock = new Intl.DateTimeFormat(LOCALE_TAG, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const dayClock = new Intl.DateTimeFormat(LOCALE_TAG, {
   weekday: "short",
