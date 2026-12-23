@@ -24,7 +24,7 @@ const norm = (s: string) =>
     .toLowerCase();
 
 /** The rows that hold every word of the query, in any order. */
-export function filterCommands<T extends Pick<Command, "label" | "meta">>(list: T[], query: string): T[] {
+export function filterCommands(list: Command[], query: string) {
   const words = norm(query).split(/\s+/).filter(Boolean);
   return list.filter((c) => {
     const text = norm(`${c.label} ${c.meta ?? ""}`);

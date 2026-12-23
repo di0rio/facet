@@ -45,7 +45,7 @@ export function setScope(scope: string | null) {
   ui.setState({ scope });
 }
 
-export function startIn(paneKey: number, project: Project) {
+function startIn(paneKey: number, project: Project) {
   newChat(paneKey);
   setPane(paneKey, { mode: "code", project, dir: project.path });
 }

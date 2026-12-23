@@ -69,9 +69,9 @@ function PermissionRow() {
         value={permissionPick()}
         label={m("Permissions")}
         choices={[
-          { value: "auto", label: m("Approve safe actions") },
-          { value: "edits", label: m("Approve file edits") },
-          { value: "ask", label: m("Always ask") },
+          { value: "auto", label: t.modes.auto },
+          { value: "edits", label: t.modes.edits },
+          { value: "ask", label: t.modes.ask },
         ]}
         onChange={(v) => setPermission(v as Permission)}
       />
