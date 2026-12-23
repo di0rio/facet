@@ -67,7 +67,7 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 - KISS e YAGNI: a menor solução correta. Não adicionar dependência antes da fase que precisa dela.
 - Interface: componentes reutilizáveis, estado fora do componente quando outro painel precisa dele (`state/`), Tailwind para estilo novo, sempre com prefixo `tw:` (`tw:flex`; sem prefixo ele gera regra para classes do prism como `ring`), com os tokens do prism em `@theme` (`web/src/styles/app.css`); o CSS herdado do prism fica fora das camadas e vence as utilities.
 - Comentários explicam o porquê, não o que o código faz.
-- **Toda mudança que vai para os usuários sobe a versão** (`Cargo.toml` e `tauri.conf.json`, mesmo número; patch para correção, minor para recurso) no próprio PR. Depois do merge, a tag `vX.Y.Z` dispara o `release.yml`, e o auto update entrega a versão nova: ninguém precisa baixar o instalador de novo. Sem versão nova, o updater não vê nada.
+- **Toda mudança que vai para os usuários sobe a versão** (`Cargo.toml` e `tauri.conf.json`, mesmo número; patch para correção, minor para recurso) no próprio PR. **O merge já é o lançamento:** o `release.yml` vê a versão sem release na `main`, compila, cria a tag `vX.Y.Z` e publica, e o auto update entrega (não criar tag à mão; [docs/RELEASE.md](docs/RELEASE.md)). O que falta testar, teste antes do merge. Sem versão nova, o updater não vê nada.
 - Antes de dar uma tarefa por concluída:
 
 ```bash
