@@ -210,4 +210,11 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - Permissão e subagentes refeitos olhando o Grok Build (pedido do dono; código aberto e figuras da documentação, só como referência visual). A permissão virou uma pergunta com as respostas em lista (1, 2, 3, setas, Enter e Esc), sem cor do agente; o diff ganhou número de linha e cor de código. Um número só aparece quando é certo: o trecho tem que existir uma vez só no arquivo.
   - "Não" aceita o que fazer no lugar: vai na própria recusa (`deny:<texto>`), que o Claude lê como resposta da ferramenta. O ACP não tem campo para isso, então nos outros agentes é só "Não".
   - Permitido não deixa mais recibo (a linha da ferramenta já diz o que houve); negado deixa uma linha com o comando ou o arquivo. Subagentes seguidos são uma lista só, uma linha cada, e o gasto fica na dica.
+- **2026-12-23, conversa longa abre na hora (0.25.1):**
+  - Abrir uma conversa de 200 mensagens montava as 200 de uma vez e congelava a janela. Agora só o fim é desenhado (8 linhas, `lib/tail.ts`) e o resto entra 4 por quadro, três telas antes de o usuário chegar lá. Trocar entre duas conversas longas: 474 para 37 ms no WebKitGTK, 209 para 18 ms no Chromium (14 mil elementos na página viraram uns 500).
+  - De brinde, na mesma conversa: resposta chegando de 53 para 60 fps no WebKitGTK, e uma tecla no campo de 14 para 8 ms (Chromium: 9,7 para 3,8).
+  - Buscar (Ctrl+F) e Ctrl+A desenham tudo antes, porque leem a página: custam uma vez o que abrir a conversa custava. O turno em andamento nunca é cortado.
+  - As linhas antigas entram com `flushSync` no quadro em que a posição foi medida; sem isso, uma rolagem no meio era desfeita (visto no WebKitGTK).
+  - Tempos encurtados para os do portfólio do dono: 120 ms para cor, 160 para abrir menu, 100 para fechar, 200 para a troca de cor do agente.
+  - Medido com Tauri simulado, dentro do WebKitGTK e do Chromium sem janela; não testado num Windows real.
 - **Próximo passo:** veja `CLAUDE.md`.
