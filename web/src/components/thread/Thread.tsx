@@ -1,12 +1,14 @@
 // The conversation on screen. Items come from state/chats.ts; each one only redraws when it
 // changes, so a streaming reply costs one block per frame.
 import { Fragment, memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 import type { Step } from "../../lib/activity";
 import { focusIfLost } from "../../lib/focus";
 import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { type ListBlock, renderBlocks } from "../../lib/markdown";
+import { firstShown, STEP } from "../../lib/tail";
 import { isTeamPrompt } from "../../lib/team";
 import {
   addNotice,
@@ -22,7 +24,7 @@ import {
 import { botOf, bots } from "../../state/bots";
 import { catalog, pickedModel } from "../../state/catalog";
 import { getEntry, type Item, type Usage } from "../../state/chats";
-import { useCatalog, useEntry, useLayout, usePane } from "../../state/hooks";
+import { useCatalog, useEntry, useLayout, usePane, useUi } from "../../state/hooks";
 import { getPane, hasKeys, layout } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
 import { toast } from "../../state/ui";
@@ -451,6 +453,8 @@ function group(items: Item[]): (Item | Agents | Step[])[] {
   return out;
 }
 
+const rowKey = (r: Item | Agents | Step[]) => (Array.isArray(r) ? r[0].key : r.key);
+
 export function Thread({ paneKey }: { paneKey: number }) {
   const conv = usePane(paneKey, (p) => p.conv);
   const openId = usePane(paneKey, (p) => p.openId);
@@ -467,6 +471,19 @@ export function Thread({ paneKey }: { paneKey: number }) {
   const isBot = useStore(bots, (s) => !!botOf(s.list, openId));
   const firstRun = useStore(bots, (s) => botOf(s.list, openId)?.runs.at(-1) === openId);
   const brief = isBot ? items.find((it) => it.k === "user")?.key : undefined;
+  // Only the end of a long chat is drawn: building all of 200 messages froze the window for half a
+  // second. The rest comes a few rows at a time, well before the user scrolls up to it.
+  const rows = group(items);
+  const finding = useUi((s) => s.findPane === paneKey); // the search reads the page: all of it is there
+  const [shown, setShown] = useState({ conv: -1, from: 0 });
+  let from = shown.from;
+  if (shown.conv !== conv || (finding && from)) {
+    from = finding
+      ? 0
+      : firstShown(rows.map(rowKey), busy ? rows.findLastIndex((r) => "k" in r && r.k === "user") : -1);
+    setShown({ conv, from });
+  }
+  const start = Math.max(0, from ? rows.findIndex((r) => rowKey(r) >= from) : 0);
   const lastUser = items.findLast((it) => it.k === "user")?.key;
   const lastAgent = items.findLast((it) => it.k === "assistant" && !it.streaming && (it.text || it.error))?.key;
   const think = entry?.think != null ? items.find((it) => it.key === entry.think) : undefined;
@@ -487,11 +504,55 @@ export function Thread({ paneKey }: { paneKey: number }) {
     away.current = a;
     signal(paneKey, "awayFromEnd", a);
   };
+  // The row that was on top when older ones went in above it, and where it was on screen.
+  const held = useRef<{ row: Element; top: number } | null>(null);
+  const growing = useRef(0);
+  const quiet = useRef(0);
+  const scrolled = useRef(0);
+  const grow = () => {
+    growing.current = 0;
+    const row = el.current?.firstElementChild;
+    if (!start || !row) return;
+    held.current = { row, top: row.getBoundingClientRect().top };
+    // Old messages coming in are not news: the live region would read them out.
+    const t = row.parentElement;
+    t?.setAttribute("aria-live", "off");
+    clearTimeout(quiet.current);
+    quiet.current = window.setTimeout(() => t?.setAttribute("aria-live", "polite"), 300);
+    setShown({ conv, from: start > STEP ? rowKey(rows[start - STEP]) : 0 });
+  };
+  const growRef = useRef(grow);
+  growRef.current = grow;
+  /** Keeps three screens of older messages above the view, one step per frame. */
+  const fill = () => {
+    const t = el.current;
+    if (!start || !t?.clientHeight || t.scrollTop > t.clientHeight * 3) return;
+    if (t.scrollHeight <= t.clientHeight) return grow(); // short messages: fills the screen before it is painted
+    // Drawn in the same frame it is measured: a scroll in between would be undone.
+    growing.current ||= requestAnimationFrame(() => flushSync(() => growRef.current()));
+  };
+  useEffect(() => () => cancelAnimationFrame(growing.current), []);
+  // Ctrl+A over the chat takes all of it, so all of it has to be there before the browser selects.
+  const partial = start > 0;
+  useEffect(() => {
+    if (!focused || !partial) return;
+    const all = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "a" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      if ((document.activeElement as HTMLElement | null)?.closest("input, textarea, dialog")) return;
+      flushSync(() => setShown({ conv, from: 0 }));
+    };
+    document.addEventListener("keydown", all, true);
+    return () => document.removeEventListener("keydown", all, true);
+  }, [focused, partial, conv]);
   useLayoutEffect(() => {
     const t = el.current;
     if (!t) return;
+    const h = held.current;
+    held.current = null;
     if (stick.current || lastKind === "user") t.scrollTop = t.scrollHeight;
+    else if (h?.row.isConnected) t.scrollTop += h.row.getBoundingClientRect().top - h.top;
     syncAway();
+    if (stick.current || h) fill();
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: another chat starts at its end
   useEffect(() => {
@@ -559,7 +620,6 @@ export function Thread({ paneKey }: { paneKey: number }) {
     return () => document.removeEventListener("keydown", onKey, true);
   }, [focused, pending.length, conv, paneKey]);
 
-  const rows = group(items);
   const bar = (isLast: boolean, i: number): Bar => {
     const next = rows[i + 1];
     const midTurn = Array.isArray(next) || ["tool", "think", "perm", "agents"].includes(next?.k ?? "");
@@ -581,6 +641,9 @@ export function Thread({ paneKey }: { paneKey: number }) {
         const t = e.currentTarget;
         stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 40;
         syncAway();
+        // Only on the way up: holding the view in place would stop the glide of "jump to latest".
+        if (t.scrollTop < scrolled.current) fill();
+        scrolled.current = t.scrollTop;
       }}
       onClick={async (e) => {
         const target = e.target as Element;
@@ -598,7 +661,8 @@ export function Thread({ paneKey }: { paneKey: number }) {
         setTimeout(() => delete copy.dataset.done, 1200);
       }}
     >
-      {rows.map((it, i) => {
+      {rows.slice(start).map((it, j) => {
+        const i = start + j;
         if (Array.isArray(it)) return <Activity key={it[0].key} steps={it} />;
         switch (it.k) {
           case "user":

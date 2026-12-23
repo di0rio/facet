@@ -47,6 +47,7 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 
 - No Linux o webview é o **WebKitGTK**, não o Chromium. `color-mix`, `backdrop-filter` e `mask-composite` funcionam na versão instalada (2.52), mas teste efeitos novos no app de verdade, não só no navegador.
 - Nada de `:has()` que possa casar dentro da conversa, da sidebar ou de um ancestral delas: no Chromium (Windows) cada quadro da resposta refaz o estilo de tudo. Use uma classe posta pelo React.
+- O `Thread` só desenha o fim da conversa (`lib/tail.ts`): o que procura uma mensagem no DOM tem que pedir o resto antes, como a busca e o Ctrl+A.
 - A CSP do `tauri.conf.json` é `default-src 'self'`: nada de `<style>` nem script inline. A prop `style` do React passa (vira `element.style`); `setAttribute("style")` não. Base UI roda dentro de `CSPProvider disableStyleElements`.
 - Foco: menu, popover e tooltip novos saem do Base UI; modal é `<dialog>` com `showModal`; lista de sugestões ligada a um campo é combobox (`aria-activedescendant`, opções com `tabIndex={-1}`). Controle que some devolve o foco com `focusIfLost` (`web/src/lib/focus.ts`). Os fixes de foco de dez/2026 vieram de exceções a isso.
 - O `seg-thumb` só ganha transição depois da primeira posição (`.seg.ready`, em `Seg.tsx`); sem isso ele desliza a partir de 0 ao abrir o app. A posição é medida depois de `document.fonts.ready`, senão a largura sai com a fonte de fallback.
