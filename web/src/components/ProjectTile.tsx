@@ -10,12 +10,16 @@ const found = new Map<string, string | null>();
 function iconOf(dir: string) {
   let p = asked.get(dir);
   if (!p) {
-    p = invoke<string | null>("project_icon", { dir })
-      .catch(() => null)
-      .then((src) => {
+    p = invoke<string | null>("project_icon", { dir }).then(
+      (src) => {
         found.set(dir, src);
         return src;
-      });
+      },
+      () => {
+        asked.delete(dir); // not trusted yet: asked again by the next tile
+        return null;
+      },
+    );
     asked.set(dir, p);
   }
   return p;
