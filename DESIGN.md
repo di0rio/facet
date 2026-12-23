@@ -130,20 +130,23 @@ Reuse before writing: most screens need no new CSS.
 | Chip that opens a menu | `<Pop>` with a `.model-chip` as trigger |
 | Menu of actions | Base UI `Menu` or `ContextMenu` with `.menu.glass` and `.menu-item`, inside a `Positioner className="bu-pos"` (without it the menu lands in the wrong place) |
 | Question that stops the user | `<dialog>` with `showModal()`, as in `TrustDialog.tsx` |
+| Question from an agent | `PermCard` in `thread/Blocks.tsx`, in the thread, not a dialog |
 | Side panel | `.dock` (it resizes and floats in a narrow pane by itself) |
 | Settings page | `.s-label`, `.s-card`, `.s-row`, `.s-name`, `.s-value` |
 | Bar of use | `.upop-bar`; a ring in `Rings.tsx` |
 | Said once, then gone | `toast()` from `state/ui.ts` |
 | Name of an icon, extra detail | `data-tip="…"`; there is one tooltip for the whole window |
 
-- **Button.** 28 px, 11/500, line border, no fill; hover `--fill` (a primary dims instead). One primary per view, light on dark (`--text`); only Send and Allow take the accent.
+- **Button.** 28 px, 11/500, line border, no fill; hover `--fill` (a primary dims instead). One primary per view, light on dark (`--text`); only Send takes the accent.
 - **Row.** 28 px, 8 px sides, radius 8: icon, name that gives way, metadata at the right edge. Hover and picked are `--fill`. Its actions show on hover and on focus, in the place of the metadata.
 - **Field.** 28 px, `--fill`, line border, radius 8. Focus turns the border to `--accent`, with no ring. Label above in 11/500 `--muted`, 8 px between them. Some older fields have another ground; do not copy them.
 - **Menu.** `.glass`, 8 px padding, rows of 28. The tick of the one picked is on the right, in the accent. A choice may say what it is for in one 11 px line under its name. It scrolls inside, and what must stay in sight sits at its foot.
 - **Dialog.** Up to 520 wide, 24 px padding, title 15/600, body 13, buttons at the bottom right, primary last. Esc is always the safe answer.
 - **Panel.** Header with the title (13/500 or 600) and the close button at the right edge. Groups 24 apart, 8 inside one. Edits are kept as they are typed: no Save.
 - **Settings row.** Name on the left, control on the right, 44 px, lines between rows. A name that needs explaining needs another name.
-- **Card in the thread.** On the 660 column, 12 px padding. It takes an accent border only while it waits for the user, then folds to one line that says what was decided.
+- **Card in the thread.** On the 660 column, `--surface` and a line, no accent. Rows of one line, with how it stands as a word on the right ("Done · 12s"); the rest goes in the tooltip. Things of a kind that come together are one list, not a card each.
+- **Question** (`PermCard`). What it wants to do, the change or the command, then the answers one a line: number, words, key. The first is lit and is what Enter gives; arrows and numbers work too. Never a row of coloured buttons. Answered, it leaves a line only if nothing else tells what happened.
+- **Change** (`DiffBody`). Edge to edge in its card, line numbers, the code's own colours; added and removed are told by ground and sign. Never a box inside the box, and never behind a click when it is up for approval.
 
 ### States
 

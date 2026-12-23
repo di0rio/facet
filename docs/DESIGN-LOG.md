@@ -78,6 +78,7 @@ Why the interface is the way it is: one entry per decision, newest last. A later
 - 2026-12-23 — The permission mode sits beside the model, for Claude in Code mode, under Claude Code's own names. Three of them are the choice in Settings; Plan belongs to one chat and is the only one in colour, since there the agent does not do what is asked. A plan ends in one button that carries it out in the mode the chat goes back to.
 - 2026-12-23 — Ctrl+K is one palette for chats, projects and actions, and the list's own search went: two places to look for a chat were one too many. Nothing in it moves (after Emil Kowalski: seen a hundred times a day, from the keyboard), and it never changes size, so the row under the eye stays. What was said in the messages comes last, since it arrives last.
 - 2026-12-23 — The pets are a third smaller (2 px a cell, 32 px wide) and stand nearer the box's corner: company for the message box, not its subject. Asked by the owner, after Claude's own.
+- 2026-12-23 — A permission is a question with its answers in a list, after Grok Build (the owner's reference), and has no colour of its own; "No" takes what to do instead. Replaces the accent card of 2026-12-22 and the receipt of 2026-12-08: what was allowed shows in the tool's own row, what was denied keeps a line. Subagents that start together are one list, a line each.
 
 ## References
 
