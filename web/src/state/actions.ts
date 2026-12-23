@@ -247,7 +247,7 @@ export async function send(key: number, queued?: string) {
         agent,
         text: born ? botPrompt(text, "") : text,
         model,
-        opts: { ...opts, skills, attachments: [...attachments, ...extra], code },
+        opts: { ...opts, skills, attachments: [...attachments, ...extra], code, role: p.role },
       };
       // An untrusted folder is refused before anything runs; once the user trusts it, it goes again.
       return invoke<string>("send", args).catch(async (e) => {
@@ -455,6 +455,8 @@ export function newChat(key: number) {
     conv: nextConv(),
     openId: null,
     convAgent: null,
+    role: null,
+    fixedModel: null,
     chatting: false,
     title: null,
     mode: lastMode(),
@@ -483,6 +485,7 @@ type ConvRow = {
   project?: string | null;
   worktree?: string | null;
   branch?: string | null;
+  fixedModel?: string | null;
 };
 type Message = {
   id: number;
@@ -560,6 +563,7 @@ export async function openConv(key: number, id: string) {
     chatting: true,
     title: c.title,
     accountPick: { [c.agent]: c.account ?? "main" },
+    fixedModel: c.fixedModel ?? null,
     draft: savedDraft(id),
     attached: [],
     skills: [],

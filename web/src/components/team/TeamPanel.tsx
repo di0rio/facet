@@ -2,15 +2,16 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { AGENT_NAMES, type Agent } from "../../lib/agents";
 import { m } from "../../lib/i18n";
-import type { Task } from "../../lib/team";
+import { type Member, memberName, type Task } from "../../lib/team";
 import { getEntry } from "../../state/chats";
 import { getPane } from "../../state/panes";
 import { editTask, members, removeTask, selectMember, type Team } from "../../state/team";
 import { Icon } from "../Icon";
 import { Pane } from "../Pane";
 
-export const Avatar = ({ agent }: { agent: Agent }) => (
-  <span className="team-avatar" data-agent={agent} data-tip={AGENT_NAMES[agent]}>
+export const memberLabel = ({ agent, role }: Member) => role ?? AGENT_NAMES[agent];
+export const Avatar = ({ agent, tip = AGENT_NAMES[agent] }: { agent: Agent; tip?: string }) => (
+  <span className="team-avatar" data-agent={agent} data-tip={tip}>
     <Icon id={`g-${agent}`} />
   </span>
 );
@@ -67,7 +68,9 @@ export const ChatPanel = ({ paneKey, ...opened }: Opened & { paneKey: number }) 
 
 export function TaskPanel({ team, i, task }: { team: Team; i: number; task: Task }) {
   // The plan's own pick stays listed even when that agent is logged out, or none would be marked.
-  const choices = [...new Set([task.agent, ...members(team)])];
+  const known = members(team);
+  const own: Member = { agent: task.agent, role: task.role };
+  const choices = known.some((c) => memberName(c) === memberName(own)) ? known : [own, ...known];
   return (
     <Shell agent={task.agent} title={task.title || m("Instructions")} back={`.team-card[data-task="${i}"]`}>
       <div className="team-form">
@@ -80,17 +83,17 @@ export function TaskPanel({ team, i, task }: { team: Team; i: number; task: Task
         />
         {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of toggles */}
         <div className="team-chips" role="group" aria-label={m("Agent")}>
-          {choices.map((a) => (
+          {choices.map((c) => (
             <button
-              key={a}
+              key={memberName(c)}
               type="button"
               className="team-chip"
-              data-agent={a}
-              aria-pressed={a === task.agent}
-              onClick={() => editTask(team.id, i, { agent: a })}
+              data-agent={c.agent}
+              aria-pressed={memberName(c) === memberName(own)}
+              onClick={() => editTask(team.id, i, { agent: c.agent, role: c.role })}
             >
-              <Icon id={`g-${a}`} />
-              {AGENT_NAMES[a]}
+              <Icon id={`g-${c.agent}`} />
+              {memberLabel(c)}
             </button>
           ))}
         </div>

@@ -19,11 +19,12 @@ export function useModelLabel(paneKey: number) {
   const agent = usePane(paneKey, paneAgent);
   const conv = usePane(paneKey, (p) => p.conv);
   const running = useEntry(conv, (e) => e?.model?.name ?? null);
+  const fixed = usePane(paneKey, (p) => p.fixedModel);
   const options = useCatalog((s) => s.models[agent]);
   useCatalog((s) => s.picks);
   const picked = pickedModel(agent);
   const option = options.find((o) => o.value === picked);
-  return running ?? option?.chip ?? option?.name ?? t.common.defaultModel;
+  return running ?? fixed ?? option?.chip ?? option?.name ?? t.common.defaultModel;
 }
 
 // Claude's prompt cache belongs to one model: after a switch the next message sends the whole
@@ -44,6 +45,7 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
   const agent = usePane(paneKey, paneAgent);
   const conv = usePane(paneKey, (p) => p.conv);
   const accountPick = usePane(paneKey, (p) => p.accountPick[agent]);
+  const fixed = usePane(paneKey, (p) => p.fixedModel);
   const options = useCatalog((s) => s.models[agent]);
   const accounts = useCatalog((s) => s.accounts[agent]);
   useCatalog((s) => s.picks);
@@ -154,14 +156,18 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
       }
     >
       <div className="model-list">
-        {section("model", t.app.model, current, true)}
-        {older.length > 0 && (
+        {fixed ? (
+          <p className="tw:m-0 tw:px-2 tw:py-1 tw:text-muted">{t.app.fixedModel({ model: fixed })}</p>
+        ) : (
+          section("model", t.app.model, current, true)
+        )}
+        {!fixed && older.length > 0 && (
           <button className="menu-item" type="button" aria-expanded={showOld} onClick={() => setOld(!showOld)}>
             <span className="mi-label">{t.app.olderVersions}</span>
             <Icon id="i-chevron" className="chev" />
           </button>
         )}
-        {showOld && section("model", t.app.olderVersions, older, true)}
+        {!fixed && showOld && section("model", t.app.olderVersions, older, true)}
         {/* Only worth a section when there is a choice. */}
         {section(
           "account",

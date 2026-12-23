@@ -35,12 +35,12 @@ export function TeamList() {
           type="button"
           className={cx("conv team-row", open === t.id && "active")}
           data-state={running(runs[t.id]) ? "running" : undefined}
-          title={[t.lead, ...t.members].map((a) => AGENT_NAMES[a]).join(", ")}
+          title={[...[t.lead, ...t.members].map((a) => AGENT_NAMES[a]), ...(t.roles ?? [])].join(", ")}
           onClick={() => openTeam(t.id)}
         >
           <span className="team-row-name">{t.name}</span>
           <span className="team-dots">
-            {[t.lead, ...t.members.filter((a) => a !== t.lead)].map((a) => (
+            {[...new Set([t.lead, ...t.members, ...(t.roles?.length ? ["claude" as const] : [])])].map((a) => (
               <i key={a} data-agent={a} />
             ))}
           </span>

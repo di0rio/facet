@@ -3,25 +3,24 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
-import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
+import { AGENT_NAMES, type Agent } from "../../lib/agents";
 import { cx, reduceMotion } from "../../lib/format";
 import { m } from "../../lib/i18n";
 import { arriveArea } from "../../lib/morph";
 import { chats } from "../../state/chats";
+import { usePane } from "../../state/hooks";
 import { getPane } from "../../state/panes";
 import {
   addTask,
   approveTeam,
   cancelTeam,
   closeTeam,
-  deleteTeam,
+  loadRoles,
   type Run,
   selectMember,
   selectTask,
   type TaskState,
-  type Team,
   taskState,
-  updateTeam,
   useTeamState,
 } from "../../state/team";
 import { ProjectMenu } from "../composer/ProjectMenu";
@@ -29,7 +28,8 @@ import { Icon } from "../Icon";
 import { Pane } from "../Pane";
 import { BoardField } from "./BoardField";
 import { StatusIcon } from "./StatusIcon";
-import { Avatar, ChatPanel, TaskPanel } from "./TeamPanel";
+import { TeamEditor } from "./TeamEditor";
+import { Avatar, ChatPanel, memberLabel, TaskPanel } from "./TeamPanel";
 
 const LANES: { state: TaskState; holds: TaskState[]; label: string }[] = [
   { state: "plan", holds: ["plan"], label: "Plan" },
@@ -79,70 +79,6 @@ function useTravel(board: { current: HTMLElement | null }, moved: string) {
   }, [moved]);
 }
 
-function TeamEditor({ team, done }: { team: Team; done: () => void }) {
-  const toggle = (a: Agent) =>
-    updateTeam(team.id, {
-      members: team.members.includes(a) ? team.members.filter((x) => x !== a) : [...team.members, a],
-    });
-  const pick = (label: string, on: (a: Agent) => boolean, press: (a: Agent) => void, list: readonly Agent[]) => (
-    // biome-ignore lint/a11y/useSemanticElements: a labelled group of toggles
-    <div className="team-chips" role="group" aria-label={m(label)}>
-      <span className="team-muted">{m(label)}</span>
-      {list.map((a) => (
-        <button
-          key={a}
-          type="button"
-          className="team-chip"
-          data-agent={a}
-          aria-pressed={on(a)}
-          onClick={() => press(a)}
-        >
-          <Icon id={`g-${a}`} />
-          {AGENT_NAMES[a]}
-        </button>
-      ))}
-    </div>
-  );
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Esc from any of its fields
-    <div
-      className="team-editor"
-      onKeyDown={(e) => {
-        if (e.key === "Escape") done();
-      }}
-    >
-      <input
-        // biome-ignore lint/a11y/noAutofocus: opened to be typed in
-        autoFocus
-        className="team-input"
-        aria-label={m("Team name")}
-        value={team.name}
-        onChange={(e) => updateTeam(team.id, { name: e.target.value })}
-      />
-      {pick(
-        "Lead",
-        (a) => a === team.lead,
-        (a) => updateTeam(team.id, { lead: a }),
-        AGENTS,
-      )}
-      {pick(
-        "Members",
-        (a) => team.members.includes(a),
-        toggle,
-        AGENTS.filter((a) => a !== team.lead),
-      )}
-      <div className="team-editor-end">
-        <button className="btn sm link danger" type="button" onClick={() => deleteTeam(team.id)}>
-          {m("Delete team")}
-        </button>
-        <button className="btn sm" type="button" onClick={done}>
-          {m("Done")}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export function TeamView() {
   const id = useTeamState((s) => s.open) as string;
   const team = useTeamState((s) => s.teams.find((t) => t.id === id));
@@ -155,6 +91,13 @@ export function TeamView() {
     Boolean(s.entries[getPane(leadKey)?.conv ?? -1]?.items.some((it) => it.k === "perm" && !it.settled)),
   );
   const [setup, setSetup] = useState(false);
+  const known = useTeamState((s) => s.roles);
+  const project = usePane(leadKey ?? -1, (p) => p?.project ?? null);
+  // Read again as the editor opens: a file made meanwhile is there without a restart.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `setup` is the moment to read
+  useEffect(() => {
+    void loadRoles(project);
+  }, [project?.path, setup]);
   const board = useRef<HTMLElement>(null);
   const stage = run?.stage;
   useTravel(board, `${id} ${stage} ${states.join()}`);
@@ -169,7 +112,9 @@ export function TeamView() {
   if (!team || leadKey === undefined) return null;
 
   const tasks = run?.tasks ?? [];
-  const crew: Agent[] = [...new Set([team.lead, ...team.members])];
+  const custom = known.filter((r) => team.roles?.includes(r.name)).map((r) => r.name);
+  // One per company, with its people in the tooltip: four of the same logo say nothing.
+  const crew: Agent[] = [...new Set([team.lead, ...team.members, ...(custom.length ? ["claude" as const] : [])])];
   const who = tasks.find((t) => t.key !== undefined && t.key === selected);
   const over = stage === "done" || stage === "failed";
   const lead = `${AGENT_NAMES[team.lead]} · ${m("lead")}`;
@@ -185,7 +130,7 @@ export function TeamView() {
         </span>
         <span className="team-crew">
           {crew.map((a) => (
-            <Avatar key={a} agent={a} />
+            <Avatar key={a} agent={a} tip={[AGENT_NAMES[a], ...(a === "claude" ? custom : [])].join(", ")} />
           ))}
         </span>
         {run && (
@@ -230,7 +175,7 @@ export function TeamView() {
           <Icon id="w-close" />
         </button>
       </header>
-      {setup && <TeamEditor team={team} done={() => setSetup(false)} />}
+      {setup && <TeamEditor team={team} project={project} done={() => setSetup(false)} />}
       <section className="team-board" ref={board}>
         {LANES.map((lane, n) => {
           const mine = tasks
@@ -267,7 +212,7 @@ export function TeamView() {
                       {task.title || task.prompt.slice(0, 60) || m("Instructions")}
                     </span>
                     <span className="team-tag" data-agent={task.agent}>
-                      {AGENT_NAMES[task.agent]}
+                      {memberLabel(task)}
                     </span>
                   </button>
                 ))}
