@@ -29,7 +29,7 @@ import { useLayout, useUi } from "../state/hooks";
 import { layout, paneOf } from "../state/panes";
 import { startChat } from "../state/project";
 import { closeTeam } from "../state/team";
-import { type Conv, closeSearch, loadConvs, setUnread, toast, ui } from "../state/ui";
+import { type Conv, loadConvs, setUnread, toast, ui } from "../state/ui";
 import { BotFace } from "./bots/BotFace";
 import { BotList } from "./bots/BotList";
 import { Fold } from "./Fold";
@@ -474,14 +474,10 @@ function ConvList() {
   const all = useUi((s) => s.convs);
   const list = useStore(bots, (s) => s.list);
   const loaded = useUi((s) => s.convsLoaded);
-  const query = useUi((s) => s.query);
-  // A bot's runs are reached through the bot; only a search, a pin or the archive shows one here.
+  // A bot's runs are reached through the bot; only the palette, a pin or the archive shows one here.
   const convs = useMemo(
-    () =>
-      query
-        ? all
-        : all.filter((c) => (!scope || c.project === scope) && (c.pinned || c.archived || !botOf(list, c.id))),
-    [all, list, query, scope],
+    () => all.filter((c) => (!scope || c.project === scope) && (c.pinned || c.archived || !botOf(list, c.id))),
+    [all, list, scope],
   );
   // Which chat each pane shows (for the active row), as a string: the draft and the rest of a pane
   // change on every keystroke and must not re-render the list.
@@ -501,8 +497,8 @@ function ConvList() {
     const id = setInterval(() => tick((n) => n + 1), 60_000); // "5m" keeps up
     return () => clearInterval(id);
   }, []);
-  const { pinned, rest, archived } = splitConvs(convs, query);
-  const folders = scope && !query ? byFolder(rest, scope) : null;
+  const { pinned, rest, archived } = splitConvs(convs);
+  const folders = scope ? byFolder(rest, scope) : null;
   const branches = useBranches(folders?.map((f) => f.dir) ?? []);
   // Tapping elsewhere withdraws the delete question.
   useEffect(() => {
@@ -530,13 +526,13 @@ function ConvList() {
   // Nothing said before the list is read: "No chats yet" flashed and then became the list.
   if (!loaded) return <div id="conv-list" />;
   // With bots above, their chats are what there is: nothing is missing.
-  if (!convs.length && !query && !scope && list.length) return <div id="conv-list" />;
+  if (!convs.length && !scope && list.length) return <div id="conv-list" />;
   if (!convs.length) {
     return (
       // biome-ignore lint/a11y/useSemanticElements: a labelled list of chat rows, not a form
       <div id="conv-list" role="group" aria-label={m("Chats")}>
         <div className="empty-row">
-          <span>{query ? t.app.nothingFound : t.app.noChats}</span>
+          <span>{t.app.noChats}</span>
         </div>
       </div>
     );
@@ -682,52 +678,9 @@ function ConvList() {
   );
 }
 
-function Search() {
-  const open = useUi((s) => s.searchOpen);
-  const input = useRef<HTMLInputElement>(null);
-  const timer = useRef(0);
-  const [value, setValue] = useState("");
-  useEffect(() => {
-    if (!open) return setValue("");
-    const from = document.activeElement;
-    input.current?.focus();
-    input.current?.select();
-    return () => focusIfLost(() => from);
-  }, [open]);
-  if (!open) return <div className="sb-search" id="sb-search" hidden />;
-  return (
-    <div className="sb-search" id="sb-search">
-      <input
-        ref={input}
-        type="text"
-        placeholder={m("Search chats…")}
-        aria-label={m("Search chats")}
-        autoComplete="off"
-        spellCheck={false}
-        value={value}
-        onChange={(e) => {
-          setValue(e.target.value);
-          clearTimeout(timer.current);
-          const q = e.target.value.trim();
-          timer.current = window.setTimeout(() => {
-            ui.setState({ query: q });
-            loadConvs();
-          }, 150);
-        }}
-        onKeyDown={(e) => {
-          if (e.key !== "Escape") return;
-          e.stopPropagation();
-          clearTimeout(timer.current);
-          closeSearch();
-        }}
-      />
-    </div>
-  );
-}
-
 const SB_MIN = 200;
 const SB_MAX = 420;
-const SB_DEFAULT = 264; // the CSS width before any drag
+const SB_DEFAULT = 248; // the CSS width before any drag
 const clampWidth = (px: number) => Math.round(Math.min(SB_MAX, Math.max(SB_MIN, px)));
 
 export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (w: number | null) => void }) {
@@ -818,7 +771,6 @@ export function Sidebar({ width, setWidth }: { width: number | null; setWidth: (
           <Icon id="i-compose" />
         </button>
       </header>
-      <Search />
       <div className="sb-scroll">
         <ConvList />
       </div>

@@ -92,7 +92,7 @@ const PETS = [
 const SHORTCUTS: [string, string[]][] = [
   ["New chat", ["Ctrl", "N"]],
   ["Toggle sidebar", ["Ctrl", "B"]],
-  ["Search chats", ["Ctrl", "K"]],
+  ["Search or jump to", ["Ctrl", "K"]],
   ["New pane", ["Ctrl", "T"]],
   ["Switch agent (new chat)", ["Ctrl", "1–6"]],
   ["Permission mode (Claude)", ["Ctrl", "Shift", "M"]],

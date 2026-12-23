@@ -1,5 +1,21 @@
-// The palette's list and how a query narrows it; kept apart from the component so it can be tested.
-export type Command = { id: string; label: string; keys?: string; run: () => void };
+// The palette's rows and how a query narrows them; kept apart from the component so it can be tested.
+import type { ReactNode } from "react";
+
+export type Command = {
+  id: string;
+  label: string;
+  icon: ReactNode;
+  /** A chat's project: searched too. */
+  meta?: string;
+  /** Its age, or what it waits for. */
+  when?: string;
+  /** A chat that waits for the user, said in the agent's colour. */
+  needs?: boolean;
+  keys?: string;
+  run: () => void;
+  /** Ctrl+Enter: the same, in a new pane. */
+  beside?: () => void;
+};
 
 const norm = (s: string) =>
   s
@@ -7,8 +23,11 @@ const norm = (s: string) =>
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 
-/** Commands whose label holds every word of the query, in any order. */
-export function filterCommands(list: Command[], query: string) {
+/** The rows that hold every word of the query, in any order. */
+export function filterCommands<T extends Pick<Command, "label" | "meta">>(list: T[], query: string): T[] {
   const words = norm(query).split(/\s+/).filter(Boolean);
-  return list.filter((c) => words.every((w) => norm(c.label).includes(w)));
+  return list.filter((c) => {
+    const text = norm(`${c.label} ${c.meta ?? ""}`);
+    return words.every((w) => text.includes(w));
+  });
 }

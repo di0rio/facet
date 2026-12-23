@@ -11,7 +11,7 @@ import { git } from "../state/git";
 import { useEntry, useLayout, usePane, useUi } from "../state/hooks";
 import { paneAgent } from "../state/panes";
 import { useTeamState } from "../state/team";
-import { closeSearch, openSearch, setCollapsed, ui } from "../state/ui";
+import { setCollapsed, togglePalette, ui } from "../state/ui";
 import { preloadTerm, toggleDock } from "./dock/Dock";
 import { Icon } from "./Icon";
 import { ProjectTile } from "./ProjectTile";
@@ -121,7 +121,6 @@ function PaneTools({ paneKey, drag }: { paneKey: number; drag: boolean }) {
 
 export function TitleBar() {
   const collapsed = useUi((s) => s.collapsed);
-  const searchOpen = useUi((s) => s.searchOpen);
   const onTeam = useTeamState((s) => s.open !== null);
   const split = useLayout((s) => !("leaf" in s.tree));
   const [maxed, setMaxed] = useState(false);
@@ -150,11 +149,10 @@ export function TitleBar() {
         <button
           className="icon-btn"
           type="button"
-          aria-label={m("Search chats")}
-          aria-expanded={searchOpen}
-          aria-controls="sb-search"
-          data-tip={m("Search chats (Ctrl+K)")}
-          onClick={() => (searchOpen ? closeSearch() : openSearch())}
+          aria-label={t.palette.search}
+          aria-haspopup="dialog"
+          data-tip={m("Search (Ctrl+K)")}
+          onClick={() => togglePalette("all")}
         >
           <Icon id="i-search" />
         </button>

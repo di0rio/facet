@@ -162,7 +162,7 @@ export function Pane({ paneKey, style }: { paneKey: number; style?: CSSPropertie
       // An open <dialog> (the image viewer) closes itself on Esc; the reply keeps going.
       if (document.querySelector("dialog[open]")) return;
       if (p?.making && !p.chatting && !p.draft) return setPane(paneKey, { making: null });
-      if (!p || !getEntry(p.conv)?.busy || (paneKey === 0 && s.settings) || s.searchOpen) return;
+      if (!p || !getEntry(p.conv)?.busy || (paneKey === 0 && s.settings)) return;
       stopReply(paneKey);
     };
     document.addEventListener("keydown", onKey);

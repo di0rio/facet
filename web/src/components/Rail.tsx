@@ -8,13 +8,12 @@ import { STATE_LABEL, useConvStates } from "../state/convStates";
 import { useLayout, useUi } from "../state/hooks";
 import { layout } from "../state/panes";
 import { addProject, setScope } from "../state/project";
-import { closeSearch, setCollapsed, ui } from "../state/ui";
+import { setCollapsed, ui } from "../state/ui";
 import { Icon } from "./Icon";
 import { loadSettings } from "./Pane";
 import { ProjectTile } from "./ProjectTile";
 
 const show = (scope: string | null) => {
-  closeSearch(); // a search looks through every project
   setScope(scope);
   if (ui.getState().collapsed) setCollapsed(false);
 };

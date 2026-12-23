@@ -18,18 +18,10 @@ test("pinned go on top, archived leave the list", () => {
     conv("x", { archived: true }),
     conv("px", { pinned: true, archived: true }),
   ];
-  const s = splitConvs(list, "");
+  const s = splitConvs(list);
   expect(ids(s.pinned)).toEqual(["p"]);
   expect(ids(s.rest)).toEqual(["a"]);
   expect(ids(s.archived)).toEqual(["x", "px"]);
-});
-
-test("a search finds archived chats in their usual place", () => {
-  const list = [conv("a"), conv("x", { archived: true }), conv("p", { pinned: true })];
-  const s = splitConvs(list, "bolo");
-  expect(s.archived).toEqual([]);
-  expect(ids(s.rest)).toEqual(["a", "x"]);
-  expect(ids(s.pinned)).toEqual(["p"]);
 });
 
 test("projects keep the order they were dragged into; new ones come first", () => {

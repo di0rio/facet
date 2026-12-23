@@ -431,14 +431,6 @@ textarea:focus-visible { outline: none; }
 .msg hr { border: 0; border-top: 1px solid var(--line); margin: var(--s-4) 0; }
 
 /* ---------- Conversation list */
-.sb-search { flex: none; padding: var(--s-2) var(--s-2) 0; }
-.sb-search input {
-  width: 100%; height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--s-2);
-  font: inherit; font-size: var(--t-md); line-height: var(--l-md); color: var(--text);
-  background: var(--fill); border: 1px solid var(--line);
-}
-.sb-search input::placeholder { color: var(--muted); }
-.sb-search input:focus-visible { outline: none; border-color: var(--accent); }
 
 .conv-group + .conv-group { margin-top: var(--s-5); }
 /* Projects sit close together under one label; each folds to its header. */
@@ -1132,31 +1124,33 @@ button.acct-name { cursor: text; }
 .conv-group[data-drop="before"]::before { top: -1px; }
 .conv-group[data-drop="after"]::before { bottom: -1px; }
 
-/* ---------- Command palette (Ctrl+Shift+P): no entrance, it comes from the keyboard. */
+/* ---------- Palette (Ctrl+K): no entrance and no sliding highlight, it comes from the keyboard. Always the
+   same size, so nothing jumps while typing. */
 .palette {
-  width: min(560px, calc(100vw - 32px)); max-height: min(440px, 70vh); margin: 12vh auto auto;
-  padding: 0; display: flex; flex-direction: column;
-  color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--s-3);
+  width: min(600px, calc(100vw - 32px)); height: min(420px, 70vh); margin: 14vh auto auto;
+  padding: 0; display: flex; flex-direction: column; overflow: hidden;
+  color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sheet);
 }
 .palette:not([open]) { display: none; }
-.palette::backdrop { background: color-mix(in srgb, var(--bg) 60%, transparent); }
-.palette-input {
-  flex: none; height: 44px; padding: 0 var(--s-4); font: inherit; font-size: var(--t-md); line-height: var(--l-md); color: var(--text);
-  background: none; border: 0; border-bottom: 1px solid var(--line); outline: none;
-}
-.palette-input:focus-visible { border-bottom-color: var(--accent); }
-.palette-input::placeholder { color: var(--muted); }
-.palette-list { overflow-y: auto; overscroll-behavior: contain; padding: var(--s-2); }
-.palette-item {
-  display: flex; align-items: center; gap: var(--s-3); height: 34px; padding: 0 var(--s-2); border-radius: var(--s-2);
-  color: var(--text); cursor: pointer;
-}
-.palette-item[aria-selected="true"] { background: var(--fill); color: var(--text); }
-.palette-item kbd {
-  margin-left: auto; padding: var(--s-1) var(--s-2); border-radius: var(--s-1); border: 1px solid var(--line);
-  font: 500 var(--t-sm)/var(--l-sm) var(--mono); color: var(--muted);
-}
-.palette-empty { padding: var(--s-3) var(--s-2); font-size: var(--t-md); line-height: var(--l-md); color: var(--muted); }
+.palette::backdrop { background: color-mix(in srgb, var(--shell) 55%, transparent); }
+.palette-top { display: flex; align-items: center; gap: var(--s-2); flex: none; height: 44px; padding: 0 var(--s-4); border-bottom: 1px solid var(--line); color: var(--muted); }
+.palette-top input { flex: 1; min-width: 0; height: 100%; padding: 0; font: 400 var(--t-read)/var(--l-md) var(--sans); color: var(--text); caret-color: var(--accent); background: none; border: 0; outline: none; }
+.palette-top input::placeholder { color: var(--muted); }
+.palette-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-1) var(--s-2) var(--s-2); }
+.palette-name { padding: var(--s-2) var(--s-2) var(--s-1); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
+.palette-item { display: flex; align-items: center; gap: var(--s-2); height: 32px; padding: 0 var(--s-2); border-radius: var(--s-2); cursor: pointer; scroll-margin: var(--s-2); }
+.palette-item .tile { background: var(--line); }
+.palette-item > :is(svg, canvas):first-child { color: var(--muted); }
+.palette-item[aria-selected="true"] { background: var(--fill); }
+.palette-item[aria-selected="true"] > svg:first-child { color: var(--text); }
+.palette-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-item small { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.palette-item .palette-when { min-width: 28px; text-align: right; }
+.palette-item small[data-needs] { color: var(--accent); }
+.palette kbd { flex: none; font: var(--t-sm)/var(--l-sm) var(--mono); color: var(--muted); }
+.palette-foot { display: flex; align-items: center; gap: var(--s-4); flex: none; height: 34px; padding: 0 var(--s-4); border-top: 1px solid var(--line); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
+.palette-foot kbd { color: var(--text); }
+.palette-empty { padding: var(--s-3) var(--s-2); color: var(--muted); }
 
 /* "Ask more agents": a count on the button once some are picked. */
 .also-ask { position: relative; }

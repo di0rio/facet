@@ -26,13 +26,11 @@ const startBot = () => {
 
 export function BotList() {
   const list = useStore(bots, (s) => s.list);
-  const query = useUi((s) => s.query);
   const convs = useUi((s) => s.convs);
   const shown = useLayout((s) => s.panes[s.focused]?.openId ?? null);
   const made = useLayout((s) => s.panes[s.focused]?.bot);
   const states = useConvStates();
   useStore(chats, () => list.map((b) => `${isRunning(b)}${!!failure(b)}`).join());
-  if (query) return null; // a search looks through every chat, theirs too
   const stateOf = (b: Bot) =>
     isRunning(b) && states.get(b.last ?? "") !== "needs" ? "running" : (states.get(b.last ?? "") ?? "");
   return (
