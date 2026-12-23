@@ -24,7 +24,7 @@ import {
   type Task,
   taskState,
 } from "../lib/team";
-import { attachError, send, setSendIntercept, stopConv } from "./actions";
+import { attachError, pickedAccount, send, setSendIntercept, stopConv } from "./actions";
 import { agents, stateOf } from "./agents";
 import { chats, dropEntry, getEntry } from "./chats";
 import { addPane, dropPanes, getPane, layout, leaves, type Project, setPane, shownElsewhere } from "./panes";
@@ -37,7 +37,15 @@ export type Stage = "planning" | "review" | "working" | "merging" | "done" | "fa
 /** `conv`: the lead's conversation, as each task has its own. A pane can move on to another. */
 export type Run = { stage: Stage; goal: string; tasks: Task[]; conv: number; error?: string };
 
-export type Writing = { was: Role | null; project: Project | null; draft: Draft };
+export type Writing = {
+  key: number;
+  was: Role | null;
+  project: Project | null;
+  draft: Draft;
+  ask: string;
+  asking: boolean;
+  before: Draft | null;
+};
 
 type State = {
   teams: Team[];
@@ -53,7 +61,8 @@ type State = {
   /** The custom Claude agents there are for the open team's folder. */
   roles: Role[];
   /** The one being written, kept here so that leaving the editor does not throw the text away.
-   * `was`: the agent it changes; `project`: the folder it was opened in. */
+   * `was`: the agent it changes; `project`: the folder it was opened in. `ask`: what Claude is asked
+   * to write in it, `asking` while it does, and `before` what that took the place of. */
   writing: Writing | null;
 };
 
@@ -115,6 +124,40 @@ export async function loadRoles(project: Project | null) {
 }
 
 export const write = (writing: Writing | null) => team.setState({ writing });
+let forms = 0;
+export const openForm = (was: Role | null, project: Project | null) => {
+  const { name = "", description = "", prompt = "", model = null } = was ?? {};
+  const draft = { name, description, prompt, model };
+  write({ key: ++forms, was, project, draft, ask: "", asking: false, before: null });
+};
+/** Claude fills the form from a sentence, or changes what is in it. The user still has to save. */
+export async function askRole(t: Team) {
+  const w = team.getState().writing;
+  if (!w || w.asking || !w.ask.trim()) return;
+  // The form can be closed, or another one opened, before the answer comes.
+  const patch = (f: (now: Writing) => Partial<Writing>) => {
+    const now = team.getState().writing;
+    if (now?.key === w.key) write({ ...now, ...f(now) });
+  };
+  write({ ...w, asking: true });
+  const { name, description, prompt } = w.draft;
+  try {
+    const got = await invoke<Draft>("role_write", {
+      ask: w.ask.trim(),
+      current: name || description || prompt ? { name, description, prompt } : null,
+      account: pickedAccount(getPane(team.getState().leads[t.id]) ?? { accountPick: {} }, "claude"),
+    });
+    patch((now) => ({
+      draft: { ...got, model: got.model || now.draft.model },
+      before: now.draft,
+      ask: "",
+      asking: false,
+    }));
+  } catch (e) {
+    patch(() => ({ asking: false }));
+    throw e;
+  }
+}
 /** Once an agent called `was` is `now`, or gone. The user's own are in every team; another folder's
  * team can have one by the same name that is not the project's that changed. */
 function recast(t: Team, was: Role, now?: string) {

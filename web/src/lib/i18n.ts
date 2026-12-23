@@ -705,6 +705,18 @@ const MARKUP_PT = new Map<string, string>([
   ["Delete agent", "Apagar agente"],
   ["Delete the file for good?", "Apagar o arquivo de vez?"],
   ["Name", "Nome"],
+  ["Describe it and Claude writes it", "Descreva e o Claude escreve"],
+  ["Say what to change and Claude rewrites it", "Diga o que mudar e o Claude reescreve"],
+  ["A picky reviewer who only cares about accessibility…", "Um revisor chato que só olha acessibilidade…"],
+  ["Be stricter, never touch tests…", "Seja mais rígido, nunca mexa em testes…"],
+  [
+    "Uses a little of your Claude plan. Nothing is saved until you save.",
+    "Usa um pouco do seu plano do Claude. Nada é gravado até você salvar.",
+  ],
+  ["Write", "Escrever"],
+  ["Writing…", "Escrevendo…"],
+  ["Claude filled in the form. Read it before saving.", "O Claude preencheu os campos. Leia antes de salvar."],
+  ["Undo", "Desfazer"],
   ["Delete it from the project?", "Apagar do projeto?"],
   [
     "This one is a file of the project: a change is for everyone who works on it.",

@@ -82,6 +82,9 @@
 .team-agent-form > p { margin: -4px 0 0; }
 .team-agent-form label { display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--t-sm); font-weight: 500; line-height: var(--l-sm); color: var(--muted); }
 .team-agent-form .team-input { font: 400 var(--t-md)/var(--l-md) var(--sans); }
+.team-ask-row { display: flex; gap: var(--s-2); }
+.team-ask-row .btn { height: auto; }
+.team-undo { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .team-agent-form textarea { min-height: 96px; max-height: 40vh; resize: vertical; }
 .team-error { color: var(--danger); font-size: var(--t-sm); line-height: var(--l-sm); }
 .team-editor-end { display: flex; justify-content: space-between; }
