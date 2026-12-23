@@ -202,6 +202,9 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - Ctrl+K abre uma paleta só, com conversas (as que esperam por você primeiro), projetos e comandos; Ctrl+Enter abre a conversa num painel novo. A busca nas mensagens é a mesma do backend (`conv_list`), num grupo no fim. A busca da sidebar saiu. Ctrl+Shift+P continua só com os comandos.
   - Pets de 3 para 2 px por célula.
   - Do que o Claude Code ganhou em dezembro, ficou de fora: modo rápido (cobra créditos à parte do plano), `--fallback-model` (troca o modelo sem o usuário escolher) e o cartão de perguntas (`AskUserQuestion` entraria em todo pedido; só com o bench).
-- **2026-12-23, desempenho no Windows (0.24.1):**
+- **2026-12-23, desempenho no Windows e uso do plano (0.25.0):**
   - Com 200 mensagens na conversa, cada quadro da resposta refazia o estilo da conversa inteira no Chromium (WebView2, Windows): 175 a 215 ms por segundo de resposta, agora 6,5 a 7. O trabalho total da interface caiu cerca de um terço (466 para 315 ms por segundo). Causa: sete regras com `:has()`, e bastava uma para custar 40 a 75 ms. Viraram classes postas pelo React. Medido no Chromium sem janela, com Tauri simulado; não testado num Windows real. No WebKitGTK o `:has()` não pesava.
+  - Popover de uso no formato do Claude Code: uma linha e uma barra por limite, com um corte que marca quanto da janela já passou, plano no título, limite por modelo, créditos (só se ligados ou já gastos) e "o que pesa" em lista, por 24 h ou 7 dias.
+  - Os dados do Claude vêm do pedido `get_usage` da própria CLI (o mesmo do Agent SDK): 0,9 s, sem mensagem ao modelo. O SDK o marca como experimental; se não responder com nenhuma janela, volta a leitura do texto do `/usage`. A oferta de 2x e o reset grátis não vêm em nenhum campo, então a tela só leva ao claude.ai ("Ver tudo").
+  - "O que pesa" era guardado por agente e aparecia também para outra conta; agora é por conta.
 - **Próximo passo:** veja `CLAUDE.md`.
