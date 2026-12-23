@@ -21,7 +21,7 @@ export const translations = {
 				pick: "Choose an agent",
 			},
 			clip: {
-				app: "A recording of Facet: the agent changes six times, then four chats answer side by side",
+				app: "A recording of Facet: the agent changes, Claude plans a change and carries it out, showing each diff, then four chats sit side by side",
 				real: "Real recording, with the waiting sped up.",
 				play: "Play the recording",
 				pause: "Pause the recording",
@@ -111,7 +111,7 @@ export const translations = {
 				},
 				usage: {
 					q: "Can I see how much of my plan is left?",
-					a: "For Claude and Codex, yes: the 5-hour and weekly windows, as their CLIs report them. OpenCode shows the week's tokens and cost.",
+					a: "For Claude and Codex, yes: the 5-hour and weekly windows, as their CLIs report them, always in sight at the foot of the chat list. OpenCode shows the week's tokens and cost.",
 				},
 				phone: {
 					q: "Can I continue from my phone?",
@@ -150,7 +150,7 @@ export const translations = {
 				pick: "Escolha um agente",
 			},
 			clip: {
-				app: "Gravação do Facet: o agente muda seis vezes, depois quatro conversas respondem lado a lado",
+				app: "Gravação do Facet: o agente muda, o Claude planeja uma mudança e a executa, mostrando cada diff, e quatro conversas ficam lado a lado",
 				real: "Gravação real do app, com a espera acelerada.",
 				play: "Tocar a gravação",
 				pause: "Pausar a gravação",
@@ -240,7 +240,7 @@ export const translations = {
 				},
 				usage: {
 					q: "Dá para ver quanto resta do meu plano?",
-					a: "Do Claude e do Codex, sim: as janelas de 5 horas e semanal, como as CLIs informam. O OpenCode mostra os tokens e o custo da semana.",
+					a: "Do Claude e do Codex, sim: as janelas de 5 horas e semanal, como as CLIs informam, sempre à vista no pé da lista de conversas. O OpenCode mostra os tokens e o custo da semana.",
 				},
 				phone: {
 					q: "Dá para continuar pelo celular?",
