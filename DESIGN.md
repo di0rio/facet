@@ -38,7 +38,7 @@ Accents are the companies' own colours: Claude `#D97757`, Codex `#B1A7FF`, Gemin
 - **The brown rule.** Never mix an accent into a grey ground: orange in dark grey is brown.
 - **Exempt:** the pets' artwork, the bots' faces and what programs print in the terminal.
 - **No new colours.** A new status is told by shape, icon or word first (the rings in `StatusIcon.tsx`). The one exception is Ultracode's violet, inside its own control.
-- **Contrast.** `--muted` passes 4.5:1 on all four greys. Text at 50% is only for metadata on `--side`. Gemini's and Cursor's accents reach only 4:1 on `--surface`: there, use them on icons and bars, not on small text that has to be read.
+- **Contrast.** `--muted` passes 4.5:1 on all four greys. Text at 50% is only for metadata on `--side`. The accents of Claude (4.46:1), Gemini and Cursor (4:1) fall short of 4.5:1 on `--surface`: there, use them on icons and bars, not on small text that has to be read.
 
 ## Typography
 
