@@ -11,7 +11,7 @@ import { t } from "../lib/i18n";
 export type Usage = { tokensIn: number; cacheWrite: number; cacheRead: number; tokensOut: number };
 export type FileChip = { name: string; size: number; kind: string; mime?: string; data?: string };
 export type PermOption = { id: string; kind: string; name: string };
-export type Diff = { path: string; old: string; new: string };
+export type Diff = { path: string; old: string; new: string; line?: number | null };
 
 export type Item =
   | { k: "user"; key: number; text: string; files: FileChip[]; skills: string[]; restored?: boolean }

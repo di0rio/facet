@@ -75,8 +75,8 @@
 }
 .ws-diff code { display: block; min-width: max-content; padding: var(--s-2) 0; white-space: pre; background: none; }
 .ws-diff .hljs-addition, .ws-diff .hljs-deletion { display: inline-block; width: 100%; padding: 0 var(--s-2); }
-.ws-diff .hljs-addition { background: color-mix(in srgb, var(--ok) 10%, transparent); }
-.ws-diff .hljs-deletion { color: var(--danger); }
+.ws-diff .hljs-addition { background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.ws-diff .hljs-deletion { color: var(--text); background: color-mix(in srgb, var(--danger) 12%, transparent); }
 .ws-diff .hljs-meta, .ws-diff .hljs-comment { padding: 0 var(--s-2); }
 .ws-change:has(.ws-wait) .ws-name { opacity: .6; }
 
@@ -117,8 +117,8 @@
 
 /* Each diff line is a button: a click opens a comment box under it for the agent. */
 .ws-diff .dl { display: block; padding: 0 var(--s-2); }
-.ws-diff .dl[data-kind="add"] { background: color-mix(in srgb, var(--ok) 10%, transparent); }
-.ws-diff .dl[data-kind="del"] { color: var(--danger); }
+.ws-diff .dl[data-kind="add"] { background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.ws-diff .dl[data-kind="del"] { background: color-mix(in srgb, var(--danger) 12%, transparent); }
 .ws-diff .dl .hljs-addition, .ws-diff .dl .hljs-deletion { display: inline; padding: 0; background: none; }
 .ws-diff .dl-btn {
   width: 100%; font: inherit; text-align: left; color: inherit; background: none; border: 0;

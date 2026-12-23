@@ -82,7 +82,7 @@
 .tool-out {
   max-height: 220px; overflow: auto; margin: var(--s-1) 0 var(--s-2) var(--s-5); padding: var(--s-2) var(--s-2); border-radius: var(--s-3);
   font: var(--t-sm)/var(--l-sm) var(--mono); color: var(--text);
-  background: var(--fill); border: 1px solid var(--line);
+  background: var(--side); border: 1px solid var(--line);
   white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
 }
 .tool-out[hidden] { display: none; }
@@ -98,93 +98,74 @@
 .tool-img.full { cursor: zoom-out; }
 .tool-img.full img { max-width: min(760px, calc(100vw - 80px)); max-height: none; }
 
-/* ---------- Permission card */
-.perm {
-  width: min(var(--col), 100%); min-width: 0; margin: var(--s-2) auto var(--s-4); padding: var(--s-3) var(--s-3); border-radius: var(--s-3);
-  background: var(--surface);
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  outline: none;
+/* ---------- A question of the agent's: what it wants to do, then the answers, one a line. No colour of
+   its own: it is the last thing in the thread, and the sidebar's dot and the pet call for it from elsewhere. */
+.ask {
+  width: min(var(--col), 100%); min-width: 0; margin: var(--s-2) auto var(--s-4); border-radius: var(--s-3); overflow: hidden;
+  background: var(--surface); border: 1px solid var(--line); outline: none; font-size: var(--t-md); line-height: var(--l-md);
 }
-.perm:focus-visible { border-color: var(--accent); }
-.perm-head { display: flex; align-items: center; gap: var(--s-2); min-width: 0; font-size: var(--t-md); line-height: var(--l-md); color: var(--text); }
-.perm-head > svg { flex: none; width: 16px; height: 16px; color: var(--accent); }
-.perm-what { min-width: 0; overflow-wrap: anywhere; }
-.perm-what b { font-weight: 600; color: var(--text); }
-.perm-status { margin-left: auto; flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
-.perm-cmd {
-  margin: var(--s-2) 0 0; padding: var(--s-2) var(--s-2); border-radius: var(--s-3); max-height: 160px; overflow: auto;
-  font: var(--t-sm)/var(--l-sm) var(--mono); color: var(--text);
-  background: var(--fill); border: 1px solid var(--line);
-  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+.ask-head { display: flex; align-items: baseline; gap: var(--s-3); padding: 10px var(--s-4); }
+.ask-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ask-what small { margin-left: var(--s-1); font-size: inherit; color: var(--muted); }
+.ask-code {
+  max-height: 320px; overflow: auto; margin: 0; padding: 0 0 var(--s-2); user-select: text; cursor: text;
+  font: var(--t-ui)/20px var(--mono); color: var(--text);
 }
-.perm-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
-.perm-actions .btn kbd {
-  margin-left: var(--s-1); padding: 0 var(--s-1); border-radius: var(--s-1); font: 500 var(--t-sm)/var(--l-sm) var(--mono);
-  background: transparent; color: inherit; opacity: .75;
-}
-.perm-actions .btn.primary { background: var(--accent); }
-.perm-actions .btn.deny { color: var(--text); }
-.perm.done { padding: var(--s-2) var(--s-3); border-color: var(--line); background: transparent; }
-.perm.done .perm-head > svg { color: var(--muted); }
-.perm.done .perm-head { color: var(--muted); }
-.perm.done .perm-what b { color: var(--text); font-weight: 500; }
-.perm.done.ok .perm-status { color: var(--text); }
-.perm.done.no .perm-status { color: var(--danger); }
-
-/* ---------- Diff: unified, monospace, collapsible */
-.diff { margin-top: var(--s-2); min-width: 0; border-radius: var(--s-3); border: 1px solid var(--line); overflow: hidden; }
-.diff-head {
-  display: flex; align-items: center; gap: var(--s-2); width: 100%; padding: var(--s-2) var(--s-2); text-align: left;
-  font: 500 var(--t-sm)/var(--l-sm) var(--mono); color: var(--text);
-  background: var(--fill);
-}
-.diff-head:focus-visible { outline-offset: -2px; }
-.diff-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.diff-counts { display: inline-flex; gap: var(--s-2); flex: none; }
-.diff-counts .add, .d-row.add .d-sign { color: var(--ok); }
-.diff-counts .del, .d-row.del .d-sign { color: var(--danger); }
-.diff-head .chev { flex: none; width: 12px; height: 12px; color: var(--muted); transition: rotate var(--t-fast) var(--ease); }
-.diff-head[aria-expanded="true"] .chev { rotate: 180deg; }
-.diff-body {
-  max-height: 320px; overflow: auto; padding: var(--s-1) 0;
-  font: var(--t-sm)/var(--l-sm) var(--mono); user-select: text;
-}
-.diff-body[hidden] { display: none; }
-.d-row { display: flex; min-width: 0; padding-right: var(--s-3); }
-.d-sign { flex: none; width: 24px; text-align: center; color: var(--muted); user-select: none; }
-.d-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.ask-code.cmd { max-height: 160px; padding: 0 var(--s-4) var(--s-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-code.cmd code { font: inherit; }
+/* Both sides are told by ground and sign, and keep the colours of the code. */
+.d-row { display: flex; min-width: 0; padding: 0 var(--s-4); }
 .d-row.add { background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.d-row.del { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.d-num { flex: none; text-align: right; color: color-mix(in srgb, var(--text) 45%, transparent); user-select: none; }
+.d-sign { flex: none; width: 24px; text-align: center; color: var(--muted); user-select: none; }
+.d-sign:first-child { width: 16px; text-align: left; }
+.d-row.add .d-sign { color: var(--ok); }
+.d-row.del .d-sign { color: var(--danger); }
+.d-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.d-more { padding: var(--s-1) var(--s-4); color: var(--muted); font: inherit; }
+.d-more:focus-visible { outline-offset: -2px; }
+.ask-list { padding: var(--s-1); border-top: 1px solid var(--line); }
+.ask-row { display: flex; align-items: center; height: 30px; padding-right: var(--s-3); border-radius: var(--s-2); }
+.ask-row.on { background: var(--fill); }
+.ask-pick { display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; padding: 0 var(--s-1) 0 var(--s-3); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; outline: none; }
+.ask-pick.short { flex: none; }
+.ask-n { flex: none; width: 20px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.ask-row input { flex: 1; min-width: 0; height: 100%; padding: 0; font: inherit; color: var(--text); caret-color: var(--accent); background: none; border: 0; outline: none; user-select: text; }
+.ask-row input::placeholder { color: var(--muted); }
+.ask-row kbd { min-width: 0; font-family: var(--sans); margin-left: var(--s-2); padding: 0; border: 0; background: none; color: var(--muted); }
+@media (hover: hover) { .ask-row:not(.on):hover { background: color-mix(in srgb, var(--text) 4%, transparent); } }
 
-.d-row .d-text { color: var(--muted); }
-.d-row.add .d-text { color: var(--text); }
-.d-row.del .d-text { color: var(--danger); }
-.d-more { padding: var(--s-1) var(--s-3); color: var(--muted); background: none; border: 0; font: inherit; cursor: pointer; text-align: left; }
-
-/* Subagents: a card where Claude started each one, and a pill counting the running ones. */
-.agent { width: min(var(--col), 100%); margin: 0 auto var(--s-2); padding: var(--s-2) var(--s-2); border: 1px solid var(--line); border-radius: var(--s-3); font-size: var(--t-sm); line-height: var(--l-sm); }
-.agent-head { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
-.agent-head > svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; color: var(--muted); transition: color 240ms var(--ease); }
-.agent[data-status="running"] .agent-head > svg { color: var(--accent); }
-.agent[data-status="failed"] .agent-head > svg { color: var(--danger); }
-.agent-role { flex: none; color: var(--accent); font-size: var(--t-sm); line-height: var(--l-sm); font-weight: 600; }
-.agent-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.agent-time { flex: none; font-variant-numeric: tabular-nums; opacity: .65; }
-/* The line is there before the first progress report, or the card grew under the reader. */
-.agent-meta { min-height: 1lh; margin: var(--s-1) 0 0 var(--s-5); opacity: .6; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.agent[data-status="stopped"] { color: var(--muted); }
+/* Subagents started together: a line each, with how it ended on the right. What it spent is in the tooltip. */
+.agents { width: min(var(--col), 100%); margin: var(--s-1) auto var(--s-3); border: 1px solid var(--line); border-radius: var(--s-3); background: var(--surface); }
+.agent { display: flex; align-items: center; gap: var(--s-2); height: 34px; padding: 0 var(--s-3); font-size: var(--t-md); line-height: var(--l-md); }
+.agent + .agent { border-top: 1px solid var(--line); }
+.agent-mark { display: grid; place-items: center; flex: none; width: 12px; height: 12px; }
+.agent-mark::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
+/* The sidebar's dot for a chat at work. */
+:is(.agent[data-status="running"], .agents-pill) .agent-mark::before { width: 8px; height: 8px; border: 2px solid var(--accent); background: none; animation: breathe-dot 1.2s ease-in-out infinite; }
+.agent[data-status="failed"] .agent-mark::before { background: var(--danger); }
+.agent-role { flex: none; }
+.agent-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
+.agent-end { flex: none; font-variant-numeric: tabular-nums; color: var(--muted); }
+.agent[data-status="failed"] .agent-end { color: var(--danger); }
 /* Over the end of the thread, not between it and the composer: it comes and goes during a turn and
-   each time it resized the thread. On the left, clear of "jump to latest" and the pet. */
+   each time it resized the thread. On the column's own edge, clear of "jump to latest" and the pet. */
 .agents-pill {
-  position: absolute; left: max(var(--s-5), calc(50% - var(--col) / 2 - 30px)); bottom: calc(100% + var(--s-1));
-  display: inline-flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-2);
+  position: absolute; left: max(var(--s-5), calc(50% - var(--col) / 2)); bottom: calc(100% + var(--s-1));
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 var(--s-2) 0 6px;
   border: 1px solid var(--line); border-radius: var(--s-2); background: var(--surface); color: var(--muted);
   font-size: var(--t-sm); line-height: var(--l-sm); font-variant-numeric: tabular-nums;
+  transition: color var(--t-fast) var(--ease), scale var(--t-fast) var(--ease);
 }
 .agents-pill[hidden] { display: none; }
+.agents-pill:active { scale: .96; }
 @container main (max-width: 720px) { .agents-pill { left: var(--s-4); } }
-.agents-pill:hover { color: var(--text); }
-.agents-pill > svg { width: 16px; height: 16px; color: var(--accent); }
-
+@media (hover: hover) { .agents-pill:hover { color: var(--text); } }
+@media (prefers-reduced-motion: reduce) {
+  :is(.agent, .agents-pill) .agent-mark::before { animation: none; }
+  .agents-pill:active { scale: 1; }
+}
 /* ---------- Activity: a run of tools and reasoning folded into one line (Activity.tsx). */
 .activity { width: min(var(--col), 100%); margin: 0 auto var(--s-2); font-size: var(--t-md); line-height: var(--l-md); }
 .act-head { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
