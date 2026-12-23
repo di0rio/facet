@@ -4,7 +4,7 @@ Cliente desktop (Tauri 2) que substitui o Claude desktop: na mesma interface o u
 
 - Plano, fases e fontes: [docs/PLANO.md](docs/PLANO.md). Leia antes de implementar uma fase.
 - O que já foi feito, com medições: [docs/HISTORICO.md](docs/HISTORICO.md). Consulte quando precisar do porquê de algo.
-- Visual: superfícies sólidas, fonte Geist, sem vidro nem borda brilhante (redesign de dez/2026, saiu do [obsidian-prism](https://github.com/RMvdesi/obsidian-prism)); o tom por agente e os pets ficam. Regras em `DESIGN.md`.
+- Visual: superfícies sólidas, fonte Geist, sem vidro nem borda brilhante (redesign de dez/2026, saiu do [obsidian-prism](https://github.com/RMvdesi/obsidian-prism)); o tom por agente e os pets ficam. **Tela ou componente novo: siga o [DESIGN.md](DESIGN.md)** (tokens, peças prontas, estados, passo a passo); decisão nova de visual entra no [docs/DESIGN-LOG.md](docs/DESIGN-LOG.md).
 
 Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Histórico vai para `docs/HISTORICO.md`, não aqui.
 
