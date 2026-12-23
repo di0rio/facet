@@ -529,6 +529,7 @@ export async function openConv(key: number, id: string) {
   setUnread(id, false);
   const shown = paneOf(id);
   if (shown !== null) {
+    if (shown === 0) ui.setState({ settings: false });
     uncover(shown);
     focusPane(shown);
     return;
@@ -663,6 +664,7 @@ export async function rewind(key: number, itemKey: number) {
       const at = x.items.findIndex((it) => it.key === itemKey);
       return at < 0 ? x : { ...x, planned: false, items: x.items.slice(0, at) };
     });
+    savePlan(id, p.planning, false);
     setPane(key, { draft: target.content });
     signal(key, "focusDraft");
     invoke<{ totals: Usage | null }>("conv_get", { id }).then((d) => {
@@ -760,6 +762,7 @@ export async function branch(key: number, itemKey: number) {
     const next = messages.filter((m) => m.role === "user")[asked];
     const fresh = await invoke<string>("conv_branch", { id, before: next?.id ?? null });
     await openConv(key, fresh);
+    if (p.planning) setPlanning(key, true);
     addNotice(key, t.app.branched);
   } catch (err) {
     toast(t.app.branchFailed({ error: err }));

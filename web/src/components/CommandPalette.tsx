@@ -1,7 +1,6 @@
 // Chats, projects and every app action in one list (Ctrl+K; Ctrl+Shift+P for the actions alone). It
 // opens, moves and closes without motion: it comes from the keyboard, many times a day.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useStore } from "zustand";
 import { isAgent } from "../lib/agents";
 import { invoke } from "../lib/api";
 import { type Command, filterCommands } from "../lib/commands";
@@ -54,12 +53,12 @@ function Palette({ commands, chats }: { commands: () => Command[]; chats: boolea
   const [at, setAt] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const convs = useUi((s) => s.convs);
-  const projects = useUi((s) => s.projects);
-  const order = useUi((s) => s.projectOrder);
-  const botList = useStore(bots, (s) => s.list);
-  const states = useConvStates();
-  // Once: which commands apply depends on the focused pane as it opens.
+  // As they were when it opened: a chat that ends meanwhile must not move the row under Enter. The
+  // commands too, since which ones apply depends on the focused pane.
+  const now = useConvStates();
+  const [states] = useState(now);
+  const [{ convs, projects, projectOrder: order }] = useState(ui.getState);
+  const [{ list: botList }] = useState(bots.getState);
   const [all] = useState(commands);
   const [here] = useState(() => layout.getState().panes[layout.getState().focused]?.openId);
   const q = query.trim();
@@ -71,13 +70,13 @@ function Palette({ commands, chats }: { commands: () => Command[]; chats: boolea
 
   // What was said in the chats is searched by the backend; the titles are here already. It goes last
   // in the list, so arriving late it moves nothing.
-  const [said, setSaid] = useState<Conv[]>([]);
+  const [said, setSaid] = useState<{ q: string; found: Conv[] }>({ q: "", found: [] });
   useEffect(() => {
-    if (!chats || q.length < 2) return setSaid([]);
+    if (!chats || q.length < 2) return;
     let live = true;
     const id = setTimeout(() => {
       invoke<Conv[]>("conv_list", { query: q }).then(
-        (found) => live && setSaid(found),
+        (found) => live && setSaid({ q, found }),
         () => {},
       );
     }, 120);
@@ -133,7 +132,9 @@ function Palette({ commands, chats }: { commands: () => Command[]; chats: boolea
           null,
           CHATS - 1,
         ).map(chat);
-    const shown = new Set(titled.map((c) => c.id));
+    // Not the answer to what was typed before.
+    const inside = said.q === q ? said.found.map(chat) : [];
+    const byTitle = new Set(filterCommands(inside, q));
     return [
       ...(chats
         ? [
@@ -144,10 +145,7 @@ function Palette({ commands, chats }: { commands: () => Command[]; chats: boolea
       { name: t.palette.label, rows: filterCommands(all, q) },
       {
         name: t.palette.said,
-        rows: said
-          .map(chat)
-          .filter((c) => !shown.has(c.id))
-          .slice(0, CHATS),
+        rows: inside.filter((c) => !byTitle.has(c)).slice(0, CHATS),
       },
     ].filter((g) => g.rows.length);
   }, [q, chats, convs, projects, order, botList, states, said, all, here]);
