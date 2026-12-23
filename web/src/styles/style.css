@@ -1022,6 +1022,16 @@ button.acct-name { cursor: text; }
 .effort-bars[data-default] [data-on] b { background: var(--muted); }
 @media (hover: hover) { .effort-bars i:not([data-on]):hover b { background: color-mix(in srgb, var(--text) 28%, transparent); } }
 
+/* Ultracode (lib/ultra.ts): violet, whoever the agent is, and only on this control. */
+.effort.ultra, #effort-name.ultra { --accent: #B26BFF; }
+#effort-name.ultra { color: var(--accent); }
+.effort { position: relative; overflow: hidden; }
+.effort > :not(canvas) { position: relative; }
+.ultra-spectrum { position: absolute; left: 0; bottom: 0; image-rendering: pixelated; pointer-events: none; }
+.effort.ultra strong { color: #D9B5FF; }
+/* The spectrum takes the bars' place; with less motion they stay, in violet. */
+@media (prefers-reduced-motion: no-preference) { .effort.ultra .effort-bars b { background: transparent; } }
+
 /* Settings > Import chats (import.js) */
 .imp-list > .imp-empty { padding: var(--s-2); }
 .imp-actions .btn.primary { min-width: 84px; font-variant-numeric: tabular-nums; }

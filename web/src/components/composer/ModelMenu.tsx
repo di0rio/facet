@@ -2,6 +2,7 @@
 // in sight at the foot, the reasoning effort.
 import { useRef, useState } from "react";
 import { AGENT_NAMES } from "../../lib/agents";
+import { cx } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { addNotice, pickAccount, pickAccountEverywhere, pickedAccount } from "../../state/actions";
 import { loadClaudeCatalog, type Option, pickedModel, setPick } from "../../state/catalog";
@@ -129,7 +130,12 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
           <Icon id={`g-${agent}`} className="glyph" />
           <span id="model-name">
             {label}
-            {level && <span id="effort-name"> {level}</span>}
+            {level && (
+              <span id="effort-name" className={cx(effort.ultra && "ultra")}>
+                {" "}
+                {level}
+              </span>
+            )}
           </span>
           <Icon id="i-chevron" className="chev" />
         </button>
@@ -163,7 +169,7 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
           </button>
         )}
       </div>
-      {level && <EffortBars {...effort} />}
+      {level && <EffortBars {...effort} open={open} />}
     </Pop>
   );
 }

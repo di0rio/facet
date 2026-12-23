@@ -1,12 +1,14 @@
 // The reasoning effort, at the foot of the model menu: one bar per level (Claude's, or the ones an ACP
 // agent lists), each taller than the last and filled up to the one in use.
-import { type PointerEvent, useRef } from "react";
+import { type PointerEvent, useRef, useState } from "react";
+import { cx } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
 import { effortName, pickedEffort, setPick } from "../../state/catalog";
 import { updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { paneAgent } from "../../state/panes";
 import { Icon } from "../Icon";
+import { Decoded, UltraSpectrum } from "./Ultra";
 
 /** The pane's effort: the stops its agent offers, the one in use and how to change it. */
 export function useEffort(paneKey: number) {
@@ -47,17 +49,25 @@ export function useEffort(paneKey: number) {
     updateEntry(conv, (e) => ({ ...e, effortReal: null }));
   };
 
-  return { opts, i, label, real, realName, resettable, setIndex };
+  return { opts, i, label, real, realName, resettable, setIndex, ultra: opts[i]?.value === "max" };
 }
 
-export function EffortBars({ opts, i, label, real, realName, resettable, setIndex }: ReturnType<typeof useEffort>) {
+export function EffortBars(props: ReturnType<typeof useEffort> & { open: boolean }) {
+  const { opts, i, label, real, realName, resettable, setIndex, ultra } = props;
+  // How many times the top level was reached; opened again on it, the control is only alive.
+  const [burst, setBurst] = useState(0);
   const track = useRef<HTMLDivElement>(null);
   // "Default" is no level: it is a word beside the bars, which then show, dimmed, what the agent runs.
   const levels = opts.filter((o) => o.value !== "");
   const byDefault = opts[i]?.value === "";
   const at = levels.findIndex((o) => o.value === (byDefault ? real : opts[i]?.value));
   const last = levels.length - 1;
-  const set = (n: number) => setIndex(opts.indexOf(levels[Math.min(last, Math.max(0, n))]));
+  const set = (n: number) => {
+    const level = levels[Math.min(last, Math.max(0, n))];
+    // Once, on arriving: a drag held at the end does not set it off again.
+    if (level.value === "max" && !ultra) setBurst((b) => b + 1);
+    setIndex(opts.indexOf(level));
+  };
   const under = (clientX: number) => {
     const r = track.current?.getBoundingClientRect();
     return r ? Math.floor(((clientX - r.left) / r.width) * levels.length) : at;
@@ -66,10 +76,11 @@ export function EffortBars({ opts, i, label, real, realName, resettable, setInde
     if (e.currentTarget.hasPointerCapture(e.pointerId)) set(under(e.clientX));
   };
   return (
-    <div className="effort">
+    <div className={cx("effort", ultra && "ultra")}>
+      <UltraSpectrum on={props.open && ultra} burst={burst} />
       <div className="effort-head">
         <span>{t.effort.title}</span>
-        <strong>{realName ? `${label} (${realName})` : label}</strong>
+        <strong>{ultra ? <Decoded text={label} burst={burst} /> : realName ? `${label} (${realName})` : label}</strong>
         {resettable && (
           <button
             className="icon-btn"
@@ -117,7 +128,7 @@ export function EffortBars({ opts, i, label, real, realName, resettable, setInde
         }}
       >
         {levels.map((o, k) => (
-          <i key={o.value} data-on={k <= at || undefined} data-tip={effortName(o)}>
+          <i key={o.value} data-on={k <= at || undefined} data-tip={k === at ? undefined : effortName(o)}>
             <b style={{ height: `${6 + (12 * k) / Math.max(1, last)}px` }} />
           </i>
         ))}

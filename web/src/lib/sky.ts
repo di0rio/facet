@@ -7,7 +7,7 @@ export type Rgb = [number, number, number];
 export const CELL = 3;
 
 // Ordered dithering (Bayer, 8x8): the light is made of more or fewer pixels, not of a blur.
-const BAYER = (() => {
+export const BAYER = (() => {
   let m = [[0]];
   while (m.length < 8) {
     const n = m.length;
