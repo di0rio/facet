@@ -173,7 +173,7 @@ fn chat_args(terse: bool, web: bool, role: Option<&Role>, dir: &Path) -> Vec<Str
 }
 
 /// One file per distinct prompt, so processes starting at once never overwrite each other's.
-fn prompt_file(dir: &Path, text: &str) -> Option<String> {
+pub(crate) fn prompt_file(dir: &Path, text: &str) -> Option<String> {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     text.hash(&mut h);
@@ -187,7 +187,7 @@ fn prompt_file(dir: &Path, text: &str) -> Option<String> {
 /// (anthropics/claude-code#97074) measured using the 5h window about 2-3x faster per token than
 /// the interactive CLI, while an app's own label was metered at the interactive rate. It is
 /// Facet's own name and never `cli`: that would be passing as the terminal.
-const ENTRYPOINT: &str = "facet";
+pub(crate) const ENTRYPOINT: &str = "facet";
 
 /// The levels `claude --effort` accepts; anything else is dropped instead of failing the start.
 fn effort_level(wanted: &str) -> Option<&'static str> {

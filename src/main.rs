@@ -179,6 +179,7 @@ fn main() {
             roles::roles_list,
             roles::role_save,
             roles::role_delete,
+            roles::role_write,
             store::conv_export,
             agents::agent_status,
             agents::agent_login,
