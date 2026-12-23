@@ -1085,17 +1085,34 @@ button.acct-name { cursor: text; }
 
 /* Usage popover: anchored to the ring, right side of the composer. */
 .usage-pop { width: min(380px, var(--available-width)); }
-.upop-row { display: grid; grid-template-columns: 1fr auto; gap: var(--s-1) var(--s-2); align-items: baseline; padding: var(--s-2) var(--s-1); }
-.upop-name { font-size: var(--t-sm); line-height: var(--l-sm); font-weight: 500; color: var(--text); }
-.upop-pct { font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
-.upop-bar { grid-column: 1 / -1; height: 4px; border-radius: 999px; background: var(--fill); overflow: hidden; }
+.upop-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 24px; padding: 0 var(--s-1); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
+.upop-head .btn { margin-right: calc(-1 * var(--s-2)); }
+.upop-head .btn svg { width: 12px; height: 12px; }
+/* One line and its bar: the name gives way, the numbers do not. */
+.upop-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px var(--s-2); padding: var(--s-2) var(--s-1); font-size: var(--t-sm); line-height: var(--l-sm); font-variant-numeric: tabular-nums; }
+.upop-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--text); }
+.upop-reset { flex: none; color: var(--muted); }
+.upop-pct { flex: none; min-width: 4ch; text-align: right; color: var(--text); }
+.upop-row.high .upop-pct { color: var(--danger); }
+.upop-bar { position: relative; flex: 0 0 100%; height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .upop-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .upop-row.high .upop-bar > i { background: var(--danger); }
-.upop-reset { grid-column: 1 / -1; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
+/* A cut in the bar, in the menu's own ground. */
+.upop-bar > b { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--surface); }
 .upop-empty { margin: var(--s-2) var(--s-1) 0; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
-.upop-notes { margin: var(--s-2) var(--s-1) 0; font-size: var(--t-sm); line-height: var(--l-sm); }
-.upop-notes summary { cursor: pointer; color: var(--muted); }
-.upop-notes pre { margin: var(--s-2) 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; font: var(--t-sm)/var(--l-sm) var(--mono); color: var(--muted); }
+.upop-notes { margin-top: var(--s-2); padding: var(--s-2) var(--s-1) var(--s-1); border-top: 1px solid var(--line); font-size: var(--t-sm); line-height: var(--l-sm); }
+.upop-notes summary { display: flex; align-items: center; gap: var(--s-1); min-height: 24px; list-style: none; cursor: pointer; color: var(--muted); }
+.upop-notes summary::-webkit-details-marker { display: none; }
+@media (hover: hover) { .upop-notes summary:hover { color: var(--text); } }
+.upop-notes .chev { width: 12px; height: 12px; rotate: -90deg; transition: rotate var(--t-fast) var(--ease); }
+.upop-notes[open] .chev { rotate: 0deg; }
+.upop-notes .mini-tabs { margin: var(--s-1) 0 var(--s-2); }
+.upop-spans { display: grid; }
+.upop-habits { grid-area: 1 / 1; display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.upop-habits[inert] { visibility: hidden; }
+.upop-tip { display: flex; gap: var(--s-2); color: var(--text); }
+.upop-tip small { display: block; font-size: inherit; color: var(--muted); }
+.upop-habits p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 #usage { cursor: pointer; }
 
 /* ---------- Find in chat (Ctrl+F) */

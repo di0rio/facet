@@ -6,11 +6,12 @@ import { cx } from "../lib/format";
 import { m, t } from "../lib/i18n";
 import { activeAccount, refreshUsage } from "../state/catalog";
 import { useCatalog } from "../state/hooks";
-import { UsageRows } from "./composer/Rings";
+import { UsageRows } from "./composer/UsageBody";
 import { Icon } from "./Icon";
 
 export function Plans() {
   const usage = useCatalog((s) => s.usage);
+  const details = useCatalog((s) => s.details);
   useCatalog((s) => s.accounts);
   const [open, setOpen] = useState(false);
   const plans = AGENTS.flatMap((agent) => {
@@ -55,7 +56,7 @@ export function Plans() {
                   <Icon id={`g-${p.agent}`} className="glyph" />
                   {AGENT_NAMES[p.agent]}
                 </div>
-                <UsageRows windows={p.windows} />
+                <UsageRows windows={p.windows} details={details[`${p.agent}:${activeAccount(p.agent)}`]} />
               </div>
             ))}
           </Popover.Popup>
