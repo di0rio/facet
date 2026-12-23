@@ -9,6 +9,7 @@ import { dropDraft, savedDraft } from "../lib/drafts";
 import { baseName, copyText } from "../lib/format";
 import { t } from "../lib/i18n";
 import { loadHighlight } from "../lib/markdown";
+import { plans, savePlan } from "../lib/plans";
 import { prefs } from "../lib/storage";
 import { rekeyTerms } from "../lib/terminals";
 import { bornBot, bornFailed, bornStarted } from "./bots";
@@ -95,15 +96,6 @@ export function setPermission(pick: Permission) {
   bumpPicks();
 }
 
-// The chats in plan mode, and whether their last reply is a plan. Kept across launches: a chat that
-// came back out of it would edit files on the next message.
-const PLANS = "facet.planChats";
-const plans = () => prefs.json<Record<string, boolean>>(PLANS, {});
-function savePlan(id: string, planning: boolean, planned: boolean) {
-  const { [id]: old, ...rest } = plans();
-  if (planning ? old === planned : old === undefined) return;
-  prefs.set(PLANS, JSON.stringify(planning ? { ...rest, [id]: planned } : rest));
-}
 export function setPlanning(key: number, planning: boolean) {
   setPane(key, { planning });
   const p = getPane(key);
