@@ -27,6 +27,8 @@ export type Pane = {
   title: string | null;
   mode: Mode;
   project: Project | null;
+  /** Claude in Code mode plans instead of doing. Of this chat, unlike the permissions it goes back to. */
+  planning: boolean;
   /** The box in the project menu, for a conversation not started yet. */
   worktree: boolean;
   /** The open conversation's folder, once it has one. */
@@ -79,6 +81,7 @@ export function freshPane(key: number, agent: Agent = savedAgent()): Pane {
     title: null,
     mode: lastMode(),
     project,
+    planning: false,
     worktree: false,
     locked: null,
     dir: project?.path ?? null,

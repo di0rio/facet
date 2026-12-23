@@ -215,11 +215,13 @@ struct Pick<'a> {
 }
 
 /// The user's choice in Settings as a `--permission-mode`. `auto`: a classifier approves the safe
-/// actions. `edits`: file edits in the folder go through, commands still ask. Anything else asks.
+/// actions. `edits`: file edits in the folder go through, commands still ask. `plan`: it reads and
+/// writes a plan, nothing else. Anything else asks.
 pub fn permission_mode(pick: &str) -> Option<&'static str> {
     match pick {
         "auto" => Some("auto"),
         "edits" => Some("acceptEdits"),
+        "plan" => Some("plan"),
         _ => None,
     }
 }
@@ -269,6 +271,11 @@ fn spawn(
         cmd.args(["--permission-prompt-tool", "stdio"]);
         if let Some(mode) = permission {
             cmd.args(["--permission-mode", mode]);
+            // The plan then comes as the reply itself, and the user starts it from the interface.
+            // The lean setup never lists this tool: its prompt prefix is the same in every mode.
+            if mode == "plan" && lean.is_none() {
+                cmd.args(["--disallowedTools", "ExitPlanMode"]);
+            }
         }
         if let Some((mcps, subagents, dir)) = lean {
             cmd.args(
@@ -1832,6 +1839,7 @@ mod tests {
     fn only_known_permission_picks_loosen_the_asking() {
         assert_eq!(permission_mode("auto"), Some("auto"));
         assert_eq!(permission_mode("edits"), Some("acceptEdits"));
+        assert_eq!(permission_mode("plan"), Some("plan"));
         for other in ["ask", "", "bypassPermissions"] {
             assert_eq!(permission_mode(other), None);
         }

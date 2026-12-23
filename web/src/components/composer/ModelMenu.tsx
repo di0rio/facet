@@ -9,6 +9,7 @@ import { loadClaudeCatalog, type Option, pickedModel, setPick } from "../../stat
 import { ctxById, getEntry, updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { getPane, paneAgent } from "../../state/panes";
+import { useSignal } from "../../state/signals";
 import { Icon } from "../Icon";
 import { EffortBars, useEffort } from "./Effort";
 import { Pop } from "./Pop";
@@ -39,6 +40,7 @@ function warnModelSwitch(paneKey: number, pick: string) {
 
 export function ModelMenu({ paneKey }: { paneKey: number }) {
   const [open, setOpen] = useState(false);
+  const byEffort = useRef(false);
   const agent = usePane(paneKey, paneAgent);
   const conv = usePane(paneKey, (p) => p.conv);
   const accountPick = usePane(paneKey, (p) => p.accountPick[agent]);
@@ -54,6 +56,15 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
 
   const empty = options.length === 0 && accounts.length <= 1 && !level;
   const picked = { model: pickedModel(agent), account: accountPick ?? pickedAccount(getPane(paneKey), agent) };
+
+  const toggle = (o: boolean) => {
+    setOpen(o && !empty);
+    if (o && agent === "claude") loadClaudeCatalog(picked.account); // a model that came out meanwhile
+  };
+  useSignal(paneKey, "openEffort", () => {
+    byEffort.current = !!level && !open;
+    toggle(!open);
+  });
 
   const pickModel = (value: string) => {
     warnModelSwitch(paneKey, value);
@@ -103,18 +114,19 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
     <Pop
       paneKey={paneKey}
       open={open}
-      setOpen={(o) => {
-        setOpen(o && !empty);
-        if (o && agent === "claude") loadClaudeCatalog(picked.account); // a model that came out meanwhile
-      }}
+      setOpen={toggle}
       label={t.app.model}
       className="model-menu"
       align="start"
       // Opens on the model in use, like the folder menu.
       popup={{
         ref: menu,
-        initialFocus: () =>
-          menu.current?.querySelector<HTMLElement>('[data-kind="model"][aria-pressed="true"]') ?? true,
+        initialFocus: () => {
+          // Ctrl+Shift+E goes straight to the bars.
+          const at = byEffort.current ? ".effort-bars" : '[data-kind="model"][aria-pressed="true"]';
+          byEffort.current = false;
+          return menu.current?.querySelector<HTMLElement>(at) ?? true;
+        },
       }}
       trigger={
         <button

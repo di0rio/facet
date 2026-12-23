@@ -668,7 +668,7 @@ pub struct SendOpts {
     #[serde(default)]
     skills: Vec<String>,
     code: Option<CodeStart>,
-    /// `auto`, `edits` or `ask`: see `claude::permission_mode`.
+    /// `auto`, `edits`, `plan` or `ask`: see `claude::permission_mode`.
     #[serde(default)]
     permission: String,
     /// "Enxugar depois de 1h parado": see `Store::cold_context`.

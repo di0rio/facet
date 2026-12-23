@@ -5,8 +5,9 @@ import { focusIfLost } from "../../lib/focus";
 import { LANG, m, t } from "../../lib/i18n";
 import { prefs } from "../../lib/storage";
 import { syncTray, type TrayState } from "../../lib/tray";
-import { permissionPick } from "../../state/actions";
+import { type Permission, permissionPick, setPermission } from "../../state/actions";
 import { bumpPicks } from "../../state/catalog";
+import { useCatalog } from "../../state/hooks";
 import { layout } from "../../state/panes";
 import { ui } from "../../state/ui";
 import { Icon } from "../Icon";
@@ -60,24 +61,19 @@ const CLAUDE_CODE: Opt[] = [
   { pref: "leanCode", name: "Lean setup in new chats" },
 ];
 
-// Saved over the old on/off switch, so what the user had stays.
-const PERMISSIONS = { auto: "on", edits: "edits", ask: "off" } as const;
 function PermissionRow() {
-  const [pick, setPick] = useState(permissionPick);
+  useCatalog((s) => s.picks); // the message box has the same choice
   return (
     <Row name={m("Permissions")}>
       <Select
-        value={pick}
+        value={permissionPick()}
         label={m("Permissions")}
         choices={[
           { value: "auto", label: m("Approve safe actions") },
           { value: "edits", label: m("Approve file edits") },
           { value: "ask", label: m("Always ask") },
         ]}
-        onChange={(v) => {
-          prefs.set("facet.autoMode", PERMISSIONS[v as keyof typeof PERMISSIONS]);
-          setPick(permissionPick());
-        }}
+        onChange={(v) => setPermission(v as Permission)}
       />
     </Row>
   );
@@ -99,6 +95,8 @@ const SHORTCUTS: [string, string[]][] = [
   ["Search chats", ["Ctrl", "K"]],
   ["New pane", ["Ctrl", "T"]],
   ["Switch agent (new chat)", ["Ctrl", "1–6"]],
+  ["Permission mode (Claude)", ["Ctrl", "Shift", "M"]],
+  ["Model and effort", ["Ctrl", "Shift", "E"]],
   ["Open settings", ["Ctrl", ","]],
   ["Stop the reply", ["Esc"]],
   ["Open and close the terminal", ["Ctrl", "`"]],

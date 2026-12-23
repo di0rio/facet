@@ -118,6 +118,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-23 — The model menu: each model with what its agent says it is for, older versions folded, and the effort always in sight at the foot, as bars that grow with the level, like the plans' bars. "Default" is a word, not a bar. It replaces the thick filled slider at the top (the owner found it out of the new design) and the 2026-12-15 entry on its place.
 - 2026-12-23 — Ultracode is violet, which no agent is, and its bars become a small spectrum in the pets' pixels: one jump of half a second on arriving, then alive while the menu is open, all inside the effort control. A shock across the window and a storm behind the whole menu were tried first and were too much (the owner). With reduced motion only the violet stays. Replaces the 2026-12-15 cut of "Ultracode's purple effects".
 - 2026-12-23 — One size down everywhere: type, controls, bars, rail, list and column shrink together, about a tenth, so the proportions and the alignment edges stay. The owner found everything too big. Icons stay at 16 px, where Lucide draws sharp; nothing clickable is under 24 px. Replaces the larger reading text of 2026-12-22.
+- 2026-12-23 — The permission mode sits beside the model, for Claude in Code mode, under Claude Code's own names. Three of them are the choice in Settings; Plan belongs to one chat and is the only one in colour, since there the agent does not do what is asked. A plan ends in one button that carries it out in the mode the chat goes back to.
 
 ## Open questions
 

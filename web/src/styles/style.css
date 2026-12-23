@@ -634,6 +634,12 @@ textarea:focus-visible { outline: none; }
 .model-menu .menu-item .chev { width: 12px; height: 12px; color: var(--muted); rotate: -90deg; transition: rotate var(--t-fast) var(--ease); }
 .model-menu .menu-item[aria-expanded="true"] .chev { rotate: 0deg; }
 .mi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+/* What Claude may do. Plan is said in colour: a chat in it does not do what is asked, it plans it. */
+.perm-chip { white-space: nowrap; font-weight: 400; color: var(--muted); }
+.perm-chip.planning, .perm-chip.planning .chev { color: var(--accent); }
+.perm-menu { width: max-content; }
+.perm-menu .menu-item > svg:first-child { color: var(--muted); }
+.plan-go { display: flex; align-items: center; gap: var(--s-3); width: min(var(--col), 100%); margin: 0 auto var(--s-4); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
 #effort-name { color: var(--muted); font-weight: 400; }
 /* At least "Opus 5.5": on the first launch the bare names come before Claude's catalog. */
 #model-name { min-width: 64px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
@@ -979,6 +985,7 @@ button.acct-name { cursor: text; }
   .usage { padding: 0 var(--s-1); }
 }
 @container composer (max-width: 420px) {
+  .perm-chip :is(.lbl, .chev) { display: none; }
   .seg button { height: 24px; }
   .composer-bar { gap: var(--s-1); }
 }

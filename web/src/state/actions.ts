@@ -83,15 +83,43 @@ export function addNotice(key: number, text: string) {
   else putEntry(withNotice(newEntry(p.conv, paneAgent(p), p.openId), text));
 }
 
-/** Claude in Code mode: `on` and `off` are what the old switch saved. */
-export function permissionPick(): "auto" | "edits" | "ask" {
+/** What Claude may do in Code mode without asking. `on` and `off` are what the old switch saved. */
+export type Permission = "auto" | "edits" | "ask";
+const PERMISSIONS = { auto: "on", edits: "edits", ask: "off" } as const;
+export function permissionPick(): Permission {
   const v = prefs.get("facet.autoMode");
   return v === "off" ? "ask" : v === "edits" ? "edits" : "auto";
+}
+export function setPermission(pick: Permission) {
+  prefs.set("facet.autoMode", PERMISSIONS[pick]);
+  bumpPicks();
+}
+
+// The chats in plan mode, and whether their last reply is a plan. Kept across launches: a chat that
+// came back out of it would edit files on the next message.
+const PLANS = "facet.planChats";
+const plans = () => prefs.json<Record<string, boolean>>(PLANS, {});
+function savePlan(id: string, planning: boolean, planned: boolean) {
+  const { [id]: old, ...rest } = plans();
+  if (planning ? old === planned : old === undefined) return;
+  prefs.set(PLANS, JSON.stringify(planning ? { ...rest, [id]: planned } : rest));
+}
+export function setPlanning(key: number, planning: boolean) {
+  setPane(key, { planning });
+  const p = getPane(key);
+  if (p?.openId) savePlan(p.openId, planning, getEntry(p.conv)?.planned ?? false);
+}
+
+/** Out of plan mode, with the go-ahead: the same session does what it planned. */
+export function carryOutPlan(key: number) {
+  setPlanning(key, false);
+  signal(key, "focusDraft"); // the button that asked goes away
+  send(key, t.modes.go);
 }
 
 // What a send carries besides the message. Remote Control starts Claude with the same, so the next
 // send does not restart it (and change its link).
-export function picks(p: Pick<Pane, "accountPick">, agent: Agent) {
+export function picks(p: Pick<Pane, "accountPick" | "planning">, agent: Agent) {
   return {
     model: pickedModel(agent) || null,
     opts: {
@@ -99,7 +127,7 @@ export function picks(p: Pick<Pane, "accountPick">, agent: Agent) {
       terse: prefs.get("facet.terse") !== "off",
       rtk: prefs.get("facet.rtk") !== "off",
       lean: prefs.get("facet.leanCode") !== "off",
-      permission: permissionPick(),
+      permission: p.planning ? "plan" : permissionPick(),
       mcps: prefs.json<string[]>("facet.leanCode.mcps", []),
       noSubagents: prefs.get("facet.subagents") === "off",
       lightenIdle: prefs.get("facet.lightenIdle") !== "off",
@@ -206,7 +234,10 @@ export async function send(key: number, queued?: string) {
     ...ments.filter((m) => !m.big).map((m) => ({ name: m.path, size: m.size, kind: "text" })),
   ];
   const base = live ?? newEntry(p.conv, agent, p.openId);
-  putEntry(beginReply({ ...base, agent, stopping: false, items: [...base.items, userItem(text, shown, skills)] }));
+  const planned = agent === "claude" && p.mode === "code" && p.planning;
+  putEntry(
+    beginReply({ ...base, agent, planned, stopping: false, items: [...base.items, userItem(text, shown, skills)] }),
+  );
   const { model, opts } = picks(p, agent);
   const attachments = files.map(({ name, mime, data }) => ({ name, mime, data_base64: data }));
   const conv = p.conv;
@@ -238,6 +269,7 @@ export async function send(key: number, queued?: string) {
       updateEntry(conv, (e) => ({ ...e, id }));
       if (born) bornStarted(born, id);
       const now = getPane(key);
+      savePlan(id, now?.conv === conv ? now.planning : planned, planned);
       if (now?.conv !== conv) return; // the user moved on; it runs in the background now
       setPane(key, { openId: id });
       // Its terminals follow; called here, since pane keys only grow and a listener per key would not.
@@ -434,6 +466,7 @@ export function newChat(key: number) {
     chatting: false,
     title: null,
     mode: lastMode(),
+    planning: false,
     worktree: false,
     locked: null,
     dir: p.project?.path ?? null,
@@ -545,6 +578,7 @@ export async function openConv(key: number, id: string) {
     locked: code && c.project ? { project: c.project } : null,
     project: code && c.project ? { path: c.project, name: baseName(c.project), git: !!c.worktree } : cur.project,
     dir: code ? (c.worktree ?? c.project ?? null) : null,
+    planning: id in plans(),
     worktree: false,
   }));
   prefs.set("facet.agent", c.agent);
@@ -555,6 +589,7 @@ export async function openConv(key: number, id: string) {
     entry = {
       ...newEntry(target, c.agent, id),
       items: historyItems(data.messages),
+      planned: plans()[id] ?? false,
       totals: data.totals,
       context: ctxById.get(id) ?? null,
       remoteUrl: state.remote ?? null,
@@ -626,7 +661,7 @@ export async function rewind(key: number, itemKey: number) {
     if (getPane(key)?.openId !== id) return;
     updateEntry(p.conv, (x) => {
       const at = x.items.findIndex((it) => it.key === itemKey);
-      return at < 0 ? x : { ...x, items: x.items.slice(0, at) };
+      return at < 0 ? x : { ...x, planned: false, items: x.items.slice(0, at) };
     });
     setPane(key, { draft: target.content });
     signal(key, "focusDraft");
@@ -751,6 +786,7 @@ export async function deleteConv(id: string) {
   // A dirty worktree stops the delete; the reason is shown and the row comes back.
   try {
     await invoke("conv_delete", { id });
+    savePlan(id, false, false);
     setUnread(id, false);
     dropDraft(id); // only once it's really gone: a refused delete brings the row, and its draft, back
   } catch (e) {

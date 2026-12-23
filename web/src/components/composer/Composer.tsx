@@ -42,6 +42,7 @@ import { AlsoAsk } from "./AlsoAsk";
 import { agentItems } from "./agentItems";
 import { Tray } from "./Chips";
 import { ModelMenu } from "./ModelMenu";
+import { PermMenu } from "./PermMenu";
 import { ProjectMenu } from "./ProjectMenu";
 import { CtxRing, UsageRing } from "./Rings";
 import { Seg } from "./Seg";
@@ -386,6 +387,7 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
           <Icon id="i-plus" />
         </button>
         <ModelMenu paneKey={paneKey} />
+        {agent === "claude" && mode === "code" && <PermMenu paneKey={paneKey} making={making} />}
         {!chatting && mode === "chat" && !making && <AlsoAsk paneKey={paneKey} />}
         <div className="bar-right">
           <CtxRing paneKey={paneKey} />

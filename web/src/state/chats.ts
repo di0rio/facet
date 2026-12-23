@@ -86,6 +86,8 @@ export type Entry = {
   queue: string[];
   /** The agent's task list, while the turn runs. */
   plan: PlanStep[];
+  /** The last turn was sent in plan mode: its reply is a plan to approve. */
+  planned: boolean;
   remoteUrl: string | null;
   totals: Usage | null;
   context: Context | null;
@@ -122,6 +124,7 @@ export function newEntry(conv: number, agent: Agent, id: string | null = null): 
     sendingNow: false,
     queue: [],
     plan: [],
+    planned: false,
     remoteUrl: null,
     totals: null,
     context: null,

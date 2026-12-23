@@ -32,7 +32,7 @@ import { getEntry, startChatEvents } from "./state/chats";
 import { useUi } from "./state/hooks";
 import { getPane, layout, uncover } from "./state/panes";
 import { startChat } from "./state/project";
-import { onSignal } from "./state/signals";
+import { onSignal, signal } from "./state/signals";
 import { AREA, closeTeam, onScreen, startTeams, useTeamState } from "./state/team";
 import { openSearch, setCollapsed, startConvs, toast, ui } from "./state/ui";
 
@@ -166,6 +166,12 @@ function onShortcut(e: KeyboardEvent) {
     } else if (k === "p") {
       e.preventDefault();
       ui.setState({ paletteOpen: !ui.getState().paletteOpen });
+    } else if (k === "m" || k === "e") {
+      e.preventDefault();
+      const seen = onScreen();
+      if (seen === 0 && ui.getState().settings) return;
+      uncover(seen);
+      signal(seen, k === "m" ? "openModes" : "openEffort");
     }
     return;
   }
