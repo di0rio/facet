@@ -11,6 +11,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::roles::Role;
+
 /// One entry per schema version; `PRAGMA user_version` says how many already ran. Add a new
 /// string at the end to evolve the schema, and never edit an old one.
 const MIGRATIONS: &[&str] = &[
@@ -100,6 +102,8 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE conversations ADD COLUMN skills_gone INTEGER NOT NULL DEFAULT 0;
 ",
+    // The custom agent the conversation runs as (roles.rs), whole, as JSON.
+    "ALTER TABLE conversations ADD COLUMN role TEXT;",
 ];
 
 /// Claude Code's prompt cache lives one hour (subscription default); past it, every token of
@@ -192,6 +196,8 @@ pub struct Conv {
     pub branch: Option<String>,
     /// Id of the account it runs under; `None` is the principal.
     pub account: Option<String>,
+    /// The model its custom agent asks for, which no pick changes.
+    pub fixed_model: Option<String>,
 }
 
 /// Where a Código conversation runs.
@@ -439,6 +445,27 @@ impl Store {
             .flatten()
     }
 
+    pub fn set_role(&self, conv_id: &str, role: &Role) -> rusqlite::Result<()> {
+        self.db().execute(
+            "UPDATE conversations SET role = ?2 WHERE id = ?1",
+            params![conv_id, serde_json::to_string(role).unwrap_or_default()],
+        )?;
+        Ok(())
+    }
+
+    /// The custom agent this conversation runs as, if any.
+    pub fn role_of(&self, conv_id: &str) -> Option<Role> {
+        let json: Option<String> = self
+            .db()
+            .query_row(
+                "SELECT role FROM conversations WHERE id = ?1",
+                [conv_id],
+                |r| r.get(0),
+            )
+            .ok()?;
+        serde_json::from_str(&json?).ok()
+    }
+
     /// Moving a conversation to another account drops the agent session: it lives inside the
     /// old account's home, so the new one starts fresh (and is caught up from the history).
     pub fn set_account(&self, conv_id: &str, account: Option<&str>) -> rusqlite::Result<()> {
@@ -596,9 +623,9 @@ impl Store {
         let tx = db.transaction()?;
         let n = tx.execute(
             "INSERT INTO conversations (id, agent, model, title, created_at, updated_at, mode,
-                                        project_dir, worktree_dir, worktree_branch, account, seed)
+                                        project_dir, worktree_dir, worktree_branch, account, role, seed)
              SELECT ?2, agent, model, title || ' (branch)', ?3, ?3, mode, project_dir,
-                    worktree_dir, worktree_branch, account, 2
+                    worktree_dir, worktree_branch, account, role, 2
              FROM conversations WHERE id = ?1",
             params![src, id, now_ms()],
         )?;
@@ -839,7 +866,7 @@ impl Store {
         let conv = db
             .query_row(
                 "SELECT id, agent, model, title, updated_at, mode, project_dir, worktree_dir,
-                        worktree_branch, account
+                        worktree_branch, account, json_extract(role, '$.model')
                  FROM conversations WHERE id = ?1",
                 [id],
                 |r| {
@@ -854,6 +881,7 @@ impl Store {
                         worktree: r.get(7)?,
                         branch: r.get(8)?,
                         account: r.get(9)?,
+                        fixed_model: r.get(10)?,
                     })
                 },
             )
@@ -1335,6 +1363,17 @@ mod tests {
         s.add_message(&a, "agent", "a1", None).unwrap();
         s.add_message(&a, "user", "q2", None).unwrap();
         s.add_message(&a, "agent", "a2", None).unwrap();
+        assert_eq!(s.role_of(&a), None);
+        let role = Role {
+            name: "QA".into(),
+            description: "d".into(),
+            prompt: "p".into(),
+            tools: Some(vec!["Read".into()]),
+            disallowed_tools: None,
+            model: Some("opus".into()),
+            effort: None,
+        };
+        s.set_role(&a, &role).unwrap();
         let q2 = s.get(&a).unwrap().unwrap().messages[2].id;
         let b = s.branch(&a, Some(q2)).unwrap();
         let got = s.get(&b).unwrap().unwrap();
@@ -1343,6 +1382,10 @@ mod tests {
         let texts: Vec<_> = got.messages.iter().map(|m| m.content.as_str()).collect();
         assert_eq!(texts, ["q1", "a1"]);
         assert!(s.handoff_of(&b));
+        // It goes on as the same custom agent; one handed to another agent does not.
+        assert_eq!(s.role_of(&b), Some(role));
+        assert_eq!(got.conv.fixed_model.as_deref(), Some("opus"));
+        assert_eq!(s.role_of(&s.handoff(&a, "codex").unwrap()), None);
         // The original is untouched, and no cut copies everything.
         assert_eq!(s.get(&a).unwrap().unwrap().messages.len(), 4);
         assert_eq!(

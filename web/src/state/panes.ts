@@ -23,6 +23,10 @@ export type Pane = {
   /** The agent picked for a new chat; an open chat's own agent wins (`convAgent`). */
   agent: Agent;
   convAgent: Agent | null;
+  /** The custom Claude agent its first message starts (state/team.ts); the database keeps it after. */
+  role: string | null;
+  /** The model that agent asks for: no pick changes it. */
+  fixedModel: string | null;
   chatting: boolean;
   title: string | null;
   mode: Mode;
@@ -77,6 +81,8 @@ export function freshPane(key: number, agent: Agent = savedAgent()): Pane {
     openId: null,
     agent,
     convAgent: null,
+    role: null,
+    fixedModel: null,
     chatting: false,
     title: null,
     mode: lastMode(),

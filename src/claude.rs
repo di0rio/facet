@@ -17,6 +17,7 @@ use tokio::sync::mpsc;
 
 use crate::chat::{ChatEvent, Command, Out, Setup, UsageWindow, clip};
 use crate::code::{DiffView, PermOption, Prompt};
+use crate::roles::Role;
 use crate::rtk::Rtk;
 use crate::store::TurnUsage;
 
@@ -126,7 +127,7 @@ pub const TERSE: &str = "Reply short and direct: no preamble, filler, pleasantri
 /// rules. Not WebFetch: approved with no one asking, a page could tell the model to fetch an
 /// address carrying the chat's content, and the chat may hold pasted secrets. Measured: 2.8k
 /// tokens of prefix instead of 1.0k, plus what each search brings into the context.
-fn chat_args(terse: bool, web: bool, dir: &Path) -> Vec<String> {
+fn chat_args(terse: bool, web: bool, role: Option<&Role>, dir: &Path) -> Vec<String> {
     let mut prompt = if terse {
         format!("{CHAT_PROMPT} {TERSE}")
     } else {
@@ -139,6 +140,10 @@ fn chat_args(terse: bool, web: bool, dir: &Path) -> Vec<String> {
     };
     if !rules.is_empty() {
         prompt = format!("{prompt}\n\n{rules}");
+    }
+    // With no folder there are no tools to limit: a role is only what it is told to be.
+    if let Some(r) = role {
+        prompt = format!("{prompt}\n\n{}", r.prompt);
     }
     let tools = if web { "WebSearch" } else { "" };
     let mut a: Vec<String> = [
@@ -168,7 +173,7 @@ fn chat_args(terse: bool, web: bool, dir: &Path) -> Vec<String> {
 }
 
 /// One file per distinct prompt, so processes starting at once never overwrite each other's.
-fn prompt_file(dir: &Path, text: &str) -> Option<String> {
+pub(crate) fn prompt_file(dir: &Path, text: &str) -> Option<String> {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     text.hash(&mut h);
@@ -182,7 +187,7 @@ fn prompt_file(dir: &Path, text: &str) -> Option<String> {
 /// (anthropics/claude-code#97074) measured using the 5h window about 2-3x faster per token than
 /// the interactive CLI, while an app's own label was metered at the interactive rate. It is
 /// Facet's own name and never `cli`: that would be passing as the terminal.
-const ENTRYPOINT: &str = "facet";
+pub(crate) const ENTRYPOINT: &str = "facet";
 
 /// The levels `claude --effort` accepts; anything else is dropped instead of failing the start.
 fn effort_level(wanted: &str) -> Option<&'static str> {
@@ -195,6 +200,8 @@ fn effort_level(wanted: &str) -> Option<&'static str> {
 pub struct Extras {
     pub rtk: Option<Rtk>,
     pub lean_dir: Option<PathBuf>,
+    /// The custom agent the whole conversation runs as (a team member, see `roles`).
+    pub role: Option<Role>,
 }
 
 /// What the user picked that is fixed for the life of one `claude` process.
@@ -205,9 +212,11 @@ struct Pick<'a> {
     terse: bool,
     /// Código mode: `--permission-mode`.
     permission: Option<&'static str>,
-    /// "Código enxuto": the ticked MCP servers, whether subagents stay, and the folder for the
-    /// files handed to `claude`.
-    lean: Option<(&'a [String], bool, &'a Path)>,
+    /// "Código enxuto": the ticked MCP servers and whether subagents stay.
+    lean: Option<(&'a [String], bool)>,
+    role: Option<&'a Role>,
+    /// For the files handed to `claude`.
+    files: Option<&'a Path>,
     /// A process that only runs `/compact` (see `compact`): it keeps slash commands.
     compacting: bool,
     /// Chat: web tools and the user's instructions (see `chat_args`).
@@ -244,9 +253,16 @@ fn spawn(
         terse,
         permission,
         lean,
+        role,
+        files,
         compacting,
         web,
     } = pick;
+    // What its file says goes over the user's pick, which is for every Claude chat.
+    let model = role.and_then(|r| r.model.as_deref()).or(model);
+    let effort = role
+        .and_then(|r| effort_level(r.effort.as_deref()?))
+        .or(effort);
     let slash = |a: &String| !(compacting && a == "--disable-slash-commands");
     // Resolved like the ACP agents: a `claude` outside this process's PATH still starts.
     let argv = crate::acp::argv(&["claude"]);
@@ -277,7 +293,20 @@ fn spawn(
                 cmd.args(["--disallowedTools", "ExitPlanMode"]);
             }
         }
-        if let Some((mcps, subagents, dir)) = lean {
+        let agents = files.and_then(|d| {
+            crate::lean::agents_file(d, lean.is_some_and(|(_, subagents)| subagents), role)
+        });
+        if let Some(r) = role {
+            // Going on without it would be another agent, with tools this one must not have.
+            if agents.is_none() {
+                return Err(format!("could not write the definition of {}", r.name));
+            }
+            cmd.args(["--agent", &r.name]);
+        }
+        if let Some(f) = agents {
+            cmd.args(["--agents", &f]);
+        }
+        if let Some(((mcps, subagents), dir)) = lean.zip(files) {
             cmd.args(
                 crate::lean::args(dir, home, mcps, subagents, terse.then_some(TERSE))
                     .into_iter()
@@ -294,7 +323,7 @@ fn spawn(
     } else {
         // The chat folder's parent is Facet's own data folder, out of the agent's working dir.
         let dir = cwd.parent().unwrap_or(cwd);
-        cmd.args(chat_args(terse, web, dir).into_iter().filter(slash));
+        cmd.args(chat_args(terse, web, role, dir).into_iter().filter(slash));
     }
     if let Some(id) = resume {
         cmd.args(["--resume", id]);
@@ -1289,7 +1318,11 @@ pub async fn run(
     extras: Extras,
     mut rx: mpsc::UnboundedReceiver<Command>,
 ) {
-    let Extras { rtk, lean_dir } = extras;
+    let Extras {
+        rtk,
+        lean_dir,
+        role,
+    } = extras;
     let (answers, mut answers_rx) = mpsc::unbounded_channel();
     let ctx = Ctx {
         code,
@@ -1318,11 +1351,9 @@ pub async fn run(
                 effort: flags.effort.as_deref(),
                 terse: flags.terse,
                 permission: flags.permission,
-                lean: flags
-                    .lean
-                    .as_ref()
-                    .zip(lean_dir.as_deref())
-                    .map(|((m, s), d)| (m.as_slice(), *s, d)),
+                lean: flags.lean.as_ref().map(|(m, s)| (m.as_slice(), *s)),
+                role: role.as_ref(),
+                files: lean_dir.as_deref(),
                 compacting: $compacting,
                 web: flags.web,
             }
@@ -1699,11 +1730,11 @@ mod tests {
     #[test]
     fn chat_gets_web_tools_only_when_asked() {
         let tmp = std::env::temp_dir();
-        let bare = chat_args(true, false, &tmp);
+        let bare = chat_args(true, false, None, &tmp);
         let at = |a: &[String], k: &str| a.iter().position(|x| x == k).map(|i| a[i + 1].clone());
         assert_eq!(at(&bare, "--tools").as_deref(), Some(""));
         assert_eq!(at(&bare, "--allowedTools"), None);
-        let web = chat_args(true, true, &tmp);
+        let web = chat_args(true, true, None, &tmp);
         assert_eq!(at(&web, "--tools").as_deref(), Some("WebSearch"));
         assert_eq!(at(&web, "--allowedTools").as_deref(), Some("WebSearch"));
         // With the user's rules the prompt has newlines, so it goes in a file.

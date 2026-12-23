@@ -60,7 +60,33 @@
 /* The lead's agent is picked in "Edit team" and its folder in the header: here they would disagree. */
 :is(.team-ask, .team-chat) :is(.composer-top, .also-ask, .pane-bar), .team-ask .composer-foot { display: none; }
 
-.team-view > .team-editor { position: absolute; z-index: 3; top: 52px; right: var(--s-2); width: min(420px, calc(100% - 16px)); display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.team-view > .team-editor { position: absolute; z-index: 3; top: 52px; right: var(--s-2); width: min(420px, calc(100% - 16px)); max-height: calc(100% - 60px); overflow-y: auto; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.team-editor > * { flex: none; }
+.team-editor > p { margin: 0; }
+.team-editor .btn[type="submit"] { margin-left: var(--s-1); }
+.team-agents { display: flex; flex-direction: column; gap: 2px; }
+.team-agents > .team-muted { margin: 0 0 var(--s-1); }
+.team-agent { display: flex; align-items: center; border-radius: var(--s-2); }
+.team-agent > [aria-pressed] { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-2); height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--s-2); text-align: left; color: var(--muted); }
+.team-agent > [aria-pressed="true"] { color: var(--text); }
+.team-agent svg { flex: none; width: 14px; height: 14px; }
+.team-agent span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-agent small { flex: 1; min-width: 0; font-size: var(--t-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-agent .tick { color: var(--accent); visibility: hidden; }
+.team-agent [aria-pressed="true"] .tick { visibility: visible; }
+.team-agent.away { opacity: .6; }
+@media (hover: hover) and (pointer: fine) { .team-agent > [aria-pressed]:hover { background: var(--fill); color: var(--text); } }
+.team-agents > .team-add { height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--s-2); }
+.team-agent-form { display: flex; flex-direction: column; gap: var(--s-3); }
+.team-agent-form > strong { font-weight: 600; }
+.team-agent-form > p { margin: -4px 0 0; }
+.team-agent-form label { display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--t-sm); font-weight: 500; line-height: var(--l-sm); color: var(--muted); }
+.team-agent-form .team-input { font: 400 var(--t-md)/var(--l-md) var(--sans); }
+.team-ask-row { display: flex; gap: var(--s-2); }
+.team-ask-row .btn { height: auto; }
+.team-undo { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.team-agent-form textarea { min-height: 96px; max-height: 40vh; resize: vertical; }
+.team-error { color: var(--danger); font-size: var(--t-sm); line-height: var(--l-sm); }
 .team-editor-end { display: flex; justify-content: space-between; }
 .team-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .team-chips > .team-muted { width: 100%; }

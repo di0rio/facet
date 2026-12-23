@@ -217,4 +217,12 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - As linhas antigas entram com `flushSync` no quadro em que a posição foi medida; sem isso, uma rolagem no meio era desfeita (visto no WebKitGTK).
   - Tempos encurtados para os do portfólio do dono: 120 ms para cor, 160 para abrir menu, 100 para fechar, 200 para a troca de cor do agente.
   - Medido com Tauri simulado, dentro do WebKitGTK e do Chromium sem janela; não testado num Windows real.
+- **2026-12-23, agentes personalizados nos times (0.26.0):**
+  - Em "Editar time" o usuário escreve os próprios agentes do Claude (nome, quando chamar, instruções, modelo). Ficam no formato do Claude Code: novos em `~/.claude/agents`, e um editado fica onde estava, com os campos que o formulário não mostra. Os do projeto (`.claude/agents`) vencem o nome, como na CLI.
+  - Uma frase preenche ou ajusta o formulário (`role_write`): Haiku, sem ferramentas e com `--json-schema`, uns 3 mil tokens e 4 a 7 s. Nada é gravado sem o usuário salvar, e dá para desfazer.
+  - Uma primeira versão, não publicada, trazia nove agentes prontos, um modo "Só Claude" e os rostos dos bots. O dono recusou os três: um modo só, nada pronto, e os rostos são dos bots. O líder também pode ser membro, e é assim que um time fica só de Claude.
+  - Roda pelo mecanismo oficial, `--agent` com `--agents` (arquivo JSON), que troca o system prompt do Claude Code pelo do agente e limita as ferramentas de verdade. Medido na 2.1.357 com o ambiente enxuto: a primeira mensagem carrega 3,8 mil tokens com um agente só de leitura (prompt de uma linha), contra 8,5 mil sem agente. As instruções do usuário continuam entrando.
+  - A definição inteira vai para o banco (`conversations.role`): retomar meses depois, ou com o arquivo já apagado, continua com o mesmo agente. O modelo do arquivo é fixo na conversa, e o menu de modelo diz isso.
+  - Hooks e servidores MCP do arquivo ficam de fora: pelo `--agents` a CLI os rodaria sem perguntar se a pasta é confiável.
+  - As tarefas de um time começam juntas e não se veem; por isso o líder é avisado de que revisão e testes só valem para código que já existe.
 - **Próximo passo:** veja `CLAUDE.md`.

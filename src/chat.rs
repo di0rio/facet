@@ -622,7 +622,11 @@ fn start(app: &AppHandle, agent: &str, conv: u64, db: &str) -> Result<Session, S
             home,
             resume,
             code,
-            Extras { rtk, lean_dir },
+            Extras {
+                rtk,
+                lean_dir,
+                role: app.state::<Store>().role_of(db),
+            },
             rx,
         )),
         other => match acp::spec(other) {
@@ -683,6 +687,8 @@ pub struct SendOpts {
     /// "Web e instruções no Chat", off unless asked for.
     #[serde(default)]
     web: bool,
+    /// The custom agent a new Claude conversation runs as, by name (see `roles`).
+    role: Option<String>,
 }
 
 fn yes() -> bool {
@@ -720,6 +726,17 @@ pub async fn send(
         // The folder goes with it: a chat reopened from the history has none in the UI.
         return Err(format!("{}:{p}", setup::UNTRUSTED));
     }
+    // Read before a worktree or a history row is made for it.
+    let role = match &opts.role {
+        Some(name) if id.is_none() && agent == "claude" => {
+            let project = opts.code.as_ref().map(|c| c.project.as_str());
+            Some(
+                crate::roles::find(project, name)
+                    .ok_or_else(|| format!("no agent called {name} was found"))?,
+            )
+        }
+        _ => None,
+    };
     let chat = app.state::<Chat>();
     let mut chat = chat.0.lock().await;
     // Set when this message creates a worktree that has a setup script to run.
@@ -744,6 +761,9 @@ pub async fn send(
             let id = store
                 .create_conv(&agent, model.as_deref(), &store::make_title(&text))
                 .map_err(|e| e.to_string())?;
+            if let Some(r) = &role {
+                store.set_role(&id, r).map_err(|e| e.to_string())?;
+            }
             if let Some(s) = setup {
                 store
                     .set_code(&id, &s.project, s.worktree.as_deref(), s.branch.as_deref())

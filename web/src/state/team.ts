@@ -5,23 +5,47 @@
 // conversations live in panes kept off the split (`addPane`), shown one at a time by TeamView.
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
-import { AGENT_NAMES, type Agent, isAgent } from "../lib/agents";
+import { type Agent, isAgent } from "../lib/agents";
 import { invoke } from "../lib/api";
 import { m } from "../lib/i18n";
 import { leaveArea } from "../lib/morph";
 import { prefs } from "../lib/storage";
-import { MAX_TASKS, PLAN_OPENING, parsePlan, REVIEW_OPENING, type Task, taskState } from "../lib/team";
-import { attachError, send, setSendIntercept, stopConv } from "./actions";
+import {
+  crewOf,
+  type Draft,
+  MAX_TASKS,
+  type Member,
+  memberName,
+  PLAN_OPENING,
+  parsePlan,
+  REVIEW_OPENING,
+  type Role,
+  rosterLines,
+  type Task,
+  taskState,
+} from "../lib/team";
+import { attachError, pickedAccount, send, setSendIntercept, stopConv } from "./actions";
 import { agents, stateOf } from "./agents";
 import { chats, dropEntry, getEntry } from "./chats";
 import { addPane, dropPanes, getPane, layout, leaves, type Project, setPane, shownElsewhere } from "./panes";
 import { onSignal } from "./signals";
 import { ui } from "./ui";
 
-export type Team = { id: string; name: string; lead: Agent; members: Agent[] };
+/** `roles`: the custom Claude agents picked for it, by name. */
+export type Team = { id: string; name: string; lead: Agent; members: Agent[]; roles?: string[] };
 export type Stage = "planning" | "review" | "working" | "merging" | "done" | "failed";
 /** `conv`: the lead's conversation, as each task has its own. A pane can move on to another. */
 export type Run = { stage: Stage; goal: string; tasks: Task[]; conv: number; error?: string };
+
+export type Writing = {
+  key: number;
+  was: Role | null;
+  project: Project | null;
+  draft: Draft;
+  ask: string;
+  asking: boolean;
+  before: Draft | null;
+};
 
 type State = {
   teams: Team[];
@@ -34,6 +58,12 @@ type State = {
   /** Each team's lead pane, made the first time the team opens. */
   leads: Record<string, number>;
   runs: Record<string, Run>;
+  /** The custom Claude agents there are for the open team's folder. */
+  roles: Role[];
+  /** The one being written, kept here so that leaving the editor does not throw the text away.
+   * `was`: the agent it changes; `project`: the folder it was opened in. `ask`: what Claude is asked
+   * to write in it, `asking` while it does, and `before` what that took the place of. */
+  writing: Writing | null;
 };
 
 const KEY = "facet.teams";
@@ -52,6 +82,8 @@ export const team = createStore<State>(() => ({
   task: null,
   leads: {},
   runs: {},
+  roles: [],
+  writing: null,
 }));
 export const useTeamState = <T>(sel: (s: State) => T) => useStore(team, sel);
 const saveTeams = (teams: Team[]) => {
@@ -84,6 +116,77 @@ export function deleteTeam(id: string) {
   });
   if (lead !== undefined) dropPanes([lead]);
 }
+/** Reads the custom agents for the folder a team works in: a file made or edited since counts. */
+export async function loadRoles(project: Project | null) {
+  const roles = await invoke<Role[]>("roles_list", { project: project?.path ?? null }).catch(() => []);
+  team.setState({ roles });
+  return roles;
+}
+
+export const write = (writing: Writing | null) => team.setState({ writing });
+let forms = 0;
+export const openForm = (was: Role | null, project: Project | null) => {
+  const { name = "", description = "", prompt = "", model = null } = was ?? {};
+  const draft = { name, description, prompt, model };
+  write({ key: ++forms, was, project, draft, ask: "", asking: false, before: null });
+};
+/** Claude fills the form from a sentence, or changes what is in it. The user still has to save. */
+export async function askRole(t: Team) {
+  const w = team.getState().writing;
+  if (!w || w.asking || !w.ask.trim()) return;
+  // The form can be closed, or another one opened, before the answer comes.
+  const patch = (f: (now: Writing) => Partial<Writing>) => {
+    const now = team.getState().writing;
+    if (now?.key === w.key) write({ ...now, ...f(now) });
+  };
+  write({ ...w, asking: true });
+  const { name, description, prompt } = w.draft;
+  try {
+    const got = await invoke<Draft>("role_write", {
+      ask: w.ask.trim(),
+      current: name || description || prompt ? { name, description, prompt } : null,
+      account: pickedAccount(getPane(team.getState().leads[t.id]) ?? { accountPick: {} }, "claude"),
+    });
+    patch((now) => ({
+      draft: { ...got, model: got.model || now.draft.model },
+      before: now.draft,
+      ask: "",
+      asking: false,
+    }));
+  } catch (e) {
+    patch(() => ({ asking: false }));
+    throw e;
+  }
+}
+/** Once an agent called `was` is `now`, or gone. The user's own are in every team; another folder's
+ * team can have one by the same name that is not the project's that changed. */
+function recast(t: Team, was: Role, now?: string) {
+  const swap = (x: Team) =>
+    x.roles?.includes(was.name)
+      ? { ...x, roles: x.roles.flatMap((r) => (r !== was.name ? [r] : now ? [now] : [])) }
+      : x;
+  saveTeams(team.getState().teams.map((x) => (was.source === "user" || x.id === t.id ? swap(x) : x)));
+}
+/** After a change: for the folder the team is in now, which may not be the one it was written for. */
+const reload = (t: Team) => loadRoles(getPane(team.getState().leads[t.id])?.project ?? null);
+
+/** Writes the agent in the form; a new one joins the team it was made in. */
+export async function saveRole(t: Team, { was, project, draft }: Writing) {
+  const name = draft.name.trim().replace(/\s+/g, " "); // as Rust writes it
+  const args = { project: project?.path ?? null, was: was?.name ?? null, draft: { ...draft, name } };
+  await invoke("role_save", args);
+  if (!was) updateTeam(t.id, { roles: [...(teamOf(t.id)?.roles ?? []).filter((r) => r !== name), name] });
+  else if (was.name !== name) recast(t, was, name);
+  write(null);
+  await reload(t);
+}
+export async function deleteRole(t: Team, was: Role, project: Project | null) {
+  await invoke("role_delete", { project: project?.path ?? null, name: was.name });
+  recast(t, was);
+  write(null);
+  await reload(t);
+}
+
 const teamOf = (id: string) => team.getState().teams.find((t) => t.id === id);
 
 /** What is drawn on each side of the way in and out of a board (lib/morph.ts). */
@@ -141,12 +244,19 @@ export const running = (run: Run | undefined) => !!run && run.stage !== "done" &
 // the lead's context.
 const REPORT_CHARS = 4000;
 
-function planPrompt(goal: string, lead: Agent, members: Agent[], project: Project | null) {
+function planPrompt(goal: string, lead: Agent, members: Member[], known: Role[], project: Project | null) {
   return [
     `${PLAN_OPENING}${project ? " Do not change files yourself in this turn." : ""}`,
     `Goal: ${goal}`,
     "",
-    `Team members: ${members.map((a) => `${a} (${AGENT_NAMES[a]})`).join(", ")}. You are ${lead}.`,
+    `You are the lead (${lead}). Team members, by the name to use in the plan:`,
+    ...rosterLines(members, known),
+    "",
+    ...(members.some((m) => m.role)
+      ? [
+          "Use only the members this goal needs; one can take more than one task. They start together and none sees another's result, so give reviews and tests only over code that already exists.",
+        ]
+      : []),
     `Split the goal into 1 to ${MAX_TASKS} independent tasks that can run in parallel.`,
     project?.git
       ? "Each task runs in its own git worktree of this project."
@@ -156,7 +266,7 @@ function planPrompt(goal: string, lead: Agent, members: Agent[], project: Projec
     "Each task prompt must stand alone: the member sees only that prompt, not this conversation.",
     "Explain the plan in two or three lines, then end with exactly one fenced block:",
     "```team",
-    '[{"agent": "codex", "title": "short title", "prompt": "full instructions"}]',
+    `[{"agent": "${memberName(members[0])}", "title": "short title", "prompt": "full instructions"}]`,
     "```",
   ].join("\n");
 }
@@ -198,11 +308,10 @@ const replyAfter = (conv: number, from: number) => {
   return last?.k === "assistant" ? last : null;
 };
 
-/** The members who can take a task: logged in, and not the lead (the lead plans and reviews). */
+/** The members who can take a task now. */
 export const members = (t: Team) => {
   const s = agents.getState();
-  const ok = t.members.filter((a) => a !== t.lead && stateOf(s, a) === "ok");
-  return ok.length ? ok : [t.lead];
+  return crewOf(t, (a) => stateOf(s, a) === "ok", team.getState().roles);
 };
 
 /** The team's goal, typed in the lead's composer, becomes a plan instead of a plain message. */
@@ -214,13 +323,15 @@ export async function startTeam(id: string) {
   const goal = p.draft.trim();
   if (!goal || getEntry(p.conv)?.busy || running(team.getState().runs[id])) return;
   if (!p.chatting) setPane(key, { mode: p.project ? "code" : "chat" });
-  const allowed = members(t);
   const conv = p.conv;
   const from = getEntry(conv)?.items.length ?? 0;
   const run: Run = { stage: "planning", goal, tasks: [], conv };
   team.setState((s) => ({ runs: { ...s.runs, [id]: run } }));
   setPane(key, { draft: "" });
-  await send(key, planPrompt(goal, t.lead, allowed, p.project));
+  const known = await loadRoles(p.project);
+  if (!alive(id, run)) return;
+  const allowed = members(t);
+  await send(key, planPrompt(goal, t.lead, allowed, known, p.project));
   nameChat(getEntry(conv)?.id, goal);
   await idle(conv, () => alive(id, run));
   if (!alive(id, run)) return;
@@ -246,7 +357,7 @@ export function addTask(id: string) {
   const run = team.getState().runs[id];
   const t = teamOf(id);
   if (run?.stage !== "review" || !t) return;
-  put(id, { tasks: [...run.tasks, { agent: members(t)[0], title: "", prompt: "" }] });
+  put(id, { tasks: [...run.tasks, { ...members(t)[0], title: "", prompt: "" }] });
   selectTask(run.tasks.length);
 }
 
@@ -260,6 +371,8 @@ export async function approveTeam(id: string) {
     .map((t) => {
       const key = addPane({
         agent: t.agent,
+        role: t.role ?? null,
+        fixedModel: team.getState().roles.find((r) => r.name === t.role)?.model ?? null,
         mode: lead.project ? "code" : "chat",
         project: lead.project,
         dir: lead.project?.path ?? null,
@@ -296,7 +409,7 @@ export async function approveTeam(id: string) {
     const last = e?.items.findLast((it) => it.k === "assistant");
     const text = (last?.k === "assistant" && (last.text || (last.error && `Failed: ${last.error}`))) || "(no reply)";
     const cut = text.length > REPORT_CHARS ? `${text.slice(0, REPORT_CHARS)}\n…(cut)` : text;
-    return `## ${i + 1}. ${t.title} (${t.agent})\n${cut}`;
+    return `## ${i + 1}. ${t.title} (${memberName(t)})\n${cut}`;
   });
   if (!alive(id, merging)) return;
   await send(
