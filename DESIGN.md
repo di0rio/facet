@@ -115,6 +115,7 @@ Words: glass, prismatic, calm (assumed: taken from obsidian-prism, not said in t
 - 2026-12-23 — The strip of aurora over a conversation went, and the user's bubble and the agent switch are neutral: pixels right under a row of tabs read as noise, and orange over the lighter grey was brown again. Replaces the 2026-12-22 entry on the strip; the aurora over a new chat stays.
 - 2026-12-23 — Replies follow Claude's and Grok's chats (asked by the owner): larger text, neutral list marks, a code block with a header (language, wrap, copy, always in sight), inline code with a hairline, tables the width of the column, and the last reply's buttons always shown. Geist stays: Claude's serif would be a second voice in the app. From how both look, not from their stylesheets.
 - 2026-12-23 — Spacing pass: the list has one left and one right edge (heads, rows, times, dots, bars), what sits under the message box follows the box's inner edges, and the lines of the list's head and the tabs meet. Buttons now give under the pointer (asked by the owner, after Emil Kowalski); replaces "no press shrink".
+- 2026-12-23 — The model menu: each model with what its agent says it is for, older versions folded, and the effort always in sight at the foot, as bars that grow with the level, like the plans' bars. "Default" is a word, not a bar. It replaces the thick filled slider at the top (the owner found it out of the new design) and the 2026-12-15 entry on its place.
 
 ## Open questions
 

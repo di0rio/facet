@@ -272,6 +272,7 @@ const MESSAGES = {
     fullscreen: { en: "Full screen", pt: "Tela cheia" },
   },
   effort: {
+    title: { en: "Effort", pt: "Esforço" },
     low: { en: "Low", pt: "Baixo" },
     medium: { en: "Medium", pt: "Médio" },
     high: { en: "High", pt: "Alto" },

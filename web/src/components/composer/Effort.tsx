@@ -1,14 +1,12 @@
-// The reasoning effort, inside the model menu: discrete stops (Claude's levels, or the thought levels
-// an ACP agent lists) on a track that fills as the level goes up.
-import { type CSSProperties, type PointerEvent, useRef } from "react";
-import { m } from "../../lib/i18n";
+// The reasoning effort, at the foot of the model menu: one bar per level (Claude's, or the ones an ACP
+// agent lists), each taller than the last and filled up to the one in use.
+import { type PointerEvent, useRef } from "react";
+import { m, t } from "../../lib/i18n";
 import { effortName, pickedEffort, setPick } from "../../state/catalog";
 import { updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { paneAgent } from "../../state/panes";
 import { Icon } from "../Icon";
-
-const KNOB = 24; // px, keep in sync with .effort-knob: stops run between the knob's centers
 
 /** The pane's effort: the stops its agent offers, the one in use and how to change it. */
 export function useEffort(paneKey: number) {
@@ -35,7 +33,9 @@ export function useEffort(paneKey: number) {
   const label = opts[i] ? effortName(opts[i]) : "";
   // On "Default" the agent's own level is what really runs, so the pill says that.
   const realName =
-    picked === "" && real ? effortName(opts.find((o) => o.value === real) ?? { value: real, name: real }) : null;
+    opts[i]?.value === "" && real
+      ? effortName(opts.find((o) => o.value === real) ?? { value: real, name: real })
+      : null;
   // A saved level the agent no longer lists already shows as the default: nothing to reset.
   const resettable = opts.some((o) => o.value === "") && opts.some((o) => o.value !== "" && o.value === picked);
 
@@ -47,86 +47,80 @@ export function useEffort(paneKey: number) {
     updateEntry(conv, (e) => ({ ...e, effortReal: null }));
   };
 
-  return { opts, i, label, realName, resettable, setIndex };
+  return { opts, i, label, real, realName, resettable, setIndex };
 }
 
-export function EffortSlider({ opts, i, label, realName, resettable, setIndex }: ReturnType<typeof useEffort>) {
+export function EffortBars({ opts, i, label, real, realName, resettable, setIndex }: ReturnType<typeof useEffort>) {
   const track = useRef<HTMLDivElement>(null);
-  const stopAt = (clientX: number) => {
+  // "Default" is no level: it is a word beside the bars, which then show, dimmed, what the agent runs.
+  const levels = opts.filter((o) => o.value !== "");
+  const byDefault = opts[i]?.value === "";
+  const at = levels.findIndex((o) => o.value === (byDefault ? real : opts[i]?.value));
+  const last = levels.length - 1;
+  const set = (n: number) => setIndex(opts.indexOf(levels[Math.min(last, Math.max(0, n))]));
+  const under = (clientX: number) => {
     const r = track.current?.getBoundingClientRect();
-    if (!r) return i;
-    const f = Math.min(1, Math.max(0, (clientX - r.left - KNOB / 2) / (r.width - KNOB)));
-    return Math.round(f * (opts.length - 1));
-  };
-  const down = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    e.currentTarget.classList.add("dragging");
-    e.currentTarget.focus({ preventScroll: true });
-    setIndex(stopAt(e.clientX));
+    return r ? Math.floor(((clientX - r.left) / r.width) * levels.length) : at;
   };
   const move = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) setIndex(stopAt(e.clientX));
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) set(under(e.clientX));
   };
-  const end = (e: PointerEvent<HTMLDivElement>) => e.currentTarget.classList.remove("dragging");
-
-  const last = opts.length - 1;
   return (
     <div className="effort">
       <div className="effort-head">
-        <Icon id="i-effort" />
-        <span>{realName ? `${label} (${realName})` : label}</span>
-        <button
-          className="icon-btn"
-          type="button"
-          hidden={!resettable}
-          aria-label={m("Back to default")}
-          data-tip={m("Back to default")}
-          onClick={() => {
-            setIndex(opts.findIndex((o) => o.value === ""));
-            track.current?.focus({ preventScroll: true });
-          }}
-        >
-          <Icon id="i-undo" />
-        </button>
+        <span>{t.effort.title}</span>
+        <strong>{realName ? `${label} (${realName})` : label}</strong>
+        {resettable && (
+          <button
+            className="icon-btn"
+            type="button"
+            aria-label={m("Back to default")}
+            data-tip={m("Back to default")}
+            onClick={() => {
+              setIndex(opts.findIndex((o) => o.value === ""));
+              track.current?.focus({ preventScroll: true });
+            }}
+          >
+            <Icon id="i-undo" />
+          </button>
+        )}
       </div>
       <div
-        className="effort-track"
+        className="effort-bars"
         ref={track}
         role="slider"
         tabIndex={0}
         aria-label={m("Reasoning effort")}
         aria-valuemin={0}
         aria-valuemax={last}
-        aria-valuenow={i}
+        aria-valuenow={Math.max(0, at)}
         aria-valuetext={label}
-        onPointerDown={down}
+        data-default={byDefault || undefined}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          e.currentTarget.focus({ preventScroll: true });
+          set(under(e.clientX));
+        }}
         onPointerMove={move}
-        onPointerUp={end}
-        onPointerCancel={end}
         onKeyDown={(e) => {
           const next = (
-            { ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: last } as Record<
+            { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: last } as Record<
               string,
               number
             >
           )[e.key];
           if (next === undefined) return;
           e.preventDefault();
-          setIndex(Math.min(last, Math.max(0, next)));
+          set(next);
         }}
-        style={{ "--t": String(i / Math.max(1, last)) } as CSSProperties}
       >
-        <div className="effort-rail">
-          <div className="effort-fill" />
-        </div>
-        <div className="effort-stops" aria-hidden="true">
-          {opts.map((o, k) => (
-            <i key={o.value} style={{ "--k": String(k / Math.max(1, last)) } as CSSProperties} />
-          ))}
-        </div>
-        <i className="effort-knob" aria-hidden="true" />
+        {levels.map((o, k) => (
+          <i key={o.value} data-on={k <= at || undefined} data-tip={effortName(o)}>
+            <b style={{ height: `${6 + (12 * k) / Math.max(1, last)}px` }} />
+          </i>
+        ))}
       </div>
     </div>
   );

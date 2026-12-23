@@ -626,11 +626,13 @@ textarea:focus-visible { outline: none; }
 .model-chip[aria-expanded="true"] { background: var(--fill); color: var(--text); }
 .model-chip[aria-disabled="true"] { color: var(--muted); }
 .model-chip .chev { width: 12px; height: 12px; color: var(--muted); }
-.model-menu {
-  width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 24px));
-}
-/* Left-aligned, one line each; the full name is the tooltip. */
-.model-menu .menu-item { justify-content: flex-start; text-align: left; }
+.model-menu { width: 288px; max-width: calc(100vw - 24px); }
+.model-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-2); }
+/* A model says what it is for under its name, when its agent tells. */
+.model-menu .menu-item { justify-content: flex-start; height: auto; min-height: 32px; padding: 6px var(--s-2); text-align: left; }
+.mi-label small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); }
+.model-menu .menu-item .chev { width: 12px; height: 12px; color: var(--muted); rotate: -90deg; transition: rotate var(--t-fast) var(--ease); }
+.model-menu .menu-item[aria-expanded="true"] .chev { rotate: 0deg; }
 .mi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 #effort-name { color: var(--muted); font-weight: 400; }
 /* At least "Opus 5.5": on the first launch the bare names come before Claude's catalog. */
@@ -1005,33 +1007,20 @@ button.acct-name { cursor: text; }
   .main.chatting .home, .home { padding-left: var(--s-4); padding-right: var(--s-4); padding-bottom: var(--s-4); }
 }
 
-/* ---------- Effort slider, at the top of the model menu (composer/Effort.tsx) */
-.effort { padding: 0 var(--s-2) var(--s-2); }
-.effort-head { display: flex; align-items: center; gap: var(--s-2); height: 32px; }
-.effort-head > svg { color: var(--muted); }
-.effort-head .icon-btn { width: 24px; height: 24px; margin-left: auto; }
-/* --t is the level from 0 to 1; the knob (24px) stays inside the rail, so stops and fill run
-   between its two end centers. Keep 24px in sync with KNOB in Effort.tsx. */
-.effort-track { --pos: calc(12px + (100% - 24px) * var(--t, 0)); position: relative; height: 28px; cursor: pointer; touch-action: none; border-radius: var(--s-3); }
-.effort-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.effort-rail { position: absolute; inset: 0; border-radius: inherit; background: var(--line); overflow: hidden; }
-.effort-fill {
-  position: absolute; inset: 0; border-radius: inherit; background: var(--accent);
-  clip-path: inset(0 calc(100% - var(--pos) - 12px) 0 0 round 14px);
-  transition: clip-path 220ms var(--ease);
-}
-.effort-stops i { position: absolute; top: 50%; left: calc(12px + (100% - 24px) * var(--k, 0)); width: 4px; height: 4px; translate: -50% -50%; border-radius: 50%; background: var(--muted); }
-.effort-knob {
-  position: absolute; top: 50%; left: var(--pos); width: 24px; height: 24px; translate: -50% -50%; border-radius: 50%;
-  /* Ringed: in Grok the accent is the text colour, and a plain knob vanished into the fill. */
-  background: var(--bg); border: 2px solid var(--text);
-  transition: left 220ms var(--ease);
-}
-.effort-track.dragging .effort-fill, .effort-track.dragging .effort-knob { transition: none; }
-
-@media (prefers-reduced-motion: reduce) {
-  .effort-fill, .effort-knob { transition: none; }
-}
+/* ---------- Effort, at the foot of the model menu (composer/Effort.tsx) */
+.effort { flex: none; padding: var(--s-2) var(--s-4) var(--s-3); border-top: 1px solid var(--line); }
+.effort-head { display: flex; align-items: center; gap: var(--s-2); height: 24px; font-size: var(--t-ui); color: var(--muted); }
+.effort-head strong { font-weight: 500; color: var(--text); }
+.effort-head .icon-btn { width: 24px; height: 24px; margin: 0 -4px 0 auto; }
+.effort-head .icon-btn svg { width: 14px; height: 14px; }
+.effort-bars { display: flex; height: 28px; margin: 0 -2px; border-radius: var(--s-1); cursor: pointer; touch-action: none; }
+.effort-bars:focus-visible { outline-offset: 4px; }
+/* The whole column takes the click, not only the bar. */
+.effort-bars i { flex: 1; display: flex; align-items: flex-end; padding: 0 2px; }
+.effort-bars b { flex: 1; border-radius: 3px; background: var(--line); transition: background-color var(--t-fast) var(--ease); }
+.effort-bars [data-on] b { background: var(--accent); }
+.effort-bars[data-default] [data-on] b { background: var(--muted); }
+@media (hover: hover) { .effort-bars i:not([data-on]):hover b { background: color-mix(in srgb, var(--text) 28%, transparent); } }
 
 /* Settings > Import chats (import.js) */
 .imp-list > .imp-empty { padding: var(--s-2); }

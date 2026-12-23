@@ -1,5 +1,5 @@
-// The model chip and its menu: the reasoning effort, the agent's models and, when there are
-// several, its accounts.
+// The model chip and its menu: the agent's models, its accounts when there are several and, always
+// in sight at the foot, the reasoning effort.
 import { useRef, useState } from "react";
 import { AGENT_NAMES } from "../../lib/agents";
 import { t } from "../../lib/i18n";
@@ -9,7 +9,7 @@ import { ctxById, getEntry, updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { getPane, paneAgent } from "../../state/panes";
 import { Icon } from "../Icon";
-import { EffortSlider, useEffort } from "./Effort";
+import { EffortBars, useEffort } from "./Effort";
 import { Pop } from "./Pop";
 
 /** The chip's label: what the agent says it runs, else the pick. */
@@ -85,6 +85,7 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
             {/* One line, cut with an ellipsis: ACP model names can be long. */}
             <span className="mi-label" title={o.tip ? undefined : o.name}>
               {o.name}
+              {o.desc && <small>{o.desc}</small>}
             </span>
             <Icon id="i-check" className="tick" />
           </button>
@@ -93,6 +94,10 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
     ) : null;
 
   const current = options.filter((o) => !o.older);
+  const older = options.filter((o) => o.older);
+  const [old, setOld] = useState<boolean | null>(null);
+  // Folded, unless the model in use is one of them.
+  const showOld = old ?? older.some((o) => o.value === picked.model);
   return (
     <Pop
       paneKey={paneKey}
@@ -130,31 +135,35 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
         </button>
       }
     >
-      {level && <EffortSlider {...effort} />}
-      {section("model", t.app.model, current, !level)}
-      {section(
-        "model",
-        t.app.olderVersions,
-        options.filter((o) => o.older),
-      )}
-      {/* Only worth a section when there is a choice. */}
-      {section(
-        "account",
-        t.app.account,
-        accounts.length > 1 ? accounts.map((a) => ({ value: a.id, name: a.label })) : [],
-      )}
-      {accounts.length > 1 && (
-        <button
-          className="menu-item all-panes"
-          type="button"
-          onClick={() => {
-            setOpen(false);
-            pickAccountEverywhere(agent, picked.account);
-          }}
-        >
-          {t.app.accountEverywhere}
-        </button>
-      )}
+      <div className="model-list">
+        {section("model", t.app.model, current, true)}
+        {older.length > 0 && (
+          <button className="menu-item" type="button" aria-expanded={showOld} onClick={() => setOld(!showOld)}>
+            <span className="mi-label">{t.app.olderVersions}</span>
+            <Icon id="i-chevron" className="chev" />
+          </button>
+        )}
+        {showOld && section("model", t.app.olderVersions, older, true)}
+        {/* Only worth a section when there is a choice. */}
+        {section(
+          "account",
+          t.app.account,
+          accounts.length > 1 ? accounts.map((a) => ({ value: a.id, name: a.label })) : [],
+        )}
+        {accounts.length > 1 && (
+          <button
+            className="menu-item all-panes"
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              pickAccountEverywhere(agent, picked.account);
+            }}
+          >
+            {t.app.accountEverywhere}
+          </button>
+        )}
+      </div>
+      {level && <EffortBars {...effort} />}
     </Pop>
   );
 }
