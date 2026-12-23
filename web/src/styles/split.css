@@ -64,8 +64,8 @@
 }
 
 /* ---------- A pane's own header. */
-.pane-bar.titlebar { height: 36px; padding: 0 var(--s-1) 0 0; border-bottom: 1px solid var(--line); background: var(--side); }
-.pane-bar .icon-btn { width: 32px; height: 32px; }
+.pane-bar.titlebar { height: var(--ctl); padding: 0 var(--s-1) 0 0; border-bottom: 1px solid var(--line); background: var(--side); }
+.pane-bar .icon-btn { width: var(--ctl); height: var(--ctl); }
 #pane-close svg, .pane-close svg { width: 10px; height: 10px; stroke-width: 1.2; }
 
 /* A narrow pane drops the extras of its header, least useful first, instead of letting them run

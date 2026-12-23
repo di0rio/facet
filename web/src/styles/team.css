@@ -4,7 +4,7 @@
 .team-field { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--text); pointer-events: none; }
 .team-view > :not(.team-field) { position: relative; }
 
-.team-head { display: flex; align-items: center; gap: var(--s-2); flex: none; height: 48px; padding: 0 var(--s-2) 0 var(--s-4); border-bottom: 1px solid var(--line); background: var(--bg); }
+.team-head { display: flex; align-items: center; gap: var(--s-2); flex: none; height: 44px; padding: 0 var(--s-2) 0 var(--s-4); border-bottom: 1px solid var(--line); background: var(--bg); }
 .team-head > * { flex: none; }
 .team-head > strong { font-weight: 600; }
 .team-head .team-goal { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--t-sm); }
@@ -22,7 +22,7 @@
 
 .team-board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(168px, 1fr)); gap: var(--s-2); padding: var(--s-2); overflow: auto hidden; }
 .team-lane { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-radius: 16px; background: color-mix(in srgb, var(--text) 4%, transparent); }
-.team-lane > header { display: flex; align-items: center; gap: var(--s-2); flex: none; height: 40px; padding: 0 var(--s-3); }
+.team-lane > header { display: flex; align-items: center; gap: var(--s-2); flex: none; height: var(--bar); padding: 0 var(--s-3); }
 .team-lane h2 { flex: 1; margin: 0; font-size: var(--t-md); font-weight: 500; line-height: var(--l-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-count { font-family: var(--mono); font-size: var(--t-sm); line-height: var(--l-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .team-cards { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 0 6px 6px; overflow-y: auto; }
@@ -45,7 +45,7 @@
 .team-card .team-status { animation: team-pop 280ms var(--ease); }
 @keyframes team-pop { from { scale: .4; opacity: 0; } 60% { scale: 1.2; } }
 
-.team-add { display: flex; align-items: center; gap: var(--s-2); flex: none; height: 36px; padding: 0 var(--s-3); border-radius: 12px; color: var(--muted); }
+.team-add { display: flex; align-items: center; gap: var(--s-2); flex: none; height: 32px; padding: 0 var(--s-3); border-radius: 12px; color: var(--muted); }
 .team-add svg { width: 14px; height: 14px; }
 @media (hover: hover) and (pointer: fine) { .team-add:hover { background: var(--fill); color: var(--text); } }
 /* The plan before it is one: dots where its first card will be. */
@@ -60,7 +60,7 @@
 /* The lead's agent is picked in "Edit team" and its folder in the header: here they would disagree. */
 :is(.team-ask, .team-chat) :is(.composer-top, .also-ask, .pane-bar), .team-ask .composer-foot { display: none; }
 
-.team-view > .team-editor { position: absolute; z-index: 3; top: 56px; right: var(--s-2); width: min(420px, calc(100% - 16px)); display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.team-view > .team-editor { position: absolute; z-index: 3; top: 52px; right: var(--s-2); width: min(420px, calc(100% - 16px)); display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .team-editor-end { display: flex; justify-content: space-between; }
 .team-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .team-chips > .team-muted { width: 100%; }
@@ -71,9 +71,9 @@
 .team-input { width: 100%; padding: var(--s-2) var(--s-3); border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; resize: none; }
 .team-input:focus-visible { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 
-.team-view > .team-panel { position: absolute; z-index: 2; top: 56px; right: var(--s-2); bottom: var(--s-2); width: min(440px, calc(100% - 16px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--text); outline: none; transition: translate 220ms cubic-bezier(.32, .72, 0, 1), opacity 160ms var(--ease); }
+.team-view > .team-panel { position: absolute; z-index: 2; top: 52px; right: var(--s-2); bottom: var(--s-2); width: min(440px, calc(100% - 16px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--text); outline: none; transition: translate 220ms cubic-bezier(.32, .72, 0, 1), opacity 160ms var(--ease); }
 @starting-style { .team-view > .team-panel { translate: 24px 0; opacity: 0; } }
-.team-panel-head { display: flex; align-items: center; gap: var(--s-2); flex: none; height: 44px; padding: 0 var(--s-2) 0 var(--s-3); border-bottom: 1px solid var(--line); }
+.team-panel-head { display: flex; align-items: center; gap: var(--s-2); flex: none; height: 40px; padding: 0 var(--s-2) 0 var(--s-3); border-bottom: 1px solid var(--line); }
 .team-panel-head strong { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-chat { flex: 1; }
 .team-form { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); }

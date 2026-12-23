@@ -38,18 +38,20 @@
   /* What was added or went well, and the strings in code. */
   --ok: #7FD6A4;
   --r-sheet: 14px;
-  --rail: 56px; /* the project rail */
-  --sb-w: 272px; /* set from App.tsx when the user drags the sidebar edge */
+  --rail: 48px; /* the project rail */
+  --sb-w: 248px; /* set from App.tsx when the user drags the sidebar edge */
   /* Spacing (also radii: 4 small, 8 controls, 12 containers). */
   --sb: 8px; /* the scrollbars' width */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px;
+  /* Heights: a control or a row, and a bar (title bar, tabs). The chat's column. */
+  --ctl: 28px; --bar: 36px; --col: 660px;
   /* Type: size and line height. sm: metadata; md: everything; lg: headings. */
-  --t-sm: 12px; --l-sm: 16px;
-  --t-md: 14px; --l-md: 20px;
-  --t-ui: 13px; /* the sidebar, which steps back */
-  --t-read: 16px; --l-read: 28px; /* replies: the one text read at length */
-  --t-xl: 20px; --l-xl: 28px; /* the titles inside a reply */
-  --t-lg: 16px; --l-lg: 24px;
+  --t-sm: 11px; --l-sm: 16px;
+  --t-md: 13px; --l-md: 18px;
+  --t-ui: 12px; /* the sidebar, which steps back */
+  --t-read: 14px; --l-read: 24px; /* replies: the one text read at length */
+  --t-xl: 17px; --l-xl: 24px; /* the titles inside a reply */
+  --t-lg: 15px; --l-lg: 22px;
   --sans: "Geist", system-ui, sans-serif;
   --mono: "Geist Mono", ui-monospace, monospace;
   --ease: cubic-bezier(.22, 1, .36, 1);

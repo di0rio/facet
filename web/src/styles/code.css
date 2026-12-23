@@ -52,7 +52,7 @@
 
 /* ---------- Tool rows: one line of plain text, the verb bright and the rest muted ("Read
    README.md", "Ran git status"). No pill, no icon: the agent's own words stay what stands out. */
-.tool { width: min(720px, 100%); margin: 0 auto var(--s-1); font-size: var(--t-md); line-height: var(--l-md); }
+.tool { width: min(var(--col), 100%); margin: 0 auto var(--s-1); font-size: var(--t-md); line-height: var(--l-md); }
 .tool-head, .act-sum {
   display: inline-flex; align-items: baseline; gap: var(--s-2); min-width: 0; max-width: 100%;
   padding: var(--s-1) 0; color: var(--muted); text-align: left;
@@ -100,7 +100,7 @@
 
 /* ---------- Permission card */
 .perm {
-  width: min(720px, 100%); min-width: 0; margin: var(--s-2) auto var(--s-4); padding: var(--s-3) var(--s-3); border-radius: var(--s-3);
+  width: min(var(--col), 100%); min-width: 0; margin: var(--s-2) auto var(--s-4); padding: var(--s-3) var(--s-3); border-radius: var(--s-3);
   background: var(--surface);
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   outline: none;
@@ -161,7 +161,7 @@
 .d-more { padding: var(--s-1) var(--s-3); color: var(--muted); background: none; border: 0; font: inherit; cursor: pointer; text-align: left; }
 
 /* Subagents: a card where Claude started each one, and a pill counting the running ones. */
-.agent { width: min(720px, 100%); margin: 0 auto var(--s-2); padding: var(--s-2) var(--s-2); border: 1px solid var(--line); border-radius: var(--s-3); font-size: var(--t-sm); line-height: var(--l-sm); }
+.agent { width: min(var(--col), 100%); margin: 0 auto var(--s-2); padding: var(--s-2) var(--s-2); border: 1px solid var(--line); border-radius: var(--s-3); font-size: var(--t-sm); line-height: var(--l-sm); }
 .agent-head { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
 .agent-head > svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; color: var(--muted); transition: color 240ms var(--ease); }
 .agent[data-status="running"] .agent-head > svg { color: var(--accent); }
@@ -175,7 +175,7 @@
 /* Over the end of the thread, not between it and the composer: it comes and goes during a turn and
    each time it resized the thread. On the left, clear of "jump to latest" and the pet. */
 .agents-pill {
-  position: absolute; left: max(var(--s-5), calc(50% - 390px)); bottom: calc(100% + var(--s-1));
+  position: absolute; left: max(var(--s-5), calc(50% - var(--col) / 2 - 30px)); bottom: calc(100% + var(--s-1));
   display: inline-flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-2);
   border: 1px solid var(--line); border-radius: var(--s-2); background: var(--surface); color: var(--muted);
   font-size: var(--t-sm); line-height: var(--l-sm); font-variant-numeric: tabular-nums;
@@ -186,7 +186,7 @@
 .agents-pill > svg { width: 16px; height: 16px; color: var(--accent); }
 
 /* ---------- Activity: a run of tools and reasoning folded into one line (Activity.tsx). */
-.activity { width: min(720px, 100%); margin: 0 auto var(--s-2); font-size: var(--t-md); line-height: var(--l-md); }
+.activity { width: min(var(--col), 100%); margin: 0 auto var(--s-2); font-size: var(--t-md); line-height: var(--l-md); }
 .act-head { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
 .activity.failed .act-sum .t-rest { color: var(--muted); }
 .act-thumb {
@@ -202,7 +202,7 @@
 
 /* ---------- The agent's task list above the message box (Tasks.tsx). */
 /* Clear of the pet, which stands on the composer's right end. */
-.tasks { width: min(720px, 100%); margin-bottom: var(--s-2); padding-right: 136px; font-size: var(--t-sm); line-height: var(--l-sm); }
+.tasks { width: min(var(--col), 100%); margin-bottom: var(--s-2); padding-right: 136px; font-size: var(--t-sm); line-height: var(--l-sm); }
 .tasks-head { display: flex; align-items: center; gap: var(--s-2); max-width: 100%; min-height: 24px; color: var(--muted); text-align: left; }
 .tasks-head:hover { color: var(--text); }
 .tasks-head .chev { flex: none; width: 12px; height: 12px; rotate: -90deg; }
