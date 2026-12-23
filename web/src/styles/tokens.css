@@ -1,10 +1,12 @@
 /* The design tokens. Everything else in styles/ uses only these: no other size, gap or colour. */
 
 /* The colours. Registered so a switch of agent cross-fades; each agent only sets its own. */
-@property --bg { syntax: "<color>"; inherits: true; initial-value: #121316; }
-/* The window around the sheet: title bar and sidebar. */
-@property --shell { syntax: "<color>"; inherits: true; initial-value: #08090A; }
-@property --surface { syntax: "<color>"; inherits: true; initial-value: #1D1E23; }
+@property --bg { syntax: "<color>"; inherits: true; initial-value: #222224; }
+/* The list beside it, a step down. */
+@property --side { syntax: "<color>"; inherits: true; initial-value: #1B1B1D; }
+/* The window around both: title bar and project rail. */
+@property --shell { syntax: "<color>"; inherits: true; initial-value: #141416; }
+@property --surface { syntax: "<color>"; inherits: true; initial-value: #2C2C2F; }
 @property --text { syntax: "<color>"; inherits: true; initial-value: #F1F2F4; }
 @property --accent { syntax: "<color>"; inherits: true; initial-value: #D97757; }
 @property --danger { syntax: "<color>"; inherits: true; initial-value: #FF6B74; }
@@ -23,8 +25,8 @@
    from its own agent's text. */
 :root, [data-agent] {
   --muted: color-mix(in srgb, var(--text) 62%, transparent);
-  --line: color-mix(in srgb, var(--text) 9%, transparent);
-  --fill: color-mix(in srgb, var(--text) 7%, transparent);
+  --line: color-mix(in srgb, var(--text) 11%, transparent);
+  --fill: color-mix(in srgb, var(--text) 8%, transparent);
 }
 @media (prefers-contrast: more) {
   :root, [data-agent] { --muted: color-mix(in srgb, var(--text) 80%, transparent); --line: color-mix(in srgb, var(--text) 24%, transparent); }
@@ -36,6 +38,8 @@
   /* What was added or went well, and the strings in code. */
   --ok: #7FD6A4;
   --r-sheet: 14px;
+  --rail: 56px; /* the project rail */
+  --sb-w: 272px; /* set from App.tsx when the user drags the sidebar edge */
   /* Spacing (also radii: 4 small, 8 controls, 12 containers). */
   --sb: 8px; /* the scrollbars' width */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px;
@@ -43,7 +47,7 @@
   --t-sm: 12px; --l-sm: 16px;
   --t-md: 14px; --l-md: 20px;
   --t-ui: 13px; /* the sidebar, which steps back */
-  --t-read: 15px; --l-read: 26px; /* replies: the one text read at length */
+  --t-read: 16px; --l-read: 28px; /* replies: the one text read at length */
   --t-xl: 20px; --l-xl: 28px; /* the titles inside a reply */
   --t-lg: 16px; --l-lg: 24px;
   --sans: "Geist", system-ui, sans-serif;

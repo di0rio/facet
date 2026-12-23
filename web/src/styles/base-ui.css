@@ -6,6 +6,7 @@
 /* The effort slider on top of the list: a little taller than the other menus. */
 .bu-pos > .model-menu { max-height: min(440px, var(--available-height)); }
 .bu-pos > .usage-pop { max-height: min(420px, var(--available-height)); }
+.bu-pos > .plans-pop { max-height: min(560px, var(--available-height)); }
 .menu-item[data-highlighted] { background: var(--fill); color: var(--text); outline: none; }
 /* Inside the row: the menu scrolls, so an outer ring would be cut off. */
 .menu .menu-item:focus-visible {

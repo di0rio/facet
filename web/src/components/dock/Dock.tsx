@@ -36,12 +36,14 @@ import {
 } from "../../lib/terminals";
 import { forgetFiles, rankFiles, workspaceFiles } from "../../lib/workspace";
 import { addMention } from "../../state/attach";
-import { usePane } from "../../state/hooks";
-import { type DockTab, getPane, setPane } from "../../state/panes";
+import { type Change, readChanges, useChanges } from "../../state/git";
+import { useLayout, usePane, useUi } from "../../state/hooks";
+import { coversChat, getPane, setPane, uncover } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
 import { toast } from "../../state/ui";
 import { Icon } from "../Icon";
 import { Ship } from "./Ship";
+import { shownTab, ViewTabs } from "./ViewTabs";
 
 export const preloadTerm = () => {
   loadTerminals().catch(() => {}); // opening the tab tries again
@@ -91,7 +93,10 @@ function FileRow({ path, label, depth, paneKey }: { path: string; label: string;
       style={pad(depth)}
       data-path={path}
       data-tip={t.dock.mentionTip({ path })}
-      onClick={() => addMention(paneKey, path)}
+      onClick={() => {
+        addMention(paneKey, path);
+        if (coversChat(paneKey)) toast(m("Added to the message")); // its chip is behind this tab
+      }}
     >
       <Icon id="i-file" />
       <span className="ws-name">{label}</span>
@@ -196,7 +201,6 @@ function Files({ dir, paneKey, stamp }: { dir: string | null; paneKey: number; s
 }
 
 // ---------- Changes
-type Change = { path: string; kind: string };
 const KIND_NAME: Record<string, string> = {
   M: t.dock.modified,
   A: t.dock.added,
@@ -244,8 +248,12 @@ function DiffBox({ dir, c, paneKey }: { dir: string | null; c: Change; paneKey: 
     if (!l || !note.trim()) return;
     const block = lineComment(c.path, l, note);
     setPane(paneKey, (p) => ({ draft: p.draft.trim() ? `${p.draft.trimEnd()}\n\n${block}` : block }));
-    signal(paneKey, "focusDraft");
-    signal(paneKey, "caretEnd");
+    uncover(paneKey); // the comment is in the message box
+    // A frame later: covered, the box cannot take the focus yet.
+    requestAnimationFrame(() => {
+      signal(paneKey, "focusDraft");
+      signal(paneKey, "caretEnd");
+    });
     setAt(null);
     setNote("");
   };
@@ -524,18 +532,6 @@ function Term({
 
 // ---------- The panel
 const DOCK_MIN = 280;
-const EDITOR_NAMES: Record<string, string> = { code: "VS Code", cursor: "Cursor", zed: "Zed" };
-// Asked once per app run: installing an editor while Facet is open is rare enough.
-let editorsAsked: Promise<string[]> | null = null;
-function useFirstEditor() {
-  const [first, setFirst] = useState<string | null>(null);
-  useEffect(() => {
-    editorsAsked ??= invoke<string[]>("editors").catch(() => []);
-    editorsAsked.then((l) => setFirst(l[0] ?? null));
-  }, []);
-  return first;
-}
-
 export function Dock({ paneKey }: { paneKey: number }) {
   const wanted = usePane(paneKey, (p) => p.dockWanted);
   const tab = usePane(paneKey, (p) => p.dockTab);
@@ -544,11 +540,11 @@ export function Dock({ paneKey }: { paneKey: number }) {
   const aside = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(() => Number(prefs.get("facet.dockWidth")) || 0);
   const [stamp, setStamp] = useState(0);
-  const editor = useFirstEditor();
-  const [changes, setChanges] = useState<{ list: Change[] | null; error: string | null }>({ list: null, error: null });
-
-  const available = (x: DockTab) => (x === "term" ? true : !!dir);
-  const shown: DockTab = available(tab) ? tab : "term";
+  const split = useLayout((s) => !("leaf" in s.tree));
+  const wide = useUi((s) => s.dockWide) && paneKey === 0 && !split;
+  const settings = useUi((s) => s.settings) && paneKey === 0;
+  const changes = useChanges(dir);
+  const shown = shownTab(tab, dir);
 
   // Ctrl+` from inside the terminal hides the panel with the focus in it.
   useLayoutEffect(() => {
@@ -573,28 +569,12 @@ export function Dock({ paneKey }: { paneKey: number }) {
     };
   }, [refresh]);
 
-  // The badge counts even while the other tab is showing.
+  // Also while closed: the tab over the chat carries the count.
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when the tab changes
   useEffect(() => {
-    if (!wanted || !dir) return setChanges({ list: null, error: null });
-    let live = true;
     void stamp;
-    invoke<Change[]>("ws_status", { dir })
-      .then((list) => live && setChanges({ list, error: null }))
-      .catch(
-        (e) =>
-          live && setChanges({ list: [], error: /not a git repository/i.test(String(e)) ? t.dock.notGit : String(e) }),
-      );
-    return () => {
-      live = false;
-    };
-  }, [wanted, dir, stamp, tab]);
-
-  const setTab = (x: DockTab) => {
-    prefs.set("facet.dockTab", x);
-    setPane(paneKey, { dockTab: x });
-    if (x === "term") requestAnimationFrame(() => focusShell(termConv));
-  };
+    if (dir) readChanges(dir);
+  }, [dir, stamp, tab]);
 
   const clampW = (px: number) => {
     const app = aside.current?.closest(".pane-body") as HTMLElement | null;
@@ -626,17 +606,11 @@ export function Dock({ paneKey }: { paneKey: number }) {
     handle.addEventListener("pointercancel", up, { once: true });
   };
 
-  const count = changes.list?.length ?? 0;
-  const tabs: [DockTab, string][] = [
-    ["files", m("Files")],
-    ["changes", m("Changes")],
-    ["term", m("Terminal")],
-  ];
   return (
     <aside
-      className="dock"
+      className={cx("dock", wide && !settings && "wide")}
       ref={aside}
-      hidden={!wanted}
+      hidden={!wanted || settings}
       aria-label={m("Side panel")}
       style={width ? ({ "--dock-w": `${width}px` } as CSSProperties) : undefined}
     >
@@ -658,40 +632,7 @@ export function Dock({ paneKey }: { paneKey: number }) {
           prefs.set("facet.dockWidth", String(w));
         }}
       />
-      <div className="dock-tabs" role="tablist" aria-label={m("Panel")}>
-        {tabs.map(([x, label]) => (
-          <button
-            key={x}
-            type="button"
-            role="tab"
-            aria-selected={shown === x}
-            hidden={!available(x)}
-            data-tip={x === "term" ? m("Terminal (Ctrl+`)") : undefined}
-            onPointerEnter={x === "term" ? preloadTerm : undefined}
-            onFocus={x === "term" ? preloadTerm : undefined}
-            onClick={() => setTab(x)}
-          >
-            {label}
-            {x === "changes" && (
-              <i className="dock-count" hidden={!count}>
-                {count}
-              </i>
-            )}
-          </button>
-        ))}
-      </div>
-      {/* Outside the tab list: it opens the editor, it is not a tab. */}
-      {dir && editor && (
-        <button
-          type="button"
-          className="icon-btn dock-editor"
-          aria-label={t.dock.openIn({ name: EDITOR_NAMES[editor] ?? editor })}
-          data-tip={t.dock.openIn({ name: EDITOR_NAMES[editor] ?? editor })}
-          onClick={() => invoke("open_in_editor", { dir, editor }).catch((e) => toast(String(e)))}
-        >
-          <Icon id="i-external" />
-        </button>
-      )}
+      {(split || paneKey !== 0) && <ViewTabs paneKey={paneKey} />}
       {wanted && shown === "files" && (
         <div className="dock-pane" role="tabpanel">
           <Files dir={dir} paneKey={paneKey} stamp={stamp} />
@@ -704,7 +645,7 @@ export function Dock({ paneKey }: { paneKey: number }) {
           <Changes dir={dir} list={changes.list} error={changes.error} paneKey={paneKey} onCommitted={refresh} />
         </div>
       )}
-      <Term paneKey={paneKey} conv={termConv} cwd={dir} visible={wanted && shown === "term"} />
+      <Term paneKey={paneKey} conv={termConv} cwd={dir} visible={wanted && !settings && shown === "term"} />
     </aside>
   );
 }

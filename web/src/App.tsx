@@ -1,9 +1,10 @@
 // The window: title bar, sidebar, the split panes and what floats over them.
 import { CSPProvider } from "@base-ui/react/csp-provider";
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Command, CommandPalette } from "./components/CommandPalette";
 import { toggleTerminal } from "./components/dock/Dock";
 import { loadSettings, usePaneLook } from "./components/Pane";
+import { Rail } from "./components/Rail";
 import { Sidebar } from "./components/Sidebar";
 import { autoSplit, closePane, restoreLayout, Split, splitPane } from "./components/Split";
 import { TitleBar } from "./components/TitleBar";
@@ -23,13 +24,14 @@ import { arriveArea } from "./lib/morph";
 import { prefs } from "./lib/storage";
 import { dropTerms, startTerminals } from "./lib/terminals";
 import { syncTray } from "./lib/tray";
-import { exportConv, newChat, setAgent } from "./state/actions";
+import { exportConv, setAgent } from "./state/actions";
 import { startAgents } from "./state/agents";
 import { startBots } from "./state/bots";
 import { startCatalog } from "./state/catalog";
 import { getEntry, startChatEvents } from "./state/chats";
 import { useUi } from "./state/hooks";
-import { getPane, layout } from "./state/panes";
+import { getPane, layout, uncover } from "./state/panes";
+import { startChat } from "./state/project";
 import { onSignal } from "./state/signals";
 import { AREA, closeTeam, onScreen, startTeams, useTeamState } from "./state/team";
 import { openSearch, setCollapsed, startConvs, toast, ui } from "./state/ui";
@@ -67,7 +69,7 @@ function paletteCommands(): Command[] {
     f();
   };
   const list: Command[] = [
-    { id: "new-chat", label: p.newChat, keys: "Ctrl+N", run: onSplit(() => newChat(focused)) },
+    { id: "new-chat", label: p.newChat, keys: "Ctrl+N", run: onSplit(() => startChat(focused)) },
     { id: "new-pane", label: p.newPane, keys: "Ctrl+T", run: onSplit(() => autoSplit()) },
     { id: "split-right", label: p.splitRight, keys: "Ctrl+\\", run: onSplit(() => splitPane(focused, "row", "after")) },
     {
@@ -80,7 +82,15 @@ function paletteCommands(): Command[] {
   if (focused !== 0 && seen === focused)
     list.push({ id: "close-pane", label: p.closePane, keys: "Ctrl+W", run: () => closePane(focused) });
   if (pane?.chatting)
-    list.push({ id: "find", label: p.find, keys: "Ctrl+F", run: () => ui.setState({ findPane: seen }) });
+    list.push({
+      id: "find",
+      label: p.find,
+      keys: "Ctrl+F",
+      run: () => {
+        uncover(seen);
+        ui.setState({ findPane: seen });
+      },
+    });
   list.push(
     { id: "search", label: p.searchChats, keys: "Ctrl+K", run: openSearch },
     { id: "sidebar", label: p.sidebar, keys: "Ctrl+B", run: () => setCollapsed(!ui.getState().collapsed) },
@@ -172,7 +182,7 @@ function onShortcut(e: KeyboardEvent) {
   } else if (k === "n") {
     e.preventDefault();
     closeTeam();
-    newChat(focused);
+    startChat(focused);
   } else if (k === "b") {
     e.preventDefault();
     setCollapsed(!ui.getState().collapsed);
@@ -187,6 +197,7 @@ function onShortcut(e: KeyboardEvent) {
     e.preventDefault();
     const seen = onScreen();
     if (seen === 0 && ui.getState().settings) return;
+    uncover(seen);
     if (ui.getState().findPane === seen) dispatchEvent(new Event("facet-find"));
     else ui.setState({ findPane: seen });
   } else if (k >= "1" && k <= String(AGENTS.length)) {
@@ -208,6 +219,12 @@ export function App() {
     first.current = false;
   }, [teamOpen]);
   const [sbWidth, setSbWidth] = useState<number | null>(() => Number(prefs.get("facet.sidebarWidth")) || null);
+  // On the root: the title bar, over the sidebar, follows it too.
+  useLayoutEffect(() => {
+    const { style } = document.documentElement;
+    if (sbWidth) style.setProperty("--sb-w", `${sbWidth}px`);
+    else style.removeProperty("--sb-w");
+  }, [sbWidth]);
   // The window's own theme (title bar, sidebar) is the first pane's.
   const look = usePaneLook(0);
   useEffect(() => {
@@ -268,11 +285,8 @@ export function App() {
       <TitleBar />
       <UpdateBanner />
       <TrustDialog />
-      <div
-        className={`app${collapsed ? " collapsed" : ""}`}
-        id="app"
-        style={sbWidth ? ({ "--sb-w": `${sbWidth}px` } as CSSProperties) : undefined}
-      >
+      <div className={`app${collapsed ? " collapsed" : ""}`} id="app">
+        <Rail />
         <Sidebar width={sbWidth} setWidth={setSbWidth} />
         {teamOpen ? <TeamView key={openedTeam} /> : <Split />}
       </div>

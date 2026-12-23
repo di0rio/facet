@@ -22,6 +22,12 @@ export function Tooltip() {
       clearTimeout(timer);
       // Moving from one tooltip to the next: no wait and no entrance.
       const warm = !tip.hidden || performance.now() - hiddenAt < 300;
+      const watchOwner = () => {
+        clearInterval(watch);
+        watch = window.setInterval(() => {
+          if (!el.isConnected || !el.checkVisibility() || !el.dataset.tip) hide();
+        }, 250);
+      };
       timer = window.setTimeout(
         () => {
           if (!el.isConnected || !el.dataset.tip) return;
@@ -36,14 +42,18 @@ export function Tooltip() {
             8,
             Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 8),
           );
+          // Beside a rail tile: under it, the tip covered the next project.
+          if (el.closest(".rail")) {
+            tip.style.left = `${r.right + 8}px`;
+            tip.style.top = `${r.top + r.height / 2 - tip.offsetHeight / 2}px`;
+            tip.dataset.side = "right";
+            return watchOwner();
+          }
           const above = r.top - tip.offsetHeight - 8;
           tip.style.left = `${left}px`;
           tip.style.top = `${above > 8 ? above : r.bottom + 8}px`;
           tip.dataset.side = above > 8 ? "above" : "below";
-          clearInterval(watch);
-          watch = window.setInterval(() => {
-            if (!el.isConnected || !el.checkVisibility() || !el.dataset.tip) hide();
-          }, 250);
+          watchOwner();
         },
         warm ? 0 : delay,
       );

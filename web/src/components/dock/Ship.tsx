@@ -6,7 +6,7 @@ import { invoke } from "../../lib/api";
 import { type Check, checkComment, countChecks, prDefaults } from "../../lib/checks";
 import { focusIfLost } from "../../lib/focus";
 import { t } from "../../lib/i18n";
-import { setPane } from "../../state/panes";
+import { setPane, uncover } from "../../state/panes";
 import { signal } from "../../state/signals";
 import { Icon } from "../Icon";
 
@@ -113,8 +113,11 @@ function Checks({
       .then((log) => {
         const block = checkComment(c.name, log);
         setPane(paneKey, (p) => ({ draft: p.draft.trim() ? `${p.draft.trimEnd()}\n\n${block}` : block }));
-        signal(paneKey, "focusDraft");
-        signal(paneKey, "caretEnd");
+        uncover(paneKey); // the log is in the message box
+        requestAnimationFrame(() => {
+          signal(paneKey, "focusDraft");
+          signal(paneKey, "caretEnd");
+        });
       })
       .catch((e) => onError(String(e)))
       .finally(() => setReading(null));

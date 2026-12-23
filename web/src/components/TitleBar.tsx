@@ -2,19 +2,20 @@
 // other pane. Both carry the pane's own tools: side panel, new pane, the "…" menu.
 import { Menu } from "@base-ui/react/menu";
 import { useEffect, useState } from "react";
+import { useStore } from "zustand";
 import { AGENT_NAMES, AGENTS } from "../lib/agents";
 import { appWindow } from "../lib/api";
-import { tokenFmt } from "../lib/format";
 import { m, t } from "../lib/i18n";
 import { exportConv, handoff, toggleRemote } from "../state/actions";
-import { useEntry, usePane, useUi } from "../state/hooks";
+import { git } from "../state/git";
+import { useEntry, useLayout, usePane, useUi } from "../state/hooks";
 import { paneAgent } from "../state/panes";
 import { useTeamState } from "../state/team";
 import { closeSearch, openSearch, setCollapsed, ui } from "../state/ui";
 import { preloadTerm, toggleDock } from "./dock/Dock";
 import { Icon } from "./Icon";
+import { ProjectTile } from "./ProjectTile";
 import { autoSplit, closePane } from "./Split";
-import { usageTip, usageTotal } from "./thread/Thread";
 
 function MoreMenu({ paneKey }: { paneKey: number }) {
   const openId = usePane(paneKey, (p) => p.openId);
@@ -58,46 +59,51 @@ function MoreMenu({ paneKey }: { paneKey: number }) {
   );
 }
 
-/** Title, folder, tokens and the pane's own tools. */
+/** Where the chat happens (project, branch) and its title, then the pane's own tools. */
 function PaneTools({ paneKey, drag }: { paneKey: number; drag: boolean }) {
   const title = usePane(paneKey, (p) => p.title);
   const settings = useUi((s) => s.settings) && paneKey === 0;
   const making = usePane(paneKey, (p) => !!p.making);
-  const agent = usePane(paneKey, paneAgent);
-  const conv = usePane(paneKey, (p) => p.conv);
-  const totals = useEntry(conv, (e) => e?.totals ?? null);
   const project = usePane(paneKey, (p) => (p.mode === "code" ? p.project : null));
+  const dir = usePane(paneKey, (p) => (p.mode === "code" ? p.dir : null));
+  const branch = useStore(git, (s) => (dir && s.branch[dir]) || null);
   const dockOpen = usePane(paneKey, (p) => p.dockWanted);
   const region = drag ? { "data-tauri-drag-region": "" } : {};
   return (
     <>
+      {project && !settings && (
+        <span className="tb-place" {...region} data-tip={dir ?? project.path}>
+          <ProjectTile dir={project.path} small />
+          <span className="tb-project">{project.name}</span>
+          {branch && (
+            <span className="tb-branch">
+              <Icon id="i-branch" />
+              <span>{branch}</span>
+            </span>
+          )}
+          <span className="tb-sep">/</span>
+        </span>
+      )}
       {/* The settings view owns the title bar while it is open. */}
       <span className="tb-title" {...region}>
         {settings ? t.common.settings : (title ?? (making ? t.bots.add : t.common.newChat))}
       </span>
-      {project && (
-        <span className="tb-project" id="tb-project" data-tip={project.path}>
-          {project.name}
-        </span>
+      {/* With the window to itself the pane has the tabs instead (dock/ViewTabs.tsx). */}
+      {!drag && (
+        <button
+          className="icon-btn"
+          type="button"
+          id="dock-toggle"
+          aria-label={dockOpen ? t.dock.close : t.dock.open}
+          aria-expanded={dockOpen}
+          data-tip={m("Terminal, files and changes")}
+          onPointerEnter={preloadTerm}
+          onFocus={preloadTerm}
+          onClick={() => toggleDock(paneKey)}
+        >
+          <Icon id="i-panel" />
+        </button>
       )}
-      {totals && (
-        <span className="tb-usage" {...region} title={usageTip(totals)}>
-          {t.app.chatTokens({ n: tokenFmt.format(usageTotal(totals, agent)) })}
-        </span>
-      )}
-      <button
-        className="icon-btn"
-        type="button"
-        id="dock-toggle"
-        aria-label={dockOpen ? t.dock.close : t.dock.open}
-        aria-expanded={dockOpen}
-        data-tip={m("Terminal, files and changes")}
-        onPointerEnter={preloadTerm}
-        onFocus={preloadTerm}
-        onClick={() => toggleDock(paneKey)}
-      >
-        <Icon id="i-terminal" />
-      </button>
       <button
         className="icon-btn"
         type="button"
@@ -117,6 +123,7 @@ export function TitleBar() {
   const collapsed = useUi((s) => s.collapsed);
   const searchOpen = useUi((s) => s.searchOpen);
   const onTeam = useTeamState((s) => s.open !== null);
+  const split = useLayout((s) => !("leaf" in s.tree));
   const [maxed, setMaxed] = useState(false);
   useEffect(() => {
     const sync = () => appWindow.isMaximized().then(setMaxed);
@@ -152,8 +159,9 @@ export function TitleBar() {
           <Icon id="i-search" />
         </button>
       </div>
-      {/* A team covers the first pane: tools for it would act on what cannot be seen. */}
-      {onTeam ? <span className="tb-title" data-tauri-drag-region="" /> : <PaneTools paneKey={0} drag />}
+      {/* A team covers the first pane: tools for it would act on what cannot be seen. In a split each
+          pane has its own header. */}
+      {onTeam || split ? <span className="tb-title" data-tauri-drag-region="" /> : <PaneTools paneKey={0} drag />}
       <div className="win-ctl">
         <button className="win-btn" type="button" aria-label={m("Minimize")} onClick={() => appWindow.minimize()}>
           <Icon id="w-min" />
@@ -175,21 +183,23 @@ export function TitleBar() {
   );
 }
 
-/** The header of a pane past the first: the title bar without the window's tools. It must not
- * drag the window. */
+/** A pane's header in a split: the title bar without the window's tools. It must not drag the window. */
 export function PaneBar({ paneKey }: { paneKey: number }) {
   return (
     <header className="titlebar pane-bar">
       <PaneTools paneKey={paneKey} drag={false} />
-      <button
-        className="icon-btn pane-close"
-        type="button"
-        aria-label={m("Close pane")}
-        data-tip={m("Close pane (Ctrl+W)")}
-        onClick={() => closePane(paneKey)}
-      >
-        <Icon id="w-close" />
-      </button>
+      {/* The first pane is the window's: it never closes. */}
+      {paneKey !== 0 && (
+        <button
+          className="icon-btn pane-close"
+          type="button"
+          aria-label={m("Close pane")}
+          data-tip={m("Close pane (Ctrl+W)")}
+          onClick={() => closePane(paneKey)}
+        >
+          <Icon id="w-close" />
+        </button>
+      )}
     </header>
   );
 }

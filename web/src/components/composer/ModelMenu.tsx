@@ -4,11 +4,10 @@ import { useRef, useState } from "react";
 import { AGENT_NAMES } from "../../lib/agents";
 import { t } from "../../lib/i18n";
 import { addNotice, pickAccount, pickAccountEverywhere, pickedAccount } from "../../state/actions";
-import { effortName, loadClaudeCatalog, type Option, pickedModel, setPick } from "../../state/catalog";
+import { loadClaudeCatalog, type Option, pickedModel, setPick } from "../../state/catalog";
 import { ctxById, getEntry, updateEntry } from "../../state/chats";
 import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { getPane, paneAgent } from "../../state/panes";
-import { Fit } from "../Fit";
 import { Icon } from "../Icon";
 import { EffortSlider, useEffort } from "./Effort";
 import { Pop } from "./Pop";
@@ -94,9 +93,6 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
     ) : null;
 
   const current = options.filter((o) => !o.older);
-  // The widest level next to each model, so picking another never moves the rings beside the chip.
-  const widest = effort.opts.map(effortName).reduce((a, b) => (b.length > a.length ? b : a), level);
-
   return (
     <Pop
       paneKey={paneKey}
@@ -107,7 +103,7 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
       }}
       label={t.app.model}
       className="model-menu"
-      align="end"
+      align="start"
       // Opens on the model in use, like the folder menu.
       popup={{
         ref: menu,
@@ -126,16 +122,10 @@ export function ModelMenu({ paneKey }: { paneKey: number }) {
           data-tip={empty ? t.app.modelsAfterFirst({ agent: AGENT_NAMES[agent] }) : tip}
         >
           <Icon id={`g-${agent}`} className="glyph" />
-          <Fit
-            id="model-name"
-            text={
-              <>
-                {label}
-                {level && <span id="effort-name"> {level}</span>}
-              </>
-            }
-            all={current.map((o) => `${o.chip ?? o.name} ${widest}`)}
-          />
+          <span id="model-name">
+            {label}
+            {level && <span id="effort-name"> {level}</span>}
+          </span>
           <Icon id="i-chevron" className="chev" />
         </button>
       }

@@ -58,7 +58,7 @@
 .team-ask .composer, .team-ask .mascot { pointer-events: auto; }
 .team-ask .home { justify-content: flex-end; }
 /* The lead's agent is picked in "Edit team" and its folder in the header: here they would disagree. */
-:is(.team-ask, .team-chat) :is(.composer-top, .also-ask, .pane-bar) { display: none; }
+:is(.team-ask, .team-chat) :is(.composer-top, .also-ask, .pane-bar), .team-ask .composer-foot { display: none; }
 
 .team-view > .team-editor { position: absolute; z-index: 3; top: 56px; right: var(--s-2); width: min(420px, calc(100% - 16px)); display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .team-editor-end { display: flex; justify-content: space-between; }
@@ -98,5 +98,5 @@ body:has(> .morph) .team-ask { animation: team-land 240ms var(--ease) 420ms back
 .team-dots { display: flex; gap: 3px; }
 .team-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
 /* One place on screen, one row lit: the chat behind the board is not where the user is. */
-.sb-scroll:has(.team-row.active) .conv.active:not(.team-row) { background: none; }
-.sb-scroll:has(.team-row.active) .conv.active:not(.team-row) .glyph { color: inherit; opacity: .6; }
+.sidebar:has(.team-row.active) .conv.active:not(.team-row) { background: none; }
+.sidebar:has(.team-row.active) .conv.active:not(.team-row) .glyph { color: inherit; opacity: .6; }

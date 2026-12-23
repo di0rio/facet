@@ -1,4 +1,4 @@
-// The aurora over a new chat, and the strip of it that stays over the conversation (lib/sky.ts). Drawn once and left alone: it only moves when another
+// The aurora over a new chat (lib/sky.ts). Drawn once and left alone: it only moves when another
 // agent is picked, and then its pixels turn into the new agent's.
 import { useEffect, useRef } from "react";
 import { AGENTS, type Agent } from "../../lib/agents";
@@ -12,7 +12,7 @@ const inksOf = (list: string) =>
     (hex) => [0, 2, 4].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as Rgb,
   );
 
-export function Sky({ look, strip }: { look: string; strip: boolean }) {
+export function Sky({ look }: { look: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const shown = useRef<{ px: Uint8ClampedArray<ArrayBuffer>; w: number; look: string } | null>(null);
   useEffect(() => {
@@ -29,7 +29,7 @@ export function Sky({ look, strip }: { look: string; strip: boolean }) {
       // The colours stay in tokens.css, with the others.
       const inks = inksOf(getComputedStyle(canvas).getPropertyValue("--sky"));
       if (!inks.length) return;
-      const px = paintSky(w, h, AGENTS.indexOf(look as Agent) * 1.7 + 0.6, inks, strip);
+      const px = paintSky(w, h, AGENTS.indexOf(look as Agent) * 1.7 + 0.6, inks);
       const old = shown.current;
       // What is really on screen: another agent picked halfway starts from there.
       const put = (data: Uint8ClampedArray<ArrayBuffer>) => {
@@ -57,7 +57,7 @@ export function Sky({ look, strip }: { look: string; strip: boolean }) {
       ro.disconnect();
       cancelAnimationFrame(raf);
     };
-  }, [look, strip]);
+  }, [look]);
   return (
     <div className="sky" aria-hidden="true">
       <canvas ref={ref} />

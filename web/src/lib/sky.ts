@@ -36,33 +36,19 @@ function along(inks: Rgb[], t: number): Rgb {
   return inks[i].map((c, k) => c + (inks[i + 1][k] - c) * (at - i)) as Rgb;
 }
 
-/** What is left of it over a conversation: light from the top edge, in the same slow folds. The curtains
- *  squeezed into so few rows read as noise. */
-function glow(u: number, seed: number) {
-  const reach = 0.62 + 0.24 * Math.sin(u * 5.2 + seed) + 0.14 * Math.sin(u * 12.7 - seed * 1.9);
-  return (v: number) => 0.8 * Math.max(0, 1 - v / reach) ** 1.4;
-}
-
 /** RGBA pixels, `w` x `h`. The seed moves the curtains, so each agent has its own sky. */
-export function paintSky(
-  w: number,
-  h: number,
-  seed: number,
-  inks: Rgb[],
-  strip = false,
-): Uint8ClampedArray<ArrayBuffer> {
+export function paintSky(w: number, h: number, seed: number, inks: Rgb[]): Uint8ClampedArray<ArrayBuffer> {
   const px = new Uint8ClampedArray(w * h * 4);
   for (let x = 0; x < w; x++) {
     const u = x / w;
     const front = curtain(u, seed, 0.56);
     const back = curtain(u, seed * 2.3 + 2, 0.34);
-    const top = glow(u, seed);
     for (let y = 0; y < h; y++) {
       const v = y / h;
       const a = front(v);
       const b = back(v);
       // Nothing reaches the bottom edge: the canvas ends there and the sky must not.
-      const light = strip ? top(v) : Math.min(1, a * 0.72 + b * 0.5) * Math.min(1, (1 - v) * 4);
+      const light = Math.min(1, a * 0.72 + b * 0.5) * Math.min(1, (1 - v) * 4);
       if (light < 0.06 || light * 0.85 < BAYER[y % 8][x % 8]) continue;
       // Left to right, the curtain behind a little ahead of the one in front.
       const ink = along(inks, u * 0.8 + (b / (a + b)) * 0.2);
