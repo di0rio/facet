@@ -72,6 +72,33 @@ pub(crate) fn home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
 }
 
+/// Signed in without the usual credential file: a key or a cloud provider in the environment, or
+/// the CLI's home moved by its own variable. The CLIs inherit all of it from Facet, and the UI
+/// refuses to send for an agent with no login.
+fn env_login(agent: &str, var: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
+    let (home, keys): (&str, &[&str]) = match agent {
+        "claude" => (
+            "CLAUDE_CONFIG_DIR",
+            &[
+                "ANTHROPIC_API_KEY",
+                "ANTHROPIC_AUTH_TOKEN",
+                "CLAUDE_CODE_OAUTH_TOKEN",
+                "CLAUDE_CODE_USE_BEDROCK",
+                "CLAUDE_CODE_USE_VERTEX",
+                "CLAUDE_CODE_USE_FOUNDRY",
+            ],
+        ),
+        "codex" => ("CODEX_HOME", &["CODEX_API_KEY", "OPENAI_API_KEY"]),
+        "grok" => ("GROK_HOME", &["XAI_API_KEY"]),
+        _ => return false,
+    };
+    let set = |name: &str| var(name).filter(|v| !v.is_empty());
+    keys.iter().any(|k| set(k).is_some())
+        || set(home)
+            .and_then(|d| accounts::credential(agent, Some(Path::new(&d))))
+            .is_some_and(|c| c.exists())
+}
+
 fn status(agent: &str, home_dir: Option<&Path>) -> Result<Status, String> {
     let (bins, install_cmd, login_hint): (&[&str], &str, &str) = match agent {
         "claude" => (
@@ -143,6 +170,7 @@ fn status(agent: &str, home_dir: Option<&Path>) -> Result<Status, String> {
             true
         } else {
             accounts::credential(agent, home_dir).is_some_and(|c| c.exists())
+                || home_dir.is_none() && env_login(agent, |v| std::env::var_os(v))
         };
     Ok(Status {
         installed,
@@ -523,6 +551,19 @@ mod tests {
             assert!(status(a, None).is_ok());
         }
         assert!(status("nope", None).is_err());
+    }
+
+    #[test]
+    fn a_key_in_the_environment_counts_as_a_login() {
+        let only = |name: &'static str, value: &'static str| {
+            move |v: &str| (v == name).then(|| std::ffi::OsString::from(value))
+        };
+        assert!(env_login("claude", only("ANTHROPIC_API_KEY", "k")));
+        assert!(!env_login("claude", only("ANTHROPIC_API_KEY", "")));
+        assert!(!env_login("claude", only("OPENAI_API_KEY", "k")));
+        assert!(env_login("codex", only("OPENAI_API_KEY", "k")));
+        assert!(!env_login("codex", only("CODEX_HOME", "/no/such/folder")));
+        assert!(!env_login("cursor", only("ANTHROPIC_API_KEY", "k")));
     }
 
     #[test]

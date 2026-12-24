@@ -5,7 +5,7 @@ import { createStore } from "zustand/vanilla";
 import { AGENTS, type Agent } from "../lib/agents";
 import { invoke, listen } from "../lib/api";
 import { t } from "../lib/i18n";
-import { loadAccounts } from "./catalog";
+import { catalog, loadAccounts } from "./catalog";
 import { onSignal } from "./signals";
 
 export type Status = { installed: boolean; logged_in: boolean; install_cmd: string; login_hint: string };
@@ -30,6 +30,19 @@ export function stateOf(s: State, agent: Agent): AgentState {
   if (!st) return "wait";
   if (!st.installed) return "missing";
   return !st.logged_in || s.authFlagged === agent ? "login" : "ok";
+}
+
+/** Why a message sent now would surely fail, or null. Unknown status never blocks, and neither
+ * does `authFlagged`: only a login made inside Facet clears it, so one made in a terminal would
+ * leave the user locked out. */
+export function sendBlock(s: State, agent: Agent, account: string): "missing" | "login" | null {
+  // Only the principal account's status is known here.
+  const picked = catalog.getState().accounts[agent].find((a) => a.id === account);
+  if (picked ? !picked.principal : account !== "main") return null;
+  const st = s.status[agent];
+  if (!st) return null;
+  if (!st.installed) return "missing";
+  return st.logged_in ? null : "login";
 }
 
 export const useAgents = <T>(sel: (s: State) => T) => useStore(agents, sel);

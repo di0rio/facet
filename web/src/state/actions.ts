@@ -12,6 +12,7 @@ import { loadHighlight } from "../lib/markdown";
 import { plans, savePlan } from "../lib/plans";
 import { prefs } from "../lib/storage";
 import { rekeyTerms } from "../lib/terminals";
+import { agents, refreshStatus, sendBlock } from "./agents";
 import { bornBot, bornFailed, bornStarted } from "./bots";
 import {
   activeAccount,
@@ -195,6 +196,16 @@ export async function send(key: number, queued?: string) {
     // Emptied first, under the chat it was typed in: otherwise the saved draft brings it back.
     setPane(key, { draft: "" });
     return newChat(key);
+  }
+  // Said before anything changes, so the draft stays. A busy chat queues as always.
+  if (queued === undefined && !getEntry(p.conv)?.busy) {
+    const agent = paneAgent(p);
+    const block = sendBlock(agents.getState(), agent, pickedAccount(p, agent));
+    if (block) {
+      refreshStatus(true); // a login made a moment ago is seen on the next try
+      const why = block === "missing" ? t.agents.isNotInstalled : t.agents.notConnected;
+      return attachError(key, why({ name: AGENT_NAMES[agent] }));
+    }
   }
   if (queued === undefined && !p.chatting && p.mode === "chat" && !p.making && p.alsoAsk.length) askOthers(key);
   const live = getEntry(p.conv);

@@ -319,6 +319,7 @@ textarea:focus-visible { outline: none; }
 .send svg { width: 16px; height: 16px; stroke-width: 2; }
 .composer.has-text .send { background: var(--accent); color: var(--bg); }
 .composer.busy .send { background: var(--text); color: var(--bg); }
+.composer.has-text .send[aria-disabled="true"] { opacity: .45; }
 /* Lucide's square fills the box; shrunk and filled it reads as a stop button. */
 .send svg[data-icon="i-stop"] { fill: currentColor; stroke: none; scale: .6; }
 
