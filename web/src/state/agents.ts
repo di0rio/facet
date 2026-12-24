@@ -2,7 +2,7 @@
 // the UI never sees a credential, only "installed", "logged in" and the CLI's own output lines.
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
-import { AGENTS, type Agent } from "../lib/agents";
+import { AGENTS, type Agent, blockOf } from "../lib/agents";
 import { invoke, listen } from "../lib/api";
 import { backendError } from "../lib/errors";
 import { t } from "../lib/i18n";
@@ -33,18 +33,10 @@ export function stateOf(s: State, agent: Agent): AgentState {
   return !st.logged_in || s.authFlagged === agent ? "login" : "ok";
 }
 
-/** Why a message sent now would surely fail, or null. Unknown status never blocks, and neither
- * does `authFlagged`: only a login made inside Facet clears it, so one made in a terminal would
- * leave the user locked out. */
-export function sendBlock(s: State, agent: Agent, account: string): "missing" | "login" | null {
-  // Only the principal account's status is known here.
-  const picked = catalog.getState().accounts[agent].find((a) => a.id === account);
-  if (picked ? !picked.principal : account !== "main") return null;
-  const st = s.status[agent];
-  if (!st) return null;
-  if (!st.installed) return "missing";
-  return st.logged_in ? null : "login";
-}
+/** Why a message sent now would surely fail, or null. `authFlagged` stays out of it: only a login
+ * made inside Facet clears it, so one made in a terminal would leave the user locked out. */
+export const sendBlock = (s: State, agent: Agent, account: string) =>
+  blockOf(s.status[agent], catalog.getState().accounts[agent], account);
 
 export const useAgents = <T>(sel: (s: State) => T) => useStore(agents, sel);
 /** Every agent's state, for the dots on the agent selector. */
