@@ -225,4 +225,11 @@ O que foi feito, fase a fase, com as medições. Movido do `CLAUDE.md`, que entr
   - A definição inteira vai para o banco (`conversations.role`): retomar meses depois, ou com o arquivo já apagado, continua com o mesmo agente. O modelo do arquivo é fixo na conversa, e o menu de modelo diz isso.
   - Hooks e servidores MCP do arquivo ficam de fora: pelo `--agents` a CLI os rodaria sem perguntar se a pasta é confiável.
   - As tarefas de um time começam juntas e não se veem; por isso o líder é avisado de que revisão e testes só valem para código que já existe.
+- **2026-12-24, o que dá para acertar sem login (0.27.0):**
+  - `facet --version` e `--help` respondem no terminal em vez de abrir o app (`src/cli.rs`). Sem `DISPLAY` nem Wayland, uma frase diz o que falta no lugar do panic do GTK. Essas mensagens seguem o idioma do sistema: o da interface vive no `localStorage`, que o Rust não vê antes de abrir.
+  - Os erros do Rust são em inglês; com a interface em português, são traduzidos na borda (`web/src/lib/errors.ts`, pela frase inteira). O que vem do git, do gh ou de uma CLI passa como está. Mensagem nova no Rust pede uma linha lá, senão aparece em inglês.
+  - Com a CLI ausente ou sem login, enviar é recusado antes de mudar qualquer coisa: o texto fica no campo e o motivo aparece. Vale só para a conta principal, a única com o estado conhecido ali; bots, times e a fila não são bloqueados.
+  - Configurações > Agentes mostra a versão de cada CLI (`--version`, lida só ao abrir a tela) e o selo Beta no Gemini, no Grok e no Cursor, que ainda não foram testados com conta de verdade.
+  - O pet dormindo redesenhava 10 vezes por segundo para sempre, por causa dos Zs. Agora ronca uns 4 s e o relógio para até algo acordá-lo. Tela inicial parada, 30 s: a soma dos processos caiu de 3,7% para 1,3% de um núcleo (interface 1,39 para 0,41, GPU 1,62 para 0,26), e o script de 1,8 para 0,01 ms por segundo. Medido no Edge sem janela, com Tauri simulado; não testado no app de verdade nem no WebKitGTK.
+  - O que ficou fora de propósito e a ordem de validação com login estão no `LACUNAS.md`.
 - **Próximo passo:** veja `CLAUDE.md`.
