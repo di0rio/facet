@@ -17,6 +17,7 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 - Cor de cada agente é a oficial da empresa (`tokens.css`, fontes no `DESIGN.md`); os fundos são neutros, sem tom do agente. Código do prism no repo tornaria tudo GPL-3.0.
 - **Nunca exibir dado inventado**: sem dado, estado vazio ou "—".
 - Preferências do usuário (modelo, esforço, resumo automático) não são mudadas pelo Facet.
+- Fora de propósito (IA ligada por padrão em commit e CI, app de celular, IDE completa, agentes residentes, animação contínua): [docs/LACUNAS.md](docs/LACUNAS.md).
 - Mudança de custo de tokens só entra se `scripts/bench-tokens.sh` mostrar queda (ruído ~10%).
 
 ## Mapa do código
@@ -39,7 +40,7 @@ Este arquivo entra no prompt de **toda** chamada do agente: mantenha curto. Hist
 
 ## Próximo passo
 
-1. Login no Gemini e no Grok e testar; testar Cursor e OpenCode de ponta a ponta.
+1. Validar com conta de verdade, na ordem de [docs/LACUNAS.md](docs/LACUNAS.md) ("Validação que depende de login"): Claude, Codex, OpenCode e só então os que têm selo Beta.
 2. Medir na nossa conta o efeito do `CLAUDE_CODE_ENTRYPOINT=facet` na janela de 5h.
 3. Motor de mola (item 3 de `docs/ANALISE-PRISM.md`).
 
