@@ -4,6 +4,7 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { AGENTS, type Agent } from "../lib/agents";
 import { invoke, listen } from "../lib/api";
+import { backendError } from "../lib/errors";
 import { t } from "../lib/i18n";
 import { catalog, loadAccounts } from "./catalog";
 import { onSignal } from "./signals";
@@ -111,7 +112,13 @@ export function startAgents() {
         }, 3000);
       } else if (state === "error") {
         agents.setState({
-          login: { agent, running: false, failed: true, msg: text || t.agents.loginUnfinished, lines: [] },
+          login: {
+            agent,
+            running: false,
+            failed: true,
+            msg: backendError(text || "") || t.agents.loginUnfinished,
+            lines: [],
+          },
         });
       }
     }),

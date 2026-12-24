@@ -6,6 +6,7 @@
 import { createStore } from "zustand/vanilla";
 import type { Agent } from "../lib/agents";
 import { listen } from "../lib/api";
+import { backendError } from "../lib/errors";
 import { t } from "../lib/i18n";
 
 export type Usage = { tokensIn: number; cacheWrite: number; cacheRead: number; tokensOut: number };
@@ -446,7 +447,7 @@ function apply(e: Entry, ev: ChatEvent, after: (() => void)[]): Entry {
       return next;
     }
     case "notice":
-      return withNotice(e, ev.text as string);
+      return withNotice(e, backendError(ev.text as string));
     // A message typed in the Claude app or at claude.ai, over Remote Control.
     case "remoteturn":
       return beginReply({ ...e, items: [...e.items, userItem(ev.text as string)] });
@@ -456,7 +457,7 @@ function apply(e: Entry, ev: ChatEvent, after: (() => void)[]): Entry {
         ev.url
           ? t.app.remoteRelinked({ url: ev.url })
           : ev.error
-            ? t.app.remoteDropped({ error: ev.error })
+            ? t.app.remoteDropped({ error: backendError(ev.error as string) })
             : t.app.remoteEnded,
       );
     case "lightened":

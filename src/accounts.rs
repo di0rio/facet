@@ -159,7 +159,7 @@ impl Accounts {
 
     fn add(&self, agent: &str, label: &str) -> Result<String, String> {
         if !valid_agent(agent) {
-            return Err(format!("agente desconhecido: {agent}"));
+            return Err(format!("unknown agent: {agent}"));
         }
         let label = label.trim();
         if label.is_empty() {

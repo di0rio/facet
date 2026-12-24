@@ -788,6 +788,8 @@ const MARKUP_PT = new Map<string, string>([
   ["Resize panel", "Redimensionar painel"],
   ["Files", "Arquivos"],
   ["Changes", "Mudanças"],
+  ["Binary file.", "Arquivo binário."],
+  ["… diff truncated", "… diff cortado"],
   ["Filter files…", "Filtrar arquivos…"],
   ["Filter files", "Filtrar arquivos"],
   ["The terminal has ended.", "O terminal foi encerrado."],
