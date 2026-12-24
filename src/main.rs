@@ -9,6 +9,7 @@ mod attach;
 mod catalog;
 mod chat;
 mod claude;
+mod cli;
 mod clip;
 mod code;
 mod forge;
@@ -84,6 +85,8 @@ fn shell_path(mut cmd: std::process::Command, limit: std::time::Duration) -> Opt
 }
 
 fn main() {
+    // Before login_path, which may run a shell for seconds, and the single-instance plugin.
+    cli::before_start();
     #[cfg(unix)]
     login_path();
     tauri::Builder::default()
@@ -182,13 +185,14 @@ fn main() {
             roles::role_write,
             store::conv_export,
             agents::agent_status,
+            agents::agent_versions,
             agents::agent_login,
             agents::agent_login_cancel,
             open::open_url,
             tray::tray_set,
         ])
         .build(tauri::generate_context!())
-        .expect("failed to start Facet")
+        .unwrap_or_else(|e| cli::could_not_start(&e))
         .run(|app, event| match event {
             tauri::RunEvent::Exit => {
                 app.state::<term::Terms>().clear();

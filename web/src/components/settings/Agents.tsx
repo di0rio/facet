@@ -2,7 +2,7 @@
 // Extra accounts are separate CLI home folders made by Facet (src/accounts.rs); the CLI does its
 // own login inside it, so the UI never sees a credential.
 import { useEffect, useRef, useState } from "react";
-import { AGENT_NAMES, AGENTS, type Agent } from "../../lib/agents";
+import { AGENT_NAMES, AGENTS, type Agent, BETA } from "../../lib/agents";
 import { invoke } from "../../lib/api";
 import { focusIfLost } from "../../lib/focus";
 import { composing, cx } from "../../lib/format";
@@ -33,7 +33,7 @@ const PILLS: Record<string, [string, string]> = {
   wait: [t.agents.checking, "wait"],
 };
 
-function Actions({ agent, st }: { agent: Agent; st: Status | undefined }) {
+function Actions({ agent, st, onCheck }: { agent: Agent; st: Status | undefined; onCheck: () => void }) {
   const s = useAgents((x) => x);
   const box = useRef<HTMLDivElement>(null);
   const running = s.login?.agent === agent && s.login.running;
@@ -90,7 +90,14 @@ function Actions({ agent, st }: { agent: Agent; st: Status | undefined }) {
           )}
         </>
       )}
-      <button className="btn link" type="button" onClick={() => refreshStatus(true)}>
+      <button
+        className="btn link"
+        type="button"
+        onClick={() => {
+          refreshStatus(true);
+          onCheck();
+        }}
+      >
         {t.agents.checkAgain}
       </button>
     </div>
@@ -349,6 +356,16 @@ export function AgentRows() {
   const [acct, setAcct] = useState<AcctState>({ status: {}, hint: {}, usage: {} });
   const asking = useRef(new Set<string>());
   const [open, setOpen] = useState<Partial<Record<Agent, boolean>>>({});
+  const [versions, setVersions] = useState<Partial<Record<Agent, string | null>>>({});
+  // On failure nothing is shown, never a made-up or stale version.
+  const readVersions = () =>
+    invoke<Partial<Record<Agent, string | null>>>("agent_versions")
+      .then((v) => setVersions(v ?? {}))
+      .catch(() => setVersions({}));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per visit; "Check again" asks again
+  useEffect(() => {
+    readVersions();
+  }, []);
   // One that needs a login or an install opens by itself, and stays open once that is done, so its
   // success message is still there to read.
   useEffect(() => {
@@ -439,12 +456,21 @@ export function AgentRows() {
                 <span className="agent-name" data-tip={a === "gemini" ? t.agents.viaAntigravity : undefined}>
                   {AGENT_NAMES[a]}
                 </span>
+                {BETA.includes(a) && (
+                  <span className="pill wait" data-tip={t.agents.betaTip}>
+                    {t.agents.beta}
+                  </span>
+                )}
                 {pill && <span className={cx("pill", pill[1])}>{pill[0]}</span>}
+                {/* Last: it arrives late, and nothing before it may move. */}
+                {versions[a] && (
+                  <span className="tw:min-w-0 tw:truncate tw:font-mono tw:text-sm tw:text-muted">{versions[a]}</span>
+                )}
               </button>
               <DefaultModel agent={a} />
             </div>
             <div className="agent-body" id={body} hidden={!isOpen}>
-              <Actions agent={a} st={status[a]} />
+              <Actions agent={a} st={status[a]} onCheck={readVersions} />
               <LoginBox agent={a} />
               <Accounts agent={a} acct={acct} read={(id) => read(a, id)} />
             </div>

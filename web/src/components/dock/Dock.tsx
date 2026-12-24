@@ -222,7 +222,10 @@ function DiffBox({ dir, c, paneKey }: { dir: string | null; c: Change; paneKey: 
       .catch((e) => String(e))
       .then(async (v) => {
         await colours;
-        if (live) setText(v);
+        // The two things src/workspace.rs says itself in place of the diff.
+        const cut = "\n… diff truncated";
+        const said = v.endsWith(cut) ? `${v.slice(0, -cut.length)}\n${m("… diff truncated")}` : v;
+        if (live) setText(said === "Binary file." ? m(said) : said);
       });
     return () => {
       live = false;

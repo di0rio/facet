@@ -22,16 +22,17 @@ import {
   editQueue,
   fetchOfferFor,
   loadSkills,
+  pickedAccount,
   type Skill,
   send,
   sendNow,
   setAgent,
   stopReply,
 } from "../../state/actions";
-import { useAgentStates } from "../../state/agents";
+import { sendBlock, useAgentStates, useAgents } from "../../state/agents";
 import { ACCEPT, addFiles, addMention } from "../../state/attach";
 import { botOf, bots } from "../../state/bots";
-import { useEntry, usePane } from "../../state/hooks";
+import { useCatalog, useEntry, usePane } from "../../state/hooks";
 import { getPane, type Mode, paneAgent, setPane } from "../../state/panes";
 import { signal, useSignal } from "../../state/signals";
 import { useTeamState } from "../../state/team";
@@ -64,6 +65,9 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
   const goal = useTeamState((s) => Object.keys(s.leads).some((id) => s.leads[id] === paneKey && !s.runs[id]));
   const making = usePane(paneKey, (p) => !!p.making);
   const states = useAgentStates();
+  const accountPick = usePane(paneKey, (p) => p.accountPick);
+  useCatalog((s) => s.accounts[agent]); // sendBlock and pickedAccount read it
+  const blocked = useAgents((s) => sendBlock(s, agent, pickedAccount({ accountPick }, agent)));
 
   const box = useRef<HTMLDivElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -397,9 +401,18 @@ export function Composer({ paneKey, drop }: { paneKey: number; drop: boolean }) 
             className="send"
             type="button"
             id="send"
-            aria-disabled={!busy && empty && !hasTray}
+            // Still clickable when blocked: the click says why.
+            aria-disabled={!busy && ((empty && !hasTray) || !!blocked)}
             aria-label={stop ? t.app.stop : busy ? t.app.queue : making ? t.bots.create : t.app.send}
-            data-tip={making && !busy ? t.bots.create : undefined}
+            data-tip={
+              blocked && !busy
+                ? (blocked === "missing" ? t.agents.isNotInstalled : t.agents.notConnected)({
+                    name: AGENT_NAMES[agent],
+                  })
+                : making && !busy
+                  ? t.bots.create
+                  : undefined
+            }
             onClick={() => (stop ? stopReply(paneKey) : send(paneKey))}
           >
             <Icon id={stop ? "i-stop" : "i-arrow-up"} />

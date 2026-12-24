@@ -15,12 +15,13 @@ use agent_client_protocol::{Agent, Client};
 use serde::Serialize;
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{Mutex, mpsc};
 
 use crate::accounts::{self, Accounts};
 use crate::acp;
+use crate::tree::Tree;
 
 /// Last output lines kept to explain a failed login.
 const TAIL_LINES: usize = 5;
@@ -69,6 +70,33 @@ pub fn resolve(name: &str) -> Option<PathBuf> {
 
 pub(crate) fn home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
+}
+
+/// Signed in without the usual credential file: a key or a cloud provider in the environment, or
+/// the CLI's home moved by its own variable. The CLIs inherit all of it from Facet, and the UI
+/// refuses to send for an agent with no login.
+fn env_login(agent: &str, var: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
+    let (home, keys): (&str, &[&str]) = match agent {
+        "claude" => (
+            "CLAUDE_CONFIG_DIR",
+            &[
+                "ANTHROPIC_API_KEY",
+                "ANTHROPIC_AUTH_TOKEN",
+                "CLAUDE_CODE_OAUTH_TOKEN",
+                "CLAUDE_CODE_USE_BEDROCK",
+                "CLAUDE_CODE_USE_VERTEX",
+                "CLAUDE_CODE_USE_FOUNDRY",
+            ],
+        ),
+        "codex" => ("CODEX_HOME", &["CODEX_API_KEY", "OPENAI_API_KEY"]),
+        "grok" => ("GROK_HOME", &["XAI_API_KEY"]),
+        _ => return false,
+    };
+    let set = |name: &str| var(name).filter(|v| !v.is_empty());
+    keys.iter().any(|k| set(k).is_some())
+        || set(home)
+            .and_then(|d| accounts::credential(agent, Some(Path::new(&d))))
+            .is_some_and(|c| c.exists())
 }
 
 fn status(agent: &str, home_dir: Option<&Path>) -> Result<Status, String> {
@@ -142,6 +170,7 @@ fn status(agent: &str, home_dir: Option<&Path>) -> Result<Status, String> {
             true
         } else {
             accounts::credential(agent, home_dir).is_some_and(|c| c.exists())
+                || home_dir.is_none() && env_login(agent, |v| std::env::var_os(v))
         };
     Ok(Status {
         installed,
@@ -149,6 +178,54 @@ fn status(agent: &str, home_dir: Option<&Path>) -> Result<Status, String> {
         install_cmd: install_cmd.into(),
         login_hint: login_hint.into(),
     })
+}
+
+/// The version in the output of `<cli> --version`, which each CLI words its own way.
+fn version_in(output: &str) -> Option<String> {
+    output
+        .split_whitespace()
+        .map(|t| t.strip_prefix('v').unwrap_or(t))
+        .find(|t| t.starts_with(|c: char| c.is_ascii_digit()) && t.contains('.'))
+        .map(str::to_owned)
+}
+
+/// `None` whenever the CLI did not say: the UI never shows invented data.
+async fn version_of(bin: &str) -> Option<String> {
+    let path = resolve(bin)?;
+    let argv = [path.to_string_lossy().into_owned(), "--version".to_owned()];
+    // A Tree so that a timeout also kills what a .cmd shim started.
+    let (mut tree, stdin, mut stdout) = Tree::spawn(&argv, &[]).ok()?;
+    drop(stdin); // end of input, for a CLI that would wait on it
+    let run = async {
+        let mut out = Vec::new();
+        stdout.read_to_end(&mut out).await.ok()?;
+        tree.wait().await.ok()?.success().then_some(out)
+    };
+    let out = tokio::time::timeout(std::time::Duration::from_secs(10), run)
+        .await
+        .ok()??;
+    version_in(&String::from_utf8_lossy(&out))
+}
+
+/// Installed CLI versions for Settings > Agents. Needs no login and sends nothing to a model.
+#[tauri::command]
+pub async fn agent_versions() -> BTreeMap<&'static str, Option<String>> {
+    let (claude, codex, gemini, grok, cursor, opencode) = tokio::join!(
+        version_of("claude"),
+        version_of("codex"),
+        version_of("agy"),
+        version_of("grok"),
+        version_of("cursor-agent"),
+        version_of("opencode"),
+    );
+    BTreeMap::from([
+        ("claude", claude),
+        ("codex", codex),
+        ("gemini", gemini),
+        ("grok", grok),
+        ("cursor", cursor),
+        ("opencode", opencode),
+    ])
 }
 
 /// Result of the last Antigravity login probe and when it ran.
@@ -474,5 +551,33 @@ mod tests {
             assert!(status(a, None).is_ok());
         }
         assert!(status("nope", None).is_err());
+    }
+
+    #[test]
+    fn a_key_in_the_environment_counts_as_a_login() {
+        let only = |name: &'static str, value: &'static str| {
+            move |v: &str| (v == name).then(|| std::ffi::OsString::from(value))
+        };
+        assert!(env_login("claude", only("ANTHROPIC_API_KEY", "k")));
+        assert!(!env_login("claude", only("ANTHROPIC_API_KEY", "")));
+        assert!(!env_login("claude", only("OPENAI_API_KEY", "k")));
+        assert!(env_login("codex", only("OPENAI_API_KEY", "k")));
+        assert!(!env_login("codex", only("CODEX_HOME", "/no/such/folder")));
+        assert!(!env_login("cursor", only("ANTHROPIC_API_KEY", "k")));
+    }
+
+    #[test]
+    fn version_from_cli_output() {
+        for (out, want) in [
+            ("2.1.358 (Claude Code)", Some("2.1.358")),
+            ("codex-cli 0.180.0", Some("0.180.0")),
+            ("v2.6.7", Some("2.6.7")),
+            ("grok 1.2.3-beta.1", Some("1.2.3-beta.1")),
+            ("2026.12.01-abc123", Some("2026.12.01-abc123")),
+            ("", None),
+            ("command not found", None),
+        ] {
+            assert_eq!(version_in(out).as_deref(), want, "{out:?}");
+        }
     }
 }

@@ -4,6 +4,7 @@ import { Fragment, memo, type ReactNode, useEffect, useLayoutEffect, useRef, use
 import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 import type { Step } from "../../lib/activity";
+import { backendError } from "../../lib/errors";
 import { focusIfLost } from "../../lib/focus";
 import { composing, copyText, cx, reduceMotion, tokenFmt } from "../../lib/format";
 import { m, t } from "../../lib/i18n";
@@ -297,7 +298,8 @@ function ErrorNote({ message, bar }: { message: string; bar: Bar }) {
   const many = Object.keys(layout.getState().panes).length > 1;
   return (
     <div className="msg-error" role="alert">
-      {message}
+      {/* Translated here, not when it arrives: errors replayed from the database are English. */}
+      {backendError(message)}
       {others.map((a) => (
         <span key={a.id}>
           {" "}

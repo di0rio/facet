@@ -1,6 +1,6 @@
 [package]
 name = "facet"
-version = "0.26.0"
+version = "0.27.0"
 license = "MIT"
 edition = "2024"
 description = "Desktop client for Claude, Codex, Gemini and Grok over ACP, styled after obsidian-prism."
@@ -54,9 +54,10 @@ gtk = "0.18"
 rustix = { version = "1", features = ["process"] }
 
 [target.'cfg(windows)'.dependencies]
-# Job Object that kills an agent's whole process tree (see src/tree.rs). Already in the tree
+# Job Object that kills an agent's whole process tree (see src/tree.rs), and the console and UI
+# language for the command line (src/cli.rs). Already in the tree
 # through agent-client-protocol; only the features differ.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_JobObjects"] }
 
 # Full debuginfo made target/debug grow past 14 GB. Line tables still give readable backtraces
 # and panics, at a fraction of the disk and link time.

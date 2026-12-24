@@ -232,7 +232,7 @@ fn diff_of(dir: &Path, path: &str, untracked: bool) -> Result<String, String> {
             cut -= 1;
         }
         text.truncate(cut);
-        text.push_str("\n… diff cortado");
+        text.push_str("\n… diff truncated");
     }
     Ok(text)
 }

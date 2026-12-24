@@ -35,7 +35,7 @@ type Pet = {
   workProp?: (t: number) => Cell[];
 };
 type Outfit = { pal: Record<string, string>; sink: number; rows: Rows };
-type Fx = { work?: string; burst?: string | null; idle?: { kind: string; start: number } | null };
+type Fx = { work?: string; burst?: string | null; idle?: { kind: string; start: number } | null; rest?: boolean };
 
 // `px` is CSS pixels per sprite cell (3 like prism). The landing asks for bigger integers so large pets
 // are drawn at real size instead of CSS-scaled, which blurs them.
@@ -734,11 +734,12 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
     } else if (state === "sleeping") {
       eye = "shut";
       sit = true;
+      const held = still || !!fx.rest;
       for (let i = 0; i < 2; i++) {
-        const life = still ? 6 : (t + i * 9) % 18;
+        const life = held ? 6 : (t + i * 9) % 18;
         const zx = 15 + Math.floor(life / 6),
           zy = top - 1 - Math.floor(life / 3);
-        const a = still ? 1 : 1 - life / 18;
+        const a = held ? 1 : 1 - life / 18;
         const z = i === 0 ? ["ZZZZ", "..Z.", ".Z..", "ZZZZ"] : ["ZZ", "ZZ"];
         rowsToCells(z, zy, zx).forEach((c) => {
           props.push([c[0], c[1], C.Z, a]);
@@ -834,6 +835,7 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
   }
 
   const SLEEP_AFTER = 60_000;
+  const SNORE = 36; // ticks of floating Zs (two cycles) before the clock stops
 
   const canvas = document.createElement("canvas");
   canvas.className = "mascot";
@@ -858,6 +860,7 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
     nextIdle = tick + 80 + Math.floor(Math.random() * 120);
   }
   let tick = 0;
+  let sleptAt = 0; // tick the Zs started floating
   let lastActivity = performance.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   // Drag offset from the resting spot; y <= 0 means above the composer's edge.
@@ -885,7 +888,11 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
   const shown = () => (dragging ? "dangle" : burst || state);
 
   let painted = ""; // the frame on the canvas: most ticks (idle, reduced motion) change nothing
+  // Asleep long enough: one still frame and no clock, or the Zs would keep the CPU awake for good.
+  const dozed = () => state === "sleeping" && !burst && !dragging && tick - sleptAt >= SNORE;
+
   function draw() {
+    fx.rest = dozed();
     const f = frame(pet, shown(), tick, 1, fx);
     const key = JSON.stringify(f);
     if (key === painted) return;
@@ -910,6 +917,7 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
     clearTimeout(timer);
     // frame() holds still under reduced motion. Hidden (setting off): no clock at all.
     if (swapping || offscreen || document.hidden || document.documentElement.dataset.mascot === "off") return;
+    if (dozed()) return;
     timer = setTimeout(step, TICK);
   }
 
@@ -922,7 +930,10 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
       const kinds = pet.arms ? IDLE : IDLE.filter((k) => k !== "stretch" && k !== "wave");
       fx.idle = { kind: pick(kinds), start: tick };
     }
-    if (state === "idle" && performance.now() - lastActivity > SLEEP_AFTER) state = "sleeping";
+    if (state === "idle" && performance.now() - lastActivity > SLEEP_AFTER) {
+      state = "sleeping";
+      sleptAt = tick;
+    }
     draw();
     schedule();
   }
@@ -932,8 +943,10 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
     // Drops a half-done gesture and restarts the wait: after a long turn (stopped, so no burst)
     // the old deadline is long past and a gesture would fire the moment the pet is idle again.
     restIdle();
+    const slept = state === "sleeping";
     state = next;
     draw();
+    if (slept) schedule(); // the clock may have stopped
   }
 
   // A turn's end shows for a moment (2.4s), then the pet goes back to what it was doing.
@@ -951,6 +964,12 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
   function wake() {
     lastActivity = performance.now();
     if (state === "sleeping") setState("idle");
+  }
+
+  // Something changed around a sleeping pet (window back, theme, agent): it snores a little again.
+  function stir() {
+    sleptAt = tick;
+    schedule();
   }
 
   function place() {
@@ -1088,10 +1107,10 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
   };
   canvas.addEventListener("pointerup", drop);
   canvas.addEventListener("pointercancel", drop);
-  document.addEventListener("visibilitychange", schedule);
+  document.addEventListener("visibilitychange", stir);
   const watch = new MutationObserver(() => {
     if (!swapping) draw(); // the outfits switch changes the sprite; mid-swap, apply() redraws
-    schedule();
+    stir();
   });
   watch.observe(document.documentElement, { attributeFilter: ["data-mascot", "data-outfits"] });
 
@@ -1122,7 +1141,7 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
         pet = PETS[agent] || PETS.claude; // the latest pick, even if it changed meanwhile
         canvas.dataset.pet = agent; // not data-agent: the theme's [data-agent] selectors would match the canvas too
         draw();
-        schedule();
+        stir();
       };
       if (first) return apply();
       swapping = true;
@@ -1172,7 +1191,7 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
       if (offscreen === !on) return;
       offscreen = !on;
       if (on) lastActivity = performance.now(); // nobody saw it wait, so it doesn't turn up asleep
-      schedule();
+      stir();
     },
     happy: () => flash("happy"),
     error: () => flash("error"),
@@ -1183,7 +1202,7 @@ export function createMascot({ px: PX = 3 }: { px?: number } = {}) {
       swapAnims.forEach((a) => {
         a.cancel();
       });
-      document.removeEventListener("visibilitychange", schedule);
+      document.removeEventListener("visibilitychange", stir);
       watch.disconnect();
       canvas.remove();
     },

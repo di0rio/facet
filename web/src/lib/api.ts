@@ -9,9 +9,14 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
+import { backendError } from "./errors";
 
+// The backend's errors are English strings; translated here so every caller shows them in the UI's
+// language. Anything that is not a string is rethrown as it came.
 export const invoke = <T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
-  tauriInvoke<T>(cmd, args);
+  tauriInvoke<T>(cmd, args).catch((e) => {
+    throw typeof e === "string" ? backendError(e) : e;
+  });
 
 export function listen<T>(event: string, handler: (payload: T) => void): () => void {
   const off = tauriListen<T>(event, (e) => handler(e.payload));

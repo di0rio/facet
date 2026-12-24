@@ -33,7 +33,7 @@ Resumo: Synara e Orca viraram IDEs completas. Não vale correr atrás de tudo. O
 
 - ~~Automações agendadas~~ (feito: bots, por horário). Disparo por evento (CI, webhook, Slack) falta: os três.
 - Tema claro e densidade: Synara. Encaixa no redesign.
-- SSH, máquina remota e app de celular: Orca e Synara. O Remote Control do Claude já cobre parte.
+- SSH e máquina remota: Orca e Synara. O Remote Control do Claude já cobre parte. App de celular ficou fora de propósito (abaixo).
 - Orquestração (um agente divide a tarefa entre outros, cada um numa worktree): Orca e Synara.
 
 ## Revisão de 21/12/2026
@@ -43,6 +43,25 @@ Comparado também com o T3 Code e o app do Codex. Ainda faltam, sem custo de tok
 ## Fora de propósito
 
 Projects, Artifacts, memória na nuvem e voz do claude.ai: decisão do `CLAUDE.md` (o Facet roda as CLIs e não chama a API dos modelos).
+
+Para continuar leve e gastar pouco token (decidido em 24/12/2026):
+
+- **Commit escrito por IA e correção automática de CI ligados por padrão:** gastam tokens em tarefa previsível. Se um dia existirem, só ligados à mão e com a estimativa do custo antes.
+- **App de celular próprio:** manutenção demais para o tamanho do projeto. Por enquanto, o Remote Control das próprias CLIs; um modo web só depois de haver SSH maduro.
+- **IDE completa (Monaco, LSPs residentes):** levaria a memória e o tempo de abertura ao patamar do Orca e do Synara (750 a 990 MB PSS, mais de 15 processos). Um editor enxuto no painel cobre quase todo o uso.
+- **Agentes sempre rodando em segundo plano e enxames automáticos:** foi o que elevou a CPU parada no Orca (15,8 a 19,8% no `top`) e no Synara (33% no `top`, 74 a 76% pelo `/proc`), e multiplica o gasto das janelas de 5h e 7d. Bots e times continuam como estão: só com horário ou aprovação do usuário.
+- **Enfeite visual pesado (canvas de design, ilhas flutuantes, animação contínua):** redesenha a tela sem necessidade. Animação nova precisa parar sozinha quando nada acontece.
+
+## Validação que depende de login
+
+Nada daqui conta como corrigido ou validado sem uma conta de verdade, conectada pelo login oficial de cada CLI. Na ordem:
+
+1. **`claude`:** `/login`, respostas reais, `AskUserQuestion`, repetir de forma independente os números do `COMPARATIVO.md` (−60%, −42%, 1.862 contra 61.470 tokens) e da [issue #29](https://github.com/di0rio/facet/issues/29) (janela de 5h no Código contra o terminal), leitura das janelas de 5h e 7d, resumo automático depois de 1 h parado, importação de conversas, worktrees, bots e times.
+2. **`codex`:** botão "Entrar", trocar de agente na mesma conversa (Claude ↔ Codex), várias contas e tarefas em paralelo nos times.
+3. **`opencode`:** modelos pagos, troca de conta e as opções de economia fora do Claude e do Codex. No gratuito (`Big Pickle`) já responde.
+4. **`gemini`, `grok` e `cursor`:** só quando for a hora de tirar o selo Beta deles (`BETA` em `web/src/lib/agents.ts`).
+
+Antes de conectar qualquer conta, repetir o teste sem login: `--version` e `--help`, abrir sem `DISPLAY`, erros em português, envio bloqueado com o agente sem login, versão e selo em Agentes, Arquivos, Mudanças e CPU parada. Depois do `claude` e do `codex`, decidir se vale seguir com o resto do plano ou manter o Facet como app secundário focado em economia de tokens.
 
 ## Onde o Facet já ganha
 

@@ -1,5 +1,6 @@
 // Over a bot's chat: who it is. Its face and name open its panel.
 import { useStore } from "zustand";
+import { backendError } from "../../lib/errors";
 import { cx } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { bots, failure, isRunning, paneBot, runInPane, togglePanel, when } from "../../state/bots";
@@ -31,7 +32,9 @@ export function BotBar({ paneKey }: { paneKey: number }) {
         />
         <button type="button" className="bot-id" aria-expanded={panel} onClick={() => togglePanel(paneKey)}>
           <span className="s-name">{bot.name}</span>
-          <span className={cx("bot-meta", bot.error && "bot-error")}>{bot.error ?? when(bot)}</span>
+          <span className={cx("bot-meta", bot.error && "bot-error")}>
+            {bot.error ? backendError(bot.error) : when(bot)}
+          </span>
         </button>
         <button type="button" className="btn sm" disabled={running} onClick={() => runInPane(bot, paneKey)}>
           {running ? t.bots.running : t.bots.run}

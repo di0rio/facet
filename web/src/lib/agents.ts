@@ -10,4 +10,7 @@ export const AGENT_NAMES: Record<Agent, string> = {
   opencode: "OpenCode",
 };
 
+/** Not yet tested end to end with a real login. */
+export const BETA: readonly Agent[] = ["gemini", "grok", "cursor"];
+
 export const isAgent = (v: unknown): v is Agent => typeof v === "string" && (AGENTS as readonly string[]).includes(v);
