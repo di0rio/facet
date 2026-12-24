@@ -185,6 +185,7 @@ fn main() {
             roles::role_write,
             store::conv_export,
             agents::agent_status,
+            agents::agent_versions,
             agents::agent_login,
             agents::agent_login_cancel,
             open::open_url,

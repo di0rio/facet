@@ -353,6 +353,11 @@ const MESSAGES = {
     loginAgain: { en: "{name} asked to sign in again", pt: "{name} pediu login de novo" },
     notConnected: { en: "{name} is not connected", pt: "{name} não está conectado" },
     install: { en: "Install", pt: "Instalar" },
+    beta: { en: "Beta", pt: "Beta" },
+    betaTip: {
+      en: "Not tested end to end with a real account yet",
+      pt: "Ainda não testado de ponta a ponta com uma conta de verdade",
+    },
   },
   code: {
     imageZoom: {
